@@ -125,6 +125,13 @@ local function snap(): { [string]: any }
 	return snapshot(SNAP_KEY)
 end
 
+-- Motores detectados por el backend; el chip de cada fila sólo aparece si
+-- hay más de uno disponible.
+local function snapEngines(): { any }
+	local engines = snap().engines
+	return type(engines) == "table" and engines or {}
+end
+
 local function status(): { [string]: any }
 	return snapshot(STATUS_KEY)
 end
@@ -204,6 +211,7 @@ local function containerRow(container: any, index: number): any
 					maxWidth = 220,
 				}),
 				chip(tostring(container.state or ""), stateColor(tostring(container.state or "")), nil),
+				kit.engineChip(tostring(container.engine or ""), snapEngines()),
 				ui.label({ text = heroUptime(container), fontSize = 11, color = theme.muted(), maxLines = 1, maxWidth = 260 }),
 			}),
 			ui.row({ gap = 6, align = "center" }, {
@@ -865,6 +873,7 @@ local function detailView(): any
 			end }),
 			ui.label({ text = nombre, fontSize = 16, fontWeight = "semibold", maxLines = 1, maxWidth = 260 }),
 			chip(tostring(info.state or (container and container.state) or ""), stateColor(tostring(info.state or "")), nil),
+			kit.engineChip(tostring((container and container.engine) or ""), snapEngines()),
 			ui.spacer({ flexGrow = 1 }),
 			ui.button({
 				text = if running then T("panel.stop") else T("panel.start"),

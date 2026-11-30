@@ -42,6 +42,22 @@ function M.chip(texto: string, color: string, onClick: any?): any
 	})
 end
 
+-- Chip de motor: sólo aparece cuando hay más de un motor disponible; con
+-- un solo binario sería ruido en cada fila. Devuelve un nodo siempre (un
+-- `ui.box` invisible cuando no corresponde) para poder usarlo en literales.
+function M.engineChip(engine: string, engines: { any }?): any
+	local disponibles = 0
+	for _, item in ipairs(engines or {}) do
+		if item.available ~= false then
+			disponibles += 1
+		end
+	end
+	if disponibles < 2 or engine == nil or engine == "" then
+		return ui.box({ width = 0, height = 0, opacity = 0 })
+	end
+	return M.chip(engine, theme.dim())
+end
+
 -- ── controles ──────────────────────────────────────────────────────────
 
 function M.iconButton(glyph: string, tooltip: string, enabled: boolean, onClick: () -> ()): any

@@ -109,6 +109,7 @@
   "desktop.daemon.cpu": "CPU",
   "desktop.daemon.memory": "Memory",
   "desktop.daemon.os": "OS",
+  "desktop.daemon.engines": "Engines",
   "desktop.recent_events": "Recent events",
   "desktop.no_stats": "No metrics yet",
   "desktop.no_events": "No events yet",
