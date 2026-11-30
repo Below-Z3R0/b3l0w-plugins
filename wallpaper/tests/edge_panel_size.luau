@@ -218,6 +218,22 @@ for _, panel in ipairs({ 0, 1, 799, 800, 850, 1000, 1234, 1900, 1901, 100000 }) 
 	check(en_escalera(width), "grid(" .. panel .. "): ancho de la escalera")
 end
 
+-- ── alto de tarjeta: entradas degeneradas del `fixed` ──────────────────
+
+-- Un `fixed` que no es alto usable (NaN, negativo, bajo el piso) cae al auto;
+-- nunca devuelve NaN ni deja la tarjeta en cero por culpa del override.
+for _, fixed in ipairs({ 0 / 0, -1000, -1, 0, 1, 39 }) do
+	local alto = size.cardHeight(268, fixed, true)
+	check(alto == alto and alto > 0, "cardHeight: fixed " .. tostring(fixed) .. " cae a un auto usable")
+end
+eq(size.cardHeight(268, 0 / 0, true), size.MINIMAL_AUTO_H, "cardHeight: NaN en minimal da el tope del auto")
+eq(size.cardHeight(268, 0 / 0, false), 150, "cardHeight: NaN en full da el 9:16")
+
+-- El fixed no tiene tope superior: la decisión de rango es del control, no de
+-- la fórmula (si no, el slider volvería a mentir).
+eq(size.cardHeight(268, 2000, true), 2000, "cardHeight: fixed absurdo se respeta en minimal")
+eq(size.cardHeight(0, 0, false), 0, "cardHeight: ancho 0 no inventa alto")
+
 if #fallas > 0 then
 	for _, falla in ipairs(fallas) do
 		print("   FALLA " .. falla)
