@@ -6,9 +6,6 @@
 local properties = require("./properties.luau")
 
 local M = {}
-
-local PAD_H = 16
-local CROP = 12
 -- Viewport del scroll de Opciones. El manifiesto da `max_height = 920` a los
 -- paneles compactos; el chrome (header de la pestaña, footer y padding del
 -- panel) se come ~132 px. Pedir 820 fijos hacía que el host recortara el final
@@ -134,7 +131,7 @@ local function number_row(ctx: any, field: any, base: any, with_unset: boolean):
 			max = hi,
 			step = 1,
 			value = shown,
-			width = 240,
+			width = ctx.tokens.layout.slider,
 			onChange = function(next: any)
 				local picked = tonumber(next)
 				if picked then
@@ -179,7 +176,7 @@ local function enum_row(ctx: any, field: any, base: any, with_unset: boolean): a
 		options = labels,
 		selectedIndex = selected,
 		controlSize = "sm",
-		width = 200,
+		width = ctx.tokens.layout.slider_sm,
 		onChange = function(index: any)
 			local position = math.floor(tonumber(index) or 0)
 			if position == 0 then
@@ -411,7 +408,7 @@ local function slider_row(ctx: any, label: string, lo: number, hi: number, step:
 			max = hi,
 			step = step,
 			value = value,
-			width = 240,
+			width = ctx.tokens.layout.slider,
 			onChange = function(next: any)
 				local picked = tonumber(next)
 				if picked then
@@ -435,8 +432,12 @@ local function layout_block(ctx: any, mode: string, with_progress: boolean): { a
 	local w = tonumber(conf.w) or 0
 	local h = tonumber(conf.h) or 0
 	local minimal = conf.layout == "minimal"
-	local content = ctx.width - 2 * PAD_H - CROP
-	local max_w = if mode == "carousel" then ctx.size.maxCard(tonumber(conf.slots) or 5, ctx.spacing()) else math.floor(content / 2)
+	local content = ctx.width - 2 * ctx.size.PAD_H - ctx.size.CROP
+	-- El tope del ancho de tarjeta es el que entra en el panel ABIERTO (no en el
+	-- máximo del manifiesto) y en la grilla el de su piso de columnas.
+	local max_w = if mode == "carousel"
+		then ctx.size.maxCellIn(ctx.width, tonumber(conf.slots) or 5, ctx.spacing())
+		else math.floor(content / ctx.size.COLUMNS_MIN)
 	local rows: { any } = {
 		ui.row({ align = "center", gap = ctx.tokens.space.md }, {
 			ui.glyph({ name = if mode == "carousel" then "gallery-horizontal" else "layout-grid", size = ctx.tokens.icon.md, color = ctx.theme.accent() }),
@@ -462,7 +463,7 @@ local function layout_block(ctx: any, mode: string, with_progress: boolean): { a
 			end
 			ctx.render()
 		end),
-		slider_row(ctx, ctx.tr("settings.layout." .. mode .. "_h"), 60, 420, 10, h, function(picked)
+		slider_row(ctx, ctx.tr("settings.layout." .. mode .. "_h"), ctx.size.CARD_MIN_H, ctx.size.CARD_MAX_H, 10, h, function(picked)
 			ctx.S.pendingLayout = ctx.S.pendingLayout or {}
 			ctx.S.pendingLayout[mode .. ".h"] = picked
 			ctx.render()
@@ -494,7 +495,7 @@ local function layout_block(ctx: any, mode: string, with_progress: boolean): { a
 				key = "carousel-slots",
 				options = { "3", "5" },
 				selectedIndex = if tonumber(conf.slots) == 3 then 0 else 1,
-				width = 96,
+				width = ctx.tokens.layout.select,
 				controlSize = "sm",
 				onChange = function(value: any)
 					local picked = if (math.floor(tonumber(value) or 0) == 0) then 3 else 5
