@@ -119,7 +119,7 @@ for key, kind, values in re.findall(r'\{ key = "(\w+)", kind = "(\w+)"(?:, value
     keys.add("engine." + key)
     for value in re.findall(r'"(\w+)"', values or ""):
         keys.add("engine.%s_%s" % (key, value))
-for group in ("playback", "image", "advanced", "input"):
+for group in ("playback", "image", "performance", "advanced", "input"):
     keys.add("engine.section_" + group)
 keys.update(["settings.layout.carousel", "settings.layout.grid"])
 for mode in ("carousel", "grid"):

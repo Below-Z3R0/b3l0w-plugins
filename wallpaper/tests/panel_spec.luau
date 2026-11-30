@@ -158,6 +158,29 @@ abrir("compact", 1500, "panel")
 check(not hayTexto("Wallpaper 1"), "minimal: sin caption")
 check(not hayTexto("panel.apply_on"), "minimal: sin selector de salida")
 check(buscar("progress") ~= nil, "minimal respeta la barra de progreso")
+check(not hayTexto("panel.title"), "minimal sin show_header: sin título")
+check(not hayTexto("panel.subtitle"), "minimal sin show_header: sin subtítulo")
+check(buscar("label", function(node)
+	return node.props.text == "screen.footer_minimal"
+end) ~= nil, "minimal: footer de una línea")
+check(buscar("label", function(node)
+	return node.props.text == "screen.footer"
+end) == nil, "minimal: footer sin el ancho redundante")
+local celda_min = buscar("column", function(node)
+	return node.props.key == "w1" and node.props.height ~= nil
+end)
+check(celda_min ~= nil and celda_min.props.height <= size.MINIMAL_CARD_MAX, "minimal: tarjeta con tope de alto")
+local fuente_min = buscar("select", function(node)
+	return type(node.props.options) == "table" and #node.props.options == 4
+end)
+check(fuente_min ~= nil, "minimal: la fila compacta conserva el selector de fuente")
+
+-- `show_header` devuelve el header completo en minimal.
+TEST.config.show_header = true
+abrir("compact", 1500, "panel")
+check(hayTexto("panel.title"), "show_header: título de vuelta")
+check(hayTexto("screen.footer"), "show_header: footer completo")
+TEST.config.show_header = nil
 
 -- La tira entera entra en el ancho abierto, aunque la config pida más.
 local light = {
@@ -321,6 +344,13 @@ check(hayTexto("panel.no_wallpapers"), "vacío: mensaje")
 check(boton(function(node)
 	return node.props.text == "panel.refresh"
 end) ~= nil, "vacío: acción de reintento")
+local vacio = buscar("column", function(node)
+	return node.props.height == 180
+end)
+check(vacio ~= nil, "vacío: alto bajo (180, no 420)")
+check(buscar("column", function(node)
+	return node.props.height == 420
+end) == nil, "vacío: ya no reserva 420 px")
 
 TEST.catalog = {}
 abrir("compact", 1500, "panel")
