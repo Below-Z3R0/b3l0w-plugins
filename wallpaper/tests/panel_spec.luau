@@ -408,7 +408,7 @@ TEST.reset()
 
 open_options(nil)
 check(hayTexto("panel.defaults"), "opciones: título de valores globales")
-check(hayTexto("engine.fps"), "opciones: campo fps")
+check(not hayTexto("engine.fps"), "opciones: fps ya no está en Playback")
 check(hayTexto("engine.volume"), "opciones: campo volume")
 check(hayTexto("engine.section_image"), "opciones: bloque Image")
 check(not hayTexto("engine.scaling"), "opciones: Image cerrado por defecto")
@@ -419,7 +419,7 @@ check(not hayTexto("panel.apply_on"), "opciones: Layout cerrado por defecto")
 check(hayTexto("panel.options_layout"), "opciones: sección disposición")
 check(hayTexto("panel.settings"), "opciones: sección ajustes")
 check(hayTexto("panel.options_wallhaven"), "opciones: sección wallhaven")
-check(hayTexto("engine.section_advanced"), "opciones: bloque Avanzado")
+check(not hayTexto("engine.section_advanced"), "opciones: sin bloque Avanzado (flags retirados)")
 
 -- Abrir los bloques largos para el resto del caso (Input queda cerrado).
 abrir_seccion("engine.section_image")
@@ -427,7 +427,6 @@ abrir_seccion("engine.section_performance")
 abrir_seccion("panel.options_wallhaven")
 abrir_seccion("panel.options_layout")
 abrir_seccion("panel.settings")
-abrir_seccion("engine.section_advanced")
 check(hayTexto("engine.scaling"), "opciones: Image abierto muestra scaling")
 -- El mismo header vuelve a cerrar el bloque.
 abrir_seccion("engine.section_image")
@@ -435,6 +434,7 @@ check(not hayTexto("engine.scaling"), "opciones: Image se vuelve a cerrar")
 abrir_seccion("engine.section_image")
 check(hayTexto("engine.scaling"), "opciones: Image reabre")
 check(hayTexto("engine.disable_particles"), "opciones: Performance abierto muestra partículas")
+check(hayTexto("engine.fps"), "opciones: Performance muestra el fps")
 check(hayTexto("settings.layout.apply_on"), "opciones: Layout abierto muestra aplicar en")
 check(not hayTexto("engine.disable_mouse"), "opciones: Input sigue cerrado")
 
@@ -493,9 +493,9 @@ walk(arbol, function(node)
 	end
 end)
 -- apply_on, view_label, progreso del carrusel, sync_colors y debug.
--- 3 booleanos de Playback + 2 de Performance + 2 de Avanzado (12). Input
--- sigue cerrado y no aporta.
-check(#toggles == 12, "opciones: 12 toggles exactos")
+-- 3 booleanos de Playback + 2 de Performance (10). Avanzado ya no existe
+-- (los flags de pausa se retiraron) e Input sigue cerrado.
+check(#toggles == 10, "opciones: 10 toggles exactos")
 local debug_toggle = nil
 walk(arbol, function(node)
 	if debug_toggle == nil and node.__name == "row" then

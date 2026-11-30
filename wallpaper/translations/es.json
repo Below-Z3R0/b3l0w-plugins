@@ -159,6 +159,8 @@
 	"settings.density.label": "Densidad de filas",
 	"settings.download_dir.description": "Dónde guardar los wallpapers de Wallhaven. Vacío = carpeta de datos del plugin.",
 	"settings.download_dir.label": "Carpeta de descargas",
+	"settings.engine_fps.description": "FPS con los que arranca el motor (15..60). 30 mantiene frío el iGPU; cada fondo puede pisarlo en Opciones.",
+	"settings.engine_fps.label": "Límite de FPS del motor",
 	"settings.family.description": "Densidad, forma del panel, animaciones y clave de Wallhaven viven en los ajustes del plugin.",
 	"settings.family.label": "Ajustes de la familia",
 	"settings.gpu_threshold.description": "Un fondo se rechaza cuando la GPU se mantiene en este porcentaje o más de la ventana de muestreo. Subilo para conservar fondos más pesados.",

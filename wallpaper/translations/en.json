@@ -159,6 +159,8 @@
 	"settings.density.label": "Row density",
 	"settings.download_dir.description": "Where to save Wallhaven wallpapers. Empty = plugin data folder.",
 	"settings.download_dir.label": "Download folder",
+	"settings.engine_fps.description": "Frame rate the engine starts with (15..60). 30 keeps the iGPU cool; each wallpaper can override it in Options.",
+	"settings.engine_fps.label": "Engine FPS limit",
 	"settings.family.description": "Density, panel shape, animations and the Wallhaven API key live in the plugin settings.",
 	"settings.family.label": "Family settings",
 	"settings.gpu_threshold.description": "A wallpaper is rejected when the GPU stays at or above this share of the sampling window. Raise it to keep heavier wallpapers.",

@@ -129,6 +129,17 @@ label_key = "settings.video_options.label"
 description_key = "settings.video_options.description"
 default = ""
 
+# FPS con los que arranca el motor. 60 fps en un iGPU sube temperatura y uso
+# para poca diferencia visual; cada wallpaper puede pisarlo en Opciones.
+[[setting]]
+key = "engine_fps"
+type = "int"
+label_key = "settings.engine_fps.label"
+description_key = "settings.engine_fps.description"
+default = 30
+min = 15
+max = 60
+
 [[setting]]
 key = "download_dir"
 type = "folder"

@@ -120,7 +120,7 @@ correr() {
 
 casos=("$@")
 if [ ${#casos[@]} -eq 0 ]; then
-	casos=(store panel_size grid cli ui tema prefs sources thumbs cycle probe playback outputs edge_store edge_panel_size edge_grid edge_cli edge_ui edge_theme edge_prefs)
+	casos=(store panel_size engine grid cli ui tema prefs sources thumbs cycle probe playback outputs edge_store edge_panel_size edge_grid edge_cli edge_ui edge_theme edge_prefs)
 fi
 
 fallos=()
@@ -129,6 +129,7 @@ for caso in "${casos[@]}"; do
 	case "$caso" in
 		store) correr store store_spec.luau || estado=$? ;;
 		panel_size) correr panel_size panel_size_spec.luau || estado=$? ;;
+		engine) correr engine engine_spec.luau || estado=$? ;;
 		grid) correr grid grid_spec.luau || estado=$? ;;
 		edge_grid) correr edge_grid edge_grid.luau || estado=$? ;;
 		cli) correr cli cli_spec.luau || estado=$? ;;
