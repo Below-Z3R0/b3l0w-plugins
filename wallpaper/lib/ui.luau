@@ -71,7 +71,12 @@ end
 -- con `if x then table.insert(acciones, x) end`, o se pasa la lista tal cual a
 -- `ui.header`/`ui.banner`, que compactan los huecos antes de dibujar.
 function M.closeAction(tooltip: string?): any
-	if noctalia.getSetting("shell.show_close_buttons") == false then
+	-- El host puede no exponer `getSetting` (API vieja) o romper dentro: un
+	-- ajuste ausente vale como el default (botón visible), nunca tumba el render.
+	local ok, value = pcall(function()
+		return noctalia.getSetting("shell.show_close_buttons")
+	end)
+	if ok and value == false then
 		return nil
 	end
 	return ui.button({
