@@ -138,6 +138,11 @@ end
 -- propio (`GRID_PAD_H`) y el gap entre celdas. Es el tope honesto de su slider:
 -- elegirlo da exactamente esa celda, no una 4 px más ancha.
 function M.gridCellIn(width: number, gap: number, grid_pad: number): number
+	-- Ancho no finito: no hay panel que repartir. Un tope chico y finito es lo
+	-- único que el slider puede usar sin convertirse en `inf` ni en `NaN`.
+	if width ~= width or width == math.huge or width == -math.huge then
+		return M.CARD_MIN_H
+	end
 	local step = if gap ~= gap then 0 else math.max(0, gap)
 	local pad = if grid_pad ~= grid_pad then 0 else math.max(0, grid_pad)
 	local inner = width - 2 * M.PAD_H - 2 * pad
