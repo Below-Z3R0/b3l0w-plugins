@@ -367,7 +367,10 @@ function M.defaults(): State
 			apply_on = true,
 			view_label = true,
 			carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 5, panel_w = 0 },
-			grid = { layout = "full", w = 0, h = 0, progress = false },
+			-- La grilla declara `slots`/`panel_w` como `cleanLayout`: sin ellos,
+			-- el `State` de una instalación nueva no cumple su propio tipo y el
+			-- primer consumidor que compare `panel_w < 800` explota.
+			grid = { layout = "full", w = 0, h = 0, progress = false, slots = 5, panel_w = 0 },
 		},
 		favorites = {},
 	}
