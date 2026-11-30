@@ -82,7 +82,7 @@ end
 
 -- Barra con porcentaje (CPU, memoria, uso de disco).
 function M.usageBar(etiqueta: string, valor: number, detalle: string, color: string): any
-	return ui.column({ gap = 2, flexGrow = 1, minWidth = 0 }, {
+	return ui.column({ gap = 2, flexGrow = 1 }, {
 		ui.row({ gap = 6, align = "stretch", justify = "space_between" }, {
 			ui.label(layout.text(etiqueta, { fontSize = 11, color = theme.muted() })),
 			ui.label(layout.text(detalle, { fontSize = 11, color = color })),
@@ -91,24 +91,42 @@ function M.usageBar(etiqueta: string, valor: number, detalle: string, color: str
 	})
 end
 
--- Tarjeta de métrica: el ancho lo reparte el flexGrow del padre.
+-- Tarjeta de métrica. El ancho lo fija el llamador: `flexGrow` no reparte
+-- entre tarjetas cuyo contenido no encoge (la quinta se salía del panel).
 -- `detalle` acepta un string o una lista de líneas.
-function M.metricCard(etiqueta: string, valor: string, detalle: any, color: string): any
+function M.metricCard(etiqueta: string, valor: string, detalle: any, color: string, ancho: number?): any
 	local hijos: { any } = {
-		ui.label(layout.text(valor, { fontSize = 22, fontWeight = "bold", color = color })),
-		ui.label(layout.text(etiqueta, { fontSize = 12, color = theme.muted() })),
+		ui.label(layout.text(valor, { fontSize = 20, fontWeight = "bold", color = color })),
+		ui.label(layout.text(etiqueta, { fontSize = 11, color = theme.muted() })),
 	}
 	for _, parte in ipairs(if type(detalle) == "table" then detalle else { detalle }) do
 		table.insert(hijos, ui.label(layout.text(tostring(parte), { fontSize = 10, color = theme.muted() })))
 	end
 	return ui.column({
-		flexGrow = 1,
-		minWidth = 0,
+		width = ancho,
+		height = 96,
 		gap = 1,
 		padding = 12,
 		radius = 10,
 		fill = theme.raised(),
 	}, hijos)
+end
+
+-- Fila de títulos de columna: `celdas` es una lista de `{ texto, ancho? }`.
+-- Sin ancho, la celda toma el espacio restante.
+function M.tableHeader(celdas: { any }): any
+	local hijos: { any } = {}
+	for _, celda in ipairs(celdas) do
+		local texto = tostring(celda.text or celda.texto or "")
+		local props = { fontSize = 10, color = theme.muted(), fontWeight = "semibold" }
+		if celda.ancho ~= nil then
+			table.insert(hijos, M.celda(texto, celda.ancho, props))
+		else
+			props.flexGrow = 1
+			table.insert(hijos, ui.label(layout.text(texto, props)))
+		end
+	end
+	return ui.row({ gap = 10, padding = 4, align = "stretch" }, hijos)
 end
 
 function M.emptyState(texto: string): any
@@ -130,7 +148,7 @@ end
 -- "desktop.page_of"), así cada panel conserva su texto.
 function M.pageFooter(key: string, page: number, pages: number, total: number, onPage: (number) -> ()): any
 	local actual = math.max(1, math.min(page, pages))
-	return ui.row({ width = "fill", gap = 8, padding = 2, align = "center" }, {
+	return ui.row({ gap = 8, padding = 2, align = "center" }, {
 		ui.label({
 			text = T(key, { page = tostring(actual), pages = tostring(pages), total = tostring(total) }),
 			flexGrow = 1,

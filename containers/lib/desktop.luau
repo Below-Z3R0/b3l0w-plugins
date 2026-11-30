@@ -57,25 +57,77 @@ local SCREEN_KEY = "b3l0w_containers_screen"
 local LOGSTREAM_KEY = "b3l0w_containers_logstream"
 local COMPOSEFILE_KEY = "b3l0w_containers_composefile"
 
--- El panel es `height = "fill"`: ocupa el monitor entero y el script no
--- puede medirlo. `pageSizeFor` usa esta estimación para paginar; en un
--- monitor más alto entran menos filas por página de las que caben (nunca
--- se corta contenido) y el scroll sigue disponible.
-local PANEL_H = 1080
-local TOPBAR_H = 56
-local SIDEBAR_W = 220
-local TOOLBAR_H = 44
-local FOOTER_H = 34
-local ROW_H = 64
-
 -- El host no reparte el ALTO con `flexGrow`: con una fila `flexGrow = 1` el
--- árbol se quedó en su alto de contenido y clipeó las filas. El template
--- oficial del plugin grande declara el viewport de cada scroll con un
--- número, y acá se hace lo mismo: el contenido mide PANEL_H menos la
--- cabecera y cada vista resta su cromo.
-local CONTENT_H = PANEL_H - TOPBAR_H
+-- árbol se quedó en su alto de contenido y clipeó las filas. Cada vista
+-- declara su alto y cada scroll su viewport numérico.
+--
+-- Las medidas salen del monitor REAL (`noctalia.outputs()`, API 56): antes
+-- eran 1080/1400 fijos y en un monitor de 720 el panel se cortaba abajo.
+local TOPBAR_H = 56
+local SIDEBAR_W = 208
+local TOOLBAR_H = 40
+local FOOTER_H = 32
+local ROW_H = 56
+local CONTENT_PAD = 16
+local CARD_GAP = 10
+local CARD_H = 96
+local BODY_PAD = 8
+local MARGEN = 24
+local PANEL_H = 1080
+local PANEL_W = 1920
+local CONTENT_H = PANEL_H - TOPBAR_H - BODY_PAD * 2
+local CARD_W = 200
+
+local function medir()
+	local ok, salidas = pcall(function()
+		return noctalia.outputs()
+	end)
+	if not ok or type(salidas) ~= "table" then
+		return
+	end
+	local elegida: any = nil
+	for _, salida in ipairs(salidas) do
+		if type(salida) == "table" and salida.focused == true then
+			elegida = salida
+			break
+		end
+	end
+	if elegida == nil then
+		elegida = salidas[1]
+	end
+	if type(elegida) ~= "table" then
+		return
+	end
+	local ancho = tonumber(elegida.width)
+	local alto = tonumber(elegida.height)
+	local escala = tonumber(elegida.scale) or 1
+	if ancho == nil or alto == nil or ancho < 320 or alto < 240 then
+		return
+	end
+	if escala > 0 and escala ~= 1 then
+		ancho = math.floor(ancho / escala)
+		alto = math.floor(alto / escala)
+	end
+	-- El panel `fill` no cubre el monitor entero: el shell deja un margen
+	-- (~12 px por lado). Se descuenta para que las tarjetas no toquen el borde.
+	PANEL_W = math.max(320, ancho - MARGEN)
+	PANEL_H = math.max(240, alto - MARGEN)
+	CONTENT_H = math.max(240, PANEL_H - TOPBAR_H - BODY_PAD * 2)
+	CARD_W = math.max(150, math.floor((PANEL_W - SIDEBAR_W - BODY_PAD * 2 - 8 - CONTENT_PAD * 2 - CARD_GAP * 4) / 5))
+end
+
 local function viewport(extra: number): number
-	return math.max(200, CONTENT_H - 24 - extra)
+	return math.max(160, CONTENT_H - CONTENT_PAD * 2 - extra)
+end
+
+-- `docker inspect` devuelve ISO con nanosegundos ("2026-11-30T03:37:18.476873906Z"):
+-- se muestra hasta el segundo.
+local function fechaLegible(iso: string): string
+	local anio, mes, dia, hora, minuto, segundo = string.match(iso, "^(%d%d%d%d)%-(%d%d)%-(%d%d)[T ](%d%d):(%d%d):(%d%d)")
+	if anio == nil then
+		return if iso ~= "" then iso else "-"
+	end
+	return string.format("%s-%s-%s %s:%s:%s", anio, mes, dia, hora, minuto, segundo)
 end
 
 local S = {
@@ -241,7 +293,7 @@ local function pageSizeFor(rowH: number): number
 	-- el gap del column y el pie. El -2 es un margen: el alto real de las
 	-- filas varía con el texto y sin él el pie quedaba cortado abajo
 	-- (medido: 35 filas de evento dejaban el pie 50 px fuera del panel).
-	local disponible = PANEL_H - TOPBAR_H - 12 - 12 - 34
+	local disponible = CONTENT_H - CONTENT_PAD * 2 - FOOTER_H - 8
 	return math.max(3, math.floor(disponible / (rowH + 2)) - 5)
 end
 
@@ -302,11 +354,12 @@ local function sidebar(): any
 		local activa = S.section == seccion.value
 		table.insert(hijos, ui.row({
 			key = "nav-" .. seccion.value,
+			height = 34,
 			gap = 10,
 			align = "stretch",
-			padding = 6,
+			paddingH = 8,
 			radius = 8,
-			fill = if activa then theme.raised() else nil,
+			fill = if activa then theme.alpha("primary_container", 0.35) else nil,
 			onClick = function()
 				if S.section == seccion.value then
 					return
@@ -318,10 +371,10 @@ local function sidebar(): any
 				render()
 			end,
 		}, {
-			ui.glyph({ name = seccion.glyph, size = 16, color = if activa then theme.accent() else theme.muted() }),
+			ui.glyph({ name = seccion.glyph, size = 16, color = if activa then theme.accent() else theme.dim() }),
 			ui.label({
 				text = T(seccion.key),
-				fontSize = 13,
+				fontSize = 12,
 				fontWeight = if activa then "semibold" else "normal",
 				color = if activa then theme.text() else theme.muted(),
 			}),
@@ -336,7 +389,9 @@ local function sidebar(): any
 		align = "stretch",
 		gap = 2,
 		padding = 8,
-		fill = theme.raised(),
+		radius = 10,
+		border = theme.border(),
+		borderWidth = 1,
 	}, hijos)
 end
 
@@ -375,22 +430,7 @@ end
 
 local function topbar(): any
 	local st = status()
-	return ui.row({
-		height = TOPBAR_H,
-		gap = 10,
-		paddingH = 14,
-		align = "stretch",
-		fill = theme.raised(),
-	}, {
-		ui.glyph({ name = "brand-docker", size = 20 }),
-		ui.label({ text = T("desktop.title"), fontSize = 16, fontWeight = "semibold" }),
-		engineChips(),
-		ui.label({
-			text = if st.busy == true then T("panel.refreshing") else "",
-			fontSize = 11,
-			color = theme.warn(),
-		}),
-		ui.spacer({ flexGrow = 1 }),
+	local acciones: { any } = {
 		ui.button({
 			glyph = "refresh",
 			controlSize = "sm",
@@ -412,6 +452,30 @@ local function topbar(): any
 				noctalia.openSettings()
 			end,
 		}),
+	}
+	-- El close lo pone el host y puede devolver nil si el shell lo oculta.
+	if ui.closeAction ~= nil then
+		local cerrar = ui.closeAction()
+		if cerrar ~= nil then
+			table.insert(acciones, cerrar)
+		end
+	end
+	return ui.row({
+		height = TOPBAR_H,
+		gap = 10,
+		paddingH = 16,
+		align = "stretch",
+	}, {
+		ui.glyph({ name = "brand-docker", size = 20, color = theme.accent() }),
+		ui.label({ text = T("desktop.title"), fontSize = 15, fontWeight = "bold" }),
+		engineChips(),
+		ui.label({
+			text = if st.busy == true then T("panel.refreshing") else "",
+			fontSize = 11,
+			color = theme.warn(),
+		}),
+		ui.spacer({ flexGrow = 1 }),
+		ui.row({ gap = 2, align = "center" }, acciones),
 	})
 end
 
@@ -421,15 +485,20 @@ local function topContainerRow(fila: any): any
 	local cpu = tonumber(fila.cpuPct) or 0
 	local mem = tonumber(fila.memPct) or 0
 	return ui.row({
+		height = 44,
 		gap = 12,
-		align = "stretch",
-		padding = 6,
+		align = "center",
+		paddingH = 10,
 		radius = 8,
 		fill = theme.raised(),
 	}, {
-		ui.label(layout.text(tostring(fila.name or ""), { fontSize = 13, fontWeight = "semibold", flexGrow = 1 })),
-		usageBar(T("panel.detail.cpu"), cpu, string.format("%.1f%%", cpu), theme.info()),
-		usageBar(T("panel.detail.memory"), mem, tostring(fila.memUsage or ""), theme.warn()),
+		ui.label(layout.text(tostring(fila.name or ""), { fontSize = 12, fontWeight = "semibold", flexGrow = 1 })),
+		ui.column({ width = 140, align = "stretch" }, {
+			kit.usageBar(T("panel.detail.cpu"), cpu / 100, string.format("%.1f%%", cpu), theme.info()),
+		}),
+		ui.column({ width = 170, align = "stretch" }, {
+			kit.usageBar(T("panel.detail.memory"), mem / 100, layout.ellipsis(tostring(fila.memUsage or ""), 22), theme.warn()),
+		}),
 	})
 end
 
@@ -447,12 +516,12 @@ local function daemonInfo(): any
 	end
 	local filas: { any } = {}
 	local function par(etiqueta: string, valor: string)
-		-- `width = "fill"` + flexGrow en la etiqueta: sin ancho propio el row
-		-- medía su contenido y `space_between` empujaba el VALOR fuera de la
-		-- columna, así que Engine mostraba las etiquetas y ningún dato.
-		table.insert(filas, ui.row({ width = "fill", gap = 8, align = "center" }, {
-			ui.label({ text = etiqueta, fontSize = 11, color = theme.muted(), flexGrow = 1 }),
-			ui.label({ text = valor, fontSize = 11, color = theme.text(), maxLines = 1 }),
+		-- El label de la etiqueta lleva `flexGrow` y el valor va pegado a la
+		-- derecha: sin el flex, el row medía su contenido y el valor se
+		-- salía de la columna.
+		table.insert(filas, ui.row({ gap = 8, align = "center" }, {
+			ui.label(layout.text(etiqueta, { fontSize = 11, color = theme.muted(), flexGrow = 1 })),
+			ui.label(layout.text(valor, { fontSize = 11, color = theme.text() })),
 		}))
 	end
 	-- Motores detectados: nombre + versión, o el aviso de que falta.
@@ -473,7 +542,15 @@ local function daemonInfo(): any
 end
 
 local function eventRow(evento: any): any
+	-- `docker events` manda "exec_start:/bin/sh -c …": la columna muestra el
+	-- verbo y el resto va al tooltip.
 	local accion = tostring(evento.action or "")
+	local detalle = ""
+	local verbo, resto = string.match(accion, "^([^:]+):(.*)$")
+	if verbo ~= nil then
+		accion = verbo
+		detalle = resto
+	end
 	-- La hora se recorta a HH:MM:SS: `docker events --json` trae el
 	-- timestamp ISO completo (largo y de ancho variable) y, como el `width`
 	-- de un label no se aplica, cada fila quedaba desplazada distinto: los
@@ -488,7 +565,7 @@ local function eventRow(evento: any): any
 	-- en una x distinta.
 	return ui.row({ gap = 10, align = "stretch", padding = 4 }, {
 		celda(hora, 70, { fontSize = 11, color = theme.dim() }),
-		celda(accion, 90, { fontSize = 11, color = color }),
+		celda(accion, 90, { fontSize = 11, color = color, tooltip = (if detalle ~= "" then detalle else nil) }),
 		ui.label(layout.text(tostring(evento.name or evento.image or ""), { fontSize = 12, color = theme.text(), flexGrow = 1 })),
 	})
 end
@@ -508,25 +585,29 @@ local function dashboardView(): any
 		T("desktop.metric.containers"),
 		tostring(tonumber(st.running) or 0) .. "/" .. tostring(tonumber(st.containers) or 0),
 		T("desktop.metric.running"),
-		theme.ok()
+		theme.ok(),
+		CARD_W
 	))
 	table.insert(tarjetas, metricCard(
 		T("desktop.metric.images"),
 		tostring(#list("images")),
 		T("desktop.metric.stored"),
-		theme.info()
+		theme.info(),
+		CARD_W
 	))
 	table.insert(tarjetas, metricCard(
 		T("desktop.metric.volumes"),
 		tostring(#list("volumes")),
 		T("desktop.metric.stored"),
-		theme.info()
+		theme.info(),
+		CARD_W
 	))
 	table.insert(tarjetas, metricCard(
 		T("desktop.metric.networks"),
 		tostring(#list("networks")),
 		T("desktop.metric.stored"),
-		theme.info()
+		theme.info(),
+		CARD_W
 	))
 	-- El `total` del df es la salida de texto multilínea: en una tarjeta se ve
 	-- vacío. Va el reclaimable (una línea) y el desglose debajo.
@@ -542,8 +623,9 @@ local function dashboardView(): any
 	table.insert(tarjetas, metricCard(
 		T("desktop.metric.disk"),
 		if totalReclaim > 0 then layout.humanBytes(totalReclaim) else "-",
-		if #detalle > 0 then detalle else T("desktop.metric.used"),
-		theme.warn()
+		(if #detalle > 0 then detalle else T("desktop.metric.used")),
+		theme.warn(),
+		CARD_W
 	))
 
 	local top: { any } = {}
@@ -562,20 +644,33 @@ local function dashboardView(): any
 		table.insert(listaEventos, emptyState(T("desktop.no_events")))
 	end
 
-	-- El dashboard llena el alto con números: la fila de tarjetas mide ~104 y
-	-- el resto se reparte entre las dos columnas.
-	return ui.column({ height = CONTENT_H, gap = 10, padding = 12, align = "stretch" }, {
-		ui.row({ gap = 10, align = "stretch" }, tarjetas),
-		ui.row({ height = CONTENT_H - 138, gap = 10, align = "stretch" }, {
-			ui.column({ gap = 8, flexGrow = 2, minWidth = 0, align = "stretch" }, {
+	-- El dashboard reparte alto y ancho con números: el host no reparte el
+	-- alto con `flexGrow` y las cinco tarjetas no entran con ancho elástico.
+	local filaH = CONTENT_H - CONTENT_PAD * 2 - CARD_H - 10
+	local izquierdaH = filaH - 20 - 22 - 16
+	local derechaH = filaH - 20 - 24 - 152 - 20 - 22 - 24
+	return ui.column({ height = CONTENT_H, gap = 10, padding = CONTENT_PAD, align = "stretch" }, {
+		ui.row({ gap = CARD_GAP, align = "stretch" }, tarjetas),
+		ui.row({ height = filaH, gap = 12, align = "stretch" }, {
+			ui.column({ gap = 8, flexGrow = 3, align = "stretch" }, {
 				sectionTitle(T("desktop.top_containers")),
-				ui.scroll(layout.merge({ key = "dash-stats", align = "stretch", gap = 4 }, layout.scrollExtra(540, false)), top),
+				kit.tableHeader({
+					{ text = T("desktop.col.name") },
+					{ text = T("panel.detail.cpu"), ancho = 140 },
+					{ text = T("panel.detail.memory"), ancho = 170 },
+				}),
+				ui.scroll(layout.merge({ key = "dash-stats", align = "stretch", gap = 4 }, layout.scrollExtra(izquierdaH, false)), top),
 			}),
-			ui.column({ gap = 8, flexGrow = 1, minWidth = 0, align = "stretch" }, {
+			ui.column({ gap = 8, flexGrow = 2, align = "stretch" }, {
 				sectionTitle(T("desktop.daemon.title")),
 				daemonInfo(),
 				sectionTitle(T("desktop.recent_events")),
-				ui.scroll(layout.merge({ key = "dash-events", align = "stretch", gap = 2, height = 620 }), listaEventos),
+				kit.tableHeader({
+					{ text = T("desktop.col.time"), ancho = 70 },
+					{ text = T("desktop.col.action"), ancho = 90 },
+					{ text = T("desktop.col.container") },
+				}),
+				ui.scroll(layout.merge({ key = "dash-events", align = "stretch", gap = 2 }, layout.scrollExtra(derechaH, false)), listaEventos),
 			}),
 		}),
 	})
@@ -592,57 +687,63 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 	local mem = tonumber(fila and fila.memPct or 0) or 0
 	local alpha = if S.anim.t < 1 then anim.stagger(indice, anim.ease_out(S.anim.t), 0.03) else 1
 	local id = tostring(container.id or "")
+	local nombre = tostring(container.name or "")
 	local confirming = S.confirm == "remove:" .. id
 
-	local puertos: { string } = {}
+	local puertos: { any } = {}
 	for _, puerto in ipairs(type(container.ports) == "table" and container.ports or {}) do
-		table.insert(puertos, tostring(puerto.hostPort or 0) .. "→" .. tostring(puerto.containerPort or 0))
+		table.insert(puertos, chip(tostring(puerto.hostPort or 0) .. "→" .. tostring(puerto.containerPort or 0), theme.dim()))
 		if #puertos >= 2 then
 			break
 		end
 	end
+	if #puertos == 0 then
+		table.insert(puertos, ui.label(layout.text("-", { fontSize = 11, color = theme.dim() })))
+	end
+
+	-- El menú guarda las acciones secundarias: diez íconos en la fila no
+	-- entran y se comen la columna del nombre. El host pone el menú nativo.
+	local menu = {
+		{ kind = "header", label = nombre },
+		{ id = "restart", label = T("desktop.action.restart") },
+		{ id = if pausado then "unpause" else "pause", label = if pausado then T("desktop.action.unpause") else T("desktop.action.pause") },
+		{ id = "top", label = T("desktop.action.top") },
+		{ id = "diff", label = T("desktop.action.diff") },
+		{ id = "exec", label = T("desktop.action.exec") },
+		{ id = "commit", label = T("desktop.action.commit") },
+		{ id = "rename", label = T("desktop.action.rename") },
+		{ id = "copy", label = T("desktop.action.copy") },
+		{ id = "remove", label = if confirming then T("desktop.action.confirm") else T("desktop.action.remove") },
+	}
 
 	return ui.row({
 		key = "cont-" .. id,
 		height = ROW_H,
 		gap = 10,
-		padding = 8,
-		align = "stretch",
-		radius = 10,
+		paddingH = 10,
+		align = "center",
+		radius = 8,
 		fill = theme.raised(),
 		opacity = alpha,
 	}, {
-		ui.box({ width = 4, height = ROW_H - 18, radius = 2, fill = stateColor(estado) }),
-		ui.column({ gap = 2, flexGrow = 1, minWidth = 0, align = "start" }, {
-			ui.row({ gap = 8, align = "stretch" }, {
-				ui.label(layout.text(tostring(container.name or ""), { fontSize = 14, fontWeight = "semibold" })),
+		ui.box({ width = 3, height = 28, radius = 2, fill = stateColor(estado) }),
+		ui.column({ gap = 1, flexGrow = 1, align = "start" }, {
+			ui.row({ gap = 6, align = "center" }, {
+				ui.label(layout.text(nombre, { fontSize = 13, fontWeight = "semibold" })),
 				chip(estado, stateColor(estado)),
 				kit.engineChip(tostring(container.engine or ""), enginesList()),
 			}),
-			ui.label(layout.text(layout.ellipsis(tostring(container.image or ""), 42), { fontSize = 11, color = theme.dim() })),
+			ui.label(layout.text(layout.ellipsis(tostring(container.image or ""), 48), { fontSize = 11, color = theme.muted() })),
 		}),
-		ui.column({ width = 160, gap = 2, align = "start" }, {
-			ui.label({ text = T("desktop.ports") .. ": " .. (#puertos > 0 and table.concat(puertos, " ") or "-"), fontSize = 11, color = theme.muted() }),
-			ui.label({ text = string.format("cpu %.1f%% · mem %.1f%%", cpu, mem), fontSize = 11, color = theme.dim() }),
-		}),
-		ui.row({ gap = 2, align = "stretch" }, {
+		ui.row({ width = 190, gap = 4, align = "center" }, puertos),
+		kit.celda(string.format("cpu %.1f%% · mem %.1f%%", cpu, mem), 140, { fontSize = 11, color = theme.muted() }),
+		ui.row({ gap = 2, align = "center" }, {
 			iconButton(
 				if corriendo then "player-stop" else "player-play",
 				if corriendo then T("desktop.action.stop") else T("desktop.action.start"),
 				true,
 				function()
 					send({ action = if corriendo then "stop" else "start", id = id })
-				end
-			),
-			iconButton("refresh", T("desktop.action.restart"), true, function()
-				send({ action = "restart", id = id })
-			end),
-			iconButton(
-				if pausado then "player-play" else "player-pause",
-				if pausado then T("desktop.action.unpause") else T("desktop.action.pause"),
-				corriendo or pausado,
-				function()
-					send({ action = if pausado then "unpause" else "pause", id = id })
 				end
 			),
 			iconButton("file-text", T("desktop.action.logs"), true, function()
@@ -660,58 +761,64 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 				send({ action = "detail", id = id })
 				render()
 			end),
-			iconButton("list-tree", T("desktop.action.top"), corriendo, function()
-				S.target = id
-				S.detailTab = "top"
-				S.section = "detail"
-				send({ action = "top", id = id })
-				render()
-			end),
-			iconButton("git-diff", T("desktop.action.diff"), corriendo, function()
-				S.target = id
-				S.detailTab = "diff"
-				S.section = "detail"
-				send({ action = "diff", id = id })
-				render()
-			end),
-			iconButton("terminal-2", T("desktop.action.exec"), corriendo, function()
-				S.execId = id
-				S.section = "terminal"
-				S.page = 1
-				send({ action = "detail", id = id })
-				render()
-			end),
-			iconButton("package", T("desktop.action.commit"), true, function()
-				S.target = id
-				S.form.commitRepo = ""
-				S.form.commitTag = "latest"
-				S.form.commitMessage = ""
-				S.section = "commit"
-				render()
-			end),
-			iconButton("pencil", T("desktop.action.rename"), true, function()
-				S.target = id
-				S.form.rename = tostring(container.name or "")
-				S.section = "rename"
-				render()
-			end),
-			iconButton("file-download", T("desktop.action.copy"), corriendo, function()
-				S.target = id
-				S.form.copySource = ""
-				S.form.copyTarget = ""
-				S.section = "copy"
-				render()
-			end),
-			iconButton("trash", T("desktop.action.remove"), true, function()
-				if not confirming then
-					S.confirm = "remove:" .. id
-					render()
-					return
-				end
-				S.confirm = nil
-				send({ action = "remove", id = id })
-				render()
-			end),
+			ui.button({
+				glyph = "dots",
+				controlSize = "sm",
+				variant = "ghost",
+				tooltip = T("desktop.action.more"),
+				onClick = function()
+					if panel.openContextMenu == nil then
+						return
+					end
+					panel.openContextMenu({
+						items = menu,
+						onActivate = function(accion: string)
+							if accion == "remove" then
+								if not confirming then
+									S.confirm = "remove:" .. id
+									render()
+									return
+								end
+								S.confirm = nil
+								send({ action = "remove", id = id })
+								render()
+							elseif accion == "restart" or accion == "pause" or accion == "unpause" then
+								send({ action = accion, id = id })
+							elseif accion == "top" or accion == "diff" then
+								S.target = id
+								S.detailTab = accion
+								S.section = "detail"
+								send({ action = accion, id = id })
+								render()
+							elseif accion == "exec" then
+								S.execId = id
+								S.section = "terminal"
+								S.page = 1
+								send({ action = "detail", id = id })
+								render()
+							elseif accion == "commit" then
+								S.target = id
+								S.form.commitRepo = ""
+								S.form.commitTag = "latest"
+								S.form.commitMessage = ""
+								S.section = "commit"
+								render()
+							elseif accion == "rename" then
+								S.target = id
+								S.form.rename = nombre
+								S.section = "rename"
+								render()
+							elseif accion == "copy" then
+								S.target = id
+								S.form.copySource = ""
+								S.form.copyTarget = ""
+								S.section = "copy"
+								render()
+							end
+						end,
+					})
+				end,
+			}),
 		}),
 	})
 end
@@ -788,7 +895,7 @@ local function containersToolbar(): any
 			render()
 		end,
 	}))
-	return ui.row({ height = TOOLBAR_H, gap = 8, align = "stretch" }, botones)
+	return ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, botones)
 end
 
 local function containersView(): any
@@ -806,9 +913,19 @@ local function containersView(): any
 	if #items == 0 then
 		table.insert(filas, emptyState(T("desktop.empty")))
 	end
-	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
+	-- Alto por partes: toolbar + cabecera de tabla + scroll + pie.
+	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - FOOTER_H - 24
+	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		containersToolbar(),
-		ui.scroll(layout.merge({ key = "cont-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(viewport(88), false)), filas),
+		kit.tableHeader({
+			{ text = T("desktop.col.name") },
+			{ text = T("desktop.col.ports"), ancho = 190 },
+			{ text = T("desktop.col.usage"), ancho = 140 },
+			{ text = "", ancho = 132 },
+		}),
+		ui.column({ height = altoScroll, align = "stretch" }, {
+			ui.scroll(layout.merge({ key = "cont-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(altoScroll, false)), filas),
+		}),
 		pageFooter(#items, pages),
 	})
 end
@@ -823,22 +940,31 @@ local function imageRow(imagen: any, indice: number): any
 	local id = tostring(imagen.id or "")
 	local alpha = if S.anim.t < 1 then anim.stagger(indice, anim.ease_out(S.anim.t), 0.03) else 1
 	local confirming = S.confirm == "rmi:" .. id
+	-- Mismo criterio que en contenedores: dos acciones visibles y el resto
+	-- en el menú nativo del host.
+	local menu = {
+		{ kind = "header", label = titulo },
+		{ id = "tag", label = T("desktop.action.tag") },
+		{ id = "pull", label = T("desktop.action.pull") },
+		{ id = "push", label = T("desktop.action.push") },
+		{ id = "remove", label = if confirming then T("desktop.action.confirm") else T("desktop.action.remove") },
+	}
 	return ui.row({
 		key = "img-" .. id,
 		height = ROW_H,
 		gap = 10,
-		padding = 8,
-		align = "stretch",
-		radius = 10,
+		paddingH = 10,
+		align = "center",
+		radius = 8,
 		fill = theme.raised(),
 		opacity = alpha,
 	}, {
-		ui.column({ gap = 2, flexGrow = 1, minWidth = 0, align = "start" }, {
-			ui.label(layout.text(titulo, { fontSize = 14, fontWeight = "semibold" })),
-			ui.label(layout.text(id .. " · " .. tostring(imagen.size or ""), { fontSize = 11, color = theme.dim() })),
+		ui.column({ gap = 1, flexGrow = 1, align = "start" }, {
+			ui.label(layout.text(layout.ellipsis(titulo, 56), { fontSize = 13, fontWeight = "semibold" })),
+			ui.label(layout.text(string.sub(id, 1, 12) .. " · " .. tostring(imagen.size or ""), { fontSize = 11, color = theme.muted() })),
 		}),
-		ui.label({ text = tostring(imagen.createdAt or ""), fontSize = 11, color = theme.dim() }),
-		ui.row({ gap = 2, align = "stretch" }, {
+		kit.celda(tostring(imagen.createdAt or ""), 170, { fontSize = 11, color = theme.muted() }),
+		ui.row({ gap = 2, align = "center" }, {
 			iconButton("player-play", T("desktop.action.run"), true, function()
 				S.form.runImage = titulo
 				S.form.runName = ""
@@ -847,36 +973,47 @@ local function imageRow(imagen: any, indice: number): any
 				S.section = "run"
 				render()
 			end),
-			iconButton("label", T("desktop.action.tag"), true, function()
-				S.target = id
-				S.form.tagRepo = tostring(imagen.repository or "")
-				S.form.tagTag = "latest"
-				S.section = "tag"
-				render()
-			end),
-			iconButton("download", T("desktop.action.pull"), true, function()
-				send({ action = "registry", verb = "pull", image = titulo })
-				render()
-			end),
-			iconButton("upload", T("desktop.action.push"), true, function()
-				send({ action = "registry", verb = "push", image = titulo })
-				render()
-			end),
 			iconButton("history", T("desktop.action.history"), true, function()
 				S.target = id
 				send({ action = "history", id = id })
 				render()
 			end),
-			iconButton("trash", T("desktop.action.remove"), true, function()
-				if not confirming then
-					S.confirm = "rmi:" .. id
-					render()
-					return
-				end
-				S.confirm = nil
-				send({ action = "rmi", id = id })
-				render()
-			end),
+			ui.button({
+				glyph = "dots",
+				controlSize = "sm",
+				variant = "ghost",
+				tooltip = T("desktop.action.more"),
+				onClick = function()
+					if panel.openContextMenu == nil then
+						return
+					end
+					panel.openContextMenu({
+						items = menu,
+						onActivate = function(accion: string)
+							if accion == "tag" then
+								S.target = id
+								S.form.tagRepo = tostring(imagen.repository or "")
+								S.form.tagTag = "latest"
+								S.section = "tag"
+								render()
+							elseif accion == "pull" then
+								send({ action = "registry", verb = "pull", image = titulo })
+							elseif accion == "push" then
+								send({ action = "registry", verb = "push", image = titulo })
+							elseif accion == "remove" then
+								if not confirming then
+									S.confirm = "rmi:" .. id
+									render()
+									return
+								end
+								S.confirm = nil
+								send({ action = "rmi", id = id })
+								render()
+							end
+						end,
+					})
+				end,
+			}),
 		}),
 	})
 end
@@ -895,8 +1032,9 @@ local function imagesView(): any
 	if #items == 0 then
 		table.insert(filas, emptyState(T("desktop.empty")))
 	end
-	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch", flexGrow = 1 }, {
-		ui.row({ height = TOOLBAR_H, gap = 8, align = "stretch" }, {
+	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - FOOTER_H - 24
+	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
 			ui.input({
 				key = "desk-search-img",
 				value = S.query,
@@ -931,7 +1069,14 @@ local function imagesView(): any
 				end,
 			}),
 		}),
-		ui.scroll(layout.merge({ key = "img-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(viewport(88), false)), filas),
+		kit.tableHeader({
+			{ text = T("desktop.col.name") },
+			{ text = T("desktop.col.created"), ancho = 170 },
+			{ text = "", ancho = 96 },
+		}),
+		ui.column({ height = altoScroll, align = "stretch" }, {
+			ui.scroll(layout.merge({ key = "img-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(altoScroll, false)), filas),
+		}),
 		pageFooter(#items, pages),
 	})
 end
@@ -946,14 +1091,13 @@ local function resourceRow(tab: string, titulo: string, detalle: string, id: str
 	-- Los hijos se arman en una tabla y se agregan con `table.insert`: un
 	-- `if ... else nil end` adentro de un literal de tabla no es válido en
 	-- Luau (rompe el conteo de posicionales).
-	-- El host no dibuja la segunda celda de esta fila (el árbol la tiene, el
-	-- render la omite): el detalle va en el tooltip y en el inspect.
+	-- Dos líneas: nombre y detalle debajo. Con una sola línea el detalle del
+	-- volumen (64 hex + mountpoint) empujaba las acciones fuera de la fila.
 	local hijos: { any } = {
-		ui.label(layout.text(layout.ellipsis(titulo, 40), {
-			fontSize = 13,
-			fontWeight = "semibold",
-			tooltip = detalle,
-		})),
+		ui.column({ gap = 1, flexGrow = 1, align = "start" }, {
+			ui.label(layout.text(layout.ellipsis(titulo, 44), { fontSize = 13, fontWeight = "semibold" })),
+			ui.label(layout.text(layout.ellipsis(detalle, 86), { fontSize = 11, color = theme.muted(), tooltip = detalle })),
+		}),
 	}
 	-- Detalle: `docker volume inspect` / `network inspect`. El resultado se
 	-- publica en su propia clave y se muestra en una vista aparte.
@@ -991,11 +1135,11 @@ local function resourceRow(tab: string, titulo: string, detalle: string, id: str
 	}))
 	return ui.row({
 		key = tab .. "-" .. id,
-		height = 52,
+		height = ROW_H,
 		gap = 10,
-		padding = 8,
-		align = "stretch",
-		radius = 10,
+		paddingH = 10,
+		align = "center",
+		radius = 8,
 		fill = theme.raised(),
 		opacity = alpha,
 	}, hijos)
@@ -1014,8 +1158,10 @@ local function resourcesView(tab: string): any
 	if #items == 0 then
 		table.insert(filas, emptyState(T("desktop.empty")))
 	end
-	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
-		ui.row({ height = TOOLBAR_H, gap = 8, align = "stretch" }, {
+	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - 24
+	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
+			kit.chip(tostring(#items), theme.dim()),
 			ui.spacer({ flexGrow = 1 }),
 			ui.button({
 				glyph = "plus",
@@ -1030,7 +1176,14 @@ local function resourcesView(tab: string): any
 				end,
 			}),
 		}),
-		ui.scroll(layout.merge({ key = tab .. "-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(viewport(52), false)), filas),
+		kit.tableHeader({
+			{ text = T("desktop.col.name") },
+			{ text = T("desktop.col.detail") },
+			{ text = "", ancho = 96 },
+		}),
+		ui.column({ height = altoScroll, align = "stretch" }, {
+			ui.scroll(layout.merge({ key = tab .. "-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(altoScroll, false)), filas),
+		}),
 	})
 end
 
@@ -1477,8 +1630,16 @@ local function eventsView(): any
 	if #filas == 0 then
 		table.insert(filas, emptyState(T("desktop.no_events")))
 	end
-	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
-		ui.scroll(layout.merge({ key = "events-scroll", align = "stretch", gap = 2 }, layout.scrollExtra(viewport(36), false)), filas),
+	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - 22 - FOOTER_H - 24
+	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+		kit.tableHeader({
+			{ text = T("desktop.col.time"), ancho = 70 },
+			{ text = T("desktop.col.action"), ancho = 90 },
+			{ text = T("desktop.col.container") },
+		}),
+		ui.column({ height = altoScroll, align = "stretch" }, {
+			ui.scroll(layout.merge({ key = "events-scroll", align = "stretch", gap = 2 }, layout.scrollExtra(altoScroll, false)), filas),
+		}),
 		pageFooter(#eventos, pages),
 	})
 end
@@ -1501,7 +1662,7 @@ local function detailView(): any
 		table.insert(tabs, ui.button({
 			text = T("desktop.detail." .. tab),
 			controlSize = "sm",
-			variant = if activa then "secondary" else "ghost",
+			variant = "ghost",
 			selected = activa,
 			onClick = function()
 				S.detailTab = tab
@@ -1512,24 +1673,49 @@ local function detailView(): any
 
 	local cuerpo: { any } = {}
 	if S.detailTab == "summary" then
-		table.insert(cuerpo, ui.label({ text = tostring(info.image or (container and container.image) or ""), fontSize = 12, color = theme.muted() }))
-		table.insert(cuerpo, ui.label({ text = T("panel.detail.started") .. ": " .. tostring(info.startedAt or "-"), fontSize = 11, color = theme.dim() }))
-		table.insert(cuerpo, ui.label({ text = T("panel.detail.restarts") .. ": " .. tostring(info.restartCount or 0) .. " · " .. T("panel.detail.policy") .. ": " .. tostring(info.restartPolicy or "-"), fontSize = 11, color = theme.dim() }))
-		if type(info.networks) == "table" and #info.networks > 0 then
-			table.insert(cuerpo, ui.label({ text = T("panel.detail.networks") .. ": " .. table.concat(info.networks, ", "), fontSize = 11, color = theme.info() }))
+		-- Cada dato en una fila etiqueta + valor: antes eran labels sueltos
+		-- con el ISO crudo, sin alinear y sin jerarquía.
+		local datos: { any } = {}
+		local function dato(etiqueta: string, valor: string, color: string?)
+			table.insert(datos, ui.row({ gap = 8, align = "center" }, {
+				celda(etiqueta, 120, { fontSize = 11, color = theme.muted() }),
+				ui.label(layout.text(valor, { fontSize = 12, color = color or theme.text(), flexGrow = 1 })),
+			}))
 		end
+		dato(T("desktop.col.image"), tostring(info.image or (container and container.image) or "-"))
+		dato(T("panel.detail.started"), fechaLegible(tostring(info.startedAt or "")))
+		dato(T("panel.detail.restarts"), tostring(info.restartCount or 0))
+		dato(T("panel.detail.policy"), tostring(info.restartPolicy or "-"))
+		if type(info.networks) == "table" and #info.networks > 0 then
+			dato(T("panel.detail.networks"), table.concat(info.networks, ", "), theme.info())
+		end
+		dato(T("desktop.col.id"), string.sub(id, 1, 12))
+		table.insert(cuerpo, ui.column({ gap = 6, padding = 12, radius = 10, fill = theme.raised(), align = "stretch" }, datos))
+
+		-- Métricas en tarjetas: el texto plano "net · io · pids" no se leía.
+		local metricas: { any } = {}
 		if stats ~= nil then
-			table.insert(cuerpo, usageBar(T("panel.detail.cpu"), tonumber(stats.cpuPct) or 0, string.format("%.1f%%", tonumber(stats.cpuPct) or 0), theme.info()))
-			table.insert(cuerpo, usageBar(T("panel.detail.memory"), tonumber(stats.memPct) or 0, tostring(stats.memUsage or ""), theme.warn()))
-			table.insert(cuerpo, ui.label({ text = "net " .. tostring(stats.netIo or "-") .. " · io " .. tostring(stats.blockIo or "-") .. " · pids " .. tostring(stats.pids or 0), fontSize = 11, color = theme.dim() }))
+			local cpuPct = tonumber(stats.cpuPct) or 0
+			local memPct = tonumber(stats.memPct) or 0
+			table.insert(metricas, metricCard(T("panel.detail.cpu"), string.format("%.1f%%", cpuPct), T("panel.detail.cpu"), theme.info(), 170))
+			table.insert(metricas, metricCard(T("panel.detail.memory"), string.format("%.0f%%", memPct), tostring(stats.memUsage or "-"), theme.warn(), 210))
+			table.insert(metricas, metricCard(T("desktop.detail.pids"), tostring(stats.pids or 0), T("desktop.detail.pids"), theme.dim(), 130))
 		else
-			table.insert(cuerpo, ui.label({ text = T("panel.detail.no_stats"), fontSize = 11, color = theme.dim() }))
+			table.insert(metricas, ui.label({ text = T("panel.detail.no_stats"), fontSize = 11, color = theme.dim() }))
+		end
+		table.insert(cuerpo, ui.row({ gap = 10, align = "stretch" }, metricas))
+		if stats ~= nil then
+			table.insert(cuerpo, ui.label(layout.text(
+				T("desktop.detail.netio") .. " · " .. tostring(stats.netIo or "-") .. "     " ..
+				T("desktop.detail.blockio") .. " · " .. tostring(stats.blockIo or "-"),
+				{ fontSize = 11, color = theme.muted() }
+			)))
 		end
 		-- Límites de CPU y memoria: `docker update` los aplica en caliente,
 		-- sin recrear el contenedor.
-		table.insert(cuerpo, ui.spacer({ flexGrow = 0, height = 6 }))
-		table.insert(cuerpo, ui.label({ text = T("desktop.limits_title"), fontSize = 13, fontWeight = "semibold" }))
-		table.insert(cuerpo, ui.row({ gap = 8, align = "stretch" }, {
+		table.insert(cuerpo, ui.column({ gap = 8, padding = 12, radius = 10, fill = theme.raised(), align = "stretch" }, {
+			ui.label({ text = T("desktop.limits_title"), fontSize = 12, fontWeight = "semibold" }),
+			ui.row({ gap = 8, align = "center" }, {
 			celda(T("desktop.limits_cpus"), 90, { fontSize = 11, color = theme.muted() }),
 			ui.input({
 				key = "form-limitCpus",
@@ -1568,6 +1754,7 @@ local function detailView(): any
 						memory = S.form.limitMemory or "",
 					})
 				end,
+			}),
 			}),
 		}))
 	elseif S.detailTab == "ports" then
@@ -1724,6 +1911,8 @@ local function detailView(): any
 			}),
 			ui.label({ text = nombre, fontSize = 16, fontWeight = "semibold" }),
 			chip(tostring(info.state or (container and container.state) or ""), stateColor(tostring(info.state or ""))),
+			kit.engineChip(tostring((container and container.engine) or ""), enginesList()),
+			ui.label(layout.text(string.sub(id, 1, 12), { fontSize = 11, color = theme.dim() })),
 			ui.spacer({ flexGrow = 1 }),
 		}),
 		-- `height` + `align = "center"`: con `stretch` el botón seleccionado
@@ -2186,6 +2375,9 @@ render = function(): ()
 	if S.open ~= true then
 		return
 	end
+	-- El monitor real manda: alto/ancho salen de `noctalia.outputs()` en
+	-- cada render (puede cambiar de pantalla o de resolución en runtime).
+	medir()
 	local st = status()
 	local cuerpo: any
 	if st.error ~= nil and st.error ~= "" then
@@ -2210,11 +2402,11 @@ render = function(): ()
 		topbar(),
 		-- El alto va explícito: con `flexGrow` la fila se quedaba en su
 		-- contenido y el panel dejaba media pantalla muerta abajo.
-		ui.row({ height = CONTENT_H, align = "stretch", gap = 0 }, {
+		ui.row({ height = CONTENT_H + BODY_PAD * 2, align = "stretch", gap = 8, padding = BODY_PAD }, {
 			sidebar(),
 			-- La columna de contenido también lleva alto: el root de cada
 			-- vista lo declara y el scroll recibe su viewport numérico.
-			ui.column({ height = CONTENT_H, flexGrow = 1, minWidth = 0, align = "stretch" }, { cuerpo }),
+			ui.column({ height = CONTENT_H, flexGrow = 1, align = "stretch" }, { cuerpo }),
 		}),
 	}))
 end

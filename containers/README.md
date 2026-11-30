@@ -109,5 +109,8 @@ un daemon propio.
    el manifest declara `content`/`fill`. En un panel `fill`, `flexGrow` vertical
    no distribuye (la fila se queda en su contenido y clipea filas): las vistas
    usan `CONTENT_H` y cada scroll su viewport numérico, como el template large.
-6. **Compuerta de render.** `S.open` corta el render de los watchers cuando el
+6. **La geometría sale del monitor.** `noctalia.outputs()` (API 56) da el tamaño
+   real; se descuenta el margen del panel. Nada de 1080/1400 fijos: en un monitor
+   de 720 el dashboard se cortaba.
+7. **Compuerta de render.** `S.open` corta el render de los watchers cuando el
    panel está cerrado: la VM del entry sigue viva después de `onClose`.

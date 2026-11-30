@@ -163,4 +163,9 @@ function M.isDark(): boolean
 	return ok and valor == true
 end
 
+-- Rol con alpha: el host resuelve "primary/0.25"; no se calcula hex.
+function M.alpha(role: string, a: number): string
+	return role .. "/" .. tostring(a)
+end
+
 return M
