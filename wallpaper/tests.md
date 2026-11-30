@@ -1,6 +1,6 @@
 # tests.md — b3l0w/wallpaper
 
-Inventario de specs. `tests/run.sh` cubre la pantalla nueva (93 checks, sin red);
+Inventario de specs. `tests/run.sh` cubre la pantalla nueva (146 checks en `spec`, 242 en `edge`, sin red);
 `tests/pure.sh` cubre la base F2 (store, panel_size, cli, tema, ui, prefs) y los módulos de F3a
 (sources, cycle, probe) con módulos inlinados y stubs del host, sin sesión gráfica ni procesos.
 
@@ -10,9 +10,12 @@ Inventario de specs. `tests/run.sh` cubre la pantalla nueva (93 checks, sin red)
 cd wallpaper
 
 luau-compile tests/edge_*.luau     # sintaxis de los specs nuevos
+luau-compile tests/panel_edge_spec.luau
 ./tests/pure.sh                    # 1259 checks (342 base + 688 de borde + 229 de F3a)
 ./tests/pure.sh store edge_cli     # un subconjunto
-./tests/run.sh                     # 93 checks de la pantalla (screen + views)
+./tests/run.sh                     # 146 checks de la pantalla (screen + views)
+./tests/run.sh edge                # 242 checks de borde (salen rojos los bugs de abajo)
+./tests/run.sh bench               # benchmark del render con 2400 items
 ```
 
 `pure.sh` inlina cada módulo puro dentro de una función (`keys`, `engine`, `tokens`, `theme`,
@@ -32,7 +35,8 @@ esconde las siguientes.
 |---|---|---|---|---|
 | `tests/store_spec.luau` | `store` | defaults, migrate, block, favoritos, overrides, copias, disco | 129 | verde |
 | `tests/panel_size_spec.luau` | `panel_size` | escalera, `tierFor`, `entryFor`, celdas, carrusel, grilla | 45 | verde |
-| `tests/panel_spec.luau` | `panel` (`run.sh`) | escalera y `desired()`, compacto/flotante, carrusel 3/5 y minimal, grilla con alto numérico y `revealKey`, click/teclas, selección y ciclo, Wallhaven (chips/pager/error/carga), vacío y error de catálogo, opciones (engine, debug, PgDn), propiedades, GPU, watchers y props inválidas | 93 | verde |
+| `tests/panel_spec.luau` | `spec` (`run.sh`) | escalera y `desired()`, compacto/flotante, carrusel 3/5 y minimal, grilla con alto numérico y `revealKey`, click/teclas, selección y ciclo, Wallhaven (chips/pager/error/carga), vacío y error de catálogo, opciones (engine, debug, PgDn), propiedades, GPU, watchers y props inválidas | 146 | verde |
+| `tests/panel_edge_spec.luau` | `edge` (`run.sh edge`) | apertura compacto/flotante con ancho y entry, tab inicial por `wes_screen`/`context` y replay de nonce, `close` sin repintar, teclas (Escape, release, j/k/h/l, flechas, Enter en Wallhaven), `frameTick` sin animación / en segundos / delta nil, carrusel 0/1/3/5 con slots 3/4/0/99, grilla 0 y 2400 (ventana ≤300 y final alcanzable), Wallhaven page 0 / last_page 1 / filtros inválidos / error / carga, opciones con defaults y overrides, propiedades vacías y sin item, teclado de Opciones, widget (`show_label`, `panel_mode` y alias `wide`, `panel_entry` del service y archivo ausente/corrupto/válido, títulos multibyte, derecho/medio/rueda con vuelta), manifest+`capture_keys`+`require` de los 13 entries, i18n en/es contra el código y acciones contra ACTIONS del service | 242 | 7 rojos / 3 bugs — abiertos abajo |
 | `tests/cli_spec.luau` | `cli` | citado, `apply`/`stop`/`status`/`wallhaven`, callbacks | 46 | verde |
 | `tests/ui_spec.luau` | `ui` | tokens, layout, `closeAction`, primitivas, árboles | 60 | verde |
 | `tests/theme_spec.luau` | `tema` | roles por nombre, tema claro/oscuro, alfa, fallbacks | 44 | verde |
@@ -72,3 +76,18 @@ Cierre: `edge-store-1` → ef7d814 · `edge-size-1` → 432969a · `edge-cli-1` 
 - La pantalla (`lib/screen.luau` + `lib/views/*`) la cubre `tests/panel_spec.luau` vía `tests/run.sh`:
   los módulos se inlinan, el host se stubea y `panel.render` se intercepta para mirar el árbol.
   Los entries reales son wrappers; el shim monta compacto o flotante y dispara los watchers.
+
+## Bordes abiertos (tester F3b, caso `edge`)
+
+`tests/run.sh edge` sale 1 (7 checks) mientras estos tres hallazgos sigan sin arreglar. Ningún check se
+borró ni se skipeó; el arreglo va en producción y el spec no se afloja.
+
+| ID | Sev | archivo:línea | Escenario | Impacto | Fix sugerido |
+|---|---|---|---|---|---|
+| edge-f3b-1 | MEDIA | `widget.luau:41-43` (registro en `:200-203`) | `paint(status)` se registra para `wes_status` **y** `wes_store`; cuando dispara el store, el valor del watcher (la tienda) entra como `status`, no tiene `running` y la barra se repinta como idle. | Al marcar favorito (el service publica sólo `wes_store`, `service.luau:1393`) la barra borra el título y muestra el tooltip de idle hasta el próximo `wes_status`; lo mismo con cualquier cambio de vista/opciones. El ★ que el comentario dice arreglar nunca llega. | Ignorar el valor del watcher en el canal del store (`paint(nil)` vía wrapper `function() paint() end`) o distinguir el canal. |
+| edge-f3b-2 | BAJA | `lib/screen.luau:989-1002` | `emptyState()` decide el mensaje sólo por `type(catalog.items) ~= "table"`: ignora `catalog.loading` y `catalog.error`. | Con `items = {}` y `loading = true` el panel afirma "No se encontraron fondos"; un error de escaneo (`itemsError`) no se muestra fuera de Wallhaven: el usuario ve "no hay nada" en vez de la causa y tiene que adivinar. | Consultar `loading` (mensaje/loader) y `error` (banner con el texto) antes del mensaje de vacío. |
+| edge-f3b-3 | BAJA | `lib/views/wallhaven.luau:54-56` y `:70-72` | `purity_code`/`categories_code` aceptan cualquier string de 3 caracteres como código (`"abc"` → `"abc"`, `"zzz"` → `"zzz"`). | Con un `wallhaven_filters` viejo o editado a mano, ningún chip de pureza queda activo y el toggle publica un código imposible (`"1bc"`); `sources/wallhaven.luau:66-67` lo rechaza después, así que el click no cambia nada visible. | Validar `^[01][01][01]$` antes de aceptar el código y caer al default en otro caso. |
+
+Cierre pendiente: `edge-f3b-1..3`. Cuando se arreglen, `./tests/run.sh edge` debe quedar 242/242
+y `./tests/run.sh`/`bench`/`pure.sh` no cambian.
+

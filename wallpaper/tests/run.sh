@@ -8,6 +8,7 @@
 # (modo, ancho, id) con `plugin.toml`.
 #
 #   ./tests/run.sh          # spec
+#   ./tests/run.sh edge     # bordes: manifest, i18n, acciones, vistas degeneradas
 #   ./tests/run.sh bench    # benchmark del render con 2400 items
 set -euo pipefail
 
@@ -53,20 +54,95 @@ entries() {
 }
 
 # (id, entry, archivo, ancho, modo) leídos del manifest, no de una lista a mano.
+# Además genera las tablas que usa el caso `edge`: existencia y `require` de cada
+# entry, `capture_keys`, las claves de `noctalia.tr` que el código pide contra
+# `translations/{en,es}.json`, y los `action` publicados contra la tabla ACTIONS
+# del service. Todo sale de los archivos reales: si el manifest, las
+# traducciones o el service se desincronizan, el spec lo ve.
 manifest() {
 	python3 - "$raiz/plugin.toml" <<'PY'
-import sys, tomllib
+import sys, tomllib, json, os, re, glob
+
+root = os.path.dirname(os.path.abspath(sys.argv[1]))
 m = tomllib.loads(open(sys.argv[1]).read())
+
+def q(text):
+    return '"' + str(text).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
 print("local MANIFEST = {")
 for p in m["panel"]:
     entry = p["entry"]
-    print('\t{ id = "%s", entry = "%s", file = "%s", width = %d, mode = "%s" },'
+    print('	{ id = "%s", entry = "%s", file = "%s", width = %d, mode = "%s" },'
           % (p["id"], entry, entry[:-5], int(p["width"]),
              "float" if p.get("placement") == "floating" else "compact"))
 print("}")
 print("local WRAPPERS = {")
 for p in m["panel"]:
-    print('\t%s = w_%s,' % (p["entry"][:-5], p["entry"][:-5]))
+    print('	%s = w_%s,' % (p["entry"][:-5], p["entry"][:-5]))
+print("}")
+
+entries = [p["entry"] for p in m["panel"]]
+print("local ENTRY_FILES = {")
+for name in entries:
+    print("	[%s] = %s," % (q(name), "true" if os.path.isfile(os.path.join(root, name)) else "false"))
+print("}")
+print("local ENTRY_REQUIRES = {")
+for name in entries:
+    path = os.path.join(root, name)
+    reqs = re.findall(r'require\("([^"]+)"\)', open(path).read()) if os.path.isfile(path) else []
+    print("	[%s] = { %s }," % (q(name), ", ".join(q(r) for r in reqs)))
+print("}")
+print("local CAPTURE_SETS = {")
+for p in m["panel"]:
+    print("	[%s] = { %s }," % (q(p["id"]), ", ".join(q(k) for k in p.get("capture_keys", []))))
+print("}")
+
+for lang in ("en", "es"):
+    data = json.load(open(os.path.join(root, "translations", lang + ".json")))
+    print("local TR_%s = {" % lang.upper())
+    for key in sorted(data):
+        print("	[%s] = true," % q(key))
+    print("}")
+
+code = glob.glob(os.path.join(root, "lib", "**", "*.luau"), recursive=True)
+code += [os.path.join(root, f) for f in ("widget.luau", "panel.luau", "float.luau")]
+code += glob.glob(os.path.join(root, "panel_e*.luau"))
+
+keys = set()
+for path in code:
+    for hit in re.finditer(r'tr\("([a-z0-9_.]+)"', open(path).read()):
+        key = hit.group(1)
+        if not key.endswith(".") and not key.endswith("_"):
+            keys.add(key)
+engine = open(os.path.join(root, "lib", "engine.luau")).read()
+for key, kind, values in re.findall(r'\{ key = "(\w+)", kind = "(\w+)"(?:, values = \{ ([^}]+) \})?', engine):
+    keys.add("engine." + key)
+    for value in re.findall(r'"(\w+)"', values or ""):
+        keys.add("engine.%s_%s" % (key, value))
+for group in ("playback", "image", "advanced", "input"):
+    keys.add("engine.section_" + group)
+keys.update(["settings.layout.carousel", "settings.layout.grid"])
+for mode in ("carousel", "grid"):
+    for field in ("w", "h", "panel_w"):
+        keys.add("settings.layout.%s_%s" % (mode, field))
+print("local TR_KEYS = {")
+for key in sorted(keys):
+    print("	[%s] = true," % q(key))
+print("}")
+
+service = open(os.path.join(root, "service.luau")).read()
+block = service.split("local ACTIONS: { [string]: (any) -> () } = {", 1)[1].split("\n}\n", 1)[0]
+print("local ACTIONS_SET = {")
+for action in sorted(set(re.findall(r'^	([a-z_]+) =', block, re.M))):
+    print("	[%s] = true," % q(action))
+print("}")
+sends = set()
+for path in code:
+    for hit in re.finditer(r'action = "([a-z_]+)"', open(path).read()):
+        sends.add(hit.group(1))
+print("local SEND_ACTIONS = {")
+for action in sorted(sends):
+    print("	[%s] = true," % q(action))
 print("}")
 PY
 }
@@ -98,6 +174,8 @@ PY
 	cat "$raiz/tests/panel_entry_shim.luau"
 	if [ "$caso" = "bench" ]; then
 		cat "$raiz/tests/panel_bench.luau"
+	elif [ "$caso" = "edge" ]; then
+		cat "$raiz/tests/panel_edge_spec.luau"
 	else
 		cat "$raiz/tests/panel_spec.luau"
 	fi
