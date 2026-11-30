@@ -823,10 +823,16 @@ local function options_for(id: string): engine.Opts
 		disable_mouse = true,
 	}
 	local overrides = S.state.overrides or {}
-	local opts = engine.resolve(base, S.state.defaults or {})
-	opts = engine.resolve(opts, overrides[id])
-	-- Un override roto no puede dejar al motor sin fps/mouse: se completa con
-	-- la base del plugin.
+	local defaults = engine.resolve(base, S.state.defaults or {})
+	local opts = engine.resolve(defaults, overrides[id])
+	-- Un override roto (fps 241, tipo basura) se descarta en `resolve` y no
+	-- debe arrastrar el default del usuario: se repone lo que ya valía antes
+	-- del override y, si tampoco estaba, la base del plugin.
+	for key, value in pairs(defaults) do
+		if opts[key] == nil then
+			opts[key] = value
+		end
+	end
 	opts = engine.fill_base(opts)
 	opts.no_fullscreen_pause = nil
 	opts.fullscreen_pause_only_active = nil
@@ -1357,7 +1363,9 @@ end
 -- pide un lote corto (hasta 3 páginas, tope de ritmo) y el dedupe por id de
 -- `merge` deja la lista sin repetidos. El grid lo dispara al llegar al final.
 local function act_wallhaven_more(_req: any)
-	if source() ~= "wallhaven" or S.wallhaven.loading == true then
+	-- Un lote en curso (loading o página agendada) no se reinicia: el botón y
+	-- el final del grid pueden disparar varias veces.
+	if source() ~= "wallhaven" or S.wallhaven.loading == true or S.wallhaven.pending ~= nil or S.wallhaven.batch > 0 then
 		return
 	end
 	local pages = src_wh.batch_size(
