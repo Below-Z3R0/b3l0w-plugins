@@ -24,8 +24,8 @@ local playback = require("./lib/playback.luau")
 local src_engine = require("./lib/sources/engine.luau")
 local src_local = require("./lib/sources/local.luau")
 local src_wh = require("./lib/sources/wallhaven.luau")
-local thumbs = require("./lib/thumbs.luau")
 local thumbs_service = require("./lib/service/thumbs.luau")
+local wallhaven_service = require("./lib/service/wallhaven.luau")
 
 -- Mapa base→real que leen otros plugins desde el disco.
 local PANEL_ENTRY_FILE = "~/.local/state/noctalia/panel-entries.json"
@@ -48,9 +48,6 @@ local STATUS_MS = playback.STATUS_MS
 -- nada corriendo: `apply` es asíncrono y el primer `status` puede llegar antes.
 local STATUS_GRACE_MS = 4000
 
--- Tope de resultados de Wallhaven: el ajuste permite llegar a las ~2.400 que
--- devuelve la API para una búsqueda amplia.
-local WALLHAVEN_CAP = 1200
 local LOCAL_MAX = src_local.MAX_ITEMS
 
 type Proc = { id: string, output: string }
@@ -188,11 +185,6 @@ local function seed_wallhaven_filters()
 	if tonumber(guardados.page) then
 		S.wallhaven.page = math.max(1, math.floor(tonumber(guardados.page)))
 	end
-end
-
-local function wallhaven_cap(): number
-	local value = tonumber(S.state.wallhaven_max) or tonumber(setting("wallhaven_max", 1200)) or 1200
-	return math.max(24, math.min(2400, math.floor(value)))
 end
 
 local function sync_colors(): boolean
@@ -549,139 +541,21 @@ local function scan_engine(force: boolean)
 	end)
 end
 
--- Miniaturas de Wallhaven: la API no deja pedir varias y `ui.image` no carga
--- URLs, así que se bajan a disco. Se republica cada 4 para no re-renderizar
--- el panel por imagen.
-local function wallhaven_thumbs()
-	noctalia.runAsync("mkdir -p " .. quote(wallhaven_dir()), nil, 3000)
-	local pending = 0
-	for _, item in ipairs(S.wallhaven.items) do
-		if item.thumb == nil and type(item.thumb_url) == "string" then
-			local dest = wallhaven_dir() .. "/thumb-" .. item.id .. ".jpg"
-			if noctalia.fileExists(dest) then
-				item.thumb = dest
-			else
-				noctalia.download(item.thumb_url, dest, function(ok: boolean)
-					if ok then
-						item.thumb = dest
-						pending = pending + 1
-						if pending % 4 == 0 and source() == "wallhaven" then
-							publish_catalog()
-						end
-					end
-				end)
-			end
-		end
-	end
-	publish_catalog()
-end
-
-local function wallhaven_has_more(page: number): boolean
-	return src_wh.has_more(page, S.wallhaven.lastPage, #S.wallhaven.items, wallhaven_cap())
-end
-
--- Pide UNA página. `batch_left` es lo que resta del lote de `wallhaven_more`:
--- con más de una página por delante se agenda la siguiente; sin lote no se
--- encadena nada (buscar cuesta una sola request).
-local function wallhaven_fetch(page_override: number?, append: boolean?, batch_left: number?)
-	dbg("wallhaven-fetch", { page = tostring(page_override), append = tostring(append), batch = tostring(batch_left) })
-	noctalia.runAsync("mkdir -p " .. quote(wallhaven_dir()), nil, 3000)
-
-	-- Secuencia: un pedido viejo que vuelve tarde se descarta en vez de pisar
-	-- la búsqueda nueva (y sin bloquear el cambio de filtro).
-	S.wallhaven.seq = S.wallhaven.seq + 1
-	local seq = S.wallhaven.seq
-	local page = page_override or S.wallhaven.page
-	local filters = S.wallhaven.filters
-	local api_key = setting("wallhaven_api_key", "")
-	if type(api_key) ~= "string" then
-		api_key = ""
-	end
-
-	S.wallhaven.loading = true
-	src_wh.fetch(filters, page, api_key, function(items: { any }?, total: number, err: string?)
-		if seq ~= S.wallhaven.seq then
-			return
-		end
-		S.wallhaven.loading = false
-
-		if err or items == nil then
-			S.wallhaven.error = err or "búsqueda fallida"
-			S.wallhaven.batch = 0
-			publish_status()
-			-- Reintentar la misma página: la API corta por ritmo.
-			local tries = S.wallhaven.retries + 1
-			S.wallhaven.retries = tries
-			if tries <= 3 and source() == "wallhaven" then
-				S.wallhaven.pending = page
-				S.wallhaven.nextAt = now() + 4000 * tries
-			end
-			noctalia.log("[wallhaven] " .. tostring(err))
-			if source() == "wallhaven" then
-				S.items = S.wallhaven.items
-				publish_catalog()
-			end
-			return
-		end
-
-		S.wallhaven.error = nil
-		S.wallhaven.retries = 0
-		S.wallhaven.page = page
-		S.wallhaven.lastPage = src_wh.last_page(total, page, filters)
-
-		-- El total de páginas recién se conoce con la respuesta: se refleja en
-		-- el store sin publicarlo en cada página.
-		local published = S.state.wallhaven_filters
-		if published then
-			published.page = page
-			published.last_page = S.wallhaven.lastPage
-			if page % 5 == 0 or page >= S.wallhaven.lastPage then
-				publish_store()
-			end
-		end
-
-		if append and #S.wallhaven.items > 0 then
-			S.wallhaven.items = (src_wh.merge(S.wallhaven.items, items)) :: { any }
-		else
-			S.wallhaven.items = items
-		end
-
-		-- La rotación del seed trae ids nuevos en cada request: el dedupe por
-		-- id compensa los repetidos y el cupo cierra la lista.
-		S.wallhaven.hasMore = wallhaven_has_more(page)
-		if published then
-			published.has_more = S.wallhaven.hasMore
-		end
-		publish_status()
-
-		noctalia.log(string.format(
-			"[wallhaven] %d items, página %d/%d (%s/%s ord=%s q=%s)",
-			#S.wallhaven.items,
-			page,
-			S.wallhaven.lastPage,
-			tostring(filters.purity),
-			tostring(filters.categories),
-			tostring(filters.order or "desc"),
-			tostring(filters.query or "")
-		))
-
-		if source() == "wallhaven" then
-			S.items = S.wallhaven.items
-			publish_catalog()
-		end
-		wallhaven_thumbs()
-
-		-- Sin encadenado automático: buscar carga una página. El lote lo pide
-		-- el usuario desde el final de la grilla (`wallhaven_more`).
-		if source() == "wallhaven" and (batch_left or 0) > 1 and S.wallhaven.hasMore then
-			S.wallhaven.batch = (batch_left or 0) - 1
-			S.wallhaven.pending = page + 1
-		else
-			S.wallhaven.batch = 0
-			S.wallhaven.pending = nil
-		end
-	end)
-end
+-- Dominio Wallhaven (tope, miniaturas a disco, paginación y pedido de página).
+-- Los `act_*` de IPC quedan acá y llaman `wallhaven_svc.fetch/has_more/cap`.
+local wallhaven_svc = wallhaven_service.make({
+	S = S,
+	src_wh = src_wh,
+	setting = setting,
+	source = source,
+	now = now,
+	quote = quote,
+	dbg = dbg,
+	publish_catalog = publish_catalog,
+	publish_status = publish_status,
+	publish_store = publish_store,
+	wallhaven_dir = wallhaven_dir,
+})
 
 local function ensure_catalog(force: boolean)
 	local kind = source()
@@ -692,7 +566,7 @@ local function ensure_catalog(force: boolean)
 			-- cargaba nunca más.
 			if now() - S.wallhaven.at > 3000 then
 				S.wallhaven.at = now()
-				wallhaven_fetch()
+				wallhaven_svc.fetch()
 			end
 		elseif S.items ~= S.wallhaven.items then
 			-- Volver a wallhaven con resultados cargados: se republica lo que
@@ -1285,7 +1159,7 @@ local function act_set_wallhaven(req: any)
 	S.wallhaven.batch = 0
 	S.wallhaven.retries = 0
 	publish_status()
-	wallhaven_fetch(S.wallhaven.page, false)
+	wallhaven_svc.fetch(S.wallhaven.page, false)
 end
 
 -- La API rota el seed por request, así que "otra página" trae ids nuevos: se
@@ -1301,7 +1175,7 @@ local function act_wallhaven_more(_req: any)
 		S.wallhaven.page,
 		S.wallhaven.lastPage,
 		#S.wallhaven.items,
-		wallhaven_cap(),
+		wallhaven_svc.cap(),
 		src_wh.BATCH_PAGES
 	)
 	if pages <= 0 then
@@ -1314,7 +1188,7 @@ local function act_wallhaven_more(_req: any)
 	end
 	S.wallhaven.pending = nil
 	S.wallhaven.nextAt = now()
-	wallhaven_fetch(S.wallhaven.page + 1, true, pages)
+	wallhaven_svc.fetch(S.wallhaven.page + 1, true, pages)
 end
 
 local function act_property(req: any, clear: boolean)
@@ -1423,7 +1297,7 @@ local function act_report()
 			.. " | carrusel: " .. tostring(S.state.view.carousel.w) .. "x" .. tostring(S.state.view.carousel.h)
 			.. " | grilla: " .. tostring(S.state.view.grid.w) .. "x" .. tostring(S.state.view.grid.h),
 		"wallhaven: página " .. tostring(S.wallhaven.page) .. "/" .. tostring(S.wallhaven.lastPage)
-			.. " | items " .. tostring(#S.wallhaven.items) .. " | tope " .. tostring(wallhaven_cap())
+			.. " | items " .. tostring(#S.wallhaven.items) .. " | tope " .. tostring(wallhaven_svc.cap())
 			.. " | has_more " .. tostring(S.wallhaven.hasMore == true)
 			.. " | error " .. tostring(S.wallhaven.error),
 		"status: id=" .. tostring(S.status.id) .. " output=" .. tostring(S.status.output)
@@ -1574,7 +1448,7 @@ local ACTIONS: { [string]: (any) -> () } = {
 		S.wallhaven.items = {}
 		S.wallhaven.page = 1
 		S.wallhaven.pending = nil
-		wallhaven_fetch(1, false)
+		wallhaven_svc.fetch(1, false)
 	end,
 	set_debug = function(req)
 		S.state.debug = req.enabled ~= false
@@ -1707,7 +1581,7 @@ function update()
 		local next_page = S.wallhaven.pending
 		S.wallhaven.nextAt = now()
 		S.wallhaven.pending = nil
-		wallhaven_fetch(next_page, true, S.wallhaven.batch)
+		wallhaven_svc.fetch(next_page, true, S.wallhaven.batch)
 	end
 
 	cycle_tick()
