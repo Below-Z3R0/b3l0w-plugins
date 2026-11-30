@@ -182,6 +182,8 @@
   "desktop.build_hint": "The build runs on the daemon host: the context path is read there.",
   "desktop.disk_title": "Disk usage",
   "desktop.disk_reclaimable": "Reclaimable",
+  "desktop.disk_type": "Type",
+  "desktop.disk_active": "Active",
   "desktop.prune_containers": "Containers",
   "desktop.prune_images": "Images",
   "desktop.prune_volumes": "Volumes",
