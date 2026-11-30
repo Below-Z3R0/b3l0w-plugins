@@ -133,6 +133,21 @@ function M.maxCard(slots: number, gap: number): number
 	return M.maxCellIn(M.MAX_W, slots, gap)
 end
 
+-- Celda más ancha que la grilla puede dibujar en un panel de `width`: el mismo
+-- reparto de `grid.cellWidths` con el piso de columnas, contando su relleno
+-- propio (`GRID_PAD_H`) y el gap entre celdas. Es el tope honesto de su slider:
+-- elegirlo da exactamente esa celda, no una 4 px más ancha.
+function M.gridCellIn(width: number, gap: number, grid_pad: number): number
+	local step = if gap ~= gap then 0 else math.max(0, gap)
+	local pad = if grid_pad ~= grid_pad then 0 else math.max(0, grid_pad)
+	local inner = width - 2 * M.PAD_H - 2 * pad
+	local usable = math.max(1, inner - (M.COLUMNS_MIN - 1) * step)
+	-- Mismo reparto del resto que la grilla: la primera celda se lleva el +1 px.
+	local base = math.max(1, math.floor(usable / M.COLUMNS_MIN))
+	local extra = math.max(0, usable - base * M.COLUMNS_MIN)
+	return base + (if extra > 0 then 1 else 0)
+end
+
 -- Alto de tarjeta. `fixed` (h configurado por el usuario) manda SIEMPRE que sea
 -- un alto usable, acotado al rango del control (`CARD_MIN_H`..`CARD_MAX_H`: el
 -- store acepta h hasta 900, pero una tarjeta más alta que 420 no entra en el

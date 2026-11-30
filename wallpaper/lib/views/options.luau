@@ -4,6 +4,7 @@
 -- de GPU (bloqueados, medición y reporte).
 
 local properties = require("./properties.luau")
+local grid = require("./grid.luau")
 
 local M = {}
 -- Viewport del scroll de Opciones. El manifiesto da `max_height = 920` a los
@@ -432,12 +433,11 @@ local function layout_block(ctx: any, mode: string, with_progress: boolean): { a
 	local w = tonumber(conf.w) or 0
 	local h = tonumber(conf.h) or 0
 	local minimal = conf.layout == "minimal"
-	local content = ctx.width - 2 * ctx.size.PAD_H - ctx.size.CROP
 	-- El tope del ancho de tarjeta es el que entra en el panel ABIERTO (no en el
-	-- máximo del manifiesto) y en la grilla el de su piso de columnas.
+	-- máximo del manifiesto) y, en la grilla, la celda real con su relleno y gap.
 	local max_w = if mode == "carousel"
 		then ctx.size.maxCellIn(ctx.width, tonumber(conf.slots) or 5, ctx.spacing())
-		else math.floor(content / ctx.size.COLUMNS_MIN)
+		else ctx.size.gridCellIn(ctx.width, grid.GAP, grid.GRID_PAD_H)
 	local rows: { any } = {
 		ui.row({ align = "center", gap = ctx.tokens.space.md }, {
 			ui.glyph({ name = if mode == "carousel" then "gallery-horizontal" else "layout-grid", size = ctx.tokens.icon.md, color = ctx.theme.accent() }),
