@@ -268,6 +268,61 @@ check(scroll.props.flexGrow == 1 and scroll.props.height == nil, "flotante: scro
 check(geometry().mode == "float", "geometry: modo float")
 TEST.reset()
 
+-- ── Alto de tarjeta: una sola fórmula para las dos vistas ─────────────
+
+-- Con la misma `h` el carrusel y la grilla miden lo mismo, también en minimal
+-- (el fixed del usuario manda y no se recorta a MINIMAL_AUTO_H).
+local function alto_carrusel(h: number, layout: string): number
+	TEST.reset()
+	TEST.store.view.mode = "carousel"
+	TEST.store.view.carousel.layout = layout
+	TEST.store.view.carousel.h = h
+	abrir("compact", 1500, "panel")
+	local celda = buscar("column", function(node)
+		return node.props.key == "w1" and type(node.props.height) == "number"
+	end)
+	return if celda then celda.props.height else -1
+end
+
+local function alto_grid(h: number, layout: string): number
+	TEST.reset()
+	TEST.store.view.mode = "grid"
+	TEST.store.view.grid.layout = layout
+	TEST.store.view.grid.h = h
+	abrir("compact", 1500, "panel")
+	local marco = buscar("column", function(node)
+		return node.props.key == "w1/f"
+	end)
+	if marco == nil then
+		return -1
+	end
+	local imagen = nil
+	for _, child in ipairs(marco.children or {}) do
+		if child.__name == "image" then
+			imagen = child
+		end
+	end
+	if imagen == nil then
+		return -1
+	end
+	-- El marco descuenta su padding y el borde: el alto de la celda se reconstruye.
+	local inset = 2 * 3 + 2 * (tonumber(marco.props.borderWidth) or 1)
+	return imagen.props.height + inset
+end
+
+local car420 = alto_carrusel(420, "minimal")
+local grid420 = alto_grid(420, "minimal")
+check(car420 == 420, "alto: carrusel minimal respeta h=420")
+check(grid420 == car420, "alto: grilla y carrusel miden igual con la misma h en minimal")
+check(car420 > size.MINIMAL_AUTO_H, "alto: el fixed no se recorta al tope del auto")
+check(alto_carrusel(420, "full") == 420, "alto: carrusel full respeta h=420")
+check(alto_grid(420, "full") == 420, "alto: grilla full respeta h=420")
+check(alto_carrusel(60, "minimal") == 60, "alto: carrusel minimal respeta h=60")
+check(alto_grid(60, "minimal") == 60, "alto: grilla minimal respeta h=60")
+-- Sin fixed, el auto minimal sigue recortado a 140.
+check(alto_carrusel(0, "minimal") == size.MINIMAL_AUTO_H, "alto: sin h, minimal usa el auto recortado")
+TEST.reset()
+
 -- ── Selección y ciclo ──────────────────────────────────────────────────
 
 abrir("compact", 1500, "panel")

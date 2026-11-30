@@ -20,10 +20,10 @@ local function eq(actual: any, expected: any, label: string)
 	end
 end
 
--- Ancho interior que la grilla reparte: padding del panel + padding de la
--- grilla a cada lado.
+-- Ancho interior que la grilla reparte: padding del panel (una sola fuente:
+-- panel_size) + el relleno propio de la grilla.
 local function inner(width: number): number
-	return width - 2 * 16 - 2 * 8
+	return width - 2 * size.PAD_H - 2 * grid.GRID_PAD_H
 end
 
 local function suma(widths: { number }, gap: number): number
@@ -77,6 +77,14 @@ eq(widths[1] - widths[6] <= 1 and widths[1] - widths[6] >= 0, true, "resto repar
 
 -- Gap 0 también cierra.
 eq(suma(grid.cellWidths(4, 1000, 0), 0), inner(1000), "gap 0: la fila llena el ancho")
+
+-- ── cromo y alto: una sola fuente con panel_size ───────────────────────
+
+eq(grid.GRID_PAD_H, 8, "grid: relleno propio declarado")
+eq(grid.COLUMNS_MIN, size.COLUMNS_MIN, "grid: piso de columnas desde panel_size")
+eq(grid.cardHeight, nil, "grid: sin fórmula de alto propia (delega en panel_size)")
+-- El interior se reparte con el padding del panel, no con un 16 local.
+eq(suma(grid.cellWidths(2, 1000, 0), 0), 1000 - 2 * size.PAD_H - 2 * grid.GRID_PAD_H, "grid: usa el padding del panel")
 
 -- ── geometry: override manual ──────────────────────────────────────────
 
