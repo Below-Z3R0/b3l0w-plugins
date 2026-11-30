@@ -14,19 +14,18 @@ local cli = require("../cli.luau")
 
 local M = {}
 
--- Orden de los flags estables: dos búsquedas iguales dan el mismo argv.
-local STRING_FLAGS: { { key: string, flag: string } } = {
-	{ key = "query", flag = "--query" },
-	{ key = "purity", flag = "--purity" },
-	{ key = "categories", flag = "--categories" },
-	{ key = "sorting", flag = "--sorting" },
-	{ key = "order", flag = "--order" },
-	{ key = "res", flag = "--res" },
-	{ key = "resmode", flag = "--resmode" },
-	{ key = "ratios", flag = "--ratios" },
+-- Claves de filtro que viajan al backend. La tabla de flags vive en
+-- `lib/cli.luau` (una sola definición, F3a-11).
+local FILTER_KEYS: { string } = {
+	"query",
+	"purity",
+	"categories",
+	"sorting",
+	"order",
+	"res",
+	"resmode",
+	"ratios",
 }
-
-M.STRING_FLAGS = STRING_FLAGS
 
 local function finite_page(value: any): number
 	local n = tonumber(value)
@@ -59,24 +58,23 @@ function M.last_page(raw: any, page: any, filters: any): number
 	return last
 end
 
--- Argumentos de `we wallhaven search`. La key es opcional; sin ella la API
--- sólo devuelve SFW.
-function M.args(filters: any, page: any, api_key: string?): { string }
+-- Opciones de `we wallhaven search`, con la página ya traducida a la de la
+-- API. La key es opcional; sin ella la API sólo devuelve SFW.
+function M.opts(filters: any, page: any, api_key: string?): any
 	local f = type(filters) == "table" and filters or {}
-	local args: { string } = { "wallhaven", "search", "--page", tostring(M.api_page(page, f)) }
-	for _, field in ipairs(STRING_FLAGS) do
-		local value = f[field.key]
-		if type(value) == "string" and value ~= "" then
-			args[#args + 1] = field.flag
-			args[#args + 1] = value
-		end
+	local opts: any = { page = M.api_page(page, f) }
+	for _, key in ipairs(FILTER_KEYS) do
+		opts[key] = f[key]
 	end
 	if type(api_key) == "string" and api_key ~= "" then
-		args[#args + 1] = "--api-key"
-		args[#args + 1] = api_key
+		opts.api_key = api_key
 	end
-	args[#args + 1] = "--json"
-	return args
+	return opts
+end
+
+-- Argumentos completos (los arma cli, que es dueño de la tabla de flags).
+function M.args(filters: any, page: any, api_key: string?): { string }
+	return cli.wallhaven_args(M.opts(filters, page, api_key))
 end
 
 -- La respuesta puede venir tal cual la API (`{ data, meta }`) o ya aplanada
@@ -197,7 +195,7 @@ end
 
 -- `we wallhaven search`. Devuelve (items, last_page, nil) o (nil, nil, error).
 function M.fetch(filters: any, page: any, api_key: string?, cb: (items: { any }?, last_page: number, err: string?) -> ()): ()
-	cli.we(M.args(filters, page, api_key), function(decoded: any, err: string?)
+	cli.wallhaven(M.opts(filters, page, api_key), function(decoded: any, err: string?)
 		if err then
 			cb(nil, 0, err)
 			return

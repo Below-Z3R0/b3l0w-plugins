@@ -169,14 +169,23 @@ function M.status(cb: (any, string?) -> ()): ()
 	M.we({ "status", "--json" }, cb)
 end
 
--- Filtros que el store persiste (query, purity, categories, sorting) y el flag
--- que entiende el backend para cada uno.
+-- Filtros que el store persiste y el flag que entiende el backend para cada
+-- uno. Es la ÚNICA tabla de flags de la búsqueda: `lib/sources/wallhaven`
+-- arma las opciones y llama acá, así no hay dos listas que se desincronicen
+-- (F3a-11).
 local WALLHAVEN_FLAGS: { { key: string, flag: string } } = {
 	{ key = "page", flag = "--page" },
 	{ key = "query", flag = "--query" },
 	{ key = "purity", flag = "--purity" },
 	{ key = "categories", flag = "--categories" },
 	{ key = "sorting", flag = "--sorting" },
+	{ key = "order", flag = "--order" },
+	{ key = "res", flag = "--res" },
+	{ key = "resmode", flag = "--resmode" },
+	{ key = "ratios", flag = "--ratios" },
+	-- La key viaja por argv (visible en `ps`); el CLI también acepta
+	-- WALLHAVEN_API_KEY cuando el host permita pasar entorno.
+	{ key = "api_key", flag = "--api-key" },
 }
 
 -- Una página es un entero >= 1. NaN o infinito no son páginas: el estado los
@@ -190,10 +199,10 @@ local function page_arg(value: any): string
 	return tostring(math.max(1, math.floor(number)))
 end
 
--- `wallhaven search`: opts = { query, page, purity, categories, sorting, extra }.
--- `extra` son flags crudos que se agregan tal cual (resolución, ratios) cuando
--- el backend los sume, sin recompilar el plugin.
-function M.wallhaven(opts: any, cb: (any, string?) -> ()): ()
+-- Argumentos de `wallhaven search`: opts = { query, page, purity, categories,
+-- sorting, order, res, resmode, ratios, api_key, extra }.
+-- `extra` son flags crudos que se agregan tal cual, sin recompilar el plugin.
+function M.wallhaven_args(opts: any): { string }
 	local args: { string } = { "wallhaven", "search" }
 	local source = type(opts) == "table" and opts or {}
 	for _, field in ipairs(WALLHAVEN_FLAGS) do
@@ -221,7 +230,11 @@ function M.wallhaven(opts: any, cb: (any, string?) -> ()): ()
 		end
 	end
 	args[#args + 1] = "--json"
-	M.we(args, cb)
+	return args
+end
+
+function M.wallhaven(opts: any, cb: (any, string?) -> ()): ()
+	M.we(M.wallhaven_args(opts), cb)
 end
 
 return M

@@ -173,7 +173,9 @@ eq(added, 1, "wallhaven.merge cuenta las nuevas")
 eq(merged[3].id, "c", "wallhaven.merge conserva el orden")
 
 local wh_items, wh_total, wh_err = nil, 0, "sin llamar"
-cli.we = function(args, cb)
+local wh_opts = nil
+cli.wallhaven = function(opts, cb)
+	wh_opts = opts
 	cb({ data = { { id = "z", path = "https://w/z.jpg" } }, meta = { last_page = 7 } }, nil)
 end
 sources_wh.fetch({ sorting = "date_added" }, 1, "K", function(items, total_pages, err)
@@ -184,8 +186,10 @@ end)
 eq(#wh_items, 1, "wallhaven.fetch normaliza")
 eq(wh_total, 7, "wallhaven.fetch devuelve total crudo")
 eq(wh_err, nil, "wallhaven.fetch sin error")
+eq(wh_opts.page, 1, "wallhaven.fetch manda la pagina de la API")
+eq(wh_opts.api_key, "K", "wallhaven.fetch manda la key como opcion")
 
-cli.we = function(args, cb)
+cli.wallhaven = function(opts, cb)
 	cb(nil, "exit 2: rate limit")
 end
 sources_wh.fetch({}, 1, nil, function(items, total_pages, err)
