@@ -44,6 +44,18 @@ service nuevo: `plugin.toml` y `service.luau` no se tocan en F2.
 | F2-10 | BAJA | cerrado (7b28552) | `tests/pure.sh:63` | `casos=(store panel_size cli)`: no hay caso para `tokens`, `theme`, `prefs`, `layout` ni `ui`. | Los dos defectos de tema (F2-03 y F2-04) y el mapeo de densidad (F2-05) pasaron sin que nada los mirara; el design system es la única capa nueva con cero cobertura. | Agregar `tema` y `prefs` al preludio con un stub de `noctalia.getColor`/`getConfig` (son puros fuera del global). |
 | F2-11 | INFO | cerrado (99cbe27) | `tests/panel_size_spec.luau:107` | `ok(odd_c > 0, "carousel: celda positiva con panel no alineado")` — el valor real es 254 (`carousel(5, 8, 0, 1350)`). | La única aserción de ese caso es casi vacía: pasaría igual con una celda de 1 px o con la fórmula rota en cualquier punto por encima de 80. | `eq(odd_c, 254, ...)`. |
 
+### Bordes de la review-loop 2 · `store`, `panel_size`, `cli`, `ui`
+
+Segunda pasada del tester (contexto cero). Cada fila nació de un spec que fallaba en rojo; el
+arreglo va en producción y el spec que lo reproduce quedó intacto.
+
+| ID | Sev | Estado | archivo:línea | Escenario reproducible | Impacto | Fix |
+|---|---|---|---|---|---|---|
+| edge-store-1 | BAJA | cerrado (ef7d814) | `lib/store.luau:415` | `store.migrate({ wallhaven_filters = { max = 0/0 } })` deja `max = NaN` (igual con `page = 1/0`): el saneo de filtros sólo mira `type(...) == "number"`. | `save()` escribe un `state.json` con NaN/Infinity que JSON no admite y no vuelve a leerse igual; el valor viaja al backend como `--page nan`. | Usar el mismo `asNumber` finito que el resto de la migración. |
+| edge-size-1 | BAJA | cerrado (432969a) | `lib/panel_size.luau:73` (y `:77`, `:91`) | `size.maxCellIn(1500, 0, 8)` → `inf`; `maxCard(0, 8)` → `inf`; `carousel(0, 8, 0, 1200)` → `(1200, inf)`. | `available / slots` sin guarda: `panel.luau:925` pasa `carouselSlots()` y un `slots` 0 pone el ancho de tarjeta en infinito. | Sin conteo usable (0, negativo o no finito) devolver la celda mínima de 80 px; el resto de la cuenta queda igual. |
+| edge-cli-1 | BAJA | cerrado (ed493c7) | `lib/cli.luau:193-196` | `cli.wallhaven({ page = 0/0 })` arma `--page nan` (ídem `inf`). | El backend recibe una página imposible y la búsqueda falla sin causa visible; encadenado con edge-store-1 el valor llega desde el propio `state.json`. | `page` se normaliza a entero finito `>= 1`; los demás numéricos no finitos se omiten. |
+| edge-ui-1 | BAJA | cerrado (9a3bc39) | `lib/ui.luau:74` | Con `noctalia.getSetting` ausente (host viejo) `ui.closeAction()` propaga el error y tumba la cabecera. | Un host sin ese ajuste rompe el render completo. `theme` y `prefs` ya envuelven sus lecturas del host. | `pcall` alrededor de `getSetting`: sin ajuste vale el default (botón visible). |
+
 ### Ejes revisados sin hallazgos
 
 - **store, contrato con `75abdee`**: comparación diferencial automatizada (viejo vs nuevo, mismo `engine`,
