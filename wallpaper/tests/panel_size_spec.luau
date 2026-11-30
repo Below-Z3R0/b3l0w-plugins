@@ -153,6 +153,8 @@ eq(size.cardHeight(268, 40, true), 40, "alto: fixed en el piso se respeta")
 eq(size.cardHeight(268, 0, true), 140, "alto: auto minimal recortado a 140")
 eq(size.cardHeight(800, 0, true), 140, "alto: auto ancho en minimal también recorta")
 eq(size.cardHeight(268, 0, false), 150, "alto: auto full = 9:16 del ancho")
+eq(size.cardHeight(48, 0, false), size.CARD_MIN_H, "alto: el auto no baja del piso")
+eq(size.cardHeight(1, 0, false), size.CARD_MIN_H, "alto: ancho degenerado cae al piso")
 eq(size.cardHeight(800, 0, false), 450, "alto: auto full escala con el ancho")
 eq(size.cardHeight(100, 39, true), 56, "alto: 39 no es fixed, cae al auto")
 

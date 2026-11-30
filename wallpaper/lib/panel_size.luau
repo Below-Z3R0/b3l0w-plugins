@@ -152,7 +152,7 @@ function M.cardHeight(width: number, fixed: number, minimal: boolean): number
 	if fixed >= M.CARD_MIN_H then
 		return math.min(fixed, M.CARD_MAX_H)
 	end
-	local auto = math.floor(math.max(1, width) * M.CARD_RATIO)
+	local auto = math.max(M.CARD_MIN_H, math.floor(math.max(1, width) * M.CARD_RATIO))
 	if minimal then
 		return math.min(auto, M.MINIMAL_AUTO_H)
 	end

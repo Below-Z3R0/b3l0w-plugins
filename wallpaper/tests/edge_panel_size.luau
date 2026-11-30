@@ -235,7 +235,11 @@ eq(size.cardHeight(268, 0 / 0, false), 150, "cardHeight: NaN en full da el 9:16"
 eq(size.cardHeight(268, 421, true), 420, "cardHeight: 421 se acota al tope")
 eq(size.cardHeight(268, 2000, true), 420, "cardHeight: fixed absurdo se acota en minimal")
 eq(size.cardHeight(268, 900, false), 420, "cardHeight: h viejo de 900 se acota")
-eq(size.cardHeight(0, 0, false), 0, "cardHeight: ancho 0 no inventa alto")
+-- El piso de 40 vive en la fórmula: una celda angosta no deja la tarjeta en 27/0
+-- (el carrusel y la grilla dibujaban distinto con el piso sólo en la vista).
+eq(size.cardHeight(48, 0, false), 40, "cardHeight: celda de 48 no baja del piso")
+eq(size.cardHeight(1, 0, false), 40, "cardHeight: ancho 1 cae al piso de 40")
+eq(size.cardHeight(0, 0, false), 40, "cardHeight: ancho 0 cae al piso de 40")
 
 if #fallas > 0 then
 	for _, falla in ipairs(fallas) do
