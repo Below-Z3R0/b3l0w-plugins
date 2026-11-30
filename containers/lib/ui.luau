@@ -1,0 +1,147 @@
+--!strict
+-- Primitivas visuales compartidas por el panel compacto y el desktop.
+--
+-- Sólo describe árboles `ui.*` con roles de `theme.*`: no conoce el estado
+-- del plugin, no lanza procesos y no decide secciones. Las dos pantallas
+-- dibujan igual porque salen del mismo lugar.
+--
+-- `ui.box` es hoja (no reconcilia hijos) y el `width` de un label lo
+-- descarta el host: por eso las columnas van en un flex con `width` y los
+-- chips son `row`, no `box`.
+
+local layout = require("./layout.luau")
+local theme = require("./theme.luau")
+
+local T = noctalia.tr
+
+local M: any = {}
+
+-- ── estado ─────────────────────────────────────────────────────────────
+
+function M.stateColor(estado: string): string
+	if estado == "running" then
+		return theme.ok()
+	elseif estado == "paused" then
+		return theme.warn()
+	end
+	return theme.dim()
+end
+
+-- Chip de texto. `onClick` lo vuelve clickeable (puertos, filtros).
+function M.chip(texto: string, color: string, onClick: any?): any
+	return ui.row({
+		fill = theme.chip(),
+		radius = 6,
+		paddingH = 6,
+		paddingV = 2,
+		align = "center",
+		onClick = onClick,
+		tooltip = if onClick ~= nil then texto else nil,
+	}, {
+		ui.label({ text = layout.ellipsis(texto, 50), fontSize = 11, color = color }),
+	})
+end
+
+-- ── controles ──────────────────────────────────────────────────────────
+
+function M.iconButton(glyph: string, tooltip: string, enabled: boolean, onClick: () -> ()): any
+	return ui.button({
+		glyph = glyph,
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = tooltip,
+		enabled = enabled,
+		onClick = onClick,
+	})
+end
+
+-- ── columnas ───────────────────────────────────────────────────────────
+
+-- Una celda de ancho fijo: el `width` va en el flex, no en el label.
+function M.celda(texto: any, ancho: number, props: any): any
+	return ui.column(layout.colProps(ancho), { ui.label(layout.celdaProps(texto, props)) })
+end
+
+-- ── bloques ────────────────────────────────────────────────────────────
+
+-- Barra con porcentaje (CPU, memoria, uso de disco).
+function M.usageBar(etiqueta: string, valor: number, detalle: string, color: string): any
+	return ui.column({ gap = 2, flexGrow = 1, minWidth = 0 }, {
+		ui.row({ gap = 6, align = "stretch", justify = "space_between" }, {
+			ui.label(layout.text(etiqueta, { fontSize = 11, color = theme.muted() })),
+			ui.label(layout.text(detalle, { fontSize = 11, color = color })),
+		}),
+		ui.progress({ progress = math.min(1, math.max(0, valor)), height = 6, radius = 3, fill = color }),
+	})
+end
+
+-- Tarjeta de métrica: el ancho lo reparte el flexGrow del padre.
+-- `detalle` acepta un string o una lista de líneas.
+function M.metricCard(etiqueta: string, valor: string, detalle: any, color: string): any
+	local hijos: { any } = {
+		ui.label(layout.text(valor, { fontSize = 22, fontWeight = "bold", color = color })),
+		ui.label(layout.text(etiqueta, { fontSize = 12, color = theme.muted() })),
+	}
+	for _, parte in ipairs(if type(detalle) == "table" then detalle else { detalle }) do
+		table.insert(hijos, ui.label(layout.text(tostring(parte), { fontSize = 10, color = theme.muted() })))
+	end
+	return ui.column({
+		flexGrow = 1,
+		minWidth = 0,
+		gap = 1,
+		padding = 12,
+		radius = 10,
+		fill = theme.raised(),
+	}, hijos)
+end
+
+function M.emptyState(texto: string): any
+	return ui.column({ padding = 20, align = "stretch", gap = 4 }, {
+		ui.label({ text = texto, fontSize = 13, color = theme.muted() }),
+	})
+end
+
+function M.sectionTitle(titulo: string): any
+	return ui.row({ gap = 10, align = "stretch" }, {
+		ui.label({ text = titulo, fontSize = 15, fontWeight = "semibold" }),
+	})
+end
+
+-- ── paginación ─────────────────────────────────────────────────────────
+
+-- El pie no conoce el estado de la pantalla: recibe la página y devuelve la
+-- elegida por callback. `key` es la clave i18n ("panel.page_of" o
+-- "desktop.page_of"), así cada panel conserva su texto.
+function M.pageFooter(key: string, page: number, pages: number, total: number, onPage: (number) -> ()): any
+	local actual = math.max(1, math.min(page, pages))
+	return ui.row({ width = "fill", gap = 8, padding = 2, align = "center" }, {
+		ui.label({
+			text = T(key, { page = tostring(actual), pages = tostring(pages), total = tostring(total) }),
+			flexGrow = 1,
+			fontSize = 11,
+			color = theme.dim(),
+		}),
+		ui.row({ gap = 8, align = "stretch" }, {
+			ui.button({
+				glyph = "chevron-left",
+				controlSize = "sm",
+				variant = "ghost",
+				enabled = actual > 1,
+				onClick = function()
+					onPage(math.max(1, actual - 1))
+				end,
+			}),
+			ui.button({
+				glyph = "chevron-right",
+				controlSize = "sm",
+				variant = "ghost",
+				enabled = actual < pages,
+				onClick = function()
+					onPage(math.min(pages, actual + 1))
+				end,
+			}),
+		}),
+	})
+end
+
+return M
