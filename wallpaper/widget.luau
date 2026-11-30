@@ -198,7 +198,10 @@ function onScroll(axis: any, steps: any, startsGesture: any): ()
 end
 
 noctalia.state.watch(keys.status, paint)
--- El favorito vive en el store: sin esto el ★ del tooltip no aparecía hasta el
--- próximo cambio de wallpaper.
-noctalia.state.watch(keys.store, paint)
+-- El favorito vive en el store, pero el VALOR del watcher es la tienda, no el
+-- status: si entra como `status` la barra se repinta como idle y borra el
+-- título hasta el próximo `wes_status`. Se repinta leyendo el status fresco.
+noctalia.state.watch(keys.store, function()
+	paint()
+end)
 paint()
