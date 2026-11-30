@@ -162,6 +162,7 @@ PY
 	inlina grid "$raiz/lib/views/grid.luau"
 	inlina wallhaven "$raiz/lib/views/wallhaven.luau"
 	inlina options "$raiz/lib/views/options.luau"
+	inlina chrome "$raiz/lib/screen/chrome.luau"
 	inlina page "$raiz/lib/layout.luau"
 	inlina screen "$raiz/lib/screen.luau"
 	# El widget real: define onClick/onRightClick/onMiddleClick/onScroll como
