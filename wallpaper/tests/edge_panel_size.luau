@@ -229,9 +229,12 @@ end
 eq(size.cardHeight(268, 0 / 0, true), size.MINIMAL_AUTO_H, "cardHeight: NaN en minimal da el tope del auto")
 eq(size.cardHeight(268, 0 / 0, false), 150, "cardHeight: NaN en full da el 9:16")
 
--- El fixed no tiene tope superior: la decisión de rango es del control, no de
--- la fórmula (si no, el slider volvería a mentir).
-eq(size.cardHeight(268, 2000, true), 2000, "cardHeight: fixed absurdo se respeta en minimal")
+-- El fixed se acota al rango del control: el store acepta h hasta 900, pero una
+-- tarjeta de 600/900 px no entra en un panel de max_height 920 y el slider no
+-- puede representarla. El tope vive en la fórmula, no en el store.
+eq(size.cardHeight(268, 421, true), 420, "cardHeight: 421 se acota al tope")
+eq(size.cardHeight(268, 2000, true), 420, "cardHeight: fixed absurdo se acota en minimal")
+eq(size.cardHeight(268, 900, false), 420, "cardHeight: h viejo de 900 se acota")
 eq(size.cardHeight(0, 0, false), 0, "cardHeight: ancho 0 no inventa alto")
 
 if #fallas > 0 then
