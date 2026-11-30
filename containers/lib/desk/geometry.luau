@@ -55,10 +55,57 @@ function M.measure()
 		ancho = math.floor(ancho / escala)
 		alto = math.floor(alto / escala)
 	end
-	-- El panel `fill` no cubre el monitor entero: el shell deja un margen
-	-- (~12 px por lado). Se descuenta para que las tarjetas no toquen el borde.
-	M.PANEL_W = math.max(320, ancho - M.MARGEN)
-	M.PANEL_H = math.max(240, alto - M.MARGEN)
+	-- El host no da el panel en el output entero: lo coloca en el espacio que
+	-- dejan las barras que reservan lugar (`bar.<nombre>.reserve_space`) y le
+	-- suma un margen de ventana flotante. Con una barra arriba o a la
+	-- izquierda, el panel es más chico que el monitor: sin descontarlo el pie
+	-- terminaba debajo del borde (visto en la sesión real y en la headless,
+	-- donde la barra de arriba mide 34).
+	local izq, der, arr, aba = 0, 0, 0, 0
+	local okOrden, orden = pcall(function()
+		return noctalia.getSetting("bar.order")
+	end)
+	local nombres: { any } = {}
+	if okOrden and type(orden) == "table" then
+		-- TOML entrega el array 0-based; se aceptan las dos formas.
+		for i = 0, #orden do
+			nombres[#nombres + 1] = orden[i]
+		end
+		if #nombres == 0 then
+			for _, n in ipairs(orden) do
+				nombres[#nombres + 1] = n
+			end
+		end
+	end
+	for _, nombre in ipairs(nombres) do
+		local prefijo = "bar." .. tostring(nombre) .. "."
+		local okA, activa = pcall(function()
+			return noctalia.getSetting(prefijo .. "enabled")
+		end)
+		local okR, reserva = pcall(function()
+			return noctalia.getSetting(prefijo .. "reserve_space")
+		end)
+		local okT, grosor = pcall(function()
+			return tonumber(noctalia.getSetting(prefijo .. "thickness"))
+		end)
+		local okP, pos = pcall(function()
+			return noctalia.getSetting(prefijo .. "position")
+		end)
+		if (not okA or activa ~= false) and (not okR or reserva ~= false) and okT and grosor and grosor > 0 then
+			local donde = tostring(okP and pos or "")
+			if donde == "left" then
+				izq = izq + grosor
+			elseif donde == "right" then
+				der = der + grosor
+			elseif donde == "top" then
+				arr = arr + grosor
+			elseif donde == "bottom" then
+				aba = aba + grosor
+			end
+		end
+	end
+	M.PANEL_W = math.max(320, ancho - M.MARGEN - izq - der)
+	M.PANEL_H = math.max(240, alto - M.MARGEN - arr - aba)
 	M.CONTENT_H = math.max(240, M.PANEL_H - M.TOPBAR_H - M.BODY_PAD * 2)
 	M.CARD_W = math.max(150, math.floor((M.PANEL_W - M.SIDEBAR_W - M.BODY_PAD * 2 - 8 - M.CONTENT_PAD * 2 - M.CARD_GAP * 4) / 5))
 end
