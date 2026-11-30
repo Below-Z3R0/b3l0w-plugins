@@ -134,9 +134,10 @@ function M.maxCard(slots: number, gap: number): number
 end
 
 -- Alto de tarjeta. `fixed` (h configurado por el usuario) manda SIEMPRE que sea
--- un alto usable; el recorte a `MINIMAL_AUTO_H` es sólo del alto automático
--- (9:16 del ancho), donde el panel encoge en vez de crecer al máximo del
--- manifiesto. `CARD_MIN_H`/`CARD_MAX_H` son el rango del control de Opciones.
+-- un alto usable, acotado al rango del control (`CARD_MIN_H`..`CARD_MAX_H`: el
+-- store acepta h hasta 900, pero una tarjeta más alta que 420 no entra en el
+-- panel). El recorte a `MINIMAL_AUTO_H` es sólo del alto automático (9:16 del
+-- ancho), donde el panel encoge en vez de crecer al máximo del manifiesto.
 M.CARD_MIN_H = 40
 M.CARD_MAX_H = 420
 M.CARD_RATIO = 9 / 16
@@ -146,7 +147,7 @@ M.COLUMNS_MIN = 2
 
 function M.cardHeight(width: number, fixed: number, minimal: boolean): number
 	if fixed >= M.CARD_MIN_H then
-		return fixed
+		return math.min(fixed, M.CARD_MAX_H)
 	end
 	local auto = math.floor(math.max(1, width) * M.CARD_RATIO)
 	if minimal then

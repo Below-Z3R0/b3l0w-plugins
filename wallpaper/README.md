@@ -140,7 +140,8 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
   `show_header = true`; por defecto queda una fila con fuente, toolbar e iconos, el footer pierde
   el ancho redundante y el vacío mide `tokens.layout.empty` (180 px).
 - **Una sola fórmula de alto.** `panel_size.cardHeight` es la única fuente: si el usuario fija
-  `h` (`CARD_MIN_H` 40..`CARD_MAX_H` 420) se respeta **siempre**, también en minimal; el recorte a
+  `h`, se respeta **siempre**, también en minimal, acotado al rango del control
+  (`CARD_MIN_H` 40..`CARD_MAX_H` 420, aunque el store acepte hasta 900); el recorte a
   `MINIMAL_AUTO_H` (140) aplica sólo al alto automático (9:16 del ancho). La grilla y el carrusel
   miden lo mismo con la misma `h`, y el tope del slider de ancho es `maxCellIn` del panel abierto.
 - **Grilla por ancho.** `grid_columns = 0` (default) deriva las columnas del ancho real y una
