@@ -76,6 +76,7 @@ local S = {
 		graceUntil = 0 :: number,
 	},
 	lastNonce = nil :: string?,
+	statusSign = nil :: string?,
 	dirtyAt = 0 :: number,
 	cycle = { index = 0, nextAt = 0 :: number },
 	wallhaven = {
@@ -199,7 +200,44 @@ end
 
 -- ── publicación hacia el panel ────────────────────────────────────────────────
 
+-- Firma de todo lo que viaja en `wes_status`: si no cambió, no se publica.
+-- El sondeo es cada 2 s, pero un `state.set` idéntico hace re-renderizar al
+-- panel y al widget sin motivo (F3a-05).
+local function status_signature(): string
+	local cycle = S.state.cycle or {}
+	local done = 0
+	for _ in pairs(S.probe.results) do
+		done = done + 1
+	end
+	return table.concat({
+		tostring(S.status.running == true),
+		tostring(S.status.paused == true),
+		tostring(S.status.id),
+		tostring(S.status.title),
+		tostring(S.status.output),
+		tostring(S.status.since),
+		tostring(S.status.fps),
+		tostring(cycle.active == true),
+		tostring(cycle.minutes),
+		tostring(cycle.order),
+		tostring(#(cycle.ids or {})),
+		tostring(S.wallhaven.page),
+		tostring(S.wallhaven.lastPage),
+		tostring(S.wallhaven.loading == true),
+		tostring(S.wallhaven.error),
+		tostring(S.wallhaven.pending),
+		tostring(S.probe.phase),
+		tostring(S.probe.id),
+		tostring(done),
+	}, "|")
+end
+
 local function publish_status()
+	local sign = status_signature()
+	if sign == S.statusSign then
+		return
+	end
+	S.statusSign = sign
 	S.status.running = S.status.running == true
 	noctalia.state.set(STATUS_KEY, {
 		running = S.status.running,
