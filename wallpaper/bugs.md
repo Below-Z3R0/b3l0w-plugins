@@ -95,3 +95,103 @@ arreglo va en producción y el spec que lo reproduce quedó intacto.
 se pasa como input: el chequeo de tipos que la cabecera promete no se puede correr con este
 toolchain. No lo introduce este diff (`types/` no está en `75abdee..HEAD`). `luau-compile` de los 9
 módulos revisados sí da limpio.
+
+## F3a — Service orquestador (módulos de sources, playback, ciclo y probe)
+
+Revisión en contexto cero de `39ab7ad..81d056d` (`service.luau` 1928→1671, `lib/sources/*`,
+`lib/{playback,cycle,probe}.luau`, `lib/engine.luau` recortado, `catalog/local/wallhaven`
+eliminados). Comparación contra `git show 39ab7ad:wallpaper/service.luau` como contrato.
+`luau-compile --binary` limpio en `service.luau`, `lib/playback`, `lib/cycle`, `lib/probe` y los
+tres `lib/sources/*`. No se corrieron `run.sh`/`pure.sh` (verificados por el orquestador).
+Ojo: el worktree dejó de estar limpio **durante** esta revisión (F3b escribiendo en paralelo, ver
+F3a-15); los archivos de F3a no aparecen modificados, y las lecturas de `panel.luau` (acciones
+`send({…})`) son del panel de `81d056d`, que este diff no toca.
+
+### Playback · `lib/playback.luau`, `service.luau`
+
+| ID | Sev | Estado | archivo:línea | Escenario reproducible | Impacto | Fix |
+|---|---|---|---|---|---|---|
+| F3a-01 | ALTA | cerrado 5c64de0 | `lib/playback.luau:183-191` (y `:105-116`), `service.luau:782-802` | Con `linux-wallpaperengine` (o `mpvpaper`) corriendo en `eDP-1`, aplicar una imagen local o un resultado de Wallhaven: `apply` → `launch` → `playback.apply` → `set_image` → `repaint`. `grep -n "playback.stop" service.luau` → sólo `:834` (`stop`), `:979` (`probe_finish`) y `:1425` (`act_color`); el camino de imagen/wallhaven no pasa por ninguno. | El proceso anterior queda vivo: dos wallpapers compitiendo por la GPU y la imagen tapada por el motor. El viejo hacía `stop_on(target)` + `sweep_all(preserve)` antes del `repaint` (`39ab7ad:service.luau:1100-1106` y `:1063-1084`), con el comentario explícito de "un solo wallpaper vivo". | Llamar `playback.stop(target)` (o `we stop --output`) antes de `set_image`, como ya hace `act_color:1425`. |
+| F3a-02 | ALTA | cerrado 6b51038 | `service.luau:865` (origen en `:885-894`) | Aplicar a todas las salidas (`output == "*"`): el loop deja `S.status.output = "*"` (`:891`). Después, cambiar `fps` en Opciones (`set_options` → `restart_running`) o una propiedad del wallpaper en pantalla (`act_property:1262`): `launch(item, S.status.output or ...)` recibe `"*"` y `cli.apply` manda `--output '*'` (`lib/cli.luau:99-102`); en imagen, `repaint("*", path)` → `setWallpaper("*", …)`. | El relanzamiento apunta a una salida inexistente: el motor no arranca (o arranca con un `--screen-root *` inválido) y el usuario cree que las opciones nuevas se aplicaron. `act_pause:1271` sí contempla `"*"`; `restart_running` no. | Expandir `"*"` con `noctalia.outputs()` dentro de `restart_running` (o no guardar `"*"` en `S.status.output`). |
+| F3a-03 | MEDIA | cerrado a858724 | `lib/playback.luau:228-239` | Con un video local en pantalla (`mpvpaper`), tecla `p` del panel → `pause` → `act_pause` → `playback.signal(output, true)`, que hace `pgrep -f '--screen-root <output>'`. El argv de mpvpaper es `mpvpaper -l background -o '…' <output> <file>` (`39ab7ad:service.luau:982-983`): no contiene `--screen-root`. | El video sigue reproduciéndose mientras `wes_status.paused = true`; al segundo `p` el panel cree que reanuda. La pausa de videos se perdió respecto del viejo, que mandaba `SIGSTOP` al PID del pidfile (`39ab7ad:service.luau:1499-1507`). | Ampliar el patrón a `mpvpaper.*<output>` (o exponer `we pause --output` en el backend). |
+| F3a-04 | MEDIA | cerrado e7467d8 | `service.luau:902-903` (callback en `:791-801`) | `b3l0w we apply` falla (exit ≠ 0: binario ausente, id inválido): `apply` ya ejecutó `mark_applied` → `S.state.last` persistido, `S.status.running = true`, `graceUntil = now + 4000`; la notificación de error llega después por el callback. | El panel muestra "aplicado" hasta 4 s y `state.json` guarda un `last` que no está en pantalla: al recargar el shell el arranque lo relanza y vuelve a fallar (notificación duplicada). El viejo sólo marcaba cuando `launch` devolvía `true` (`39ab7ad:service.luau:1119-1127`). | Mover `mark_applied` al `if ok` del callback de `launch` (y dejar el estado optimista sólo para el `graceUntil`). |
+
+### Estado y publicación · `service.luau`
+
+| ID | Sev | Estado | archivo:línea | Escenario reproducible | Impacto | Fix |
+|---|---|---|---|---|---|---|
+| F3a-05 | MEDIA | cerrado 576c4f0 | `service.luau:1059-1091` (`publish_status()` en `:1089`) | Con el servicio quieto (nada cambia), cada 2 s: `poll_status` lanza `b3l0w we status --json` (`playback.STATUS_MS = 2000`) y publica `wes_status` completo aunque todos los campos sean iguales. `grep -n "STATUS_MS" lib/playback.luau service.luau` → `:16` y `:44`. | Un `fork+exec` cada 2 s más un `state.set` que hace re-renderizar panel y widget cada 2 s. El viejo publicaba status sólo al cambiar algo (acciones, apply/stop, ciclo): no había sondeo ni publicación periódica (`39ab7ad:service.luau:144-181`, `:1862-1886`). | Publicar sólo si cambió la firma (p. ej. `id|paused|running|output|fps`) y, si el sondeo es imprescindible, espaciarlo a 5-10 s. |
+| F3a-07 | BAJA | cerrado 6c8f789 | `service.luau:856-867` | Dos salidas aplicadas (`output = "*"` en `eDP-1` y `HDMI-A-1`). Cambiar `fps` en Opciones: `restart_running` sólo relanza `S.status.id` en `S.status.output` (la última salida). `grep -n "pairs(S.procs)" service.luau` → 0 resultados. | La segunda salida sigue con el fps/scaling viejos hasta que se la vuelva a aplicar; el viejo recorría `pairs(S.procs)` y relanzaba todas (`39ab7ad:service.luau:1335-1355`). | Iterar `S.procs` como antes y usar `S.status` sólo como fallback. |
+| F3a-08 | BAJA | cerrado a8d48f1 | `service.luau:1003` (escritura en `:806`, limpieza en `:835`) | `mark_running` anota `S.procs[output]` también para imágenes; `stop` lo borra, pero `poll_status` limpia el status sin tocar `S.procs` (`:1079-1087`). Después de un apply que murió, `probe_start` lee `S.procs[output]` como "lo que está en pantalla" y `probe_finish:974-982` lo relanza. | La medición de GPU "restaura" un wallpaper que ya no está: reaparece un fondo que el usuario no eligió. | Podar `S.procs[output]` cuando `poll_status` limpia el status. |
+| F3a-14 | BAJA | cerrado df38411 | `service.luau:1414-1418` | `apply_color` con `focusedOutputName()` vacío en el instante del click (el caso que el propio `current_output:742` documenta para callbacks asíncronos): aborta con `apply_failed`. El viejo resolvía `target` **dentro** del callback del CLI, cuando el host ya tenía foco (`39ab7ad:service.luau:1786-1790`). | Falla un `apply_color` que antes funcionaba, con salidas válidas disponibles. | Resolver `target = current_output()` dentro del callback de `playback.color`, como antes. |
+
+### Fuentes · `lib/sources/*`, `service.luau`
+
+| ID | Sev | Estado | archivo:línea | Escenario reproducible | Impacto | Fix |
+|---|---|---|---|---|---|---|
+| F3a-06 | MEDIA | cerrado 263ebe6 | `lib/sources/wallhaven.luau:18-27` y `:64-80` | `src_wh.args` agrega `--order`, `--res`, `--resmode` y `--ratios` cuando los filtros vienen con valor (el panel manda `order` y `ratios` desde `S.wh`, `panel.luau:181-190,1313-1327`). El contrato del backend verificado en F2 (fila "cli contra el contrato real") enumera `wallhaven search --page/--query/--purity/--categories/--sorting`, sin esos cuatro flags. Además ya no se valida nada: la vieja `wh.build_url` traducía `sfw→100`, `all→111` y descartaba `ratios`/`res` inválidos (`39ab7ad:lib/wallhaven.luau:11-35,78-105`). | Con un ratio u orden elegido, la búsqueda puede volver `exit 2: unknown flag` → el panel muestra "búsqueda fallida" sin resultados; un filtro basura del store ahora viaja hasta la API en vez de descartarse. No verificable en este worktree (backend en otro repo). | Rutear por `cli.wallhaven` (que ya tiene la tabla y el saneo de `page`) o confirmar los flags en el backend y volver a validar contra tablas locales. |
+| F3a-10 | BAJA | cerrado 73d2104 | `lib/sources/local.luau:163-175`, `lib/sources/engine.luau:59-71` | `we scan --json` / `we list --json` devuelven `{ ok = true, items = [...] }` (la forma que sí usa `we status`, `lib/playback.luau:70`): `normalize_all` hace `ipairs(decoded)` sobre un mapa y devuelve `{}` con `err = nil`. `src_wh.entries:84-95` sí desenvuelve `.items`/`.data`. Los specs alimentan arrays pelados (`tests/sources_spec.luau:123,177`). | Catálogo vacío sin error visible ("no hay wallpapers") si el backend envuelve la respuesta; el spec no lo detecta porque prueba la forma que el código asume. | Reusar un `entries()` común en las tres fuentes y agregar el caso "respuesta envuelta" al spec. |
+| F3a-12 | BAJA | cerrado 5acd4aa | `lib/sources/engine.luau:74-82` (`service.luau:570` pasa `nil`) | `src_engine.fetch(nil, …)` siempre: `--root` nunca viaja. El viejo resolvía la instalación (`catalog.find_root()`) y pasaba `--root <ruta>` (`39ab7ad:service.luau:654,671`). | La fuente engine depende ahora de que el backend auto-detecte Steam; si no lo hace, catálogo vacío y sólo el error del CLI en el log. Cambio de dueño no verificado en este worktree. | Exponer el root (setting o `find_root` equivalente) o confirmar el auto-detecto del backend. |
+| F3a-11 | BAJA | cerrado 60264a7 | `lib/cli.luau:196-225` | `grep -rn "cli.wallhaven" lib/ service.luau panel.luau widget.luau` → sólo la definición: `M.wallhaven` no tiene consumidor; `src_wh.args:18-27,64-80` reimplementa la misma tabla de flags. | Dos definiciones del mismo comando; la que tiene tests de saneo de `page` (`tests/edge_cli.luau:224-262`) no es la que corre en producción. | Borrar `M.wallhaven` o hacer que `src_wh` lo use. |
+
+### Especificaciones · `tests/*_spec.luau`, `tests/pure.sh`
+
+| ID | Sev | Estado | archivo:línea | Escenario reproducible | Impacto | Fix |
+|---|---|---|---|---|---|---|
+| F3a-09 | BAJA | aceptado (F4) | `service.luau:617-703` | El estado de paginación (`seq` monotónico, `append`, `pending`, `retries`, `wallhaven_cap()`, `nextAt`) quedó en el service. `tests/pure.sh` sólo inlina `lib/sources/wallhaven.luau` (merge/last_page/api_page); `grep -n "wallhaven_fetch" tests/` → 0 resultados. | El eje "gap de wallhaven / cap / monotonicidad" no tiene ninguna prueba: romper el descarte por `seq` o el tope de páginas deja los 1160 checks en verde. | Extraer el estado a un módulo puro con el `fetch` inyectado y cubrir `seq`, `pending`, tope y backoff. |
+| F3a-13 | BAJA | cerrado 0843ebc | `lib/playback.luau:65-89`; `tests/sources_spec.luau:57-83,120-132` | `M.map_status` es puro (traduce `we status` a `wes_status`) y `tests.md` lo declara sin spec; `S.status.running/paused/id` dependen sólo de él. En los specs de fuentes, `cli.we` se reemplaza por un stub que entrega la tabla ya decodificada, así que `cli.json` (exit code, `pcall` del decode) nunca corre para `scan`/`list`/`wallhaven`. | Falso verde: un cambio de forma de `we status` (item anidado, `paused`) o un exit code que ahora hay que interpretar pasa la suite entera. | Agregar `map_status` a `pure.sh` con 3 fixtures (anidado, paused, vacío) y un caso de fuente con `{ exitCode = 1 }` real. |
+
+### Tamaño, acoplamiento y árbol de trabajo
+
+| ID | Sev | Estado | archivo:línea | Escenario reproducible | Impacto | Fix |
+|---|---|---|---|---|---|---|
+| F3a-15 | ALTA | no aplica (coordinación) | árbol de trabajo (no hay archivo F3a) | Mientras corre esta revisión, **otro proceso escribe F3b en el mismo worktree**: `git status --short` pasa de limpio a `M panel.luau, panel_e800..e1900, plugin.toml, widget.luau`, `D panel_e1500.luau`, `?? float.luau, lib/screen.luau, lib/views/` (mtimes 10:58-11:00, en plena revisión). `panel.luau` quedó en **22 líneas** y `require("./lib/screen.luau")`, que no está trackeado; `plugin.toml` sube a `version = "0.5.0"` / `plugin_api = 56`. | Un `git add wallpaper/` para el commit de F3a se lleva media F3b: la rama quedaría con un panel que requiere un módulo ausente del commit (el plugin no carga) y con el manifiesto en API 56, contra el `.hermes.md` que declara 43/0.4.1. Los archivos de F3a sí están intactos (`git status` no muestra `service.luau` ni `lib/{cli,playback,cycle,probe,engine}` ni `lib/sources/*`), así que esta revisión es válida contra `81d056d`. | Commitear F3a por rutas explícitas (nunca `git add wallpaper/`) o esperar a que F3b cierre y commitee lo suyo en su propio worktree. |
+
+**Cierre (fix-frontend-f3a):** 13 de las 15 filas quedaron cerradas, una por commit:
+F3a-01 → 5c64de0 · F3a-02 → 6b51038 · F3a-03 → a858724 · F3a-04 → e7467d8 · F3a-05 → 576c4f0 ·
+F3a-06 → 263ebe6 · F3a-07 → 6c8f789 · F3a-08 → a8d48f1 · F3a-10 → 73d2104 · F3a-11 → 60264a7 ·
+F3a-12 → 5acd4aa · F3a-13 → 0843ebc · F3a-14 → df38411.
+F3a-09 se acepta como deuda: la paginación de Wallhaven sigue en el service y su cobertura real
+es la integración de F4 (`we wallhaven search` + `seq`/`pending`/tope contra el backend).
+F3a-15 no era un bug del código: era coordinación con F3b, que ya commiteó en este worktree;
+todos los fixes entraron por rutas explícitas de `service.luau`/`lib`/`tests`.
+
+**Tamaño/acoplamiento (sin fila propia, es estructural):** `service.luau` sigue en 1671 líneas y
+el service importa 11 módulos. Bloques que todavía se pueden extraer sin reescritura: publicación
+(`:201-304`, ~100 líneas), sondeo de estado (`:1055-1091`), paginación de Wallhaven
+(`:617-703`, ver F3a-09) y miniaturas (`:402-494`, `:593-615`). Dependencias cruzadas nuevas:
+`probe → gpuprobe` y `service → gpuprobe` (dos lecturas del mismo host); `cli` es compartido por
+`sources/*`, `playback` y el service (fan-in 5, sin ciclos). `lib/engine.luau` ya no arma argv:
+devuelve opciones canónicas y el `--opts/--props` JSON se serializa en `cli.luau:108-125` — esa
+serialización no tiene spec propio.
+
+### Ejes revisados sin hallazgos
+
+- **Acciones IPC**: comparación programática de las dos tablas `ACTIONS` (`39ab7ad` vs `81d056d`):
+  **26/26 presentes**, más `report` como alias de `debug_dump`. Ninguna cambió de shape ni de
+  efecto salvo lo anotado arriba. Las 19 acciones que manda `panel.luau` (`grep -o 'action =
+  "[a-z_]*"'`) y las de `widget.luau` existen todas. `onIpc(event, payload)` sigue aceptando tabla
+  **o** string JSON, con `pcall` agregado al decode (`service.luau:1579-1602`); `refresh` sigue
+  cortocircuitando; el dedupe por `nonce` y el `handle` son idénticos.
+- **Publish**: `wes_status` publica los mismos 10 campos (`running, paused, id, title, output,
+  since, fps, cycle, wallhaven{…}, probe{…}`); `wes_catalog` es superset exacto del viejo
+  (`items, ts, root, wallhaven`) + `source/error/loading/page/last_page`; `wes_store` sigue siendo
+  `S.state`; `wes_nav` y `wes_screen` con el mismo shape y nonce. `panel_entry` conserva el mapa
+  `b3l0w/wallpaper:panel` y **mejora** el archivo: ahora lee, mergea y reescribe
+  (`service.luau:236-273`) en vez de pisar las entradas de otros plugins (`39ab7ad:193-220`). El
+  único cambio de momento de publicación es el de F3a-05.
+- **Throttles**: catálogo 1000 ms, `update` 500 ms, thumbs 5000 ms, gap de Wallhaven 400/1200 ms y
+  debounce de save 1500 ms: los cinco valores son los mismos del viejo
+  (`service.luau:36-42,1605-1623` vs `39ab7ad:1862-1886`).
+- **Restore y `last = nil`**: `stop` deja `S.state.last = { id = nil, output = nil }` igual que el
+  viejo (`:849` vs `39ab7ad:1147`); el arranque relanza con `resolve_item` (más robusto que el
+  `find_item` del viejo) y exige `last.output` string. Sin pérdida de camino.
+- **Ciclo**: mismo `index % #ids + 1`, `random` que no avanza el índice, `due(now, nextAt)` con
+  `nextAt = 0` inicial, `ids` saneados sin duplicados y `cycle_set` que arranca con `cycle_tick()`.
+  Diferencias intencionales: techo de 1440 min (el viejo no tenía) y truncado a entero.
+- **Probe**: mismas fases (warmup 3000 → sample 4000, `elapsed` reiniciado al pasar de fase),
+  umbral 85 con piso/techo, y `probe_all` que saltea bloqueados y ya medidos — `S.state.blocklist`
+  es un mapa `id → entrada` (`lib/store.luau:61,592`), así que `probe.queue` funciona con el shape
+  real.
+- **`catalog/local/wallhaven` eliminados**: `grep -rn --include=*.luau "lib/catalog\|lib/wallhaven\|\./lib/local\.luau\|\./lib/wallhaven\.luau" wallpaper/`
+  → 0; el único `--root` que sobrevive es un flag opcional sin llamador (F3a-12).
