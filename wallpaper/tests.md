@@ -1,8 +1,8 @@
 # tests.md — b3l0w/wallpaper
 
 Inventario de specs. `tests/run.sh` cubre el panel viejo (117 checks, sin red); `tests/pure.sh`
-cubre la base F2 (store, panel_size, cli, tema, ui, prefs) con módulos inlinados y stubs
-del host, sin sesión gráfica ni procesos.
+cubre la base F2 (store, panel_size, cli, tema, ui, prefs), los módulos de F3a (sources, cycle,
+probe) con módulos inlinados y stubs del host, sin sesión gráfica ni procesos.
 
 ## Cómo correr
 
@@ -10,16 +10,17 @@ del host, sin sesión gráfica ni procesos.
 cd wallpaper
 
 luau-compile tests/edge_*.luau     # sintaxis de los specs nuevos
-./tests/pure.sh                    # 1030 checks (342 base + 688 de borde)
+./tests/pure.sh                    # 1160 checks (342 base + 688 de borde + 130 de F3a)
 ./tests/pure.sh store edge_cli     # un subconjunto
 ./tests/run.sh                     # 117 checks del panel viejo
 ```
 
 `pure.sh` inlina cada módulo puro dentro de una función (`keys`, `engine`, `tokens`, `theme`,
-`prefs`, `layout`, `ui` como `ui_lib`, `store`, `panel_size`, `cli`) porque `luau` no resuelve
-los `require("./x.luau")` del host desde un archivo temporal. Los specs incrustan sus fixtures
+`prefs`, `layout`, `ui` como `ui_lib`, `store`, `panel_size`, `cli`, `gpuprobe`, `cycle`, `probe`,
+`sources_engine`, `sources_local`, `sources_wh`) porque `luau` no resuelve los
+`require("./x.luau")` del host desde un archivo temporal. Los specs incrustan sus fixtures
 y reemplazan el global `noctalia`; nada toca disco real ni lanza procesos (`runAsync` se
-intercepta).
+intercepta). Los specs de fuentes reemplazan además `cli.we` por un stub síncrono.
 
 Un caso rojo **no corta** la suite: se lista al final y `pure.sh` sale 1. Dentro de cada spec,
 `check`/`eq` acumulan las fallas y las reportan todas juntas antes de fallar, así una falla no
@@ -35,6 +36,9 @@ esconde las siguientes.
 | `tests/ui_spec.luau` | `ui` | tokens, layout, `closeAction`, primitivas, árboles | 60 | verde |
 | `tests/theme_spec.luau` | `tema` | roles por nombre, tema claro/oscuro, alfa, fallbacks | 44 | verde |
 | `tests/prefs_spec.luau` | `prefs` | defaults y valores válidos de la config | 18 | verde |
+| `tests/sources_spec.luau` | `sources` | `args` de `list`/`scan`/`wallhaven search`, normalización de las tres fuentes, `from_path`, miniaturas, `api_page`/`last_page`, dedupe de páginas y propagación de errores con `cli.we` stubbeado | 66 | verde |
+| `tests/cycle_spec.luau` | `cycle` | `sanitize_ids`, minutos, orden, secuencial con vuelta, aleatorio con `rng` inyectado, vencimiento y bloque `cycle` de `wes_status` | 36 | verde |
+| `tests/probe_spec.luau` | `probe` | umbral con piso/techo/NaN, duraciones, veredicto `heavy`/`ok`, fases warmup→sample→finish, cola de `probe_all` | 28 | verde |
 | `tests/edge_store.luau` | `edge_store` | entrada no-tabla, versión futura, campos extra, `blocklist`/`favorites`/`cycle.ids` con tipos raros, `wallhaven_filters`, `view` parcial, `defaults()` completo, aislamiento de las 6 mutaciones, rangos de `engine.Opts`, idempotencia | 183 | verde |
 | `tests/edge_panel_size.luau` | `edge_panel_size` | `tierFor` 0/1/799/800/1900/1901/100000/negativo/NaN, `entryFor` por escalón contra las 12 entries, `slots` 0/1/2/5/99, `gap` negativo, `card_w` 0/1/5000, matriz de 700 combinaciones, `grid` | 153 | verde |
 | `tests/edge_cli.luau` | `edge_cli` | `quote` con apóstrofos/comillas/saltos/tabs/unicode/metacaracteres, args vacíos, `--opts`/`--props` que no serializan (encoder que lanza, nil, tabla, vacío), toggles de video, `stop`/`status`, callbacks con resultado nil, `wallhaven` | 99 | verde |
@@ -60,5 +64,6 @@ Cierre: `edge-store-1` → ef7d814 · `edge-size-1` → 432969a · `edge-cli-1` 
 ## Ejes cubiertos fuera de los specs
 
 - `lib/layout.luau` se prueba dentro del caso `ui` (`merge`, `page`, `fixed`, `row`, `scroll`, `spacer`).
-- `lib/engine.luau` se prueba a través de `store` (rangos de `FIELDS` vía `cleanOpts`) y de `ui`/`cli` indirectamente; no hay spec propio de `to_argv`/`resolve` en F2.
+- `lib/engine.luau` se prueba a través de `store` (rangos de `FIELDS` vía `cleanOpts`) y de `ui`/`cli` indirectamente; desde F3a no arma argv (`resolve` devuelve opciones canónicas y descarta el sentinel `default`), y ese camino lo ejerce `set_options` del service.
+- `lib/playback.luau` no tiene spec propio: la mitad que no toca el host es `map_status`, y el resto son llamadas al host y al CLI que sólo se pueden ejercitar en sesión gráfica (F4).
 - El panel viejo (`panel.luau`) sigue cubierto por `tests/run.sh`; este inventario no lo duplica.
