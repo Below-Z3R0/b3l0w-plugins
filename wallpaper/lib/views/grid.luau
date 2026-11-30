@@ -11,7 +11,7 @@ local size = require("../panel_size.luau")
 
 -- Relleno propio de la grilla dentro del panel: no es el cromo del panel.
 M.GRID_PAD_H = 8
-local TILE_GAP = 4
+local TILE_GAP = size.GRID_GAP
 local PANEL_MAX_H = 920
 local COLUMNS_MIN = size.COLUMNS_MIN
 local COLUMNS_MAX = 8

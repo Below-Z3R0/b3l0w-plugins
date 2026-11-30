@@ -143,7 +143,7 @@ function M.gridCellIn(width: number, gap: number, grid_pad: number): number
 	if width ~= width or width == math.huge or width == -math.huge then
 		return M.CARD_MIN_H
 	end
-	local step = if gap ~= gap then 0 else math.max(0, gap)
+	local step = if gap ~= gap then M.GRID_GAP else math.max(0, gap)
 	local pad = if grid_pad ~= grid_pad then 0 else math.max(0, grid_pad)
 	local inner = width - 2 * M.PAD_H - 2 * pad
 	local usable = math.max(1, inner - (M.COLUMNS_MIN - 1) * step)
@@ -168,6 +168,10 @@ M.MINIMAL_AUTO_H = 140
 M.MINIMAL_CARD_MAX = M.MINIMAL_AUTO_H
 -- Piso de columnas de la grilla: lo usan la vista y el tope de su slider.
 M.COLUMNS_MIN = 2
+-- Gap entre celdas de la grilla: la vista lo toma de acá (`grid.TILE_GAP`) y es
+-- el fallback de `gridCellIn` con un gap inválido, para que las dos cuentas den
+-- el mismo tope.
+M.GRID_GAP = 4
 
 function M.cardHeight(width: number, fixed: number, minimal: boolean): number
 	if fixed >= M.CARD_MIN_H then
