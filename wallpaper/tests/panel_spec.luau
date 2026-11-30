@@ -139,7 +139,10 @@ local fuente = buscar("select", function(node)
 	return type(node.props.options) == "table" and #node.props.options == 4
 end)
 check(fuente ~= nil, "toolbar: selector de 4 fuentes")
-check(buscar("progress") ~= nil, "carrusel: barra de progreso")
+check(buscar("progress") == nil, "carrusel compacto: sin barra de progreso")
+check(buscar("label", function(node)
+	return type(node.props.text) == "string" and string.match(node.props.text, "^%d+/%d+$") ~= nil
+end) ~= nil, "carrusel compacto: contador N/total")
 
 local tira = buscar("row", function(node)
 	return node.props.justify == "space_between"
@@ -152,12 +155,20 @@ check(contar("column", function(node)
 	return node.props.border ~= nil and node.props.borderWidth ~= nil
 end) == 5, "carrusel: 5 celdas (slots)")
 
+-- La barra de progreso sólo va en flotante; en compacto queda el contador.
+abrir("float", 1500, "float")
+check(buscar("progress") ~= nil, "flotante: barra de progreso")
+abrir("compact", 1500, "panel")
+
 -- Minimal y "aplicar en"
 conf_carousel({ layout = "minimal" })
 abrir("compact", 1500, "panel")
 check(not hayTexto("Wallpaper 1"), "minimal: sin caption")
 check(not hayTexto("panel.apply_on"), "minimal: sin selector de salida")
-check(buscar("progress") ~= nil, "minimal respeta la barra de progreso")
+check(buscar("progress") == nil, "minimal: sin barra en compacto")
+check(buscar("label", function(node)
+	return type(node.props.text) == "string" and string.match(node.props.text, "^%d+/%d+$") ~= nil
+end) ~= nil, "minimal: contador N/total conservado")
 check(not hayTexto("panel.title"), "minimal sin show_header: sin título")
 check(not hayTexto("panel.subtitle"), "minimal sin show_header: sin subtítulo")
 check(buscar("label", function(node)
