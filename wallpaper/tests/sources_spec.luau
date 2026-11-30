@@ -1,0 +1,204 @@
+-- Spec de los adaptadores de fuentes: flags, normalización y acumulación.
+-- El CLI se reemplaza por un stub síncrono (cli.we), así no hay procesos ni red.
+
+local total = 0
+local fallos = 0
+
+local function ok(cond, nombre, detalle)
+	total = total + 1
+	if cond then
+		return
+	end
+	fallos = fallos + 1
+	print(string.format("  FALLO %s %s", nombre, detalle or ""))
+end
+
+local function eq(a, b, nombre)
+	ok(a == b, nombre, "esperado=" .. tostring(b) .. " obtenido=" .. tostring(a))
+end
+
+local function join(list)
+	local out = {}
+	for _, value in ipairs(list or {}) do
+		out[#out + 1] = tostring(value)
+	end
+	return table.concat(out, " ")
+end
+
+-- ── engine ───────────────────────────────────────────────────────────────
+
+eq(join(sources_engine.args(nil)), "list --json", "engine.args mínimo")
+eq(join(sources_engine.args("/steam/431960")), "list --json --root /steam/431960", "engine.args con root")
+eq(join(sources_engine.args("")), "list --json", "engine.args root vacío")
+
+local item = sources_engine.normalize({
+	id = "123",
+	title = "Ciudad",
+	type = "scene",
+	dir = "/steam/431960/123",
+	file = "scene.pkg",
+	preview = "/steam/431960/123/preview.jpg",
+	tags = { "city" },
+	properties = { hue = 1 },
+})
+ok(item ~= nil, "engine.normalize acepta un item válido")
+eq(item.title, "Ciudad", "engine.normalize conserva título")
+eq(item.type, "scene", "engine.normalize conserva scene")
+eq(item.path, "/steam/431960/123", "engine.normalize mapea dir -> path")
+eq(item.props.hue, 1, "engine.normalize conserva props")
+
+eq(sources_engine.normalize({ id = "" }), nil, "engine.normalize rechaza id vacío")
+eq(sources_engine.normalize("x"), nil, "engine.normalize rechaza no tabla")
+eq(sources_engine.normalize({ id = "1", type = "video" }).type, "video", "engine.normalize video")
+eq(sources_engine.normalize({ id = "1", type = "web" }).type, "web", "engine.normalize web")
+eq(sources_engine.normalize({ id = "1", type = "otro" }).type, "other", "engine.normalize otro -> other")
+eq(sources_engine.normalize({ id = "1" }).title, "1", "engine.normalize sin título usa id")
+
+local engine_args = nil
+cli.we = function(args, cb)
+	engine_args = args
+	cb({
+		{ id = "1", title = "Uno", type = "scene", dir = "/a", file = "scene.pkg" },
+		{ id = "2" },
+		{ id = "" },
+	}, nil)
+end
+local engine_items, engine_err = nil, "sin llamar"
+sources_engine.fetch("/root", function(items, err)
+	engine_items = items
+	engine_err = err
+end)
+eq(join(engine_args), "list --json --root /root", "engine.fetch pasa el root")
+eq(#engine_items, 2, "engine.fetch descarta el id vacío")
+eq(engine_err, nil, "engine.fetch sin error")
+
+cli.we = function(args, cb)
+	cb(nil, "exit 1: no such file")
+end
+sources_engine.fetch(nil, function(items, err)
+	engine_items = items
+	engine_err = err
+end)
+eq(#engine_items, 0, "engine.fetch error devuelve lista vacía")
+eq(engine_err, "exit 1: no such file", "engine.fetch propaga el error")
+
+-- ── local ────────────────────────────────────────────────────────────────
+
+eq(join(sources_local.args({})), "scan --kind image --sort name --max 400 --depth 2 --json", "local.args defaults")
+eq(join(sources_local.args({ kind = "videos", sort = "date", depth = 0 })), "scan --kind video --sort date --max 400 --depth 0 --json", "local.args videos/date")
+eq(join(sources_local.args({ kind = "images", dir = "/pics", thumbs = "/th" })), "scan --kind image --sort name --max 400 --depth 2 --dir /pics --thumbs /th --json", "local.args dir+thumbs")
+eq(join(sources_local.args({ sort = "raro", max = 0 / 0 })), "scan --kind image --sort name --max 400 --depth 2 --json", "local.args sanitiza sort/max")
+
+eq(sources_local.from_path("/pics/a.MP4").type, "video", "from_path video en mayúsculas")
+eq(sources_local.from_path("/pics/a.png").type, "image", "from_path imagen")
+eq(sources_local.from_path("/pics/a.txt"), nil, "from_path extensión desconocida")
+eq(sources_local.from_path("rel/a.png"), nil, "from_path relativa no es id")
+eq(sources_local.from_path("/pics/mi_foto-01.png").title, "mi foto 01", "from_path etiqueta")
+
+local n = sources_local.normalize({ file = "/pics/a.png" }, "images")
+eq(n.id, "/pics/a.png", "local.normalize id = ruta")
+eq(n.thumb, "/pics/a.png", "local.normalize imagen es su miniatura")
+eq(n.title, "a", "local.normalize etiqueta sin título")
+local v = sources_local.normalize({ id = "/vids/b.mp4", kind = "video" }, "videos")
+eq(v.type, "video", "local.normalize video por extensión")
+eq(v.thumb, nil, "local.normalize video sin miniatura")
+eq(sources_local.normalize({}, "images"), nil, "local.normalize sin ruta")
+
+local con_puestas = {
+	{ id = "/pics/a.png", thumb = nil },
+	{ id = "/pics/b.png", thumb = nil },
+	{ id = "/pics/c.png", thumb = "/ya.jpg" },
+}
+eq(sources_local.with_thumbs(con_puestas, {
+	{ id = "/pics/a.png", thumb = "/th/a.jpg" },
+	{ id = "/pics/b.png" },
+	{ id = "/pics/c.png", thumb = "/th/c.jpg" },
+}), 2, "local.with_thumbs cuenta las puestas")
+eq(con_puestas[1].thumb, "/th/a.jpg", "local.with_thumbs engancha por id")
+eq(con_puestas[2].thumb, nil, "local.with_thumbs no inventa miniaturas")
+
+local local_args = nil
+cli.we = function(args, cb)
+	local_args = args
+	cb({ { file = "/pics/a.png" }, { file = "/pics/b.png" } }, nil)
+end
+local local_items, local_err = nil, "sin llamar"
+sources_local.scan({ kind = "images", dir = "/pics" }, function(items, err)
+	local_items = items
+	local_err = err
+end)
+eq(#local_items, 2, "local.scan normaliza la lista")
+eq(local_err, nil, "local.scan sin error")
+eq(local_args[3], "image", "local.scan usa --kind image")
+
+-- ── wallhaven ────────────────────────────────────────────────────────────
+
+eq(sources_wh.api_page(1, { sorting = "relevance", query = "" }), 2, "api_page suma uno con relevancia sin texto")
+eq(sources_wh.api_page(1, { sorting = "relevance", query = "gato" }), 1, "api_page no suma con texto")
+eq(sources_wh.api_page(0 / 0, {}), 1, "api_page sanitiza NaN")
+eq(sources_wh.last_page(10, 1, { sorting = "relevance", query = "" }), 9, "last_page descuenta uno con relevancia")
+eq(sources_wh.last_page(1, 1, { sorting = "relevance", query = "" }), 1, "last_page nunca baja de 1")
+
+local wh_args = sources_wh.args({ query = "gato", purity = "sfw", categories = "general", sorting = "date_added", order = "desc" }, 2, "K")
+eq(join(wh_args), "wallhaven search --page 2 --query gato --purity sfw --categories general --sorting date_added --order desc --api-key K --json", "wallhaven.args completo")
+eq(join(sources_wh.args({}, 1, nil)), "wallhaven search --page 1 --json", "wallhaven.args sin filtros ni key")
+
+local raw = sources_wh.normalize({
+	id = "abc",
+	resolution = "1920x1080",
+	path = "https://w/full.jpg",
+	url = "https://w/page",
+	thumbs = { large = "https://w/thumb.jpg" },
+	file_size = 1234,
+	purity = "sfw",
+})
+eq(raw.type, "wallhaven", "wallhaven.normalize tipo")
+eq(raw.full, "https://w/full.jpg", "wallhaven.normalize full desde path")
+eq(raw.thumb_url, "https://w/thumb.jpg", "wallhaven.normalize thumb_url")
+eq(raw.title, "1920x1080", "wallhaven.normalize título = resolución")
+eq(raw.bytes, 1234, "wallhaven.normalize bytes")
+eq(sources_wh.normalize({}), nil, "wallhaven.normalize sin id")
+
+local flat = sources_wh.normalize({ id = "x", full = "https://w/f.png", thumb_url = "https://w/t.jpg" })
+eq(flat.full, "https://w/f.png", "wallhaven.normalize acepta forma aplanada")
+eq(flat.thumb_url, "https://w/t.jpg", "wallhaven.normalize thumb aplanado")
+
+eq(#sources_wh.normalize_all({ data = { { id = "1" }, { id = "2" }, {} } }), 2, "wallhaven.normalize_all con data")
+eq(sources_wh.extension({ full = "https://w/a.PNG" }), "png", "wallhaven.extension")
+eq(sources_wh.extension({}), "jpg", "wallhaven.extension default")
+
+local merged, added = sources_wh.merge({ { id = "a" }, { id = "b" } }, { { id = "b" }, { id = "c" } })
+eq(#merged, 3, "wallhaven.merge deduplica")
+eq(added, 1, "wallhaven.merge cuenta las nuevas")
+eq(merged[3].id, "c", "wallhaven.merge conserva el orden")
+
+local wh_items, wh_total, wh_err = nil, 0, "sin llamar"
+cli.we = function(args, cb)
+	cb({ data = { { id = "z", path = "https://w/z.jpg" } }, meta = { last_page = 7 } }, nil)
+end
+sources_wh.fetch({ sorting = "date_added" }, 1, "K", function(items, total_pages, err)
+	wh_items = items
+	wh_total = total_pages
+	wh_err = err
+end)
+eq(#wh_items, 1, "wallhaven.fetch normaliza")
+eq(wh_total, 7, "wallhaven.fetch devuelve total crudo")
+eq(wh_err, nil, "wallhaven.fetch sin error")
+
+cli.we = function(args, cb)
+	cb(nil, "exit 2: rate limit")
+end
+sources_wh.fetch({}, 1, nil, function(items, total_pages, err)
+	wh_items = items
+	wh_total = total_pages
+	wh_err = err
+end)
+eq(wh_items, nil, "wallhaven.fetch error sin items")
+eq(wh_err, "exit 2: rate limit", "wallhaven.fetch propaga el error")
+
+-- ── cierre ───────────────────────────────────────────────────────────────
+
+print(string.format("  %d/%d checks OK", total - fallos, total))
+if fallos > 0 then
+	error(string.format("%d fallos", fallos))
+end

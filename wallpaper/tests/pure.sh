@@ -26,6 +26,8 @@ modulo() {
 		-e 's|^local tokens = require("\./tokens\.luau")|-- tokens inline|' \
 		-e 's|^local theme = require("\./theme\.luau")|-- theme inline|' \
 		-e 's|^local prefs = require("\./prefs\.luau")|-- prefs inline|' \
+		-e 's|^local gpuprobe = require("\./gpuprobe\.luau")|-- gpuprobe inline|' \
+		-e 's|^local cli = require("\.\./cli\.luau")|-- cli inline|' \
 		-e 's|^export type |type |' \
 		"$1"
 }
@@ -62,6 +64,27 @@ preludio() {
 	printf 'local cli = (function()\n'
 	modulo "$raiz/lib/cli.luau"
 	printf '\nend)()\n'
+	# Medición de GPU y sus consumidores: `probe` requiere gpuprobe, así que va
+	# después. Las fuentes se apoyan en `cli`, que ya está arriba; los specs
+	# reemplazan `cli.we` por un stub síncrono.
+	printf 'local gpuprobe = (function()\n'
+	modulo "$raiz/lib/gpuprobe.luau"
+	printf '\nend)()\n'
+	printf 'local cycle = (function()\n'
+	modulo "$raiz/lib/cycle.luau"
+	printf '\nend)()\n'
+	printf 'local probe = (function()\n'
+	modulo "$raiz/lib/probe.luau"
+	printf '\nend)()\n'
+	printf 'local sources_engine = (function()\n'
+	modulo "$raiz/lib/sources/engine.luau"
+	printf '\nend)()\n'
+	printf 'local sources_local = (function()\n'
+	modulo "$raiz/lib/sources/local.luau"
+	printf '\nend)()\n'
+	printf 'local sources_wh = (function()\n'
+	modulo "$raiz/lib/sources/wallhaven.luau"
+	printf '\nend)()\n'
 }
 
 # Compila y corre un spec contra el preludio. Devuelve el código de `luau`.
@@ -84,7 +107,7 @@ correr() {
 
 casos=("$@")
 if [ ${#casos[@]} -eq 0 ]; then
-	casos=(store panel_size cli ui tema prefs edge_store edge_panel_size edge_cli edge_ui edge_theme edge_prefs)
+	casos=(store panel_size cli ui tema prefs sources cycle probe edge_store edge_panel_size edge_cli edge_ui edge_theme edge_prefs)
 fi
 
 fallos=()
@@ -97,6 +120,9 @@ for caso in "${casos[@]}"; do
 		ui) correr ui ui_spec.luau || estado=$? ;;
 		tema) correr tema theme_spec.luau || estado=$? ;;
 		prefs) correr prefs prefs_spec.luau || estado=$? ;;
+		sources) correr sources sources_spec.luau || estado=$? ;;
+		cycle) correr cycle cycle_spec.luau || estado=$? ;;
+		probe) correr probe probe_spec.luau || estado=$? ;;
 		edge_store) correr edge_store edge_store.luau || estado=$? ;;
 		edge_panel_size) correr edge_panel_size edge_panel_size.luau || estado=$? ;;
 		edge_cli) correr edge_cli edge_cli.luau || estado=$? ;;
