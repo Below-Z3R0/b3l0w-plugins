@@ -94,6 +94,13 @@ end
 -- Tarjeta de métrica. El ancho lo fija el llamador: `flexGrow` no reparte
 -- entre tarjetas cuyo contenido no encoge (la quinta se salía del panel).
 -- `detalle` acepta un string o una lista de líneas.
+-- Alto de una tarjeta de métrica: 12 de padding arriba y abajo, la línea del
+-- valor (20 pt ≈ 24), la etiqueta (11 pt ≈ 15) y una línea por detalle
+-- (10 pt ≈ 13). Con 96 fijos la tarjeta de disco se salía de su caja.
+function M.cardHeight(lineas: number): number
+	return 24 + 15 + 20 + math.max(0, lineas) * 13
+end
+
 function M.metricCard(etiqueta: string, valor: string, detalle: any, color: string, ancho: number?): any
 	local hijos: { any } = {
 		ui.label(layout.text(valor, { fontSize = 20, fontWeight = "bold", color = color })),
@@ -102,9 +109,10 @@ function M.metricCard(etiqueta: string, valor: string, detalle: any, color: stri
 	for _, parte in ipairs(if type(detalle) == "table" then detalle else { detalle }) do
 		table.insert(hijos, ui.label(layout.text(tostring(parte), { fontSize = 10, color = theme.muted() })))
 	end
+	local lineas = if type(detalle) == "table" then #detalle else 1
 	return ui.column({
 		width = ancho,
-		height = 96,
+		height = M.cardHeight(lineas),
 		gap = 1,
 		padding = 12,
 		radius = 10,

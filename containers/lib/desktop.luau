@@ -517,9 +517,12 @@ local function dashboardView(): any
 
 	-- El dashboard reparte alto y ancho con números: el host no reparte el
 	-- alto con `flexGrow` y las cinco tarjetas no entran con ancho elástico.
-	local filaH = G.CONTENT_H - CONTENT_PAD * 2 - CARD_H - 10
+	local altoTarjetas = kit.cardHeight(if #detalle > 0 then #detalle else 1)
+	local filaH = G.CONTENT_H - CONTENT_PAD * 2 - altoTarjetas - 10
+	local filasDaemon = 5 + (if #enginesList() > 0 then 1 else 0)
+	local altoDaemon = 20 + filasDaemon * 17 + (filasDaemon - 1) * 6
 	local izquierdaH = filaH - 20 - 22 - 16
-	local derechaH = filaH - 20 - 24 - 152 - 20 - 22 - 24
+	local derechaH = filaH - 20 - altoDaemon - 20 - 22 - 24
 	return ui.column({ height = G.CONTENT_H, gap = 10, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ gap = CARD_GAP, align = "stretch" }, tarjetas),
 		ui.row({ height = filaH, gap = 12, align = "stretch" }, {
