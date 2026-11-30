@@ -2287,6 +2287,10 @@ function D.ipc(event: string, payload: any): ()
 			S.section = seccion
 		end
 	end
+	-- "detail" no está en la barra lateral, pero el compacto lo abre por IPC.
+	if seccion == "detail" then
+		S.section = seccion
+	end
 	if type(data.id) == "string" and data.id ~= "" then
 		S.target = data.id
 		send({ action = "detail", id = data.id })
