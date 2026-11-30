@@ -1,12 +1,17 @@
 --!strict
 -- Estado persistente del plugin (state.json dentro de pluginDataDir).
 --
--- Todo lo que vuelve del disco pasa por migrate(): se contrasta contra defaults()
--- y se descarta lo que no encaja, de modo que un state.json viejo o editado a
--- mano nunca rompe un spawn. Las funciones que devuelven un estado devuelven una
--- copia: el service reasigna su propia referencia y nadie más ve la mutación.
+-- Todo lo que vuelve del disco pasa por migrate(): se contrasta contra
+-- defaults() y se descarta lo que no encaja, de modo que un state.json viejo o
+-- editado a mano nunca rompe un spawn. Las funciones que devuelven un estado
+-- devuelven una copia: el service reasigna su propia referencia y nadie más ve
+-- la mutación.
+--
+-- La versión 1 del archivo se conserva tal cual: los campos, los nombres y los
+-- rangos son los que ya escribió el plugin viejo.
 
 local engine = require("./engine.luau")
+local keys = require("./keys.luau")
 
 local M = {}
 
@@ -19,13 +24,13 @@ export type LayoutState = {
 	w: number,
 	h: number,
 	progress: boolean, -- sólo tiene efecto en el carrusel
-	-- Cuántos wallpapers se ven a la vez en el carrusel (3 o 5). En la
-	-- grilla no aplica: siempre vale 5 (el máximo).
+	-- Cuántos wallpapers se ven a la vez en el carrusel (3 o 5). En la grilla no
+	-- aplica: siempre vale 5 (el máximo).
 	slots: number,
-	-- Ancho pedido para el panel de esta vista (0 = automático).
-	-- El host no sabe redimensionar un panel abierto, así que el plugin
-	-- declara una escalera de entries con anchos fijos (cada 100 px entre
-	-- 800 y 1900) y abre la que corresponde; este valor elige el escalón.
+	-- Ancho pedido para el panel de esta vista (0 = automático). El host no sabe
+	-- redimensionar un panel abierto, así que el plugin declara una escalera de
+	-- entries con anchos fijos (cada 100 px entre 800 y 1900) y abre la que
+	-- corresponde; este valor elige el escalón.
 	panel_w: number,
 }
 
@@ -61,7 +66,7 @@ export type State = {
 	sync_colors: boolean,
 	-- Trazas detalladas en el log. Apagado por defecto: el log del host es uno
 	-- solo y el ruido tapa los errores reales.
-	debug: boolean,
+	debug: boolean?,
 	-- Orden del catálogo local: name | date | random.
 	local_sort: string,
 	-- Último color sólido aplicado (#rrggbb).
@@ -75,13 +80,20 @@ export type State = {
 	favorites: { [string]: boolean },
 }
 
+-- ── constantes ─────────────────────────────────────────────────────────
+
 local STATE_FILE = "state.json"
 local VERSION = 1
 local DEFAULT_MINUTES = 15
 local DEFAULT_COLUMNS = 4
 local DEFAULT_SPACING = 15
 local MAX_MINUTES = 1440
+local MIN_WALLHAVEN_MAX = 24
+local MAX_WALLHAVEN_MAX = 2400
 
+-- ── coerción ───────────────────────────────────────────────────────────
+
+-- Tabla o vacío: `pairs(nil)` explota y `pairs("x")` también.
 local function asTable(value: any): { [any]: any }
 	if type(value) == "table" then
 		return value :: { [any]: any }
@@ -96,6 +108,7 @@ local function asString(value: any): string?
 	return nil
 end
 
+-- Número finito; NaN e infinitos no sobreviven al disco.
 local function asNumber(value: any): number?
 	if type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge then
 		return value
@@ -103,6 +116,7 @@ local function asNumber(value: any): number?
 	return nil
 end
 
+-- Entero dentro de rango; fuera de rango se recorta, no se descarta.
 local function clampInt(value: number?, fallback: number, lo: number, hi: number): number
 	local n = math.floor(value or fallback)
 	if n < lo then
@@ -113,31 +127,7 @@ local function clampInt(value: number?, fallback: number, lo: number, hi: number
 	return n
 end
 
--- Disposición de una vista: sólo sobrevive lo que cumple el rango.
-local function cleanLayout(value: any, with_progress: boolean): LayoutState
-	local raw = asTable(value)
-	-- `slots` (cuántos wallpapers se ven en el carrusel) sólo aplica al
-	-- carrusel: en la grilla no hay tira. Se normaliza a un impar entre 3 y 5
-	-- porque el wallpaper enfocado va en el centro y los demás se reparten a
-	-- partes iguales a cada lado.
-	local slots = 5
-	if with_progress then
-		local valor = clampInt(asNumber(raw.slots), 3, 3, 5)
-		-- Impar: con 4 no hay reparto equitativo.
-		if valor % 2 == 0 then
-			valor = valor + 1
-		end
-		slots = valor
-	end
-	return {
-		layout = (raw.layout == "minimal") and "minimal" or "full",
-		w = clampInt(asNumber(raw.w), 0, 0, 1200),
-		h = clampInt(asNumber(raw.h), 0, 0, 900),
-		progress = with_progress and raw.progress ~= false or false,
-		slots = slots,
-		panel_w = clampInt(asNumber(raw.panel_w), 0, 0, 1900),
-	}
-end
+-- ── copia ──────────────────────────────────────────────────────────────
 
 local function copyOpts(source: engine.Opts?): engine.Opts
 	local out: engine.Opts = {}
@@ -149,8 +139,33 @@ local function copyOpts(source: engine.Opts?): engine.Opts
 	return out
 end
 
--- Copia estructural explícita: el estado son siete tablas conocidas y así el
--- llamador puede mutar el resultado sin tocar el original.
+-- Copia plana de una disposición: LayoutState sólo tiene escalares.
+local function copyLayout(layout: LayoutState?): LayoutState
+	local out: { [string]: any } = {}
+	if type(layout) == "table" then
+		for key, value in pairs(layout) do
+			out[key] = value
+		end
+	end
+	return out :: LayoutState
+end
+
+-- Copia de los filtros de Wallhaven (escalares: lo garantiza migrate).
+local function copyFilters(filters: { [string]: any }?): { [string]: any }?
+	if type(filters) ~= "table" then
+		return nil
+	end
+	local out: { [string]: any } = {}
+	for key, value in pairs(filters) do
+		out[key] = value
+	end
+	return out
+end
+
+-- Copia estructural explícita: el llamador puede mutar el resultado sin tocar
+-- el original. Las tablas anidadas también se copian (`view.carousel`,
+-- `view.grid` y los filtros de Wallhaven): compartirlas hacía que ajustar el
+-- `slots` de una copia corrompiera el estado ya publicado en el host.
 local function copyState(state: State): State
 	local properties: { [string]: { [string]: any } } = {}
 	for id, props in pairs(state.properties or {}) do
@@ -208,8 +223,9 @@ local function copyState(state: State): State
 		color = state.color,
 		favorites = favorites,
 		-- Los filtros de Wallhaven son parte del estado: sin esta copia,
-		-- marcar un favorito (que pasa por copyState) los borraba.
-		wallhaven_filters = state.wallhaven_filters,
+		-- marcar un favorito (que pasa por copyState) los borraba, y sin
+		-- copiarlos en profundidad, mutar la copia corrompía el original.
+		wallhaven_filters = copyFilters(state.wallhaven_filters),
 		wallhaven_max = state.wallhaven_max,
 		view = {
 			mode = state.view.mode,
@@ -217,9 +233,37 @@ local function copyState(state: State): State
 			spacing = state.view.spacing,
 			apply_on = state.view.apply_on ~= false,
 			view_label = state.view.view_label ~= false,
-			carousel = state.view.carousel,
-			grid = state.view.grid,
+			carousel = copyLayout(state.view.carousel),
+			grid = copyLayout(state.view.grid),
 		},
+	}
+end
+
+-- ── limpieza de campos ─────────────────────────────────────────────────
+
+-- Disposición de una vista: sólo sobrevive lo que cumple el rango.
+local function cleanLayout(value: any, with_progress: boolean): LayoutState
+	local raw = asTable(value)
+	-- `slots` (cuántos wallpapers se ven en el carrusel) sólo aplica al
+	-- carrusel: en la grilla no hay tira. Se normaliza a un impar entre 3 y 5
+	-- porque el wallpaper enfocado va en el centro y los demás se reparten a
+	-- partes iguales a cada lado.
+	local slots = 5
+	if with_progress then
+		local valor = clampInt(asNumber(raw.slots), 3, 3, 5)
+		-- Impar: con 4 no hay reparto equitativo.
+		if valor % 2 == 0 then
+			valor = valor + 1
+		end
+		slots = valor
+	end
+	return {
+		layout = (raw.layout == "minimal") and "minimal" or "full",
+		w = clampInt(asNumber(raw.w), 0, 0, 1200),
+		h = clampInt(asNumber(raw.h), 0, 0, 900),
+		progress = with_progress and raw.progress ~= false or false,
+		slots = slots,
+		panel_w = clampInt(asNumber(raw.panel_w), 0, 0, 1900),
 	}
 end
 
@@ -277,6 +321,8 @@ local function cleanOverrides(value: any): { [string]: engine.Opts }
 	return overrides
 end
 
+-- Blocklist: el pico medido se conserva para mostrar en el panel por qué se
+-- rechazó; el motivo sólo puede ser `manual` o `gpu`.
 local function cleanBlocklist(value: any): { [string]: BlockEntry }
 	local blocklist: { [string]: BlockEntry } = {}
 	for id, entry in pairs(asTable(value)) do
@@ -292,6 +338,8 @@ local function cleanBlocklist(value: any): { [string]: BlockEntry }
 	end
 	return blocklist
 end
+
+-- ── defaults y migración ───────────────────────────────────────────────
 
 function M.defaults(): State
 	return {
@@ -319,12 +367,17 @@ function M.defaults(): State
 			apply_on = true,
 			view_label = true,
 			carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 5, panel_w = 0 },
-			grid = { layout = "full", w = 0, h = 0, progress = false },
+			-- La grilla declara `slots`/`panel_w` como `cleanLayout`: sin ellos,
+			-- el `State` de una instalación nueva no cumple su propio tipo y el
+			-- primer consumidor que compare `panel_w < 800` explota.
+			grid = { layout = "full", w = 0, h = 0, progress = false, slots = 5, panel_w = 0 },
 		},
 		favorites = {},
 	}
 end
 
+-- Contrato con el disco: lo que no valida se reemplaza por el default, nunca se
+-- propaga. Un state.json de otra versión entra por acá y sale en v1.
 function M.migrate(raw: any): State
 	local out = M.defaults()
 	local source = asTable(raw)
@@ -345,23 +398,27 @@ function M.migrate(raw: any): State
 	local last = asTable(source.last)
 	out.last = { id = asString(last.id), output = asString(last.output) }
 
-	local view = asTable(source.view)
-	-- Ojo: acá había un `local source = asString(...)` que redeclaraba la tabla
-	-- `source` como string. Todo lo que venía después (`source.wallhaven_filters`,
-	-- `source.debug`) leía de un string y se perdía en silencio.
+	-- Fuente del catálogo: cualquier valor desconocido cae al motor.
 	local source_name = asString(source.source)
 	if source_name ~= "images" and source_name ~= "videos" and source_name ~= "wallhaven" then
 		source_name = "engine"
 	end
 	out.source = source_name
 
+	-- Filtros de Wallhaven: string tal cual o número FINITO. Un NaN/infinito no
+	-- existe en JSON, así que sobrevive a `migrate` y muere al releer el archivo:
+	-- el estado cambia solo entre arranques. Se descarta con el mismo `asNumber`
+	-- que usa el resto de la migración. Si no queda nada útil, nil.
 	local raw_filters = asTable(source.wallhaven_filters)
 	local wallhaven_filters = nil
 	if next(raw_filters) ~= nil then
 		wallhaven_filters = {}
 		for key, raw_value in pairs(raw_filters) do
-			if type(key) == "string" and (type(raw_value) == "string" or type(raw_value) == "number") then
-				wallhaven_filters[key] = raw_value
+			if type(key) == "string" then
+				local value: any = asString(raw_value) or asNumber(raw_value)
+				if value ~= nil then
+					wallhaven_filters[key] = value
+				end
 			end
 		end
 	end
@@ -373,11 +430,9 @@ function M.migrate(raw: any): State
 		out.debug = source.debug
 	end
 
-	local sync_colors = true
-	if type(asTable(raw).sync_colors) == "boolean" then
-		sync_colors = asTable(raw).sync_colors
-	end
-	out.sync_colors = sync_colors
+	-- El tema que sigue la paleta del wallpaper está encendido salvo que el
+	-- usuario lo haya apagado explícitamente.
+	out.sync_colors = if type(source.sync_colors) == "boolean" then source.sync_colors else true
 
 	local favorites: { [string]: boolean } = {}
 	for id, flag in pairs(asTable(source.favorites)) do
@@ -387,24 +442,22 @@ function M.migrate(raw: any): State
 	end
 	out.favorites = favorites
 
-	-- El orden del catálogo local y el último color aplicado se guardaban pero
-	-- la migración no los leía: se perdían en cada reinicio.
+	-- Orden del catálogo local y último color sólido aplicado.
 	local sort = asString(source.local_sort)
 	if sort == "date" or sort == "random" then
 		out.local_sort = sort
 	else
 		out.local_sort = "name"
 	end
-	local color = asString(source.color)
-	out.color = color
+	out.color = asString(source.color)
 
-	-- El tope de Wallhaven lo guardaba el service pero la migración no lo
-	-- leía: se perdía en cada reinicio y el select mostraba el default.
+	-- Tope de resultados de Wallhaven por consulta.
 	local wh_max = asNumber(source.wallhaven_max)
 	if wh_max ~= nil then
-		out.wallhaven_max = math.max(24, math.min(2400, math.floor(wh_max)))
+		out.wallhaven_max = math.max(MIN_WALLHAVEN_MAX, math.min(MAX_WALLHAVEN_MAX, math.floor(wh_max)))
 	end
 
+	local view = asTable(source.view)
 	out.view = {
 		spacing = clampInt(asNumber(view.spacing), DEFAULT_SPACING, 0, 100),
 		mode = (view.mode == "grid") and "grid" or "carousel",
@@ -418,13 +471,16 @@ function M.migrate(raw: any): State
 	return out
 end
 
--- ¿Ya hay un state.json? Sirve para distinguir un arranque limpio (donde mandan
--- los ajustes del manifiesto) de una instalación en uso (donde manda el store).
+-- ── disco ──────────────────────────────────────────────────────────────
+
+-- ¿Ya hay un state.json? Distingue un arranque limpio (mandan los ajustes del
+-- manifiesto) de una instalación en uso (manda el store).
 function M.has_state(dataDir: string): boolean
 	local raw = noctalia.readFile(dataDir .. "/" .. STATE_FILE)
 	return type(raw) == "string" and raw ~= ""
 end
 
+-- Lee y migra. Cualquier falla de disco o de JSON cae a defaults con un log.
 function M.load(dataDir: string): State
 	local path = dataDir .. "/" .. STATE_FILE
 	local raw, readErr = noctalia.readFile(path)
@@ -442,6 +498,7 @@ function M.load(dataDir: string): State
 	return M.migrate(decoded)
 end
 
+-- Escribe el estado completo; devuelve (ok, error) en vez de lanzar.
 function M.save(dataDir: string, state: State): (boolean, string?)
 	local encoded, encodeErr = noctalia.json.encode(state, true)
 	if not encoded then
@@ -459,8 +516,15 @@ function M.save(dataDir: string, state: State): (boolean, string?)
 	return true, nil
 end
 
+-- Identidad del dueño del archivo; sirve para el log y contra mezclas de estado.
+function M.key(): string
+	return keys.id
+end
+
 -- Expuesto para que el service valide lo que llega del panel antes de guardar.
 M.clean_opts = cleanOpts
+
+-- ── mutaciones (devuelven copia) ───────────────────────────────────────
 
 -- Reemplazo total: el panel es dueño del formulario, así que borrar un campo
 -- allá tiene que borrarlo acá. Con un merge, "quitar" un setting no se guardaba.
@@ -476,7 +540,7 @@ function M.replace_defaults(state: State, opts: engine.Opts?): State
 	return nextState
 end
 
--- Borra de cada override solo las claves indicadas (las que cambiaron en los
+-- Borra de cada override sólo las claves indicadas (las que cambiaron en los
 -- defaults), dejando intacto lo que el usuario tuneó por wallpaper.
 function M.drop_override_keys(state: State, keys: { string }): State
 	local nextState = copyState(state)
