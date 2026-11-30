@@ -24,7 +24,7 @@ trap 'rm -f "$raiz"/.pure-*.luau "$raiz"/.pure-*.err' EXIT
 # formas de escribir lo mismo.
 modulo() {
 	sed -E \
-		-e 's#^local (keys|engine|tokens|theme|prefs|gpuprobe|cli) = require\("[^"]+"\)#-- \1 inline#' \
+		-e 's#^local (keys|engine|tokens|theme|prefs|size|gpuprobe|cli) = require\("[^"]+"\)#-- \1 inline#' \
 		-e 's|^export type |type |' \
 		"$1"
 }
