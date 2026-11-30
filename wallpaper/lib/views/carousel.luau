@@ -56,9 +56,10 @@ end
 
 function M.slotWidth(ctx: any): number
 	local _, cell = M.geometry(ctx)
-	-- Si la entrada abierta no es la que pide la configuración, se achica para
-	-- no desbordar la ventana que fijó el host.
-	return math.min(cell, ctx.size.maxCellIn(ctx.width, M.slots(ctx), M.gap(ctx)))
+	-- La tira COMPLETA tiene que entrar en el ancho real: si la entrada abierta
+	-- no es la que pide la configuración, se achica la celda antes que dejar
+	-- que el host recorte la última tarjeta.
+	return ctx.size.fitStrip(ctx.width, M.slots(ctx), M.gap(ctx), cell, 48)
 end
 
 function M.slotHeight(ctx: any, width: number): number
@@ -218,7 +219,7 @@ function M.body(ctx: any): any
 	ctx.S.focus = center
 	local slots = M.slots(ctx)
 	local radius = M.radius(ctx)
-	local slot_w = math.max(80, M.slotWidth(ctx))
+	local slot_w = M.slotWidth(ctx)
 	local slot_h = math.max(40, M.slotHeight(ctx, slot_w))
 	local gap = M.gap(ctx)
 	local minimal = ctx.minimal()

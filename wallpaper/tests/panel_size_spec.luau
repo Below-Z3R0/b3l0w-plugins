@@ -106,6 +106,35 @@ local odd_w, odd_c = size.carousel(5, 8, 0, 1350)
 eq(odd_w, 1400, "carousel: panel_w no alineado sube al escalón")
 eq(odd_c, 254, "carousel: celda 254 con panel no alineado")
 
+-- ── tira completa (sin tarjeta cortada) ────────────────────────────────
+
+eq(size.strip(5, 8, 274), 5 * 274 + 4 * 8, "strip: celdas más gaps")
+eq(size.stripBudget(1500), 1500 - 2 * 16 - 12 - 2 * 26, "stripBudget: padding, recorte y zonas")
+eq(size.fits(1500, 5, 8, 274), true, "fits: 5x274 entra en 1500")
+eq(size.fits(1500, 5, 8, 400), false, "fits: 5x400 no entra en 1500")
+
+for _, width in ipairs({ 800, 1000, 1500 }) do
+	for _, slots in ipairs({ 3, 5 }) do
+		local cell = size.maxCellIn(width, slots, 8)
+		ok(size.fits(width, slots, 8, cell), "tira: el tope de celda entra (" .. width .. "px, " .. slots .. " slots)")
+		-- Un pedido absurdo se recorta hasta que la tira entra.
+		local fit = size.fitStrip(width, slots, 8, 9999, 48)
+		ok(size.fits(width, slots, 8, fit), "fitStrip: recorta hasta entrar (" .. width .. "px, " .. slots .. " slots)")
+		ok(fit <= 9999 and fit >= 48, "fitStrip: respeta el piso de 48")
+	end
+end
+
+local mid = size.fitStrip(1500, 5, 8, 268, 48)
+eq(mid, 268, "fitStrip: un ancho que entra no se toca")
+eq(size.fitStrip(1500, 5, 8, 300, 48), 274, "fitStrip: achica el pedido que no entra")
+eq(size.fitStrip(800, 3, 8, 268, 48), 229, "fitStrip: 3 celdas se achican en 800")
+
+-- Gap real (0 y 100) tampoco deja la tira afuera.
+for _, gap in ipairs({ 0, 100 }) do
+	local fit = size.fitStrip(800, 5, gap, 300, 48)
+	ok(size.fits(800, 5, gap, fit), "fitStrip: gap " .. gap .. " entra")
+end
+
 -- ── grilla ─────────────────────────────────────────────────────────────
 
 eq(size.grid(0), 1500, "grid: automático usa el escalón base")
