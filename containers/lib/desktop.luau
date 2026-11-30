@@ -946,11 +946,14 @@ local function resourceRow(tab: string, titulo: string, detalle: string, id: str
 	-- Los hijos se arman en una tabla y se agregan con `table.insert`: un
 	-- `if ... else nil end` adentro de un literal de tabla no es válido en
 	-- Luau (rompe el conteo de posicionales).
-	-- Nombre acotado: un volumen anónimo tiene 64 hex y sin recorte empujaba
-	-- el driver/mountpoint fuera de la fila. La fila es de una sola línea.
+	-- El host no dibuja la segunda celda de esta fila (el árbol la tiene, el
+	-- render la omite): el detalle va en el tooltip y en el inspect.
 	local hijos: { any } = {
-		ui.label(layout.text(layout.ellipsis(titulo, 40), { fontSize = 13, fontWeight = "semibold" })),
-		celda(layout.ellipsis(detalle, 60), 420, { fontSize = 11, color = theme.dim() }),
+		ui.label(layout.text(layout.ellipsis(titulo, 40), {
+			fontSize = 13,
+			fontWeight = "semibold",
+			tooltip = detalle,
+		})),
 	}
 	-- Detalle: `docker volume inspect` / `network inspect`. El resultado se
 	-- publica en su propia clave y se muestra en una vista aparte.
