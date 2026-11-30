@@ -169,7 +169,7 @@ end) == nil, "minimal: footer sin el ancho redundante")
 local celda_min = buscar("column", function(node)
 	return node.props.key == "w1" and node.props.height ~= nil
 end)
-check(celda_min ~= nil and celda_min.props.height <= size.MINIMAL_CARD_MAX, "minimal: tarjeta con tope de alto")
+check(celda_min ~= nil and celda_min.props.height <= size.MINIMAL_AUTO_H, "minimal: tarjeta con tope de alto")
 local fuente_min = buscar("select", function(node)
 	return type(node.props.options) == "table" and #node.props.options == 4
 end)
@@ -266,6 +266,61 @@ abrir("float", 1500, "float")
 scroll = buscar("scroll")
 check(scroll.props.flexGrow == 1 and scroll.props.height == nil, "flotante: scroll con flexGrow, sin height")
 check(geometry().mode == "float", "geometry: modo float")
+TEST.reset()
+
+-- ── Alto de tarjeta: una sola fórmula para las dos vistas ─────────────
+
+-- Con la misma `h` el carrusel y la grilla miden lo mismo, también en minimal
+-- (el fixed del usuario manda y no se recorta a MINIMAL_AUTO_H).
+local function alto_carrusel(h: number, layout: string): number
+	TEST.reset()
+	TEST.store.view.mode = "carousel"
+	TEST.store.view.carousel.layout = layout
+	TEST.store.view.carousel.h = h
+	abrir("compact", 1500, "panel")
+	local celda = buscar("column", function(node)
+		return node.props.key == "w1" and type(node.props.height) == "number"
+	end)
+	return if celda then celda.props.height else -1
+end
+
+local function alto_grid(h: number, layout: string): number
+	TEST.reset()
+	TEST.store.view.mode = "grid"
+	TEST.store.view.grid.layout = layout
+	TEST.store.view.grid.h = h
+	abrir("compact", 1500, "panel")
+	local marco = buscar("column", function(node)
+		return node.props.key == "w1/f"
+	end)
+	if marco == nil then
+		return -1
+	end
+	local imagen = nil
+	for _, child in ipairs(marco.children or {}) do
+		if child.__name == "image" then
+			imagen = child
+		end
+	end
+	if imagen == nil then
+		return -1
+	end
+	-- El marco descuenta su padding y el borde: el alto de la celda se reconstruye.
+	local inset = 2 * 3 + 2 * (tonumber(marco.props.borderWidth) or 1)
+	return imagen.props.height + inset
+end
+
+local car420 = alto_carrusel(420, "minimal")
+local grid420 = alto_grid(420, "minimal")
+check(car420 == 420, "alto: carrusel minimal respeta h=420")
+check(grid420 == car420, "alto: grilla y carrusel miden igual con la misma h en minimal")
+check(car420 > size.MINIMAL_AUTO_H, "alto: el fixed no se recorta al tope del auto")
+check(alto_carrusel(420, "full") == 420, "alto: carrusel full respeta h=420")
+check(alto_grid(420, "full") == 420, "alto: grilla full respeta h=420")
+check(alto_carrusel(60, "minimal") == 60, "alto: carrusel minimal respeta h=60")
+check(alto_grid(60, "minimal") == 60, "alto: grilla minimal respeta h=60")
+-- Sin fixed, el auto minimal sigue recortado a 140.
+check(alto_carrusel(0, "minimal") == size.MINIMAL_AUTO_H, "alto: sin h, minimal usa el auto recortado")
 TEST.reset()
 
 -- ── Selección y ciclo ──────────────────────────────────────────────────
@@ -392,9 +447,9 @@ check(boton(function(node)
 	return node.props.text == "panel.refresh"
 end) ~= nil, "vacío: acción de reintento")
 local vacio = buscar("column", function(node)
-	return node.props.height == 180
+	return node.props.height == tokens.layout.empty
 end)
-check(vacio ~= nil, "vacío: alto bajo (180, no 420)")
+check(vacio ~= nil, "vacío: alto bajo (token empty, no 420)")
 check(buscar("column", function(node)
 	return node.props.height == 420
 end) == nil, "vacío: ya no reserva 420 px")
@@ -458,6 +513,52 @@ walk(arbol, function(node)
 end)
 -- 2 de engine (fps, volume) + 3 de carrusel + 3 de grilla + 2 de ajustes.
 check(#sliders == 10, "opciones: 10 sliders exactos")
+
+-- El tope del ancho de tarjeta sale del panel ABIERTO y de la celda real, no del
+-- máximo del manifiesto ni de una cuenta paralela: un slider que pide más de lo
+-- que la vista dibuja vuelve a mentir.
+local function slider_of(label: string): any
+	local found: any = nil
+	walk(arbol, function(node)
+		if found ~= nil or node.__name ~= "row" then
+			return
+		end
+		local labeled = false
+		for _, child in ipairs(node.children or {}) do
+			if child.__name == "label" and child.props.text == label then
+				labeled = true
+			end
+		end
+		if labeled then
+			for _, child in ipairs(node.children or {}) do
+				if child.__name == "slider" then
+					found = child
+				end
+			end
+		end
+	end)
+	return found
+end
+
+local car_w_slider = slider_of("settings.layout.carousel_w")
+check(car_w_slider ~= nil, "opciones: slider de ancho del carrusel localizable")
+if car_w_slider ~= nil then
+	local spacing_now = tonumber(TEST.store.view.spacing) or 0
+	check(car_w_slider.props.max == size.maxCellIn(1500, 5, spacing_now), "opciones: tope del slider = celda que entra en el panel abierto")
+	check(car_w_slider.props.max < size.maxCard(5, spacing_now), "opciones: el tope no se calcula sobre el panel máximo")
+	check(car_w_slider.props.width == tokens.layout.slider, "opciones: slider con el ancho del token")
+end
+local grid_w_slider = slider_of("settings.layout.grid_w")
+check(grid_w_slider ~= nil, "opciones: slider de ancho de la grilla localizable")
+if grid_w_slider ~= nil then
+	local celda_real = grid.cellWidths(grid.COLUMNS_MIN, 1500, grid.GAP)[1]
+	check(grid_w_slider.props.max == celda_real, "opciones: tope del slider de la grilla = celda real de 2 columnas")
+	check(grid.columnsFor(1500, grid_w_slider.props.max, grid.GAP) == grid.COLUMNS_MIN, "opciones: el tope deja la grilla en su piso de columnas")
+end
+local slots_select = buscar("select", function(node)
+	return node.props.key == "carousel-slots"
+end)
+check(slots_select ~= nil and slots_select.props.width == tokens.layout.select, "opciones: select de slots con el ancho del token")
 local fps_slider = nil
 walk(arbol, function(node)
 	if node.__name == "row" and fps_slider == nil then

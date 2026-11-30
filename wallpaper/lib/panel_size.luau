@@ -133,18 +133,59 @@ function M.maxCard(slots: number, gap: number): number
 	return M.maxCellIn(M.MAX_W, slots, gap)
 end
 
--- Tope de alto con tarjeta en minimal: el panel encoge en vez de crecer hasta
--- el máximo del manifiesto. `fixed` (h configurado) manda si es válido; si no,
--- el 9:16 del ancho, siempre recortado al tope.
-M.MINIMAL_CARD_MAX = 140
+-- Celda más ancha que la grilla puede dibujar en un panel de `width`: el mismo
+-- reparto de `grid.cellWidths` con el piso de columnas, contando su relleno
+-- propio (`GRID_PAD_H`) y el gap entre celdas. Es el tope honesto de su slider:
+-- elegirlo da exactamente esa celda, no una 4 px más ancha.
+function M.gridCellIn(width: number, gap: number, grid_pad: number): number
+	-- Ancho no finito: no hay panel que repartir. Un tope chico y finito es lo
+	-- único que el slider puede usar sin convertirse en `inf` ni en `NaN`.
+	if width ~= width or width == math.huge or width == -math.huge then
+		return M.CARD_MIN_H
+	end
+	local step = if gap ~= gap then M.GRID_GAP else math.max(0, gap)
+	local pad = if grid_pad ~= grid_pad then 0 else math.max(0, grid_pad)
+	local inner = width - 2 * M.PAD_H - 2 * pad
+	local usable = math.max(1, inner - (M.COLUMNS_MIN - 1) * step)
+	-- Mismo reparto del resto que la grilla: la primera celda se lleva el +1 px.
+	local base = math.max(1, math.floor(usable / M.COLUMNS_MIN))
+	local extra = math.max(0, usable - base * M.COLUMNS_MIN)
+	return base + (if extra > 0 then 1 else 0)
+end
+
+-- Alto de tarjeta. `fixed` (h configurado por el usuario) manda SIEMPRE que sea
+-- un alto usable, acotado al rango del control (`CARD_MIN_H`..`CARD_MAX_H`: el
+-- store acepta h hasta 900, pero una tarjeta más alta que 420 no entra en el
+-- panel). El auto (9:16 del ancho) tiene el mismo rango: piso `CARD_MIN_H` y
+-- tope `CARD_MAX_H` (en minimal, además, el tope del auto `MINIMAL_AUTO_H`),
+-- así el alto que dibuja la vista siempre es representable por su slider.
+M.CARD_MIN_H = 40
+M.CARD_MAX_H = 420
+M.CARD_RATIO = 9 / 16
+M.MINIMAL_AUTO_H = 140
+-- Alias histórico: lo leen copias fuera del árbol (plugin instalado, otros
+-- worktrees); el nombre nuevo es el que manda.
+M.MINIMAL_CARD_MAX = M.MINIMAL_AUTO_H
+-- Piso de columnas de la grilla: lo usan la vista y el tope de su slider.
+M.COLUMNS_MIN = 2
+-- Gap entre celdas de la grilla: la vista lo toma de acá (`grid.TILE_GAP`) y es
+-- el fallback de `gridCellIn` con un gap inválido, para que las dos cuentas den
+-- el mismo tope.
+M.GRID_GAP = 4
 
 function M.cardHeight(width: number, fixed: number, minimal: boolean): number
-	local auto = math.floor(math.max(1, width) * 9 / 16)
-	local height = if fixed >= 40 then fixed else auto
-	if minimal then
-		return math.min(height, M.MINIMAL_CARD_MAX)
+	if fixed >= M.CARD_MIN_H then
+		return math.min(fixed, M.CARD_MAX_H)
 	end
-	return height
+	-- Ancho no finito: NaN y -inf no describen una celda, así que se tratan
+	-- como 1 px y el piso CARD_MIN_H se encarga; +inf lo acota el tope del
+	-- control (420/140), que corre después.
+	local span = if width == width and width ~= -math.huge then width else 1
+	local auto = math.max(M.CARD_MIN_H, math.floor(math.max(1, span) * M.CARD_RATIO))
+	if minimal then
+		return math.min(auto, math.min(M.MINIMAL_AUTO_H, M.CARD_MAX_H))
+	end
+	return math.min(auto, M.CARD_MAX_H)
 end
 
 -- (ancho del panel, ancho de celda) para el carrusel:

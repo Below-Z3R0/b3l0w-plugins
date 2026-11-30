@@ -5,11 +5,15 @@
 
 local M = {}
 
-local PAD_H = 16
-local GRID_PAD_H = 8
-local TILE_GAP = 4
+-- El cromo del panel (padding, recorte, zonas de hover) y la fórmula de alto
+-- salen de `panel_size`: una sola fuente con el carrusel y el service.
+local size = require("../panel_size.luau")
+
+-- Relleno propio de la grilla dentro del panel: no es el cromo del panel.
+M.GRID_PAD_H = 8
+local TILE_GAP = size.GRID_GAP
 local PANEL_MAX_H = 920
-local COLUMNS_MIN = 2
+local COLUMNS_MIN = size.COLUMNS_MIN
 local COLUMNS_MAX = 8
 -- Tarjeta objetivo cuando el usuario no fija un ancho en Disposición.
 local TARGET_CARD = 240
@@ -27,7 +31,7 @@ end
 -- vista y la navegación por teclado, que no arma un contexto completo.
 function M.columnsFor(width: number, target: number, gap: number?): number
 	local step = if type(gap) == "number" and gap == gap then math.max(0, gap) else TILE_GAP
-	local inner = width - 2 * PAD_H - 2 * GRID_PAD_H
+	local inner = width - 2 * size.PAD_H - 2 * M.GRID_PAD_H
 	if inner <= 0 then
 		return COLUMNS_MIN
 	end
@@ -42,7 +46,7 @@ end
 -- derecha.
 function M.cellWidths(columns: number, width: number, gap: number?): { number }
 	local step = if type(gap) == "number" and gap == gap then math.max(0, gap) else TILE_GAP
-	local inner = width - 2 * PAD_H - 2 * GRID_PAD_H
+	local inner = width - 2 * size.PAD_H - 2 * M.GRID_PAD_H
 	local usable = math.max(1, inner - (columns - 1) * step)
 	-- Piso de 1 px por celda: con un ancho degenerado (0 o negativo) la fila
 	-- se sale del contenedor, pero ninguna celda mide 0.
@@ -67,14 +71,6 @@ function M.geometry(ctx: any): (number, number)
 	end
 	local widths = M.cellWidths(columns, ctx.width, TILE_GAP)
 	return columns, widths[1]
-end
-
-function M.cardHeight(ctx: any, width: number): number
-	local fixed = tonumber(ctx.layoutFor("grid").h) or 0
-	if fixed >= 40 then
-		return fixed
-	end
-	return math.floor(width * 9 / 16)
 end
 
 local function frame(ctx: any, item: any, width: number, height: number): any
@@ -192,7 +188,7 @@ function M.body(ctx: any): any
 	local total = #items
 	local columns, width = M.geometry(ctx)
 	local widths = M.cellWidths(columns, ctx.width, TILE_GAP)
-	local height = M.cardHeight(ctx, width)
+	local height = ctx.size.cardHeight(width, tonumber(ctx.layoutFor("grid").h) or 0, ctx.minimal())
 	local row_h = height + (if ctx.minimal() then 10 else 60)
 	local total_rows = math.ceil(total / columns)
 
@@ -242,7 +238,7 @@ function M.body(ctx: any): any
 	local props: any = {
 		key = "grid-scroll",
 		gap = TILE_GAP,
-		paddingH = GRID_PAD_H,
+		paddingH = M.GRID_PAD_H,
 		align = "stretch",
 	}
 	if ctx.mode == "float" then

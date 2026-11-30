@@ -6,9 +6,8 @@
 
 local M = {}
 
-local PAD_H = 16
-local CROP = 12
-local EDGE_W = 26
+-- El cromo (padding, recorte, zonas de hover) y el alto salen de `ctx.size`
+-- (panel_size): la misma cuenta que la grilla y el service.
 -- El viejo cortaba a 22 codepoints: el Workshop tiene títulos largos y el host
 -- no recorta solo.
 local TITLE_MAX = 22
@@ -220,7 +219,7 @@ function M.body(ctx: any): any
 	local slots = M.slots(ctx)
 	local radius = M.radius(ctx)
 	local slot_w = M.slotWidth(ctx)
-	local slot_h = math.max(40, M.slotHeight(ctx, slot_w))
+	local slot_h = M.slotHeight(ctx, slot_w)
 	local gap = M.gap(ctx)
 	local minimal = ctx.minimal()
 
@@ -265,9 +264,9 @@ function M.body(ctx: any): any
 		}, {})
 	end
 	local row = ui.row({ align = "center", justify = "space_between", gap = 0 }, {
-		zone(-1, EDGE_W),
+		zone(-1, ctx.size.EDGE_W),
 		strip,
-		zone(1, EDGE_W),
+		zone(1, ctx.size.EDGE_W),
 	})
 
 	local focused = math.max(0, math.min(math.floor(ctx.S.focusTo + 0.5), total - 1))
@@ -279,7 +278,7 @@ function M.body(ctx: any): any
 			progress = if total <= 1 then 0 else focused / math.max(1, total - 1),
 			height = 2,
 			radius = 1,
-			width = ctx.width - 2 * PAD_H - CROP,
+			width = ctx.width - 2 * ctx.size.PAD_H - ctx.size.CROP,
 		})
 		footer[#footer + 1] = ui.label({
 			text = tostring(focused + 1) .. "/" .. tostring(total),

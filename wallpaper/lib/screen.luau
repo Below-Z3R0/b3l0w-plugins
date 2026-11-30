@@ -1042,7 +1042,7 @@ local function emptyState(): any
 		else tr(EMPTY_KEYS[activeSource()] or "panel.no_wallpapers")
 	-- 180 y no 420: el vacío no tiene por qué reservar el alto de una grilla
 	-- llena; el panel ya no crece al máximo cuando no hay nada que mostrar.
-	return ui.column({ align = "center", justify = "center", gap = tokens.space.md, height = 180 }, {
+	return ui.column({ align = "center", justify = "center", gap = tokens.space.md, height = tokens.layout.empty }, {
 		ui.glyph({ name = "photo", size = 28, color = theme.muted() }),
 		ui.label({ text = message, fontSize = tokens.font.label, color = theme.muted(), maxLines = 2, textAlign = "center" }),
 		ui.button({

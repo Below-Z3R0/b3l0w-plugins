@@ -21,7 +21,15 @@ M.layout = {
 	sidebar = 190,
 	sidebarItem = 176,
 	floatScroll = 560,
-	-- Miniatura 16:9 del carrusel y la grilla.
+	-- Anchos de los controles de Opciones: slider de una fila, slider corto y
+	-- select compacto. Si un control pide otro ancho, va acá.
+	slider = 240,
+	slider_sm = 200,
+	select = 96,
+	-- Alto del estado vacío: no reserva el alto de una grilla llena.
+	empty = 180,
+	-- Miniatura 16:9 del carrusel y la grilla. Sin consumidores hoy: la relación
+	-- que manda es panel_size.CARD_RATIO (9/16); estos dos sólo la documentan.
 	tile = 144,
 	tileHeight = 81,
 }
