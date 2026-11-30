@@ -58,7 +58,10 @@ local S: any = {
 	selecting = false,
 	minutes = 15,
 	order = "sequential",
-	sections = { playback = true, image = true, advanced = true, input = false, settings = true, layout = true, wallhaven = true, gpu = true, properties = true },
+	-- Bloques colapsables de Opciones. Cerrados por defecto; el primero
+	-- (Playback) y el diagnóstico de GPU arrancan abiertos. Un grupo ausente
+	-- se dibuja cerrado.
+	sections = { playback = true, gpu = true },
 	draft = {},
 	cleared = {},
 	-- Valores que el usuario acaba de elegir y el store todavía no confirma.

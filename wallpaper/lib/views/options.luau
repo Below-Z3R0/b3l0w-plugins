@@ -9,7 +9,13 @@ local M = {}
 
 local PAD_H = 16
 local CROP = 12
-local OPTIONS_H = 820
+-- Viewport del scroll de Opciones. El manifiesto da `max_height = 920` a los
+-- paneles compactos; el chrome (header de la pestaña, footer y padding del
+-- panel) se come ~132 px. Pedir 820 fijos hacía que el host recortara el final
+-- de la lista: el viewport se calcula y nunca supera lo que queda.
+local OPTIONS_MAX_H = 820
+local PANEL_MAX_H = 920
+local OPTIONS_CHROME_H = 132
 local MINUTES = { min = 1, max = 120 }
 local PANEL_MIN_W = 800
 local PANEL_MAX_W = 1900
@@ -20,7 +26,9 @@ local COLUMNS_MAX = 8
 -- ── helpers de formulario ──────────────────────────────────────────────
 
 local function section_card(ctx: any, title: string, group: string, rows: { any }): any
-	local open = ctx.S.sections[group] ~= false
+	-- Cerrado por defecto: sólo se abre lo que el usuario pidió o el bloque que
+	-- la pantalla sembró abierto (`playback`/`gpu`). Un estado ausente es cerrado.
+	local open = ctx.S.sections[group] == true
 	local children: { any } = {
 		ui.row({
 			align = "center",
@@ -81,9 +89,12 @@ end
 local GROUPS = {
 	{ key = "playback", fields = { "fps", "volume", "silent", "noautomute", "no_audio_processing" } },
 	{ key = "image", fields = { "scaling", "clamp", "layer" } },
-	{ key = "advanced", fields = { "disable_particles", "disable_parallax", "no_fullscreen_pause", "fullscreen_pause_only_active" } },
+	{ key = "performance", fields = { "disable_particles", "disable_parallax" } },
 	{ key = "input", fields = { "disable_mouse" } },
 }
+
+-- El bloque Avanzado va al final de la vista, después de Ajustes.
+local ADVANCED = { key = "advanced", fields = { "no_fullscreen_pause", "fullscreen_pause_only_active" } }
 
 local function inherited(ctx: any): any
 	local merged: any = {}
@@ -224,6 +235,17 @@ end
 
 local SORTING = { "toplist", "date_added", "relevance", "random", "favorites", "views", "hot" }
 local MAX_VALUES = { 120, 600, 1200, 2400 }
+
+-- Alto real del scroll: lo que queda del panel después del chrome, con el
+-- tope histórico de 820 como máximo. Pura para poder testearla sin host.
+function M.viewport(available: number): number
+	local height = (tonumber(available) or PANEL_MAX_H) - OPTIONS_CHROME_H
+	return math.max(200, math.min(OPTIONS_MAX_H, height))
+end
+
+M.OPTIONS_MAX_H = OPTIONS_MAX_H
+M.PANEL_MAX_H = PANEL_MAX_H
+M.OPTIONS_CHROME_H = OPTIONS_CHROME_H
 
 local function index_of(list: { any }, value: any): number
 	for index, entry in ipairs(list) do
@@ -777,10 +799,21 @@ end
 -- ── cuerpo ─────────────────────────────────────────────────────────────
 
 local function scroll_props(ctx: any): any
+	local props: any = { key = "options-scroll", gap = ctx.tokens.space.md, paddingH = 2, align = "stretch" }
 	if ctx.mode == "float" then
-		return { key = "options-scroll", gap = ctx.tokens.space.md, paddingH = 2, align = "stretch", flexGrow = 1 }
+		props.flexGrow = 1
+	else
+		-- Alto calculado, no el 820 fijo: el host recortaba el final.
+		props.height = M.viewport(PANEL_MAX_H)
 	end
-	return { key = "options-scroll", gap = ctx.tokens.space.md, paddingH = 2, align = "stretch", height = OPTIONS_H }
+	-- Rueda del host: se recuerda el offset para que un repintado (watcher,
+	-- tecla) no rebobine la lista a la posición de `revealKey`.
+	props.onScroll = function(offset: any, max_offset: any)
+		local pos = math.max(0, tonumber(offset) or 0)
+		local limit = math.max(0, tonumber(max_offset) or 0)
+		ctx.S.optOffset = math.min(pos, limit)
+	end
+	return props
 end
 
 function M.body(ctx: any): any
@@ -820,6 +853,10 @@ function M.body(ctx: any): any
 		if id == nil then
 			sections[#sections + 1] = layout_card(ctx)
 			sections[#sections + 1] = settings_card(ctx)
+		end
+		local advanced = engine_card(ctx, ADVANCED, base, with_unset)
+		if advanced then
+			sections[#sections + 1] = advanced
 		end
 	end
 

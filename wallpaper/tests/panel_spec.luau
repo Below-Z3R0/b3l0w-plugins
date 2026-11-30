@@ -62,6 +62,25 @@ local function boton(predicado: (any) -> boolean): any
 	return buscar("button", predicado)
 end
 
+-- Header clickeable de un bloque colapsable de Opciones.
+local function abrir_seccion(titulo: string): any
+	local fila = buscar("row", function(node)
+		if node.props.onClick == nil then
+			return false
+		end
+		for _, child in ipairs(node.children or {}) do
+			if child.__name == "label" and child.props.text == titulo then
+				return true
+			end
+		end
+		return false
+	end)
+	check(fila ~= nil, "opciones: bloque " .. titulo .. " clickeable")
+	if fila ~= nil then
+		fila.props.onClick()
+	end
+end
+
 local function abrir(mode: any?, width: any?, entry: any?): ()
 	arbol = nil
 	open_as(mode or "compact", width or 1500, entry or "panel")
@@ -314,11 +333,45 @@ open_options(nil)
 check(hayTexto("panel.defaults"), "opciones: título de valores globales")
 check(hayTexto("engine.fps"), "opciones: campo fps")
 check(hayTexto("engine.volume"), "opciones: campo volume")
-check(hayTexto("engine.scaling"), "opciones: enum scaling")
-check(not hayTexto("engine.disable_mouse"), "opciones: grupo input colapsado por defecto")
+check(hayTexto("engine.section_image"), "opciones: bloque Image")
+check(not hayTexto("engine.scaling"), "opciones: Image cerrado por defecto")
+check(hayTexto("engine.section_performance"), "opciones: bloque Performance")
+check(not hayTexto("engine.disable_particles"), "opciones: Performance cerrado por defecto")
+check(not hayTexto("engine.disable_mouse"), "opciones: Input cerrado por defecto")
+check(not hayTexto("panel.apply_on"), "opciones: Layout cerrado por defecto")
 check(hayTexto("panel.options_layout"), "opciones: sección disposición")
 check(hayTexto("panel.settings"), "opciones: sección ajustes")
 check(hayTexto("panel.options_wallhaven"), "opciones: sección wallhaven")
+check(hayTexto("engine.section_advanced"), "opciones: bloque Avanzado")
+
+-- Abrir los bloques largos para el resto del caso (Input queda cerrado).
+abrir_seccion("engine.section_image")
+abrir_seccion("engine.section_performance")
+abrir_seccion("panel.options_wallhaven")
+abrir_seccion("panel.options_layout")
+abrir_seccion("panel.settings")
+abrir_seccion("engine.section_advanced")
+check(hayTexto("engine.scaling"), "opciones: Image abierto muestra scaling")
+-- El mismo header vuelve a cerrar el bloque.
+abrir_seccion("engine.section_image")
+check(not hayTexto("engine.scaling"), "opciones: Image se vuelve a cerrar")
+abrir_seccion("engine.section_image")
+check(hayTexto("engine.scaling"), "opciones: Image reabre")
+check(hayTexto("engine.disable_particles"), "opciones: Performance abierto muestra partículas")
+check(hayTexto("settings.layout.apply_on"), "opciones: Layout abierto muestra aplicar en")
+check(not hayTexto("engine.disable_mouse"), "opciones: Input sigue cerrado")
+
+-- Scroll real: alto calculado desde el max_height, nunca 820 fijos.
+local opt_scroll = buscar("scroll", function(node)
+	return node.props.key == "options-scroll"
+end)
+check(opt_scroll ~= nil, "opciones: scroll presente")
+check(type(opt_scroll.props.onScroll) == "function", "opciones: el scroll recibe la rueda")
+check(opt_scroll.props.height == options.viewport(options.PANEL_MAX_H), "opciones: viewport = alto disponible")
+check(opt_scroll.props.height <= options.PANEL_MAX_H - options.OPTIONS_CHROME_H, "opciones: viewport no pasa el alto disponible")
+check(opt_scroll.props.height < options.OPTIONS_MAX_H, "opciones: ya no pide 820 fijos")
+check(options.viewport(900) <= 900 - options.OPTIONS_CHROME_H, "opciones: viewport escala con el alto")
+check(options.viewport(300) >= 200, "opciones: viewport tiene piso usable")
 
 local sliders = {}
 walk(arbol, function(node)
@@ -363,9 +416,8 @@ walk(arbol, function(node)
 	end
 end)
 -- apply_on, view_label, progreso del carrusel, sync_colors y debug.
--- 7 booleanos del engine (silent, noautomute, no_audio_processing, parallax,
--- particulas, fullscreen x2) + apply_on, view_label, progreso, sync_colors,
--- debug. El grupo input está colapsado y no aporta.
+-- 3 booleanos de Playback + 2 de Performance + 2 de Avanzado (12). Input
+-- sigue cerrado y no aporta.
 check(#toggles == 12, "opciones: 12 toggles exactos")
 local debug_toggle = nil
 walk(arbol, function(node)
