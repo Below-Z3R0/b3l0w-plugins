@@ -7,9 +7,10 @@
 -- estado de `lib/state.luau`.
 --
 -- El host es dueño del tamaño: el manifest declara `width = "fill"` /
--- `height = "fill"` y el árbol hereda el tamaño real con `align = "stretch"`.
--- Los scrolls usan `scrollExtra(..., true)` (flexGrow, sin alto declarado):
--- con un alto fijo quedaría un bloque muerto al cambiar el tamaño.
+-- `height = "fill"`. El ALTO no se reparte con `flexGrow` (probado: la fila
+-- quedaba en su contenido y el panel dejaba media pantalla muerta), así que
+-- las medidas del desktop son explícitas: `CONTENT_H` para las vistas y un
+-- viewport numérico por scroll.
 
 local anim = require("./anim.luau")
 local kit = require("./ui.luau")
@@ -66,6 +67,16 @@ local SIDEBAR_W = 220
 local TOOLBAR_H = 44
 local FOOTER_H = 34
 local ROW_H = 64
+
+-- El host no reparte el ALTO con `flexGrow`: con una fila `flexGrow = 1` el
+-- árbol se quedó en su alto de contenido y clipeó las filas. El template
+-- oficial del plugin grande declara el viewport de cada scroll con un
+-- número, y acá se hace lo mismo: el contenido mide PANEL_H menos la
+-- cabecera y cada vista resta su cromo.
+local CONTENT_H = PANEL_H - TOPBAR_H
+local function viewport(extra: number): number
+	return math.max(200, CONTENT_H - 24 - extra)
+end
 
 local S = {
 	-- Una sola compuerta para el render: los watchers siguen vivos después
@@ -221,17 +232,6 @@ local function runningContainers(): { any }
 end
 
 -- ── piezas ────────────────────────────────────────────────────────────
-
--- El alto del viewport de la lista: el cromo de la vista se lo come. Sin un
--- número, el scroll mide lo que el contenido y la rueda nunca scrollea.
-local function listViewport(): number
-	return math.max(160, PANEL_H - layout.chrome({ TOPBAR_H, TOOLBAR_H, FOOTER_H }) - 40)
-end
-
--- El alto completo cuando la vista no tiene barra de herramientas ni pie.
-local function fullViewport(): number
-	return listViewport() + TOOLBAR_H + FOOTER_H
-end
 
 -- Cuántas filas de `rowH` entran en el panel. Descuenta el topbar, el
 -- padding del contenido y el pie de página. Cada vista tiene su alto de
@@ -562,21 +562,20 @@ local function dashboardView(): any
 		table.insert(listaEventos, emptyState(T("desktop.no_events")))
 	end
 
-	-- `flexGrow = 1`: el dashboard llena el alto del panel. Sin esto el column
-	-- mide su contenido, el `flexGrow` de adentro no tiene contra qué repartir
-	-- y la última fila de eventos quedaba cortada contra el borde inferior.
-	return ui.column({ gap = 10, padding = 12, flexGrow = 1, align = "stretch" }, {
+	-- El dashboard llena el alto con números: la fila de tarjetas mide ~104 y
+	-- el resto se reparte entre las dos columnas.
+	return ui.column({ height = CONTENT_H, gap = 10, padding = 12, align = "stretch" }, {
 		ui.row({ gap = 10, align = "stretch" }, tarjetas),
-		ui.row({ gap = 10, align = "stretch", flexGrow = 1 }, {
+		ui.row({ height = CONTENT_H - 138, gap = 10, align = "stretch" }, {
 			ui.column({ gap = 8, flexGrow = 2, minWidth = 0, align = "stretch" }, {
 				sectionTitle(T("desktop.top_containers")),
-				ui.scroll(layout.merge({ key = "dash-stats", align = "stretch", gap = 4 }, layout.scrollExtra(0, true)), top),
+				ui.scroll(layout.merge({ key = "dash-stats", align = "stretch", gap = 4 }, layout.scrollExtra(540, false)), top),
 			}),
 			ui.column({ gap = 8, flexGrow = 1, minWidth = 0, align = "stretch" }, {
 				sectionTitle(T("desktop.daemon.title")),
 				daemonInfo(),
 				sectionTitle(T("desktop.recent_events")),
-				ui.scroll(layout.merge({ key = "dash-events", align = "stretch", gap = 2, flexGrow = 1 }), listaEventos),
+				ui.scroll(layout.merge({ key = "dash-events", align = "stretch", gap = 2, height = 620 }), listaEventos),
 			}),
 		}),
 	})
@@ -807,9 +806,9 @@ local function containersView(): any
 	if #items == 0 then
 		table.insert(filas, emptyState(T("desktop.empty")))
 	end
-	return ui.column({ gap = 8, padding = 12, align = "stretch", flexGrow = 1 }, {
+	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
 		containersToolbar(),
-		ui.scroll(layout.merge({ key = "cont-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(listViewport(), true)), filas),
+		ui.scroll(layout.merge({ key = "cont-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(viewport(88), false)), filas),
 		pageFooter(#items, pages),
 	})
 end
@@ -896,7 +895,7 @@ local function imagesView(): any
 	if #items == 0 then
 		table.insert(filas, emptyState(T("desktop.empty")))
 	end
-	return ui.column({ gap = 8, padding = 12, align = "stretch", flexGrow = 1 }, {
+	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch", flexGrow = 1 }, {
 		ui.row({ height = TOOLBAR_H, gap = 8, align = "stretch" }, {
 			ui.input({
 				key = "desk-search-img",
@@ -932,7 +931,7 @@ local function imagesView(): any
 				end,
 			}),
 		}),
-		ui.scroll(layout.merge({ key = "img-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(listViewport(), true)), filas),
+		ui.scroll(layout.merge({ key = "img-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(viewport(88), false)), filas),
 		pageFooter(#items, pages),
 	})
 end
@@ -1010,7 +1009,7 @@ local function resourcesView(tab: string): any
 	if #items == 0 then
 		table.insert(filas, emptyState(T("desktop.empty")))
 	end
-	return ui.column({ gap = 8, padding = 12, align = "stretch", flexGrow = 1 }, {
+	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
 		ui.row({ height = TOOLBAR_H, gap = 8, align = "stretch" }, {
 			ui.spacer({ flexGrow = 1 }),
 			ui.button({
@@ -1026,7 +1025,7 @@ local function resourcesView(tab: string): any
 				end,
 			}),
 		}),
-		ui.scroll(layout.merge({ key = tab .. "-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(fullViewport(), true)), filas),
+		ui.scroll(layout.merge({ key = tab .. "-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(viewport(52), false)), filas),
 	})
 end
 
@@ -1176,8 +1175,8 @@ local function composeView(): any
 	if #proyectos == 0 then
 		table.insert(filas, emptyState(T("desktop.no_stacks")))
 	end
-	return ui.column({ gap = 8, padding = 12, align = "stretch", flexGrow = 1 }, {
-		ui.scroll(layout.merge({ key = "compose-scroll", align = "stretch", gap = 8 }, layout.scrollExtra(fullViewport(), true)), filas),
+	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
+		ui.scroll(layout.merge({ key = "compose-scroll", align = "stretch", gap = 8 }, layout.scrollExtra(viewport(0), false)), filas),
 	})
 end
 
@@ -1204,7 +1203,7 @@ local function composefileView(): any
 			}))
 		end
 	end
-	return ui.column({ gap = 8, padding = 12, align = "stretch", flexGrow = 1 }, {
+	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
 		ui.row({ gap = 10, align = "center" }, {
 			ui.button({
 				glyph = "arrow-left",
@@ -1219,7 +1218,7 @@ local function composefileView(): any
 			ui.spacer({ flexGrow = 1 }),
 			ui.label({ text = tostring(#texto) .. " " .. T("desktop.chars"), fontSize = 10, color = theme.dim() }),
 		}),
-		ui.scroll(layout.merge({ key = "composefile-scroll", align = "stretch", gap = 1 }, layout.scrollExtra(fullViewport(), true)), filas),
+		ui.scroll(layout.merge({ key = "composefile-scroll", align = "stretch", gap = 1 }, layout.scrollExtra(viewport(36), false)), filas),
 	})
 end
 
@@ -1334,7 +1333,7 @@ local function terminalView(): any
 			ui.spacer({ flexGrow = 1 }),
 		}),
 		ui.row({ gap = 6, align = "stretch" }, rapidos),
-		ui.scroll(layout.merge({ key = "exec-out", align = "stretch", padding = 8, fill = theme.surface() }, layout.scrollExtra(listViewport() - 190, true)), {
+		ui.scroll(layout.merge({ key = "exec-out", align = "stretch", padding = 8, fill = theme.surface() }, layout.scrollExtra(viewport(160), false)), {
 			ui.label({
 				text = if salida == "" then T("desktop.terminal_empty") else salida,
 				fontSize = 12,
@@ -1445,9 +1444,9 @@ local function diskView(): any
 		}))
 	end
 
-	return ui.column({ gap = 10, padding = 12, align = "stretch", flexGrow = 1 }, {
+	return ui.column({ height = CONTENT_H, gap = 10, padding = 12, align = "stretch" }, {
 		sectionTitle(T("desktop.disk_title")),
-		ui.scroll(layout.merge({ key = "disk-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(listViewport() - 110, true)), filas),
+		ui.scroll(layout.merge({ key = "disk-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(viewport(72), false)), filas),
 		ui.row({ gap = 8, align = "stretch" }, targets),
 	})
 end
@@ -1473,8 +1472,8 @@ local function eventsView(): any
 	if #filas == 0 then
 		table.insert(filas, emptyState(T("desktop.no_events")))
 	end
-	return ui.column({ gap = 8, padding = 12, align = "stretch", flexGrow = 1 }, {
-		ui.scroll(layout.merge({ key = "events-scroll", align = "stretch", gap = 2 }, layout.scrollExtra(fullViewport(), true)), filas),
+	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
+		ui.scroll(layout.merge({ key = "events-scroll", align = "stretch", gap = 2 }, layout.scrollExtra(viewport(36), false)), filas),
 		pageFooter(#eventos, pages),
 	})
 end
@@ -1703,9 +1702,9 @@ local function detailView(): any
 		table.insert(cuerpo, ui.scroll({ key = "logs-scroll", align = "stretch", gap = 1, flexGrow = 1 }, visibles))
 	end
 
-	-- `flexGrow = 1`: el scroll del cuerpo crece con `flexGrow` y necesita un
-	-- padre con alto; sin esto el contenido se cortaba en "Memory".
-	return ui.column({ gap = 10, padding = 12, align = "stretch", flexGrow = 1 }, {
+	-- `height = CONTENT_H`: el scroll del cuerpo recibe su viewport numérico
+	-- y el header/tabs quedan fijos arriba.
+	return ui.column({ height = CONTENT_H, gap = 10, padding = 12, align = "stretch" }, {
 		ui.row({ gap = 10, align = "stretch" }, {
 			ui.button({
 				glyph = "arrow-left",
@@ -1726,7 +1725,7 @@ local function detailView(): any
 		-- se estiraba al alto del row y la pestaña "Summary" salía como un
 		-- bloque enorme.
 		ui.row({ gap = 6, align = "center", height = 34 }, tabs),
-		ui.scroll(layout.merge({ key = "detail-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(listViewport() - 100, true)), cuerpo),
+		ui.scroll(layout.merge({ key = "detail-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(viewport(82), false)), cuerpo),
 	})
 end
 
@@ -2008,7 +2007,7 @@ local function hubView(): any
 	if #filas == 0 then
 		table.insert(filas, emptyState(T("desktop.hub_empty")))
 	end
-	return ui.column({ gap = 8, padding = 12, align = "stretch", flexGrow = 1 }, {
+	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
 		ui.row({ height = TOOLBAR_H, gap = 8, align = "stretch" }, {
 			ui.button({
 				glyph = "arrow-left",
@@ -2072,7 +2071,7 @@ local function hubView(): any
 				end,
 			}),
 		}),
-		ui.scroll(layout.merge({ key = "hub-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(0, true)), filas),
+		ui.scroll(layout.merge({ key = "hub-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(viewport(88), false)), filas),
 		pageFooter(#todos, pages),
 	})
 end
@@ -2103,7 +2102,7 @@ local function inspectView(): any
 	if #filas == 0 then
 		table.insert(filas, emptyState(T("desktop.inspect_empty")))
 	end
-	return ui.column({ gap = 8, padding = 12, align = "stretch", flexGrow = 1 }, {
+	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
 		ui.row({ gap = 10, align = "stretch" }, {
 			ui.button({
 				glyph = "arrow-left",
@@ -2126,7 +2125,7 @@ local function inspectView(): any
 				color = theme.dim(),
 			}),
 		}),
-		ui.scroll(layout.merge({ key = "inspect-scroll", align = "stretch", gap = 1 }, layout.scrollExtra(0, true)), filas),
+		ui.scroll(layout.merge({ key = "inspect-scroll", align = "stretch", gap = 1 }, layout.scrollExtra(viewport(36), false)), filas),
 	})
 end
 
@@ -2199,26 +2198,18 @@ render = function(): ()
 	-- fondo. Heredando el ancho del panel quedan adentro.
 	-- El fondo lo pone la config del usuario: acá NO se pinta uno propio.
 	panel.render(ui.column({
-		height = "fill",
+		height = PANEL_H,
 		gap = 0,
 		align = "stretch",
 	}, {
 		topbar(),
-		-- `height = "fill"` además de `flexGrow`: con sólo flexGrow el row
-		-- dejaba 20 px sin cubrir al fondo y la sidebar (violeta) no llegaba
-		-- al borde inferior del panel.
-		ui.row({ flexGrow = 1, align = "stretch", gap = 0 }, {
+		-- El alto va explícito: con `flexGrow` la fila se quedaba en su
+		-- contenido y el panel dejaba media pantalla muerta abajo.
+		ui.row({ height = CONTENT_H, align = "stretch", gap = 0 }, {
 			sidebar(),
-			ui.column({
-					-- SIN width: el `flexGrow` reparte el ancho entre las dos
-					-- columnas. Con un width explícito (1168 px) la columna
-					-- derecha pedía más de lo que tiene el row y las filas
-					-- del scroll se dibujaban desplazadas (los eventos
-					-- salían en varias columnas).
-					flexGrow = 1,
-					minWidth = 0,
-					align = "stretch",
-				}, { cuerpo }),
+			-- La columna de contenido también lleva alto: el root de cada
+			-- vista lo declara y el scroll recibe su viewport numérico.
+			ui.column({ height = CONTENT_H, flexGrow = 1, minWidth = 0, align = "stretch" }, { cuerpo }),
 		}),
 	}))
 end

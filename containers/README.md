@@ -105,8 +105,9 @@ un daemon propio.
    de estilo se hace una vez.
 4. **El motor lo dice el backend.** El plugin no adivina si un contenedor es de
    Docker o Podman: lee `engine` del snapshot y el service usa ese binario.
-5. **El host es dueño del tamaño.** No se pide `setSize`: el manifest declara
-   `content`/`fill` y los scrolls usan `flexGrow`. La paginación usa una
-   estimación de alto (`PANEL_H`) solo para calcular cuántas filas pedir.
+5. **El host es dueño del tamaño, pero no reparte alto.** No se pide `setSize`:
+   el manifest declara `content`/`fill`. En un panel `fill`, `flexGrow` vertical
+   no distribuye (la fila se queda en su contenido y clipea filas): las vistas
+   usan `CONTENT_H` y cada scroll su viewport numérico, como el template large.
 6. **Compuerta de render.** `S.open` corta el render de los watchers cuando el
    panel está cerrado: la VM del entry sigue viva después de `onClose`.
