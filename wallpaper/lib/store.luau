@@ -405,15 +405,20 @@ function M.migrate(raw: any): State
 	end
 	out.source = source_name
 
-	-- Filtros de Wallhaven: sólo pares string/number con clave string; si no
-	-- queda nada se guarda nil para no escribir `{}` en cada arranque.
+	-- Filtros de Wallhaven: string tal cual o número FINITO. Un NaN/infinito no
+	-- existe en JSON, así que sobrevive a `migrate` y muere al releer el archivo:
+	-- el estado cambia solo entre arranques. Se descarta con el mismo `asNumber`
+	-- que usa el resto de la migración. Si no queda nada útil, nil.
 	local raw_filters = asTable(source.wallhaven_filters)
 	local wallhaven_filters = nil
 	if next(raw_filters) ~= nil then
 		wallhaven_filters = {}
 		for key, raw_value in pairs(raw_filters) do
-			if type(key) == "string" and (type(raw_value) == "string" or type(raw_value) == "number") then
-				wallhaven_filters[key] = raw_value
+			if type(key) == "string" then
+				local value: any = asString(raw_value) or asNumber(raw_value)
+				if value ~= nil then
+					wallhaven_filters[key] = value
+				end
 			end
 		end
 	end
