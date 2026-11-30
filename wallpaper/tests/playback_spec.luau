@@ -19,6 +19,7 @@ end
 -- ── stubs del host y del CLI ─────────────────────────────────────────────
 local orden = {}
 local archivos = {}
+local ultimo_cmd = nil
 
 noctalia = {
 	setWallpaper = function(out, path)
@@ -26,6 +27,7 @@ noctalia = {
 	end,
 	setWallpaperEnabled = function() end,
 	runAsync = function(cmd, cb)
+		ultimo_cmd = cmd
 		orden[#orden + 1] = "async"
 		if cb then
 			cb({ exitCode = 0, stdout = "", stderr = "" })
@@ -133,6 +135,44 @@ playback.apply({ item = { type = "wallhaven", id = "x", full = "https://w/x.jpg"
 	eq(err, "sin carpeta de descargas", "wallhaven sin carpeta reporta el motivo")
 end)
 eq(#orden, 0, "los errores no tocan el host")
+
+-- ── F3a-03: pausa por PID, también para mpvpaper ────────────────────────
+local status_dos = {
+	ok = true,
+	items = {
+		{ running = true, pid = 111, output = "eDP-1", id = "1" },
+		{ running = true, pid = "222", output = "HDMI-A-1", id = "/v/a.mp4" },
+		{ running = false, pid = 333 },
+	},
+}
+local pids = playback.pids(status_dos)
+eq(#pids, 2, "pids cuenta los procesos vivos")
+eq(pids[1], 111, "pids lee el número")
+eq(pids[2], 222, "pids acepta el pid como texto")
+eq(#playback.pids({ ok = false }), 0, "pids sin procesos")
+eq(#playback.pids(nil), 0, "pids sin respuesta")
+
+-- Un solo comando con todos los pids: SIGSTOP para pausar, SIGCONT para seguir.
+ultimo_cmd = nil
+playback.signal_pids(pids, true)
+ok(type(ultimo_cmd) == "string" and ultimo_cmd:find("kill %-STOP 111 222") ~= nil, "signal_pids manda STOP a todos", tostring(ultimo_cmd))
+ultimo_cmd = nil
+playback.signal_pids({ 222 }, false)
+ok(type(ultimo_cmd) == "string" and ultimo_cmd:find("kill %-CONT 222") ~= nil, "signal_pids manda CONT", tostring(ultimo_cmd))
+ultimo_cmd = nil
+playback.signal_pids({}, true)
+eq(ultimo_cmd, nil, "signal_pids sin pids no lanza nada")
+
+-- Sin pids se cae al patrón por salida: motor por --screen-root y mpvpaper por
+-- la salida suelta.
+ultimo_cmd = nil
+playback.signal("eDP-1", true)
+ok(type(ultimo_cmd) == "string" and ultimo_cmd:find("pvpaper") ~= nil, "signal cubre mpvpaper", tostring(ultimo_cmd))
+ok(type(ultimo_cmd) == "string" and ultimo_cmd:find("screen%-root eDP%-1") ~= nil, "signal cubre el motor", tostring(ultimo_cmd))
+ok(type(ultimo_cmd) == "string" and ultimo_cmd:find("kill %-STOP") ~= nil, "signal pausa", tostring(ultimo_cmd))
+ultimo_cmd = nil
+playback.signal("*", true)
+eq(ultimo_cmd, nil, "signal ignora el comodín")
 
 print(string.format("  %d/%d checks OK", total - fallos, total))
 if fallos > 0 then

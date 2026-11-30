@@ -60,10 +60,28 @@ local function first_number(source: any, keys: { string }): number?
 	return nil
 end
 
--- `we status` -> la forma de `wes_status`. Un item cuenta como corriendo si el
--- backend lo dice (`running`, `active` o el propio `ok` de la entrada).
+-- `we status` -> la forma de `wes_status`. Toma el primer proceso vivo; un
+-- item cuenta como corriendo si el backend lo dice (`running`, `active` o
+-- `alive`).
 function M.map_status(decoded: any): any
 	local out = { running = false, paused = false }
+	for _, entry in ipairs(M.processes(decoded)) do
+		out.running = true
+		out.paused = entry.paused == true
+		out.id = first_string(entry, { "id", "wallpaper", "bg" })
+		out.title = first_string(entry, { "title", "name" })
+		out.output = first_string(entry, { "output", "screen", "screen_root" })
+		out.fps = first_number(entry, { "fps" })
+		out.since = first_number(entry, { "since", "started_at", "startedAt" })
+		return out
+	end
+	return out
+end
+
+-- Entradas vivas de `we status`, normalizadas (item anidado incluido). Un
+-- entry cuenta como vivo si el backend lo dice (`running`, `active`, `alive`).
+function M.processes(decoded: any): { any }
+	local out: { any } = {}
 	if type(decoded) ~= "table" then
 		return out
 	end
@@ -75,17 +93,49 @@ function M.map_status(decoded: any): any
 		local entry = fields(raw)
 		local alive = (entry.running == true) or (entry.active == true) or (entry.alive == true)
 		if alive then
-			out.running = true
-			out.paused = entry.paused == true
-			out.id = first_string(entry, { "id", "wallpaper", "bg" })
-			out.title = first_string(entry, { "title", "name" })
-			out.output = first_string(entry, { "output", "screen", "screen_root" })
-			out.fps = first_number(entry, { "fps" })
-			out.since = first_number(entry, { "since", "started_at", "startedAt" })
-			return out
+			out[#out + 1] = entry
 		end
 	end
 	return out
+end
+
+-- PIDs de los procesos vivos: `kill -STOP`/`-CONT` es el único camino para
+-- pausar mpvpaper sin `we pause` en el backend (F3a-03).
+function M.pids(decoded: any): { number }
+	local out: { number } = {}
+	for _, entry in ipairs(M.processes(decoded)) do
+		local pid = tonumber(entry.pid)
+		if type(pid) == "number" and pid == pid and pid > 0 then
+			out[#out + 1] = math.floor(pid)
+		end
+	end
+	return out
+end
+
+-- Una señal por PID, en un solo comando. Sin PIDs no se lanza nada.
+function M.signal_pids(pids: any, paused: boolean): ()
+	local list: { string } = {}
+	if type(pids) == "table" then
+		for _, raw in ipairs(pids) do
+			local pid = tonumber(raw)
+			if type(pid) == "number" and pid == pid and pid > 0 then
+				list[#list + 1] = tostring(math.floor(pid))
+			end
+		end
+	end
+	if #list == 0 then
+		return
+	end
+	local sig = paused and "STOP" or "CONT"
+	noctalia.runAsync("kill -" .. sig .. " " .. table.concat(list, " ") .. " 2>/dev/null; true", nil, 3000)
+end
+
+-- `we status` crudo: lo usa la pausa, que necesita todos los PIDs y no sólo el
+-- primero (F3a-03).
+function M.status_raw(cb: (decoded: any?, err: string?) -> ()): ()
+	cli.status(function(decoded: any, err: string?)
+		cb(decoded, err)
+	end)
 end
 
 -- `we status`: (status, nil) o (nil, error).
@@ -239,19 +289,23 @@ function M.stop(outputs: (string | { string })?, cb: ((ok: boolean, err: string?
 	end)
 end
 
--- Pausa real: SIGSTOP/SIGCONT sobre el proceso de esa salida. El proceso lo
--- lanzó el CLI, así que se lo encuentra por `--screen-root`, que es único.
+-- Pausa por patrón de línea de comandos, para cuando `we status` no da PIDs:
+-- el motor lleva `--screen-root <out>` y mpvpaper lleva la salida como
+-- argumento suelto, así que se buscan los dos (F3a-03).
 function M.signal(output: string, paused: boolean): ()
-	if type(output) ~= "string" or output == "" then
+	if type(output) ~= "string" or output == "" or output == "*" then
 		return
 	end
 	local sig = paused and "STOP" or "CONT"
-	local pattern = "'--screen-root " .. output .. "'"
-	noctalia.runAsync(
-		"for p in $(pgrep -f " .. pattern .. " 2>/dev/null); do kill -" .. sig .. " \"$p\" 2>/dev/null; done; true",
-		nil,
-		3000
-	)
+	local patterns = {
+		"[l]inux-wallpaperengine.*--screen-root " .. output,
+		"[m]pvpaper.*" .. output,
+	}
+	local partes: { string } = {}
+	for _, pattern in ipairs(patterns) do
+		partes[#partes + 1] = "for p in $(pgrep -f '" .. pattern .. "' 2>/dev/null); do kill -" .. sig .. " \"$p\" 2>/dev/null; done"
+	end
+	noctalia.runAsync(table.concat(partes, "; ") .. "; true", nil, 3000)
 end
 
 -- Color sólido: el CLI escribe el PNG y el host lo pinta.

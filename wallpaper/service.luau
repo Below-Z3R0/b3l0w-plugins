@@ -1276,18 +1276,22 @@ end
 
 local function act_pause(paused: boolean)
 	-- SIGSTOP/SIGCONT: congela el wallpaper sin matarlo, así se reanuda donde
-	-- estaba. Se aplica a la salida en pantalla o a todas si no se conoce.
-	local targets: { string } = {}
-	if type(S.status.output) == "string" and S.status.output ~= "*" and S.status.output ~= "" then
-		targets[1] = S.status.output
-	else
-		for _, entry in ipairs(noctalia.outputs()) do
-			targets[#targets + 1] = entry.name
+	-- estaba. Los PIDs salen de `we status` porque mpvpaper no lleva
+	-- `--screen-root` en su argv; sin PIDs se cae al patrón por salida, que
+	-- cubre motor y mpvpaper (F3a-03).
+	playback.status_raw(function(decoded: any?, err: string?)
+		local pids: { number } = {}
+		if err == nil and decoded ~= nil then
+			pids = playback.pids(decoded)
 		end
-	end
-	for _, output in ipairs(targets) do
-		playback.signal(output, paused)
-	end
+		if #pids > 0 then
+			playback.signal_pids(pids, paused)
+		else
+			for _, output in ipairs(outputs_lib.real(noctalia.outputs())) do
+				playback.signal(output, paused)
+			end
+		end
+	end)
 	S.status.paused = paused
 	publish_status()
 end
