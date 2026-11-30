@@ -41,6 +41,13 @@ end
 
 -- La API acepta la palabra o el código de tres dígitos; el store publica la
 -- palabra, los chips necesitan el código.
+-- Un código de Wallhaven son TRES bits ("100", "010", "001", "111"…). Un
+-- string de 3 caracteres cualquiera ("1bc", "999") no es un código: cae al
+-- default en vez de publicarse al backend.
+local function is_code(value: any): boolean
+	return type(value) == "string" and string.match(value, "^[01][01][01]$") ~= nil
+end
+
 local function purity_code(value: any): string
 	if value == "sfw" then
 		return "100"
@@ -51,7 +58,7 @@ local function purity_code(value: any): string
 	if value == "nsfw" then
 		return "001"
 	end
-	if type(value) == "string" and #value == 3 then
+	if is_code(value) then
 		return value
 	end
 	return "100"
@@ -67,7 +74,7 @@ local function categories_code(value: any): string
 	if value == "people" then
 		return "001"
 	end
-	if type(value) == "string" and #value == 3 then
+	if is_code(value) then
 		return value
 	end
 	return "111"
