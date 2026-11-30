@@ -80,7 +80,7 @@ correr() {
 
 casos=("$@")
 if [ ${#casos[@]} -eq 0 ]; then
-	casos=(store panel_size cli ui)
+	casos=(store panel_size cli ui tema prefs)
 fi
 
 for caso in "${casos[@]}"; do
@@ -89,8 +89,10 @@ for caso in "${casos[@]}"; do
 		panel_size) correr panel_size panel_size_spec.luau ;;
 		cli) correr cli cli_spec.luau ;;
 		ui) correr ui ui_spec.luau ;;
+		tema) correr tema theme_spec.luau ;;
+		prefs) correr prefs prefs_spec.luau ;;
 		*)
-			echo "caso desconocido: $caso (store|panel_size|cli|ui)"
+			echo "caso desconocido: $caso (store|panel_size|cli|ui|tema|prefs)"
 			exit 2
 			;;
 	esac
