@@ -2381,9 +2381,17 @@ render = function(): ()
 	local st = status()
 	local cuerpo: any
 	if st.error ~= nil and st.error ~= "" then
-		cuerpo = ui.column({ gap = 8, padding = 12, align = "stretch" }, {
-			ui.label({ text = tostring(st.error), fontSize = 12, color = theme.danger() }),
+		cuerpo = ui.column({ height = CONTENT_H, gap = 10, padding = CONTENT_PAD, align = "stretch" }, {
+			kit.errorState(tostring(st.error), function()
+				send({ action = "refresh" })
+			end),
 			contentView(),
+		})
+	elseif type(snap().containers) ~= "table" then
+		-- El service todavía no publicó el snapshot: sin esto el panel
+		-- mostraba ceros como si no hubiera contenedores.
+		cuerpo = ui.column({ height = CONTENT_H, padding = CONTENT_PAD, align = "stretch" }, {
+			kit.loadingState(T("panel.loading")),
 		})
 	else
 		cuerpo = contentView()

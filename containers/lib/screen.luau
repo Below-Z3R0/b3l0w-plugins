@@ -64,7 +64,13 @@ end
 -- no deja un `render` global en la VM del entry.
 local render: () -> ()
 
-local CHROME_H = 190
+-- Cromo del compacto: header + tabs + pager. El slack cubre paddings y gaps
+-- reales (medidos): si sobra, queda aire abajo; si falta, se corta la última fila.
+local HEADER_H = 52
+local TABS_H = 40
+local PAGER_H = 40
+local CHROME_SLACK = 58
+local CHROME_H = HEADER_H + TABS_H + PAGER_H + CHROME_SLACK
 
 local function listHeight(): number
 	return math.max(240, panelHeight() - CHROME_H)
@@ -201,7 +207,7 @@ local function containerRow(container: any, index: number): any
 		opacity = alpha,
 	}, {
 		ui.box({ width = 4, height = rowHeight() - 16, radius = 2, fill = stateColor(tostring(container.state or "")) }),
-		ui.column({ gap = 2, flexGrow = 1, minWidth = 0, align = "start" }, {
+		ui.column({ gap = 2, flexGrow = 1, align = "start" }, {
 			ui.row({ gap = 6, align = "center" }, {
 				ui.label({
 					text = tostring(container.name or ""),
@@ -257,7 +263,7 @@ end
 local function simpleRow(tab: string, title: string, subtitle: string, id: string, canRemove: boolean, index: number): any
 	local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.04) else 1
 	local children: { any } = {
-		ui.column({ gap = 2, flexGrow = 1, minWidth = 0, align = "start" }, {
+		ui.column({ gap = 2, flexGrow = 1, align = "start" }, {
 			ui.label({ text = layout.ellipsis(title, 40), fontSize = 13, fontWeight = "semibold", maxLines = 1, maxWidth = 420 }),
 			ui.label({ text = layout.ellipsis(subtitle, 46), fontSize = 11, color = theme.dim(), maxLines = 1, maxWidth = 420 }),
 		}),
@@ -311,13 +317,18 @@ local function header(): any
 	local busy = st.busy == true
 	return ui.row({ gap = 8, padding = 8, align = "center" }, {
 		ui.glyph({ name = glyphName(), size = 18 }),
-		ui.label({ text = "Containers", fontSize = 16, fontWeight = "semibold" }),
+		ui.label({ text = T("panel.title"), fontSize = 16, fontWeight = "semibold" }),
 		ui.label({
-			-- La versión del daemon: si el service no pudo cargarla sale "unknown".
+			-- Versión del daemon con el motor real del snapshot: era "Docker"
+			-- fijo y con podman mentía.
 			text = (function()
 				local info = state.table(INFO_KEY)
 				local v = tostring(info.serverVersion or "")
-				return if v ~= "" then "Docker " .. v else T("panel.daemon_unknown")
+				if v == "" then
+					return T("panel.daemon_unknown")
+				end
+				local motor = tostring(snap().engine or "docker")
+				return motor:sub(1, 1):upper() .. motor:sub(2) .. " " .. v
 			end)(),
 			fontSize = 11,
 			color = theme.dim(),
@@ -516,7 +527,7 @@ local function projectRow(project: any, rel: number): any
 		opacity = alpha,
 	}, {
 		ui.box({ width = 4, height = rowHeight() - 16, radius = 2, fill = color }),
-		ui.column({ gap = 2, flexGrow = 1, minWidth = 0, align = "start" }, {
+		ui.column({ gap = 2, flexGrow = 1, align = "start" }, {
 			ui.row({ gap = 6, align = "center" }, {
 				ui.label({ text = tostring(project.name or ""), fontSize = 14, fontWeight = "semibold", maxLines = 1, maxWidth = 220 }),
 				chip(estado, color, nil),
@@ -675,7 +686,7 @@ local DETAIL_TABS = {
 }
 
 local function meter(etiqueta: string, valor: number, detalle: string): any
-	return ui.column({ gap = 2, flexGrow = 1, minWidth = 0 }, {
+	return ui.column({ gap = 2, flexGrow = 1 }, {
 		ui.row({ gap = 6, align = "center", justify = "space_between" }, {
 			ui.label({ text = etiqueta, fontSize = 11, color = theme.muted() }),
 			ui.label({ text = string.format("%.1f%%", valor) .. "  " .. detalle, fontSize = 11, color = theme.muted(), maxWidth = 200 }),

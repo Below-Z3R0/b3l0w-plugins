@@ -135,6 +135,38 @@ function M.emptyState(texto: string): any
 	})
 end
 
+-- Mientras el service no publicó el snapshot todavía.
+function M.loadingState(texto: string): any
+	return ui.column({ padding = 20, align = "stretch", gap = 6 }, {
+		ui.label({ text = texto, fontSize = 13, color = theme.muted() }),
+	})
+end
+
+-- Error visible con reintento: el error no se queda sólo en el log.
+function M.errorState(texto: string, onRetry: any): any
+	local hijos: { any } = {
+		ui.label({ text = texto, fontSize = 12, color = theme.danger() }),
+	}
+	if onRetry ~= nil then
+		table.insert(hijos, ui.row({ gap = 8, align = "center" }, {
+			ui.button({
+				text = T("panel.retry"),
+				controlSize = "sm",
+				variant = "outline",
+				onClick = onRetry,
+			}),
+		}))
+	end
+	return ui.column({
+		gap = 8,
+		padding = 14,
+		radius = 10,
+		border = theme.danger(),
+		borderWidth = 1,
+		align = "stretch",
+	}, hijos)
+end
+
 function M.sectionTitle(titulo: string): any
 	return ui.row({ gap = 10, align = "stretch" }, {
 		ui.label({ text = titulo, fontSize = 15, fontWeight = "semibold" }),
