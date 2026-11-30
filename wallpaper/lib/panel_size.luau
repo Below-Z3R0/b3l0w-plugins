@@ -93,9 +93,58 @@ function M.maxCellIn(width: number, slots: number, gap: number): number
 	return math.max(M.CELL_MIN, math.floor(available / count))
 end
 
+-- Ancho de la tira completa: celdas más gaps. Es la cuenta que el host usa
+-- para recortar, así que es LA que tiene que entrar.
+function M.strip(slots: number, gap: number, cell: number): number
+	local count = cellCount(slots) or 0
+	local step = if gap ~= gap then 0 else math.max(0, gap)
+	local width = if cell ~= cell or cell < 0 then 0 else cell
+	return count * width + math.max(0, count - 1) * step
+end
+
+-- Presupuesto real de la tira: lo que queda del panel después del padding, el
+-- recorte del host y las zonas de hover a cada lado.
+function M.stripBudget(width: number): number
+	return math.max(0, width - 2 * M.PAD_H - M.CROP - 2 * M.EDGE_W)
+end
+
+-- ¿Entra la tira entera en el panel?
+function M.fits(width: number, slots: number, gap: number, cell: number): boolean
+	return M.strip(slots, gap, cell) <= M.stripBudget(width)
+end
+
+-- Ancho de celda que garantiza `slots` tarjetas completas: recorta el pedido
+-- al presupuesto en vez de dejar que el host corte la última.
+function M.fitStrip(width: number, slots: number, gap: number, want: number, minimum: number?): number
+	local count = cellCount(slots) or 1
+	local step = if gap ~= gap then 0 else math.max(0, gap)
+	local floorW = math.max(1, math.floor(minimum or M.CELL_MIN))
+	local budget = M.stripBudget(width) - (count - 1) * step
+	local ceiling = math.floor(budget / count)
+	local cell = math.min(want, ceiling)
+	if cell ~= cell then
+		cell = floorW
+	end
+	return math.max(floorW, cell)
+end
+
 -- Tope del control de ancho de tarjeta: lo que entra en el panel más ancho.
 function M.maxCard(slots: number, gap: number): number
 	return M.maxCellIn(M.MAX_W, slots, gap)
+end
+
+-- Tope de alto con tarjeta en minimal: el panel encoge en vez de crecer hasta
+-- el máximo del manifiesto. `fixed` (h configurado) manda si es válido; si no,
+-- el 9:16 del ancho, siempre recortado al tope.
+M.MINIMAL_CARD_MAX = 140
+
+function M.cardHeight(width: number, fixed: number, minimal: boolean): number
+	local auto = math.floor(math.max(1, width) * 9 / 16)
+	local height = if fixed >= 40 then fixed else auto
+	if minimal then
+		return math.min(height, M.MINIMAL_CARD_MAX)
+	end
+	return height
 end
 
 -- (ancho del panel, ancho de celda) para el carrusel:

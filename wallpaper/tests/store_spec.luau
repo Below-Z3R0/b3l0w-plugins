@@ -96,7 +96,7 @@ eq(d.debug, nil, "defaults: debug sin tocar")
 eq(d.color, nil, "defaults: sin color sólido")
 eq(d.last.id, nil, "defaults: sin último aplicado")
 eq(d.view.mode, "carousel", "defaults: vista carrusel")
-eq(d.view.columns, 4, "defaults: 4 columnas")
+eq(d.view.columns, 0, "defaults: columnas automáticas (0)")
 eq(d.view.spacing, 15, "defaults: separación 15")
 eq(d.view.apply_on, true, "defaults: selector de salida visible")
 eq(d.view.view_label, true, "defaults: etiqueta de vista visible")
@@ -210,6 +210,9 @@ eq(store.migrate({ wallhaven_filters = {} }).wallhaven_filters, nil, "migrate: f
 eq(store.migrate({ local_sort = "zzz" }).local_sort, "name", "migrate: orden desconocido cae a nombre")
 eq(store.migrate({ view = { spacing = 250 } }).view.spacing, 100, "migrate: separación al máximo")
 eq(store.migrate({ view = { columns = 1 } }).view.columns, 2, "migrate: columnas mínimo 2")
+eq(store.migrate({ view = { columns = 0 } }).view.columns, 0, "migrate: 0 columnas es automático")
+eq(store.migrate({ view = { columns = -3 } }).view.columns, 0, "migrate: columnas negativas caen a automático")
+eq(store.migrate({ view = { columns = 3 } }).view.columns, 3, "migrate: override manual se respeta")
 
 -- La migración es idempotente: migrar lo migrado no cambia nada.
 same(store.migrate(m), m, "migrate: idempotente")
@@ -321,7 +324,7 @@ decoded_value = { view = { mode = "grid" }, cycle = { minutes = 30 } }
 local loaded = store.load("/data")
 eq(loaded.view.mode, "grid", "load: migra lo leído")
 eq(loaded.cycle.minutes, 30, "load: conserva los minutos")
-eq(loaded.view.columns, 4, "load: completa lo que faltaba con defaults")
+eq(loaded.view.columns, 0, "load: completa lo que faltaba con el default automático")
 
 decoded_value = nil
 local fallback = store.load("/data")

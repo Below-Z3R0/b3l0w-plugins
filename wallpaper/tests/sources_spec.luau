@@ -187,7 +187,13 @@ eq(sucio.sorting, "date_added", "sanitize degrada sorting inválido al default")
 eq(sucio.order, nil, "sanitize descarta order inválido")
 eq(sucio.ratios, nil, "sanitize descarta ratios inválido")
 eq(sucio.res, nil, "sanitize descarta res inválida")
-eq(sucio.resmode, "atleast", "sanitize degrada resmode al default")
+eq(sucio.resmode, nil, "sanitize no deja resmode sin res")
+
+-- R3-1: el backend rechaza "--resmode necesita --res"; sin res no viaja.
+eq(sources_wh.sanitize({ resmode = "exact" }).resmode, nil, "sanitize sin res descarta resmode")
+eq(sources_wh.sanitize({ res = "1920x1080" }).resmode, "atleast", "sanitize con res siembra resmode")
+eq(sources_wh.opts({ resmode = "exact" }, 1, nil).resmode, nil, "opts sin res no manda resmode")
+eq(sources_wh.opts({ res = "1920x1080", resmode = "exact" }, 1, nil).resmode, "exact", "opts con res manda resmode")
 
 local bits_ok = sources_wh.sanitize({ purity = "111", categories = "010" })
 eq(bits_ok.purity, "111", "sanitize acepta códigos de bits de purity")
@@ -197,11 +203,12 @@ eq(sources_wh.sanitize({ query = 5 }).query, "", "sanitize descarta query no-str
 
 -- Los flags que llegan al CLI ya vienen saneados: nada de basura.
 local args_sucios = sources_wh.args({ purity = "xxx", order = "arriba", res = "grande" }, 1, nil)
-eq(join(args_sucios), "wallhaven search --page 1 --purity sfw --categories all --sorting date_added --resmode atleast --json", "args usa filtros saneados")
+eq(join(args_sucios), "wallhaven search --page 1 --purity sfw --categories all --sorting date_added --json", "args usa filtros saneados")
 
 local wh_args = sources_wh.args({ query = "gato", purity = "sfw", categories = "general", sorting = "date_added", order = "desc" }, 2, "K")
-eq(join(wh_args), "wallhaven search --page 2 --query gato --purity sfw --categories general --sorting date_added --order desc --resmode atleast --api-key K --json", "wallhaven.args completo")
-eq(join(sources_wh.args({}, 1, nil)), "wallhaven search --page 1 --purity sfw --categories all --sorting date_added --resmode atleast --json", "wallhaven.args sin filtros manda defaults saneados")
+eq(join(wh_args), "wallhaven search --page 2 --query gato --purity sfw --categories general --sorting date_added --order desc --api-key K --json", "wallhaven.args completo")
+eq(join(sources_wh.args({}, 1, nil)), "wallhaven search --page 1 --purity sfw --categories all --sorting date_added --json", "wallhaven.args sin filtros manda defaults saneados")
+eq(join(sources_wh.args({ res = "1920x1080", resmode = "exact" }, 1, nil)), "wallhaven search --page 1 --purity sfw --categories all --sorting date_added --res 1920x1080 --resmode exact --json", "wallhaven.args con res manda resmode")
 
 local raw = sources_wh.normalize({
 	id = "abc",
@@ -231,6 +238,25 @@ local merged, added = sources_wh.merge({ { id = "a" }, { id = "b" } }, { { id = 
 eq(#merged, 3, "wallhaven.merge deduplica")
 eq(added, 1, "wallhaven.merge cuenta las nuevas")
 eq(merged[3].id, "c", "wallhaven.merge conserva el orden")
+
+-- R3-2: la API rota el seed, así que el lote pagina y el dedupe compensa.
+eq(sources_wh.has_more(1, 5, 24, 1200), true, "has_more: quedan páginas")
+eq(sources_wh.has_more(5, 5, 24, 1200), false, "has_more: última página")
+eq(sources_wh.has_more(2, 9, 1200, 1200), false, "has_more: cupo lleno")
+eq(sources_wh.has_more(1, 1, 0, 1200), false, "has_more: una sola página")
+eq(sources_wh.has_more(0 / 0, 5, 0, 1200), true, "has_more: página NaN cae a 1")
+
+eq(sources_wh.batch_size(1, 10, 24, 1200, 3), 3, "batch: lote completo de 3")
+eq(sources_wh.batch_size(9, 10, 24, 1200, 3), 1, "batch: no pasa la última página")
+eq(sources_wh.batch_size(10, 10, 24, 1200, 3), 0, "batch: sin páginas pendientes")
+eq(sources_wh.batch_size(1, 10, 1190, 1200, 3), 1, "batch: no pide más de lo que falta para el cupo")
+eq(sources_wh.batch_size(1, 10, 1200, 1200, 3), 0, "batch: cupo lleno no pide")
+eq(sources_wh.batch_size(1, 10, 24, 1200, nil), 3, "batch: tope por defecto 3")
+
+-- Repetidos: la página nueva apenas suma, pero el lote sigue (seed rotado).
+local rotado, nuevas = sources_wh.merge({ { id = "a" }, { id = "b" } }, { { id = "a" }, { id = "b" }, { id = "z" } })
+eq(nuevas, 1, "merge: la página rotada suma sólo los ids nuevos")
+eq(sources_wh.has_more(2, 9, #rotado, 1200), true, "batch: con repetidos todavía hay más")
 
 -- F3a-13: el camino real de cli (exit code + decode) también se ejerce.
 cli.we = real_we

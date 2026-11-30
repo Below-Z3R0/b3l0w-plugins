@@ -44,15 +44,27 @@ label_key = "settings.show_label.label"
 description_key = "settings.show_label.description"
 default = true
 
+# En `minimal` el header completo (título + subtítulo) no existe: queda una
+# fila con la fuente y los iconos. Este ajuste lo vuelve a mostrar.
+[[setting]]
+key = "show_header"
+type = "bool"
+label_key = "settings.show_header.label"
+description_key = "settings.show_header.description"
+default = false
+
 # ── Catálogo ─────────────────────────────────────────────────────────────
 
+# 0 = automático: las columnas salen del ancho real del panel y de una tarjeta
+# objetivo de 240 px (o del ancho fijado en Disposición). Un valor 2..8 es un
+# override manual.
 [[setting]]
 key = "grid_columns"
 type = "int"
 label_key = "settings.grid_columns.label"
 description_key = "settings.grid_columns.description"
-default = 4
-min = 2
+default = 0
+min = 0
 max = 8
 
 [[setting]]
@@ -116,6 +128,17 @@ type = "string"
 label_key = "settings.video_options.label"
 description_key = "settings.video_options.description"
 default = ""
+
+# FPS con los que arranca el motor. 60 fps en un iGPU sube temperatura y uso
+# para poca diferencia visual; cada wallpaper puede pisarlo en Opciones.
+[[setting]]
+key = "engine_fps"
+type = "int"
+label_key = "settings.engine_fps.label"
+description_key = "settings.engine_fps.description"
+default = 30
+min = 15
+max = 60
 
 [[setting]]
 key = "download_dir"

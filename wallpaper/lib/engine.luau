@@ -32,8 +32,6 @@ local FIELDS: { Field } = {
 	{ key = "disable_parallax", kind = "bool" },
 	{ key = "disable_particles", kind = "bool" },
 	{ key = "no_audio_processing", kind = "bool" },
-	{ key = "no_fullscreen_pause", kind = "bool" },
-	{ key = "fullscreen_pause_only_active", kind = "bool" },
 	{ key = "noautomute", kind = "bool" },
 }
 
@@ -53,6 +51,28 @@ end
 
 M.FIELDS = FIELDS
 M.ARG_ALIAS = ARG_ALIAS
+
+-- Defaults con los que arranca el motor cuando nadie configuró nada: 30 fps
+-- alcanza para un wallpaper animado en un iGPU, y el mouse no interactúa con
+-- el fondo. `--no-fullscreen-pause` y `--fullscreen-pause-only-active` ya no
+-- existen como campos: desactivaban la pausa por pantalla completa, que es
+-- justo lo que el motor tiene que hacer.
+local BASE_OPTS: Opts = { fps = 30, disable_mouse = true }
+M.BASE = BASE_OPTS
+
+-- Rango del ajuste `engine_fps` del manifiesto. El override por wallpaper
+-- sigue aceptando 1..240 desde FIELDS.
+M.FPS_MIN = 15
+M.FPS_MAX = 60
+M.FPS_DEFAULT = 30
+
+function M.base_fps(value: any): number
+	local n = tonumber(value)
+	if type(n) ~= "number" or n ~= n or n == math.huge or n == -math.huge then
+		return M.FPS_DEFAULT
+	end
+	return math.max(M.FPS_MIN, math.min(M.FPS_MAX, math.floor(n)))
+end
 
 local function isFinite(n: number): boolean
 	return n == n and n ~= math.huge and n ~= -math.huge
@@ -151,6 +171,19 @@ function M.resolve(defaults: Opts?, override: Opts?): Opts
 		end
 	end
 	return merged
+end
+
+-- Rellena lo que quedó sin definir con M.BASE. Un override inválido (fps 241,
+-- mouse con tipo basura) se descarta en `resolve` y sin esto el motor
+-- arrancaría con sus propios defaults, no con los del plugin.
+function M.fill_base(opts: Opts?): Opts
+	local out = M.resolve(opts, nil)
+	for key, value in pairs(M.BASE) do
+		if out[key] == nil then
+			out[key] = value
+		end
+	end
+	return out
 end
 
 return M
