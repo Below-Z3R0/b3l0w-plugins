@@ -22,7 +22,32 @@ local function densityPadding(): number
 	return tokens.space.md
 end
 
--- Título (y subtítulo opcional) a la izquierda, acciones a la derecha.
+-- Lista densa de acciones: descarta `nil` y huecos conservando el orden.
+-- `#tabla` no es confiable con huecos, así que se recorren las claves numéricas.
+-- Es lo que evita que un `ui.closeAction()` nil (shell sin botón de cierre)
+-- se coma los botones que vienen detrás.
+local function compact(actions: { any }?): { any }
+	local out: { any } = {}
+	if type(actions) ~= "table" then
+		return out
+	end
+	local indexes: { number } = {}
+	for key in pairs(actions) do
+		if type(key) == "number" then
+			indexes[#indexes + 1] = key
+		end
+	end
+	table.sort(indexes)
+	for _, index in ipairs(indexes) do
+		if actions[index] ~= nil then
+			out[#out + 1] = actions[index]
+		end
+	end
+	return out
+end
+
+-- Título (y subtítulo opcional) a la izquierda, acciones a la derecha. Las
+-- acciones pasan por `compact`: una lista con huecos no pierde elementos.
 function M.header(title: string, subtitle: string?, actions: { any }?): any
 	local leftChildren: { any } = {
 		ui.label({ text = title, fontSize = tokens.font.title, fontWeight = "bold", color = theme.text(), flexGrow = 1 }),
@@ -33,11 +58,18 @@ function M.header(title: string, subtitle: string?, actions: { any }?): any
 	local left = ui.column({ gap = 1, flexGrow = 1 }, leftChildren)
 	return ui.row({ gap = tokens.space.sm, align = "center", justify = "space_between" }, {
 		left,
-		ui.row({ gap = tokens.space.xs, align = "center" }, actions or {}),
+		ui.row({ gap = tokens.space.xs, align = "center" }, compact(actions)),
 	})
 end
 
--- Botón de cierre: respeta el ajuste del shell que los oculta.
+-- Botón de cierre: respeta el ajuste del shell que oculta los botones de cierre,
+-- así que el resultado puede ser `nil`.
+--
+-- CONTRATO: `nil` significa "no hay botón", y por eso NUNCA va en una lista
+-- literal — `{ ui.closeAction(), otro }` deja un hueco en la posición 1 y
+-- `ipairs` corta ahí, perdiendo silenciosamente todo lo que sigue. Se inserta
+-- con `if x then table.insert(acciones, x) end`, o se pasa la lista tal cual a
+-- `ui.header`/`ui.banner`, que compactan los huecos antes de dibujar.
 function M.closeAction(tooltip: string?): any
 	if noctalia.getSetting("shell.show_close_buttons") == false then
 		return nil
@@ -143,7 +175,7 @@ function M.banner(text: string, tone: string?, actions: { any }?): any
 		ui.label({ text = text, fontSize = tokens.font.small, color = labelColor, maxLines = 3, flexGrow = 1 }),
 	}
 	if actions then
-		for _, action in ipairs(actions) do
+		for _, action in ipairs(compact(actions)) do
 			table.insert(nodes, action)
 		end
 	end

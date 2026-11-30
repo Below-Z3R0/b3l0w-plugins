@@ -19,6 +19,9 @@ trap 'rm -f "$raiz"/.pure-*.luau "$raiz"/.pure-*.err' EXIT
 modulo() {
 	sed -e 's|^local keys = require("\./keys\.luau")|-- keys inline|' \
 		-e 's|^local engine = require("\./engine\.luau")|-- engine inline|' \
+		-e 's|^local tokens = require("\./tokens\.luau")|-- tokens inline|' \
+		-e 's|^local theme = require("\./theme\.luau")|-- theme inline|' \
+		-e 's|^local prefs = require("\./prefs\.luau")|-- prefs inline|' \
 		-e 's|^export type |type |' \
 		"$1"
 }
@@ -28,6 +31,23 @@ preludio() {
 	printf 'local keys = { id = "b3l0w/wallpaper", base_panel = "b3l0w/wallpaper:panel" }\n'
 	printf 'local engine = (function()\n'
 	modulo "$raiz/lib/engine.luau"
+	printf '\nend)()\n'
+	printf 'local tokens = (function()\n'
+	modulo "$raiz/lib/tokens.luau"
+	printf '\nend)()\n'
+	printf 'local theme = (function()\n'
+	modulo "$raiz/lib/theme.luau"
+	printf '\nend)()\n'
+	printf 'local prefs = (function()\n'
+	modulo "$raiz/lib/prefs.luau"
+	printf '\nend)()\n'
+	printf 'local layout = (function()\n'
+	modulo "$raiz/lib/layout.luau"
+	printf '\nend)()\n'
+	# Ojo: `ui` es un GLOBAL del host; el módulo se inlina como `ui_lib` para no
+	# taparlo con un local (un local `ui` dejaría al host sin UI dentro del spec).
+	printf 'local ui_lib = (function()\n'
+	modulo "$raiz/lib/ui.luau"
 	printf '\nend)()\n'
 	printf 'local store = (function()\n'
 	modulo "$raiz/lib/store.luau"
@@ -60,7 +80,7 @@ correr() {
 
 casos=("$@")
 if [ ${#casos[@]} -eq 0 ]; then
-	casos=(store panel_size cli)
+	casos=(store panel_size cli ui)
 fi
 
 for caso in "${casos[@]}"; do
@@ -68,8 +88,9 @@ for caso in "${casos[@]}"; do
 		store) correr store store_spec.luau ;;
 		panel_size) correr panel_size panel_size_spec.luau ;;
 		cli) correr cli cli_spec.luau ;;
+		ui) correr ui ui_spec.luau ;;
 		*)
-			echo "caso desconocido: $caso (store|panel_size|cli)"
+			echo "caso desconocido: $caso (store|panel_size|cli|ui)"
 			exit 2
 			;;
 	esac
