@@ -219,7 +219,7 @@ function M.body(ctx: any): any
 	local slots = M.slots(ctx)
 	local radius = M.radius(ctx)
 	local slot_w = M.slotWidth(ctx)
-	local slot_h = math.max(ctx.size.CARD_MIN_H, M.slotHeight(ctx, slot_w))
+	local slot_h = M.slotHeight(ctx, slot_w)
 	local gap = M.gap(ctx)
 	local minimal = ctx.minimal()
 
