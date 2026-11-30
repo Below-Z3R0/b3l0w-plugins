@@ -1,0 +1,258 @@
+--!strict
+-- Reproducción: aplicar, detener y leer el estado de los procesos.
+--
+-- El proceso lo lanza y lo mata el CLI (`b3l0w we`); acá queda la traducción
+-- del item a la petición, la descarga de las imágenes remotas y el host
+-- nativo que sólo el service puede tocar (setWallpaper, paleta, repaint).
+-- Un solo camino por tipo: motor y video van al CLI, imagen y wallhaven al
+-- host. Nunca los dos.
+
+local cli = require("./cli.luau")
+
+local M = {}
+
+-- Cada cuánto se le pregunta al CLI qué hay corriendo. Es el único costo de
+-- fondo del service: un `we status --json` liviano cada 2 s.
+M.STATUS_MS = 2000
+
+local function starts_with_slash(value: any): boolean
+	return type(value) == "string" and string.sub(value, 1, 1) == "/"
+end
+
+-- Una entrada de `we status` puede traer el item anidado; se aceptan las dos.
+local function fields(entry: any): any
+	if type(entry) ~= "table" then
+		return {}
+	end
+	local nested = entry.item
+	if type(nested) == "table" then
+		local merged: any = {}
+		for key, value in pairs(entry) do
+			merged[key] = value
+		end
+		for key, value in pairs(nested) do
+			if merged[key] == nil then
+				merged[key] = value
+			end
+		end
+		return merged
+	end
+	return entry
+end
+
+local function first_string(source: any, keys: { string }): string?
+	for _, key in ipairs(keys) do
+		local value = source[key]
+		if type(value) == "string" and value ~= "" then
+			return value
+		end
+	end
+	return nil
+end
+
+local function first_number(source: any, keys: { string }): number?
+	for _, key in ipairs(keys) do
+		local value = tonumber(source[key])
+		if type(value) == "number" and value == value then
+			return value
+		end
+	end
+	return nil
+end
+
+-- `we status` -> la forma de `wes_status`. Un item cuenta como corriendo si el
+-- backend lo dice (`running`, `active` o el propio `ok` de la entrada).
+function M.map_status(decoded: any): any
+	local out = { running = false, paused = false }
+	if type(decoded) ~= "table" then
+		return out
+	end
+	local list = decoded.items
+	if type(list) ~= "table" then
+		list = decoded
+	end
+	for _, raw in ipairs(list) do
+		local entry = fields(raw)
+		local alive = (entry.running == true) or (entry.active == true) or (entry.alive == true)
+		if alive then
+			out.running = true
+			out.paused = entry.paused == true
+			out.id = first_string(entry, { "id", "wallpaper", "bg" })
+			out.title = first_string(entry, { "title", "name" })
+			out.output = first_string(entry, { "output", "screen", "screen_root" })
+			out.fps = first_number(entry, { "fps" })
+			out.since = first_number(entry, { "since", "started_at", "startedAt" })
+			return out
+		end
+	end
+	return out
+end
+
+-- `we status`: (status, nil) o (nil, error).
+function M.status(cb: (status: any?, err: string?) -> ()): ()
+	cli.status(function(decoded: any, err: string?)
+		if err then
+			cb(nil, err)
+			return
+		end
+		cb(M.map_status(decoded), nil)
+	end)
+end
+
+-- Reengancha la superficie de fondo: Umbriel no repinta una superficie que ya
+-- existe, así que se apaga y se vuelve a encender. Es el único camino que
+-- fuerza el repintado desde el plugin.
+function M.repaint(output: string, path: string?): ()
+	if type(output) ~= "string" or output == "" then
+		return
+	end
+	if path then
+		noctalia.setWallpaper(output, path)
+	end
+	noctalia.setWallpaperEnabled(output, false)
+	noctalia.runAsync("sleep 0.12", function()
+		noctalia.setWallpaperEnabled(output, true)
+	end)
+end
+
+-- La paleta se genera desde una imagen: se le pasa el still del wallpaper y se
+-- apaga la superficie para que no tape la animación.
+function M.palette(output: string, item: any, enabled: boolean): ()
+	if not enabled or type(item) ~= "table" then
+		return
+	end
+	local still = item.thumb or item.preview
+	if type(still) ~= "string" or still == "" then
+		return
+	end
+	noctalia.setWallpaper(output, still)
+	noctalia.setWallpaperEnabled(output, false)
+end
+
+-- Una imagen local no corre ningún motor: el host la pinta directo.
+local function set_image(output: string, path: string, cb: ((ok: boolean, err: string?) -> ())): ()
+	M.repaint(output, path)
+	cb(true, nil)
+end
+
+-- Wallhaven: el host necesita una ruta local, así que se baja una vez y se
+-- cachea por id en la carpeta de descargas elegida.
+local function apply_remote(req: any, cb: ((ok: boolean, err: string?) -> ())): ()
+	local item = req.item
+	if type(item.full) ~= "string" or item.full == "" then
+		cb(false, "sin url de imagen")
+		return
+	end
+	local dir = type(req.images_dir) == "string" and req.images_dir or ""
+	if dir == "" then
+		cb(false, "sin carpeta de descargas")
+		return
+	end
+	local ext = string.match(item.full, "%.(%w+)$")
+	ext = type(ext) == "string" and string.lower(ext) or "jpg"
+	local dest = dir .. "/" .. item.id .. "." .. ext
+	if noctalia.fileExists(dest) then
+		set_image(req.output, dest, cb)
+		return
+	end
+	noctalia.download(item.full, dest, function(ok: boolean)
+		if not ok or not noctalia.fileExists(dest) then
+			cb(false, "no se pudo descargar")
+			return
+		end
+		set_image(req.output, dest, cb)
+	end)
+end
+
+-- apply(req, cb): req = { item, output, opts, props, video, images_dir }.
+-- cb(ok, err). El item manda: `engine` para el workshop, `video` para un
+-- archivo local, imagen/wallhaven para el host.
+function M.apply(req: any, cb: ((ok: boolean, err: string?) -> ())): ()
+	if type(req) ~= "table" or type(req.item) ~= "table" then
+		cb(false, "item inválido")
+		return
+	end
+	local item = req.item
+	local output = req.output
+
+	if item.type == "wallhaven" then
+		apply_remote(req, cb)
+		return
+	end
+
+	if item.type == "image" then
+		local path = item.file or item.id
+		if type(path) ~= "string" or path == "" then
+			cb(false, "sin ruta de imagen")
+			return
+		end
+		set_image(output, path, cb)
+		return
+	end
+
+	if item.type == "video" and starts_with_slash(item.file or item.id) then
+		cli.apply({
+			kind = "video",
+			file = item.file or item.id,
+			output = output,
+			video = req.video,
+		}, function(decoded: any, err: string?)
+			cb(err == nil, err)
+		end)
+		return
+	end
+
+	-- Workshop (scene/web/video de Steam): el motor.
+	cli.apply({
+		kind = "engine",
+		id = item.id,
+		output = output,
+		opts = req.opts,
+		props = req.props,
+	}, function(decoded: any, err: string?)
+		cb(err == nil, err)
+	end)
+end
+
+-- stop: sin salida, el CLI barre todas. El service limpia `last` después.
+function M.stop(outputs: (string | { string })?, cb: ((ok: boolean, err: string?) -> ())?): ()
+	cli.stop(outputs, function(decoded: any, err: string?)
+		if cb then
+			cb(err == nil, err)
+		end
+	end)
+end
+
+-- Pausa real: SIGSTOP/SIGCONT sobre el proceso de esa salida. El proceso lo
+-- lanzó el CLI, así que se lo encuentra por `--screen-root`, que es único.
+function M.signal(output: string, paused: boolean): ()
+	if type(output) ~= "string" or output == "" then
+		return
+	end
+	local sig = paused and "STOP" or "CONT"
+	local pattern = "'--screen-root " .. output .. "'"
+	noctalia.runAsync(
+		"for p in $(pgrep -f " .. pattern .. " 2>/dev/null); do kill -" .. sig .. " \"$p\" 2>/dev/null; done; true",
+		nil,
+		3000
+	)
+end
+
+-- Color sólido: el CLI escribe el PNG y el host lo pinta.
+function M.color(hex: string, dir: string, cb: ((path: string?, err: string?) -> ())): ()
+	local out = dir .. "/wallpapers/color-" .. hex .. ".png"
+	noctalia.runAsync("mkdir -p '" .. dir .. "/wallpapers'", nil, 3000)
+	cli.text("we", { "solid", "--color", "#" .. hex, "--out", out }, function(_stdout: string?, err: string?)
+		if err then
+			cb(nil, err)
+			return
+		end
+		if not noctalia.fileExists(out) then
+			cb(nil, "el CLI no escribió la imagen")
+			return
+		end
+		cb(out, nil)
+	end)
+end
+
+return M
