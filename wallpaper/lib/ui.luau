@@ -238,7 +238,7 @@ end
 -- tira no salte cuando la miniatura todavía no está decodificada.
 function M.imageCard(path: string?, width: number, height: number, label: string): any
 	local preview = path and ui.image({ path = path, width = width, height = height, radius = tokens.radius.sm, fit = "cover" })
-		or ui.box({ width = width, height = height, radius = tokens.radius.sm, fill = "surface_container" })
+		or ui.box({ width = width, height = height, radius = tokens.radius.sm, fill = theme.surface() })
 	return ui.column({ gap = tokens.space.xs, align = "center", flexGrow = 1 }, {
 		preview,
 		ui.label({ text = label, fontSize = tokens.font.small, color = theme.muted(), maxWidth = width, maxLines = 1, textAlign = "center" }),

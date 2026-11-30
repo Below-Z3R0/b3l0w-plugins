@@ -178,5 +178,18 @@ eq(tabs.children[2].props.variant, "ghost", "tabs: la inactiva es fantasma")
 tabs.children[2].props.onClick()
 eq(selected, "grid", "tabs: devuelve el valor elegido")
 
+-- ── imageCard (F2-07) ──────────────────────────────────────────────────
+
+local con_ruta = ui_lib.imageCard("/tmp/a.jpg", 144, 81, "Aurora")
+eq(con_ruta.children[1].__name, "image", "imageCard: con ruta dibuja la imagen")
+eq(con_ruta.children[1].props.fit, "cover", "imageCard: recorte cover")
+eq(con_ruta.children[1].props.width, 144, "imageCard: ancho pedido")
+eq(con_ruta.children[2].props.text, "Aurora", "imageCard: pie con la etiqueta")
+
+local sin_ruta = ui_lib.imageCard(nil, 144, 81, "sin miniatura")
+eq(sin_ruta.children[1].__name, "box", "imageCard: sin ruta deja el hueco del tamaño exacto")
+eq(sin_ruta.children[1].props.fill, theme.surface(), "imageCard: el hueco usa theme.surface()")
+ok(sin_ruta.children[1].props.fill ~= "surface_container", "imageCard: no queda el nombre de rol crudo")
+
 print("   " .. tostring(checks) .. "/" .. tostring(checks) .. " checks OK")
 print("  OK")
