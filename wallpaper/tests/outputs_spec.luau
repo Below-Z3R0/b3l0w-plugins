@@ -57,6 +57,13 @@ eq(jobs3[1].id, "999", "jobs usa el id del status como fallback")
 eq(#outputs.jobs({}, { id = "" }, host), 0, "jobs sin id no hace nada")
 eq(#outputs.jobs({ ["eDP-1"] = { id = "1" } }, { id = "1", output = "eDP-1" }, host), 1, "jobs prefiere los procesos vivos")
 
+-- F3a-08: poda de procesos que ya no están.
+local podado = outputs.prune({ ["eDP-1"] = { id = "1" }, ["HDMI-A-1"] = { id = "2" } }, { ["eDP-1"] = true })
+eq(podado["eDP-1"] ~= nil, true, "prune deja la salida viva")
+eq(podado["HDMI-A-1"], nil, "prune borra la salida muerta")
+eq(next(outputs.prune({ ["eDP-1"] = { id = "1" } }, {})), nil, "prune sin vivos vacia la tabla")
+eq(next(outputs.prune(nil, { ["eDP-1"] = true })), nil, "prune sin procesos")
+
 print(string.format("  %d/%d checks OK", total - fallos, total))
 if fallos > 0 then
 	error(string.format("%d fallos", fallos))

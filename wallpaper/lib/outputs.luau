@@ -64,4 +64,20 @@ function M.jobs(procs: any, status: any, list: any): { { id: string, output: str
 	return out
 end
 
+-- Poda de procesos: deja sólo las salidas que siguen vivas según `we status`.
+-- Un pidfile/estado fantasma no puede reaparecer en `probe_finish` como si
+-- estuviera en pantalla (F3a-08).
+function M.prune(procs: any, alive: any): { [string]: any }
+	local out: { [string]: any } = {}
+	if type(procs) ~= "table" or type(alive) ~= "table" then
+		return out
+	end
+	for output, proc in pairs(procs) do
+		if alive[output] == true then
+			out[output] = proc
+		end
+	end
+	return out
+end
+
 return M

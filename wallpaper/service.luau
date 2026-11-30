@@ -849,9 +849,12 @@ end
 
 -- Deja el estado de "esto está en pantalla".
 local function mark_running(item: any, output: string, fps: number?)
-	S.procs[output] = { id = item.id, output = output }
-	-- Proceso = motor o mpvpaper; imagen y wallhaven los pinta el host.
+	-- Proceso = motor o mpvpaper; imagen y wallhaven los pinta el host y no
+	-- entran a `S.procs` (no hay PID que pausar ni que restaurar).
 	local process = item.type ~= "image" and item.type ~= "wallhaven"
+	if process then
+		S.procs[output] = { id = item.id, output = output }
+	end
 	S.status.kind = process and "process" or "image"
 	S.status.running = process
 	S.status.id = item.id
@@ -1131,10 +1134,21 @@ local function poll_status()
 		return
 	end
 	S.statusAt = now()
-	playback.status(function(mapped: any?, err: string?)
-		if err or type(mapped) ~= "table" then
+	playback.status_raw(function(decoded: any?, err: string?)
+		if err or decoded == nil then
 			return
 		end
+		local mapped = playback.map_status(decoded)
+		-- Poda: sólo quedan las salidas que `we status` sigue reportando como
+		-- vivas, así el probe no restaura un id fantasma (F3a-08).
+		local alive: { [string]: boolean } = {}
+		for _, entry in ipairs(playback.processes(decoded)) do
+			local name = entry.output or entry.screen or entry.screen_root
+			if type(name) == "string" and name ~= "" then
+				alive[name] = true
+			end
+		end
+		S.procs = outputs_lib.prune(S.procs, alive)
 		if mapped.running then
 			S.status.running = true
 			S.status.paused = mapped.paused == true
