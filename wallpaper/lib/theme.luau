@@ -85,9 +85,10 @@ function M.muted(): string
 	return role("on_surface_variant") or mix(onSurfaceBase(), surfaceBase(), 0.35)
 end
 
--- Texto tenue.
+-- Texto tenue: el rol vigente en API 43+ es `outline_variant`; `outline` quedó
+-- retirado (el host lo mapea con warning), así que va como segundo recurso.
 function M.dim(): string
-	return role("outline") or role("outline_variant") or mix(onSurfaceBase(), surfaceBase(), 0.62)
+	return role("outline_variant") or role("outline") or mix(onSurfaceBase(), surfaceBase(), 0.62)
 end
 
 -- Fondo del panel (lo dibuja el host; acá sirve para comparar contrastes).
