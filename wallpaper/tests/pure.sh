@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# Specs puros del plugin: store, panel_size y el puente al CLI, sin sesión
-# gráfica ni procesos.
+# Specs puros del plugin: store, panel_size, el puente al CLI y el design
+# system, sin sesión gráfica ni procesos.
 #
 # `luau` no resuelve los `require` relativos desde un archivo temporal, así que
 # cada módulo puro se INLINA dentro de una función que devuelve su tabla (el
 # mismo truco que tests/run.sh usa para panel_size). Las dependencias también se
-# inlinan: `keys` como tabla y `engine` antes que `store`.
+# inlinan: `keys` como tabla, `engine` antes que `store`, `tokens`/`theme`/`prefs`
+# antes que `ui` y `layout`.
 #
-#   ./tests/pure.sh            # los tres specs
-#   ./tests/pure.sh store      # uno solo
-set -euo pipefail
+#   ./tests/pure.sh                 # todos los casos
+#   ./tests/pure.sh store edge_cli  # los que se pidan
+#
+# Los specs acumulan sus fallas y terminan con error: un caso rojo NO corta la
+# suite, se lista al final y el runner sale 1.
+set -uo pipefail
 
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 trap 'rm -f "$raiz"/.pure-*.luau "$raiz"/.pure-*.err' EXIT
@@ -60,7 +64,7 @@ preludio() {
 	printf '\nend)()\n'
 }
 
-# Compila y corre un spec contra el preludio.
+# Compila y corre un spec contra el preludio. Devuelve el código de `luau`.
 correr() {
 	local nombre="$1" spec="$2"
 	local temporal="$raiz/.pure-$nombre.luau"
@@ -80,20 +84,38 @@ correr() {
 
 casos=("$@")
 if [ ${#casos[@]} -eq 0 ]; then
-	casos=(store panel_size cli ui tema prefs)
+	casos=(store panel_size cli ui tema prefs edge_store edge_panel_size edge_cli edge_ui edge_theme edge_prefs)
 fi
 
+fallos=()
 for caso in "${casos[@]}"; do
+	estado=0
 	case "$caso" in
-		store) correr store store_spec.luau ;;
-		panel_size) correr panel_size panel_size_spec.luau ;;
-		cli) correr cli cli_spec.luau ;;
-		ui) correr ui ui_spec.luau ;;
-		tema) correr tema theme_spec.luau ;;
-		prefs) correr prefs prefs_spec.luau ;;
+		store) correr store store_spec.luau || estado=$? ;;
+		panel_size) correr panel_size panel_size_spec.luau || estado=$? ;;
+		cli) correr cli cli_spec.luau || estado=$? ;;
+		ui) correr ui ui_spec.luau || estado=$? ;;
+		tema) correr tema theme_spec.luau || estado=$? ;;
+		prefs) correr prefs prefs_spec.luau || estado=$? ;;
+		edge_store) correr edge_store edge_store.luau || estado=$? ;;
+		edge_panel_size) correr edge_panel_size edge_panel_size.luau || estado=$? ;;
+		edge_cli) correr edge_cli edge_cli.luau || estado=$? ;;
+		edge_ui) correr edge_ui edge_ui.luau || estado=$? ;;
+		edge_theme) correr edge_theme edge_theme.luau || estado=$? ;;
+		edge_prefs) correr edge_prefs edge_prefs.luau || estado=$? ;;
 		*)
-			echo "caso desconocido: $caso (store|panel_size|cli|ui|tema|prefs)"
+			echo "caso desconocido: $caso (store|panel_size|cli|ui|tema|prefs|edge_*)"
 			exit 2
 			;;
 	esac
+	if [ "$estado" -ne 0 ]; then
+		fallos+=("$caso")
+	fi
 done
+
+echo
+if [ ${#fallos[@]} -gt 0 ]; then
+	echo "en rojo: ${fallos[*]}"
+	exit 1
+fi
+echo "todo verde"
