@@ -32,6 +32,7 @@ verificaron con `luau-compile` y el arnés de render con host stub
 | B4 | MEDIA | `lib/desktop.luau` | `S.composeName` se usaba sin estar declarado y `S.form.create*` tampoco: strict roto aunque `luau-compile` no lo note. | Campos declarados en `S` y `S.form`. |
 | B5 | MEDIA | ambos núcleos | `stateColor`, `chip`, `metricCard`, `usageBar`, `emptyState`, `sectionTitle`, `celda` y `pageFooter` duplicados y con diferencias. | Una sola definición en `lib/ui.luau`; las dos pantallas la consumen. |
 | B6 | BAJA | ambos núcleos | `function render()` creaba un global en la VM del entry. | `local render` declarado adelantado y asignación a ese upvalue. |
+| B7 | ALTA | `lib/desktop.luau` | El alto se pedía con `flexGrow`: el host no lo reparte en vertical, la fila quedaba en su contenido y las listas clipeaban filas con media pantalla muerta. | `CONTENT_H` explícito en las vistas y viewport numérico por scroll. |
 
 ## Abiertos
 
