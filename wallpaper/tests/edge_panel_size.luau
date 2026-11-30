@@ -218,6 +218,85 @@ for _, panel in ipairs({ 0, 1, 799, 800, 850, 1000, 1234, 1900, 1901, 100000 }) 
 	check(en_escalera(width), "grid(" .. panel .. "): ancho de la escalera")
 end
 
+-- ── alto de tarjeta: entradas degeneradas del `fixed` ──────────────────
+
+-- Un `fixed` que no es alto usable (NaN, negativo, bajo el piso) cae al auto;
+-- nunca devuelve NaN ni deja la tarjeta en cero por culpa del override.
+for _, fixed in ipairs({ 0 / 0, -1000, -1, 0, 1, 39 }) do
+	local alto = size.cardHeight(268, fixed, true)
+	check(alto == alto and alto > 0, "cardHeight: fixed " .. tostring(fixed) .. " cae a un auto usable")
+end
+eq(size.cardHeight(268, 0 / 0, true), size.MINIMAL_AUTO_H, "cardHeight: NaN en minimal da el tope del auto")
+eq(size.cardHeight(268, 0 / 0, false), 150, "cardHeight: NaN en full da el 9:16")
+
+-- El fixed se acota al rango del control: el store acepta h hasta 900, pero una
+-- tarjeta de 600/900 px no entra en un panel de max_height 920 y el slider no
+-- puede representarla. El tope vive en la fórmula, no en el store.
+eq(size.cardHeight(268, 421, true), 420, "cardHeight: 421 se acota al tope")
+eq(size.cardHeight(268, 2000, true), 420, "cardHeight: fixed absurdo se acota en minimal")
+eq(size.cardHeight(268, 900, false), 420, "cardHeight: h viejo de 900 se acota")
+-- El piso de 40 vive en la fórmula: una celda angosta no deja la tarjeta en 27/0
+-- (el carrusel y la grilla dibujaban distinto con el piso sólo en la vista).
+eq(size.cardHeight(48, 0, false), 40, "cardHeight: celda de 48 no baja del piso")
+eq(size.cardHeight(1, 0, false), 40, "cardHeight: ancho 1 cae al piso de 40")
+eq(size.cardHeight(0, 0, false), 40, "cardHeight: ancho 0 cae al piso de 40")
+
+-- ── alto: matriz completa (fijo, ancho, modo) ──────────────────────────
+
+-- Oráculo de la propiedad: fixed usable manda y se acota al control; si no es
+-- usable, cae al 9:16 y (sólo en minimal) se recorta a 140. Cualquier
+-- regresión de los dos topes o del piso rompe alguna celda de esta matriz.
+local nan = 0 / 0
+local inf = 1 / 0
+for _, fixed in ipairs({ 0, 39, 40, 41, 420, 421, 900, 2000 }) do
+	for _, width in ipairs({ 48, 268, 800 }) do
+		for _, minimal in ipairs({ true, false }) do
+			local auto = math.min(math.max(size.CARD_MIN_H, math.floor(math.max(1, width) * size.CARD_RATIO)), size.CARD_MAX_H)
+			local techo = if fixed >= size.CARD_MIN_H
+				then math.min(fixed, size.CARD_MAX_H)
+				elseif minimal then math.min(auto, size.MINIMAL_AUTO_H)
+				else auto
+			local alto = size.cardHeight(width, fixed, minimal)
+			eq(alto, techo, "alto: fixed " .. fixed .. " w " .. width .. " minimal=" .. tostring(minimal))
+			-- El rango del control aplica al fijo y al auto: ningún alto dibujado
+			-- puede quedar fuera de lo que el slider de 40..420 representa.
+			if fixed >= size.CARD_MIN_H then
+				check(sano(alto, size.CARD_MIN_H, size.CARD_MAX_H), "alto: fixed " .. fixed .. " w " .. width .. " en el rango del control")
+			else
+				check(alto == alto and alto >= size.CARD_MIN_H and alto <= size.CARD_MAX_H, "alto: " .. fixed .. " w " .. width .. " cae a un auto usable")
+			end
+		end
+	end
+end
+
+-- El mínimo se lee como "no hay alto fijado" aun con fixed 39: el piso del
+-- control (40) y el umbral de "usable" son el mismo número.
+eq(size.cardHeight(268, size.CARD_MIN_H - 1, true), size.MINIMAL_AUTO_H, "alto: 39 < 40 no fija alto")
+eq(size.cardHeight(268, size.CARD_MIN_H, true), size.CARD_MIN_H, "alto: 40 = el piso sí fija alto")
+
+-- Anchos no finitos: NaN y -inf ya caen al piso, +inf no debe convertirse en
+-- un alto infinito (lo dibujaría el host con math.huge).
+for _, minimo in ipairs({ true, false }) do
+	eq(size.cardHeight(nan, 0, minimo), size.CARD_MIN_H, "alto: ancho NaN cae al piso (minimal=" .. tostring(minimo) .. ")")
+	eq(size.cardHeight(-inf, 0, minimo), size.CARD_MIN_H, "alto: ancho -inf cae al piso (minimal=" .. tostring(minimo) .. ")")
+	check(size.cardHeight(inf, 0, minimo) ~= inf, "alto: ancho inf no puede dar alto inf (panel_size.luau:170, minimal=" .. tostring(minimo) .. ")")
+end
+eq(size.cardHeight(inf, 0, true), size.MINIMAL_AUTO_H, "alto: ancho inf en minimal queda en 140")
+
+-- `fixed` no finito: +inf se acota, NaN cae al auto. Ninguno devuelve NaN.
+eq(size.cardHeight(268, inf, true), size.CARD_MAX_H, "alto: fixed inf se acota al tope")
+eq(size.cardHeight(268, inf, false), size.CARD_MAX_H, "alto: fixed inf se acota al tope en full")
+eq(size.cardHeight(268, nan, false), 150, "alto: fixed NaN cae al auto full")
+eq(size.cardHeight(268, nan, true), size.MINIMAL_AUTO_H, "alto: fixed NaN cae al auto minimal")
+
+-- El auto full también se acota al rango del control: con 800/1500/1900 px el
+-- 9:16 pediría 450/843/1068, pero el slider de alto no pasa de 420 y una
+-- tarjeta más alta no la representa ningún control. Los números viejos
+-- (450/843/1068) quedaban fuera del rango que el propio fix declara.
+eq(size.cardHeight(800, 0, false), size.CARD_MAX_H, "alto: auto full de 800 se acota a 420")
+eq(size.cardHeight(1500, 0, false), size.CARD_MAX_H, "alto: auto full de 1500 se acota a 420")
+eq(size.cardHeight(1900, 0, false), size.CARD_MAX_H, "alto: auto full de 1900 se acota a 420")
+
 if #fallas > 0 then
 	for _, falla in ipairs(fallas) do
 		print("   FALLA " .. falla)
