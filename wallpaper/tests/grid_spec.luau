@@ -83,6 +83,8 @@ eq(suma(grid.cellWidths(4, 1000, 0), 0), inner(1000), "gap 0: la fila llena el a
 eq(grid.GRID_PAD_H, 8, "grid: relleno propio declarado")
 eq(grid.COLUMNS_MIN, size.COLUMNS_MIN, "grid: piso de columnas desde panel_size")
 eq(grid.cardHeight, nil, "grid: sin fórmula de alto propia (delega en panel_size)")
+-- El tope del slider de la grilla es la celda real que dibuja con 2 columnas.
+eq(size.gridCellIn(1500, grid.GAP, grid.GRID_PAD_H), grid.cellWidths(grid.COLUMNS_MIN, 1500, grid.GAP)[1], "grid: el tope del slider = celda real")
 -- El interior se reparte con el padding del panel, no con un 16 local.
 eq(suma(grid.cellWidths(2, 1000, 0), 0), 1000 - 2 * size.PAD_H - 2 * grid.GRID_PAD_H, "grid: usa el padding del panel")
 

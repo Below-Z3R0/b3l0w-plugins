@@ -514,33 +514,46 @@ end)
 -- 2 de engine (fps, volume) + 3 de carrusel + 3 de grilla + 2 de ajustes.
 check(#sliders == 10, "opciones: 10 sliders exactos")
 
--- El tope del ancho de tarjeta sale del panel ABIERTO, no del máximo del
--- manifiesto: un slider que pide más de lo que entra vuelve a mentir.
-local car_w_slider = nil
-walk(arbol, function(node)
-	if car_w_slider ~= nil or node.__name ~= "row" then
-		return
-	end
-	local labeled = false
-	for _, child in ipairs(node.children or {}) do
-		if child.__name == "label" and child.props.text == "settings.layout.carousel_w" then
-			labeled = true
+-- El tope del ancho de tarjeta sale del panel ABIERTO y de la celda real, no del
+-- máximo del manifiesto ni de una cuenta paralela: un slider que pide más de lo
+-- que la vista dibuja vuelve a mentir.
+local function slider_of(label: string): any
+	local found: any = nil
+	walk(arbol, function(node)
+		if found ~= nil or node.__name ~= "row" then
+			return
 		end
-	end
-	if labeled then
+		local labeled = false
 		for _, child in ipairs(node.children or {}) do
-			if child.__name == "slider" then
-				car_w_slider = child
+			if child.__name == "label" and child.props.text == label then
+				labeled = true
 			end
 		end
-	end
-end)
+		if labeled then
+			for _, child in ipairs(node.children or {}) do
+				if child.__name == "slider" then
+					found = child
+				end
+			end
+		end
+	end)
+	return found
+end
+
+local car_w_slider = slider_of("settings.layout.carousel_w")
 check(car_w_slider ~= nil, "opciones: slider de ancho del carrusel localizable")
 if car_w_slider ~= nil then
 	local spacing_now = tonumber(TEST.store.view.spacing) or 0
 	check(car_w_slider.props.max == size.maxCellIn(1500, 5, spacing_now), "opciones: tope del slider = celda que entra en el panel abierto")
 	check(car_w_slider.props.max < size.maxCard(5, spacing_now), "opciones: el tope no se calcula sobre el panel máximo")
 	check(car_w_slider.props.width == tokens.layout.slider, "opciones: slider con el ancho del token")
+end
+local grid_w_slider = slider_of("settings.layout.grid_w")
+check(grid_w_slider ~= nil, "opciones: slider de ancho de la grilla localizable")
+if grid_w_slider ~= nil then
+	local celda_real = grid.cellWidths(grid.COLUMNS_MIN, 1500, grid.GAP)[1]
+	check(grid_w_slider.props.max == celda_real, "opciones: tope del slider de la grilla = celda real de 2 columnas")
+	check(grid.columnsFor(1500, grid_w_slider.props.max, grid.GAP) == grid.COLUMNS_MIN, "opciones: el tope deja la grilla en su piso de columnas")
 end
 local slots_select = buscar("select", function(node)
 	return node.props.key == "carousel-slots"
