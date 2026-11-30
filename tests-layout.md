@@ -149,6 +149,10 @@ se marcan rojo porque el spec base las codificaba así):
 
 ```bash
 cd wallpaper
-./tests/pure.sh      # exit 1 por los 3 rojos nuevos
+./tests/pure.sh      # exit 0: los 3 rojos cerrados (R1/R2/R3) y los 231 casos verdes
 ./tests/run.sh       # exit 0, 211 checks
 ```
+
+Los 231 casos del tester siguen en el árbol (ninguno borrado ni saltado); los
+únicos asertos reescritos son los que fijaban el auto full sin tope
+(450/843/1068 → 420) y el oráculo de la matriz, que ahora incluye `CARD_MAX_H`.

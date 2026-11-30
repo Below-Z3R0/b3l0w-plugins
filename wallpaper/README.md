@@ -95,7 +95,7 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `service.luau` | 1838 | Orquestador: catálogo, aplicación, ciclo, probe, publicación e IPC; lotes de Wallhaven y thumbs. |
 | `tests/panel_spec.luau` | 849 | 211 checks: modos, teclas, vistas, minimal/`show_header`, estados y vacío por fuente, alto de tarjeta compartido (grilla y carrusel con la misma `h`), opciones colapsables (topes reales de los sliders), Wallhaven con lotes, wrappers vs manifest, widget, warm, ventana y caption. |
 | `tests/{sources,thumbs,engine}_spec.luau` | 309, 91, 87 | Puros: filtros y lotes de Wallhaven, miniaturas de video y defaults del motor (114, 21 y 31 checks). |
-| `tests/grid_spec.luau`, `tests/edge_grid.luau` | 123, 57 | Geometría pura de la grilla: columnas, celdas que llenan el ancho, cromo de `panel_size` y anchos degenerados. |
+| `tests/grid_spec.luau`, `tests/edge_grid.luau` | 153, 94 | Geometría pura de la grilla: columnas, celdas que llenan el ancho, cromo y tope del slider de `panel_size` (sin cuenta paralela) y anchos degenerados. |
 | `tests/panel_bench.luau` | 78 | Bench de 2400 items (grilla, grilla al final y Opciones); `./tests/run.sh bench`. |
 | `tests/run.sh` | 191 | Inlina los módulos, carga los 13 wrappers reales y corre spec, edge o bench. |
 
@@ -143,8 +143,9 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
   `h`, se respeta **siempre**, también en minimal, acotado al rango del control
   (`CARD_MIN_H` 40..`CARD_MAX_H` 420, aunque el store acepte hasta 900); el recorte a
   `MINIMAL_AUTO_H` (140) aplica sólo al alto automático (9:16 del ancho), que tiene piso
-  `CARD_MIN_H` en la propia fórmula. La grilla y el carrusel miden lo mismo con la misma `h`; el
-  tope del slider de ancho es la celda real (`maxCellIn` del carrusel, `gridCellIn` de la grilla).
+  `CARD_MIN_H` y también tope `CARD_MAX_H` (así el alto dibujado siempre es representable por el
+  slider). La grilla y el carrusel miden lo mismo con la misma `h`; el tope del slider de ancho es
+  la celda real (`maxCellIn` del carrusel, `gridCellIn` de la grilla).
 - **Grilla por ancho.** `grid_columns = 0` (default) deriva las columnas del ancho real y una
   tarjeta objetivo de 240 px (o `view.grid.w` si es >= 80); un valor 2–8 es override manual. El
   resto de la división se reparte de a 1 px para que la fila llene el panel.
