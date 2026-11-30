@@ -723,6 +723,7 @@ local function wallhaven_fetch(page_override: number?, append: boolean?, batch_l
 		if published then
 			published.has_more = S.wallhaven.hasMore
 		end
+		publish_status()
 
 		noctalia.log(string.format(
 			"[wallhaven] %d items, página %d/%d (%s/%s ord=%s q=%s)",
@@ -1348,6 +1349,7 @@ local function act_set_wallhaven(req: any)
 	S.wallhaven.hasMore = false
 	S.wallhaven.batch = 0
 	S.wallhaven.retries = 0
+	publish_status()
 	wallhaven_fetch(S.wallhaven.page, false)
 end
 
@@ -1485,6 +1487,7 @@ local function act_report()
 			.. " | grilla: " .. tostring(S.state.view.grid.w) .. "x" .. tostring(S.state.view.grid.h),
 		"wallhaven: página " .. tostring(S.wallhaven.page) .. "/" .. tostring(S.wallhaven.lastPage)
 			.. " | items " .. tostring(#S.wallhaven.items) .. " | tope " .. tostring(wallhaven_cap())
+			.. " | has_more " .. tostring(S.wallhaven.hasMore == true)
 			.. " | error " .. tostring(S.wallhaven.error),
 		"status: id=" .. tostring(S.status.id) .. " output=" .. tostring(S.status.output)
 			.. " running=" .. tostring(S.status.running == true) .. " paused=" .. tostring(S.status.paused == true)
