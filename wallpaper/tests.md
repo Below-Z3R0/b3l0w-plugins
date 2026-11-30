@@ -1,8 +1,9 @@
 # tests.md — b3l0w/wallpaper
 
-Inventario de specs. `tests/run.sh` cubre la pantalla nueva (146 checks en `spec`, 242 en `edge`, sin red);
-`tests/pure.sh` cubre la base F2 (store, panel_size, cli, tema, ui, prefs) y los módulos de F3a
-(sources, cycle, probe) con módulos inlinados y stubs del host, sin sesión gráfica ni procesos.
+Inventario de specs. `tests/run.sh` cubre la pantalla nueva (195 checks en `spec`, 242 en `edge`, sin red);
+`tests/pure.sh` cubre la base F2 (store, panel_size, engine, cli, tema, ui, prefs), los módulos de
+F3a (sources, cycle, probe) y las piezas del R3 (thumbs) con módulos inlinados y stubs del host,
+sin sesión gráfica ni procesos.
 
 ## Cómo correr
 
@@ -11,16 +12,16 @@ cd wallpaper
 
 luau-compile tests/edge_*.luau     # sintaxis de los specs nuevos
 luau-compile tests/panel_edge_spec.luau
-./tests/pure.sh                    # 1261 checks (base + bordes + F3a)
+./tests/pure.sh                    # 1441 checks (base + bordes + F3a + grilla + thumbs)
 ./tests/pure.sh store edge_cli     # un subconjunto
-./tests/run.sh                     # 146 checks de la pantalla (screen + views)
+./tests/run.sh                     # 195 checks de la pantalla (screen + views)
 ./tests/run.sh edge                # 242 checks de borde (tester F3b, verdes)
 ./tests/run.sh bench               # benchmark del render con 2400 items
 ```
 
 `pure.sh` inlina cada módulo puro dentro de una función (`keys`, `engine`, `tokens`, `theme`,
-`prefs`, `layout`, `ui` como `ui_lib`, `store`, `panel_size`, `cli`, `playback`, `outputs`,
-`gpuprobe`, `cycle`, `probe`, `sources_engine`, `sources_local`, `sources_wh`) porque `luau` no resuelve los
+`prefs`, `layout`, `ui` como `ui_lib`, `store`, `panel_size`, `grid`, `thumbs`, `cli`, `playback`,
+`outputs`, `gpuprobe`, `cycle`, `probe`, `sources_engine`, `sources_local`, `sources_wh`) porque `luau` no resuelve los
 `require("./x.luau")` del host desde un archivo temporal. Los specs incrustan sus fixtures
 y reemplazan el global `noctalia`; nada toca disco real ni lanza procesos (`runAsync` se
 intercepta). Los specs de fuentes reemplazan además `cli.we` por un stub síncrono.
@@ -33,21 +34,25 @@ esconde las siguientes.
 
 | Archivo | Caso | Qué cubre | Checks | Estado |
 |---|---|---|---|---|
-| `tests/store_spec.luau` | `store` | defaults, migrate, block, favoritos, overrides, copias, disco | 129 | verde |
-| `tests/panel_size_spec.luau` | `panel_size` | escalera, `tierFor`, `entryFor`, celdas, carrusel, grilla | 45 | verde |
-| `tests/panel_spec.luau` | `spec` (`run.sh`) | escalera y `desired()`, compacto/flotante, carrusel 3/5 y minimal, grilla con alto numérico y `revealKey`, click/teclas, selección y ciclo, Wallhaven (chips/pager/error/carga), vacío y error de catálogo, opciones (engine, debug, PgDn), propiedades, GPU, watchers y props inválidas | 146 | verde |
+| `tests/store_spec.luau` | `store` | defaults, migrate, block, favoritos, overrides, copias, disco | 132 | verde |
+| `tests/panel_size_spec.luau` | `panel_size` | escalera, `tierFor`, `entryFor`, celdas, carrusel, tira completa (`strip`/`fitStrip`), grilla | 72 | verde |
+| `tests/engine_spec.luau` | `engine` | FIELDS sin los flags de pausa retirados, `BASE` a 30 fps con mouse off, `base_fps` en 15..60, `resolve` descarta overrides inválidos y `fill_base` repone la base | 31 | verde |
+| `tests/panel_spec.luau` | `spec` (`run.sh`) | escalera y `desired()`, compacto/flotante, carrusel 3/5 y minimal (`show_header`, footer y tope de tarjeta), grilla con alto numérico y `revealKey`, click/teclas, selección y ciclo, Wallhaven (chips/pager/error/carga, botón y disparo de `wallhaven_more`, pager 1/1), banner y vacío por fuente, vacío de 180 px y error de catálogo, opciones colapsables (abrir/cerrar, viewport del scroll, fps en Performance, debug, PgDn), propiedades, GPU, watchers y props inválidas | 195 | verde |
+| `tests/grid_spec.luau` | `grid` | columnas desde 800/1000/1500, celdas que llenan el ancho exacto, tarjeta objetivo y override manual | 37 | verde |
 | `tests/panel_edge_spec.luau` | `edge` (`run.sh edge`) | apertura compacto/flotante con ancho y entry, tab inicial por `wes_screen`/`context` y replay de nonce, `close` sin repintar, teclas (Escape, release, j/k/h/l, flechas, Enter en Wallhaven), `frameTick` sin animación / en segundos / delta nil, carrusel 0/1/3/5 con slots 3/4/0/99, grilla 0 y 2400 (ventana ≤300 y final alcanzable), Wallhaven page 0 / last_page 1 / filtros inválidos / error / carga, opciones con defaults y overrides, propiedades vacías y sin item, teclado de Opciones, widget (`show_label`, `panel_mode` y alias `wide`, `panel_entry` del service y archivo ausente/corrupto/válido, títulos multibyte, derecho/medio/rueda con vuelta), manifest+`capture_keys`+`require` de los 13 entries, i18n en/es contra el código y acciones contra ACTIONS del service | 242 | verde |
 | `tests/cli_spec.luau` | `cli` | citado, `apply`/`stop`/`status`/`wallhaven`, callbacks | 46 | verde |
 | `tests/ui_spec.luau` | `ui` | tokens, layout, `closeAction`, primitivas, árboles | 60 | verde |
 | `tests/theme_spec.luau` | `tema` | roles por nombre, tema claro/oscuro, alfa, fallbacks | 44 | verde |
 | `tests/prefs_spec.luau` | `prefs` | defaults y valores válidos de la config | 18 | verde |
-| `tests/sources_spec.luau` | `sources` | `args` de `list`/`scan`/`wallhaven search`, normalización de las tres fuentes, `from_path`, miniaturas, `api_page`/`last_page`, whitelists de filtros, dedupe de páginas, `{ ok, items }`, `find_root` y propagación de errores con `cli` stubbeado y con `cli.json` real (exit 1) | 96 | verde |
+| `tests/sources_spec.luau` | `sources` | `args` de `list`/`scan`/`wallhaven search`, normalización de las tres fuentes, `from_path`, miniaturas, `api_page`/`last_page`, whitelists de filtros, `resmode` sólo con `res`, `has_more`/`batch_size` y dedupe de páginas rotadas, `{ ok, items }`, `find_root` y propagación de errores con `cli` stubbeado y con `cli.json` real (exit 1) | 114 | verde |
+| `tests/thumbs_spec.luau` | `thumbs` | ruta de origen de un `type = "video"` en `images`, preview del workshop, `path_for` estable, `still_command` citado, enganche desde el caché y `pending` | 21 | verde |
 | `tests/cycle_spec.luau` | `cycle` | `sanitize_ids`, minutos, orden, secuencial con vuelta, aleatorio con `rng` inyectado, vencimiento y bloque `cycle` de `wes_status` | 36 | verde |
 | `tests/probe_spec.luau` | `probe` | umbral con piso/techo/NaN, duraciones, veredicto `heavy`/`ok`, fases warmup→sample→finish, cola de `probe_all` | 28 | verde |
 | `tests/playback_spec.luau` | `playback` | orden `stop` → `setWallpaper` en imagen/Wallhaven, descarga y caché, fallos de entrada, `pids`/`signal_pids`/`signal` para motor y mpvpaper, `map_status` con 0/1/2 procesos, item anidado y array plano | 44 | verde |
 | `tests/outputs_spec.luau` | `outputs` | `is_real`/`real`/`targets` (nunca `"*"`), `jobs` por salida con su id y `prune` de procesos muertos | 25 | verde |
 | `tests/edge_store.luau` | `edge_store` | entrada no-tabla, versión futura, campos extra, `blocklist`/`favorites`/`cycle.ids` con tipos raros, `wallhaven_filters`, `view` parcial, `defaults()` completo, aislamiento de las 6 mutaciones, rangos de `engine.Opts`, idempotencia | 183 | verde |
 | `tests/edge_panel_size.luau` | `edge_panel_size` | `tierFor` 0/1/799/800/1900/1901/100000/negativo/NaN, `entryFor` por escalón contra las 12 entries, `slots` 0/1/2/5/99, `gap` negativo, `card_w` 0/1/5000, matriz de 700 combinaciones, `grid` | 153 | verde |
+| `tests/edge_grid.luau` | `edge_grid` | anchos 0/negativos/100000, `target`/`gap` NaN e infinitos, celdas de al menos 1 px, columnas 2..8 | 43 | verde |
 | `tests/edge_cli.luau` | `edge_cli` | `quote` con apóstrofos/comillas/saltos/tabs/unicode/metacaracteres, args vacíos, `--opts`/`--props` que no serializan (encoder que lanza, nil, tabla, vacío), toggles de video, `stop`/`status`, callbacks con resultado nil, `wallhaven` | 99 | verde |
 | `tests/edge_ui.luau` | `edge_ui` | huecos en acciones de `header`/`banner`, acciones vacías o con claves no numéricas, `closeAction` con ajuste true/false/ausente/0, `card` con opts nil/{} y ceros explícitos, `section`/`layout.page`/`layout.scroll` en orden, `tabs`/`pager`/`imageCard` | 90 | verde |
 | `tests/edge_theme.luau` | `edge_theme` | `getColor` nil/vacío/no-string/que lanza, `isDarkMode` nil/string/número/que lanza, alfa fuera de 0..1 (incluye NaN e infinitos), paleta parcial, hex derivados | 123 | verde |
@@ -71,7 +76,7 @@ Cierre: `edge-store-1` → ef7d814 · `edge-size-1` → 432969a · `edge-cli-1` 
 ## Ejes cubiertos fuera de los specs
 
 - `lib/layout.luau` se prueba dentro del caso `ui` (`merge`, `page`, `fixed`, `row`, `scroll`, `spacer`).
-- `lib/engine.luau` se prueba a través de `store` (rangos de `FIELDS` vía `cleanOpts`) y de `ui`/`cli` indirectamente; desde F3a no arma argv (`resolve` devuelve opciones canónicas y descarta el sentinel `default`), y ese camino lo ejerce `set_options` del service.
+- `lib/engine.luau` tiene caso propio (`engine`): `FIELDS`, `is_valid`, `resolve`, `BASE` y `fill_base`. Desde F3a no arma argv (`resolve` devuelve opciones canónicas y descarta el sentinel `default`), y ese camino lo ejerce `set_options` del service.
 - `lib/playback.luau` se prueba con el CLI y el host stubbeados: el orden de las llamadas (`stop` antes de pintar), la pausa por PID y `map_status`. Lo que queda sin cubrir es el proceso real del backend (F4).
 - La pantalla (`lib/screen.luau` + `lib/views/*`) la cubre `tests/panel_spec.luau` vía `tests/run.sh`:
   los módulos se inlinan, el host se stubea y `panel.render` se intercepta para mirar el árbol.
@@ -93,5 +98,5 @@ Cierre: `edge-f3b-1` → `widget.luau` registra el store con `function() paint()
 `catalog.loading` (`kit.loadingState`) y `catalog.error` (`kit.errorState`) antes del vacío;
 `edge-f3b-3` → `is_code` valida `^[01][01][01]$` y cae a `100`/`111`.
 
-`./tests/run.sh` 146/146 · `./tests/run.sh edge` 242/242 · `bench` verde · `pure.sh` verde.
+`./tests/run.sh` 185/185 · `./tests/run.sh edge` 242/242 · `bench` verde · `pure.sh` 1371/1371.
 

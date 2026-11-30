@@ -73,6 +73,9 @@ local DEFAULTS = { purity = "sfw", categories = "all", sorting = "date_added" }
 -- (purity/categories/sorting/resmode) o se omite (order/ratios/res), porque
 -- perder la búsqueda por un valor viejo del store es peor que buscar con el
 -- default.
+--
+-- `resmode` sólo existe ACOMPAÑADO de `res`: el backend rechaza la búsqueda
+-- entera con "--resmode necesita --res" y era el default de toda consulta.
 function M.sanitize(filters: any): any
 	local f = type(filters) == "table" and filters or {}
 	local out: any = {
@@ -80,7 +83,6 @@ function M.sanitize(filters: any): any
 		purity = (allowed(f.purity, PURITY) or bits(f.purity)) and f.purity or DEFAULTS.purity,
 		categories = (allowed(f.categories, CATEGORIES) or bits(f.categories)) and f.categories or DEFAULTS.categories,
 		sorting = allowed(f.sorting, SORTING) and f.sorting or DEFAULTS.sorting,
-		resmode = (f.resmode == "exact") and "exact" or "atleast",
 	}
 	if f.order == "asc" or f.order == "desc" then
 		out.order = f.order
@@ -90,6 +92,7 @@ function M.sanitize(filters: any): any
 	end
 	if type(f.res) == "string" and string.match(f.res, "^%d+x%d+$") ~= nil then
 		out.res = f.res
+		out.resmode = (f.resmode == "exact") and "exact" or "atleast"
 	end
 	return out
 end
@@ -131,7 +134,11 @@ function M.opts(filters: any, page: any, api_key: string?): any
 	local f = M.sanitize(filters)
 	local opts: any = { page = M.api_page(page, f) }
 	for _, key in ipairs(FILTER_KEYS) do
-		opts[key] = f[key]
+		-- `resmode` sin `res` no viaja: sanitize ya lo deja afuera, y acá se
+		-- vuelve a descartar por si el filtro crudo lo traía.
+		if key ~= "resmode" or f.res ~= nil then
+			opts[key] = f[key]
+		end
 	end
 	if type(api_key) == "string" and api_key ~= "" then
 		opts.api_key = api_key
@@ -247,6 +254,46 @@ function M.merge(existing: { any }?, fresh: { any }?): ({ any }, number)
 		end
 	end
 	return out, #out - #(existing or {})
+end
+
+-- La API rota el seed por request: `seed` no es estable y pedir "la misma
+-- página" devuelve otro set. Por eso el lote se pagina de verdad y el dedupe
+-- por id compensa los repetidos; si una página no trae nada nuevo, el lote
+-- sigue con la siguiente.
+M.BATCH_PAGES = 3
+M.PER_PAGE = 24
+
+-- ¿Queda algo por pedir? El cupo manda sobre la última página.
+function M.has_more(page: any, last_page: any, count: any, cap: any): boolean
+	local p = finite_page(page)
+	local last = tonumber(last_page)
+	if type(last) ~= "number" or last ~= last then
+		last = 1
+	end
+	local n = tonumber(count) or 0
+	local limit = tonumber(cap) or 0
+	if limit > 0 and n >= limit then
+		return false
+	end
+	return p < math.max(1, math.floor(last))
+end
+
+-- Páginas de un lote: nunca más de `max` (tope de ritmo de la API), más allá
+-- de la última, ni más de lo que falta para el cupo.
+function M.batch_size(page: any, last_page: any, count: any, cap: any, max: any): number
+	if not M.has_more(page, last_page, count, cap) then
+		return 0
+	end
+	local p = finite_page(page)
+	local last = math.max(1, math.floor(tonumber(last_page) or 1))
+	local n = tonumber(count) or 0
+	local limit = tonumber(cap) or 0
+	local pages = math.min(math.floor(tonumber(max) or M.BATCH_PAGES), last - p)
+	if limit > 0 then
+		local missing = math.max(0, limit - n)
+		pages = math.min(pages, math.max(1, math.ceil(missing / M.PER_PAGE)))
+	end
+	return math.max(0, pages)
 end
 
 -- Extensión del archivo remoto, para no guardar un PNG como .jpg.

@@ -62,12 +62,31 @@ local function boton(predicado: (any) -> boolean): any
 	return buscar("button", predicado)
 end
 
+-- Header clickeable de un bloque colapsable de Opciones.
+local function abrir_seccion(titulo: string): any
+	local fila = buscar("row", function(node)
+		if node.props.onClick == nil then
+			return false
+		end
+		for _, child in ipairs(node.children or {}) do
+			if child.__name == "label" and child.props.text == titulo then
+				return true
+			end
+		end
+		return false
+	end)
+	check(fila ~= nil, "opciones: bloque " .. titulo .. " clickeable")
+	if fila ~= nil then
+		fila.props.onClick()
+	end
+end
+
 local function abrir(mode: any?, width: any?, entry: any?): ()
 	arbol = nil
 	open_as(mode or "compact", width or 1500, entry or "panel")
 end
 
-local function carousel(patch: any): ()
+local function conf_carousel(patch: any): ()
 	for key, value in pairs(patch) do
 		TEST.store.view.carousel[key] = value
 	end
@@ -90,12 +109,12 @@ check(size.tierFor(1234) == 1300 and size.entryFor(1300) == "b3l0w/wallpaper:pan
 local entry, ancho = desired()
 check(entry == "b3l0w/wallpaper:panel" and ancho == 1500, "car 5 slots auto pide el panel base 1500")
 
-carousel({ slots = 3, spacing = 0 })
+conf_carousel({ slots = 3, spacing = 0 })
 TEST.store.view.spacing = 0
 entry, ancho = desired()
 check(ancho == 900 and entry == "b3l0w/wallpaper:panel_w900", "car 3 slots pide 900")
 
-carousel({ slots = 3, panel_w = 1000 })
+conf_carousel({ slots = 3, panel_w = 1000 })
 entry, ancho = desired()
 check(ancho == 1000 and entry == "b3l0w/wallpaper:panel_w1000", "panel_w fija el escalón")
 
@@ -134,11 +153,52 @@ check(contar("column", function(node)
 end) == 5, "carrusel: 5 celdas (slots)")
 
 -- Minimal y "aplicar en"
-carousel({ layout = "minimal" })
+conf_carousel({ layout = "minimal" })
 abrir("compact", 1500, "panel")
 check(not hayTexto("Wallpaper 1"), "minimal: sin caption")
 check(not hayTexto("panel.apply_on"), "minimal: sin selector de salida")
 check(buscar("progress") ~= nil, "minimal respeta la barra de progreso")
+check(not hayTexto("panel.title"), "minimal sin show_header: sin título")
+check(not hayTexto("panel.subtitle"), "minimal sin show_header: sin subtítulo")
+check(buscar("label", function(node)
+	return node.props.text == "screen.footer_minimal"
+end) ~= nil, "minimal: footer de una línea")
+check(buscar("label", function(node)
+	return node.props.text == "screen.footer"
+end) == nil, "minimal: footer sin el ancho redundante")
+local celda_min = buscar("column", function(node)
+	return node.props.key == "w1" and node.props.height ~= nil
+end)
+check(celda_min ~= nil and celda_min.props.height <= size.MINIMAL_CARD_MAX, "minimal: tarjeta con tope de alto")
+local fuente_min = buscar("select", function(node)
+	return type(node.props.options) == "table" and #node.props.options == 4
+end)
+check(fuente_min ~= nil, "minimal: la fila compacta conserva el selector de fuente")
+
+-- `show_header` devuelve el header completo en minimal.
+TEST.config.show_header = true
+abrir("compact", 1500, "panel")
+check(hayTexto("panel.title"), "show_header: título de vuelta")
+check(hayTexto("screen.footer"), "show_header: footer completo")
+TEST.config.show_header = nil
+
+-- La tira entera entra en el ancho abierto, aunque la config pida más.
+local light = {
+	width = 800,
+	size = size,
+	spacing = function()
+		return 0
+	end,
+	minimal = function()
+		return false
+	end,
+	layoutFor = function()
+		return { slots = 3, w = 400, panel_w = 0, h = 0 }
+	end,
+}
+local ancho_celda = carousel.slotWidth(light)
+check(size.fits(800, 3, 0, ancho_celda), "carrusel: la tira de 3 entra en 800 px")
+check(ancho_celda < 400, "carrusel: achica la celda antes que recortar")
 
 TEST.reset()
 TEST.store.view.apply_on = false
@@ -187,9 +247,12 @@ end) == 1, "grid: key por item (reveal)")
 onKey("Down", true)
 scroll = buscar("scroll")
 
-check(scroll.props.revealKey == "w5", "grid: Down baja una fila y revela")
+-- Las columnas salen del ancho real (1500) y la tarjeta objetivo de 240.
+local columnas = grid.columnsFor(1500, 0, grid.GAP)
+check(columnas >= 2 and columnas <= 8, "grid: columnas derivadas del ancho en 2..8")
+check(scroll.props.revealKey == "w" .. tostring(columnas + 1), "grid: Down baja una fila y revela")
 onKey("Right", true)
-check(buscar("scroll").props.revealKey == "w6", "grid: Right mueve el foco y revela")
+check(buscar("scroll").props.revealKey == "w" .. tostring(columnas + 2), "grid: Right mueve el foco y revela")
 
 local celda = buscar("column", function(node)
 	return node.props.key == "w3"
@@ -273,6 +336,53 @@ abrir("compact", 1500, "panel")
 check(hayTexto("panel.wh_loading"), "wallhaven: estado de carga")
 TEST.reset()
 
+-- R3-2: load-more desde el final de la grilla, una request por lista.
+TEST.store.source = "wallhaven"
+TEST.store.view.mode = "grid"
+TEST.status.wallhaven = { page = 1, lastPage = 9, loading = false, error = nil, has_more = true }
+abrir("compact", 1500, "panel")
+check(boton(function(node)
+	return node.props.key == "wh-more"
+end) ~= nil, "wallhaven: botón más")
+local scroll_wh = buscar("scroll")
+scroll_wh.props.onScroll(999999, 999999)
+check(ultimo() ~= nil and ultimo().action == "wallhaven_more", "grid: al llegar al final pide el lote")
+local pedidos = #TEST.requests
+scroll_wh = buscar("scroll")
+scroll_wh.props.onScroll(999999, 999999)
+check(#TEST.requests == pedidos, "grid: no repite el lote con la misma lista")
+
+TEST.status.wallhaven = { page = 1, lastPage = 1, loading = false, error = nil, has_more = false }
+abrir("compact", 1500, "panel")
+check(boton(function(node)
+	return node.props.key == "wh-more"
+end) == nil, "wallhaven: sin has_more no hay botón más")
+TEST.reset()
+
+-- R3-4: el banner es el de la fuente activa y el vacío/pager también.
+TEST.store.source = "wallhaven"
+TEST.catalog = { items = {}, error = "workshop roto", loading = false }
+TEST.status.wallhaven = { page = 2, lastPage = 2, loading = false, error = nil }
+abrir("compact", 1500, "panel")
+check(not hayTexto("workshop roto"), "wallhaven: no muestra el error del workshop")
+check(hayTexto("panel.no_wallhaven"), "wallhaven: vacío propio")
+check(boton(function(node)
+	return node.props.text == "1/1"
+end) ~= nil, "wallhaven: pager 1/1 con 0 resultados")
+
+TEST.status.wallhaven = { page = 1, lastPage = 1, loading = false, error = "rate limit" }
+abrir("compact", 1500, "panel")
+check(hayTexto("rate limit"), "wallhaven: muestra el error de su fuente")
+
+for _, caso in ipairs({ { "images", "panel.no_images" }, { "videos", "panel.no_videos" } }) do
+	TEST.reset()
+	TEST.store.source = caso[1]
+	TEST.catalog = { items = {} }
+	abrir("compact", 1500, "panel")
+	check(hayTexto(caso[2]), "vacío con fuente " .. caso[1])
+end
+TEST.reset()
+
 -- ── Vacío y error de catálogo ──────────────────────────────────────────
 
 TEST.catalog = { items = {} }
@@ -281,6 +391,13 @@ check(hayTexto("panel.no_wallpapers"), "vacío: mensaje")
 check(boton(function(node)
 	return node.props.text == "panel.refresh"
 end) ~= nil, "vacío: acción de reintento")
+local vacio = buscar("column", function(node)
+	return node.props.height == 180
+end)
+check(vacio ~= nil, "vacío: alto bajo (180, no 420)")
+check(buscar("column", function(node)
+	return node.props.height == 420
+end) == nil, "vacío: ya no reserva 420 px")
 
 TEST.catalog = {}
 abrir("compact", 1500, "panel")
@@ -291,13 +408,47 @@ TEST.reset()
 
 open_options(nil)
 check(hayTexto("panel.defaults"), "opciones: título de valores globales")
-check(hayTexto("engine.fps"), "opciones: campo fps")
+check(not hayTexto("engine.fps"), "opciones: fps ya no está en Playback")
 check(hayTexto("engine.volume"), "opciones: campo volume")
-check(hayTexto("engine.scaling"), "opciones: enum scaling")
-check(not hayTexto("engine.disable_mouse"), "opciones: grupo input colapsado por defecto")
+check(hayTexto("engine.section_image"), "opciones: bloque Image")
+check(not hayTexto("engine.scaling"), "opciones: Image cerrado por defecto")
+check(hayTexto("engine.section_performance"), "opciones: bloque Performance")
+check(not hayTexto("engine.disable_particles"), "opciones: Performance cerrado por defecto")
+check(not hayTexto("engine.disable_mouse"), "opciones: Input cerrado por defecto")
+check(not hayTexto("panel.apply_on"), "opciones: Layout cerrado por defecto")
 check(hayTexto("panel.options_layout"), "opciones: sección disposición")
 check(hayTexto("panel.settings"), "opciones: sección ajustes")
 check(hayTexto("panel.options_wallhaven"), "opciones: sección wallhaven")
+check(not hayTexto("engine.section_advanced"), "opciones: sin bloque Avanzado (flags retirados)")
+
+-- Abrir los bloques largos para el resto del caso (Input queda cerrado).
+abrir_seccion("engine.section_image")
+abrir_seccion("engine.section_performance")
+abrir_seccion("panel.options_wallhaven")
+abrir_seccion("panel.options_layout")
+abrir_seccion("panel.settings")
+check(hayTexto("engine.scaling"), "opciones: Image abierto muestra scaling")
+-- El mismo header vuelve a cerrar el bloque.
+abrir_seccion("engine.section_image")
+check(not hayTexto("engine.scaling"), "opciones: Image se vuelve a cerrar")
+abrir_seccion("engine.section_image")
+check(hayTexto("engine.scaling"), "opciones: Image reabre")
+check(hayTexto("engine.disable_particles"), "opciones: Performance abierto muestra partículas")
+check(hayTexto("engine.fps"), "opciones: Performance muestra el fps")
+check(hayTexto("settings.layout.apply_on"), "opciones: Layout abierto muestra aplicar en")
+check(not hayTexto("engine.disable_mouse"), "opciones: Input sigue cerrado")
+
+-- Scroll real: alto calculado desde el max_height, nunca 820 fijos.
+local opt_scroll = buscar("scroll", function(node)
+	return node.props.key == "options-scroll"
+end)
+check(opt_scroll ~= nil, "opciones: scroll presente")
+check(type(opt_scroll.props.onScroll) == "function", "opciones: el scroll recibe la rueda")
+check(opt_scroll.props.height == options.viewport(options.PANEL_MAX_H), "opciones: viewport = alto disponible")
+check(opt_scroll.props.height <= options.PANEL_MAX_H - options.OPTIONS_CHROME_H, "opciones: viewport no pasa el alto disponible")
+check(opt_scroll.props.height < options.OPTIONS_MAX_H, "opciones: ya no pide 820 fijos")
+check(options.viewport(900) <= 900 - options.OPTIONS_CHROME_H, "opciones: viewport escala con el alto")
+check(options.viewport(300) >= 200, "opciones: viewport tiene piso usable")
 
 local sliders = {}
 walk(arbol, function(node)
@@ -342,10 +493,9 @@ walk(arbol, function(node)
 	end
 end)
 -- apply_on, view_label, progreso del carrusel, sync_colors y debug.
--- 7 booleanos del engine (silent, noautomute, no_audio_processing, parallax,
--- particulas, fullscreen x2) + apply_on, view_label, progreso, sync_colors,
--- debug. El grupo input está colapsado y no aporta.
-check(#toggles == 12, "opciones: 12 toggles exactos")
+-- 3 booleanos de Playback + 2 de Performance (10). Avanzado ya no existe
+-- (los flags de pausa se retiraron) e Input sigue cerrado.
+check(#toggles == 10, "opciones: 10 toggles exactos")
 local debug_toggle = nil
 walk(arbol, function(node)
 	if debug_toggle == nil and node.__name == "row" then

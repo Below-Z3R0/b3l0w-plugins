@@ -24,6 +24,7 @@ local playback = require("./lib/playback.luau")
 local src_engine = require("./lib/sources/engine.luau")
 local src_local = require("./lib/sources/local.luau")
 local src_wh = require("./lib/sources/wallhaven.luau")
+local thumbs = require("./lib/thumbs.luau")
 
 -- Mapa base→real que leen otros plugins desde el disco.
 local PANEL_ENTRY_FILE = "~/.local/state/noctalia/panel-entries.json"
@@ -85,6 +86,9 @@ local S = {
 		lastPage = 1,
 		loading = false,
 		pending = nil :: number?,
+		hasMore = false,
+		-- Páginas que faltan del lote pedido por `wallhaven_more`.
+		batch = 0,
 		error = nil :: string?,
 		seq = 0,
 		retries = 0,
@@ -226,6 +230,7 @@ local function status_signature(): string
 		tostring(S.wallhaven.loading == true),
 		tostring(S.wallhaven.error),
 		tostring(S.wallhaven.pending),
+		tostring(S.wallhaven.hasMore == true),
 		tostring(S.probe.phase),
 		tostring(S.probe.id),
 		tostring(done),
@@ -257,6 +262,7 @@ local function publish_status()
 			loading = S.wallhaven.loading == true,
 			error = S.wallhaven.error,
 			pending = S.wallhaven.pending,
+			has_more = S.wallhaven.hasMore == true,
 			filters = {
 				query = S.wallhaven.filters.query,
 				purity = S.wallhaven.filters.purity,
@@ -335,6 +341,7 @@ local function publish_catalog()
 		loading = S.wallhaven.loading == true,
 		page = S.wallhaven.page,
 		last_page = S.wallhaven.lastPage,
+		has_more = S.wallhaven.hasMore == true,
 		wallhaven = {
 			page = S.wallhaven.page,
 			lastPage = S.wallhaven.lastPage,
@@ -431,11 +438,7 @@ end
 
 -- Ruta de la miniatura de un video, estable por contenido (djb2 de la ruta).
 local function video_thumb_path(path: string): string
-	local hash = 5381
-	for index = 1, #path do
-		hash = (hash * 33 + string.byte(path, index)) % 4294967296
-	end
-	return thumbs_dir() .. "/v-" .. string.format("%x", hash) .. ".jpg"
+	return thumbs.path_for(thumbs_dir(), path)
 end
 
 -- Reengancha las miniaturas ya generadas: el catálogo se recrea en cada
@@ -443,10 +446,6 @@ end
 -- El listado va por shell y se cachea 15 s: `listDir` en el callback se comía
 -- el presupuesto de CPU con 97 miniaturas.
 local function apply_cached_thumbs(kind: string, lista: { any }?)
-	if kind == "images" then
-		-- Una imagen ya es su propia miniatura.
-		return
-	end
 	local dir = thumbs_dir()
 	local cache = S.thumbCache
 	if not cache or now() - S.thumbCacheAt > THUMB_CACHE_MS then
@@ -473,20 +472,10 @@ local function apply_cached_thumbs(kind: string, lista: { any }?)
 		end)
 		return
 	end
-	for _, item in ipairs(lista or S.items) do
-		if type(item) == "table" and item.thumb == nil then
-			local source_path = item.file
-			if kind == "engine" and type(item.preview) == "string" then
-				source_path = item.preview
-			end
-			if type(source_path) == "string" and source_path ~= "" then
-				local base = string.match(video_thumb_path(source_path), "([^/]+)$")
-				if base and cache[base] then
-					item.thumb = dir .. "/" .. base
-				end
-			end
-		end
-	end
+	-- Cualquier item de tipo video necesita frame, venga de `videos`, `images`
+	-- o de una búsqueda: antes `images` cortaba acá y el `.mp4` quedaba sin
+	-- miniatura. Las imágenes son su propia miniatura y no entran.
+	thumbs.attach(lista or S.items, cache, dir, kind)
 end
 
 -- Miniaturas de videos y de previews del workshop: mpvpaper no deja pedir un
@@ -494,30 +483,23 @@ end
 -- generan de a cuatro para no encadenar procesos.
 local function video_thumbs()
 	local kind = source()
-	if kind ~= "videos" and kind ~= "engine" then
-		return
-	end
 	local dir = thumbs_dir()
 	noctalia.runAsync("mkdir -p " .. quote(dir), nil, 3000)
 
 	local started = 0
 	local changed = false
-	for _, item in ipairs(S.items) do
-		local path = item.file
-		if kind == "engine" and item.thumb == nil and type(item.preview) == "string" then
-			path = item.preview
-		end
-		if type(path) == "string" and item.thumb == nil and path ~= "" then
+	for _, job in ipairs(S.items) do
+		local path = thumbs.source_path(job, kind)
+		if path ~= nil and job.thumb == nil then
 			local dest = video_thumb_path(path)
 			if noctalia.fileExists(dest) then
-				item.thumb = dest
+				job.thumb = dest
 				changed = true
 			elseif started < 4 then
 				started = started + 1
-				local target = item
-				noctalia.runAsync("b3l0w we still --file " .. quote(path) .. " --out " .. quote(dest), function(result: any)
+				noctalia.runAsync(thumbs.still_command(path, dest), function(result: any)
 					if noctalia.fileExists(dest) then
-						target.thumb = dest
+						job.thumb = dest
 						publish_catalog()
 					else
 						local code = type(result) == "table" and result.exitCode or -1
@@ -665,8 +647,15 @@ local function wallhaven_thumbs()
 	publish_catalog()
 end
 
-local function wallhaven_fetch(page_override: number?, append: boolean?)
-	dbg("wallhaven-fetch", { page = tostring(page_override), append = tostring(append) })
+local function wallhaven_has_more(page: number): boolean
+	return src_wh.has_more(page, S.wallhaven.lastPage, #S.wallhaven.items, wallhaven_cap())
+end
+
+-- Pide UNA página. `batch_left` es lo que resta del lote de `wallhaven_more`:
+-- con más de una página por delante se agenda la siguiente; sin lote no se
+-- encadena nada (buscar cuesta una sola request).
+local function wallhaven_fetch(page_override: number?, append: boolean?, batch_left: number?)
+	dbg("wallhaven-fetch", { page = tostring(page_override), append = tostring(append), batch = tostring(batch_left) })
 	noctalia.runAsync("mkdir -p " .. quote(wallhaven_dir()), nil, 3000)
 
 	-- Secuencia: un pedido viejo que vuelve tarde se descarta en vez de pisar
@@ -689,6 +678,7 @@ local function wallhaven_fetch(page_override: number?, append: boolean?)
 
 		if err or items == nil then
 			S.wallhaven.error = err or "búsqueda fallida"
+			S.wallhaven.batch = 0
 			publish_status()
 			-- Reintentar la misma página: la API corta por ritmo.
 			local tries = S.wallhaven.retries + 1
@@ -727,6 +717,14 @@ local function wallhaven_fetch(page_override: number?, append: boolean?)
 			S.wallhaven.items = items
 		end
 
+		-- La rotación del seed trae ids nuevos en cada request: el dedupe por
+		-- id compensa los repetidos y el cupo cierra la lista.
+		S.wallhaven.hasMore = wallhaven_has_more(page)
+		if published then
+			published.has_more = S.wallhaven.hasMore
+		end
+		publish_status()
+
 		noctalia.log(string.format(
 			"[wallhaven] %d items, página %d/%d (%s/%s ord=%s q=%s)",
 			#S.wallhaven.items,
@@ -744,10 +742,13 @@ local function wallhaven_fetch(page_override: number?, append: boolean?)
 		end
 		wallhaven_thumbs()
 
-		-- Siguiente página hasta el tope, sin bloquear: `update` la dispara.
-		if source() == "wallhaven" and #S.wallhaven.items < wallhaven_cap() and page < S.wallhaven.lastPage then
+		-- Sin encadenado automático: buscar carga una página. El lote lo pide
+		-- el usuario desde el final de la grilla (`wallhaven_more`).
+		if source() == "wallhaven" and (batch_left or 0) > 1 and S.wallhaven.hasMore then
+			S.wallhaven.batch = (batch_left or 0) - 1
 			S.wallhaven.pending = page + 1
 		else
+			S.wallhaven.batch = 0
 			S.wallhaven.pending = nil
 		end
 	end)
@@ -812,9 +813,30 @@ end
 
 -- ── aplicar / detener ──────────────────────────────────────────────────────
 
+-- Opciones del motor: base del plugin (30 fps, sin interacción con el mouse),
+-- ajuste `engine_fps` del manifiesto, defaults del usuario y override del
+-- wallpaper, en ese orden. Los flags de pausa retirados no viajan nunca, ni
+-- siquiera desde un state.json viejo.
 local function options_for(id: string): engine.Opts
+	local base: engine.Opts = {
+		fps = engine.base_fps(setting("engine_fps", engine.FPS_DEFAULT)),
+		disable_mouse = true,
+	}
 	local overrides = S.state.overrides or {}
-	return engine.resolve(S.state.defaults or {}, overrides[id])
+	local defaults = engine.resolve(base, S.state.defaults or {})
+	local opts = engine.resolve(defaults, overrides[id])
+	-- Un override roto (fps 241, tipo basura) se descarta en `resolve` y no
+	-- debe arrastrar el default del usuario: se repone lo que ya valía antes
+	-- del override y, si tampoco estaba, la base del plugin.
+	for key, value in pairs(defaults) do
+		if opts[key] == nil then
+			opts[key] = value
+		end
+	end
+	opts = engine.fill_base(opts)
+	opts.no_fullscreen_pause = nil
+	opts.fullscreen_pause_only_active = nil
+	return opts
 end
 
 -- Opciones de reproducción de video: el mismo conjunto que expone el plugin
@@ -1279,6 +1301,7 @@ local function publish_wallhaven_filters()
 		query = filters.query,
 		page = S.wallhaven.page,
 		last_page = S.wallhaven.lastPage,
+		has_more = S.wallhaven.hasMore == true,
 	}
 	save()
 	publish_store()
@@ -1329,8 +1352,40 @@ local function act_set_wallhaven(req: any)
 	-- Se limpia siempre: lo acumulado era de la búsqueda anterior.
 	S.wallhaven.items = {}
 	S.wallhaven.pending = nil
+	S.wallhaven.hasMore = false
+	S.wallhaven.batch = 0
 	S.wallhaven.retries = 0
+	publish_status()
 	wallhaven_fetch(S.wallhaven.page, false)
+end
+
+-- La API rota el seed por request, así que "otra página" trae ids nuevos: se
+-- pide un lote corto (hasta 3 páginas, tope de ritmo) y el dedupe por id de
+-- `merge` deja la lista sin repetidos. El grid lo dispara al llegar al final.
+local function act_wallhaven_more(_req: any)
+	-- Un lote en curso (loading o página agendada) no se reinicia: el botón y
+	-- el final del grid pueden disparar varias veces.
+	if source() ~= "wallhaven" or S.wallhaven.loading == true or S.wallhaven.pending ~= nil or S.wallhaven.batch > 0 then
+		return
+	end
+	local pages = src_wh.batch_size(
+		S.wallhaven.page,
+		S.wallhaven.lastPage,
+		#S.wallhaven.items,
+		wallhaven_cap(),
+		src_wh.BATCH_PAGES
+	)
+	if pages <= 0 then
+		S.wallhaven.hasMore = false
+		S.wallhaven.pending = nil
+		S.wallhaven.batch = 0
+		publish_status()
+		publish_catalog()
+		return
+	end
+	S.wallhaven.pending = nil
+	S.wallhaven.nextAt = now()
+	wallhaven_fetch(S.wallhaven.page + 1, true, pages)
 end
 
 local function act_property(req: any, clear: boolean)
@@ -1440,6 +1495,7 @@ local function act_report()
 			.. " | grilla: " .. tostring(S.state.view.grid.w) .. "x" .. tostring(S.state.view.grid.h),
 		"wallhaven: página " .. tostring(S.wallhaven.page) .. "/" .. tostring(S.wallhaven.lastPage)
 			.. " | items " .. tostring(#S.wallhaven.items) .. " | tope " .. tostring(wallhaven_cap())
+			.. " | has_more " .. tostring(S.wallhaven.hasMore == true)
 			.. " | error " .. tostring(S.wallhaven.error),
 		"status: id=" .. tostring(S.status.id) .. " output=" .. tostring(S.status.output)
 			.. " running=" .. tostring(S.status.running == true) .. " paused=" .. tostring(S.status.paused == true)
@@ -1633,6 +1689,7 @@ local ACTIONS: { [string]: (any) -> () } = {
 		})
 	end,
 	set_wallhaven = act_set_wallhaven,
+	wallhaven_more = act_wallhaven_more,
 	set_source = act_source,
 	set_local_sort = function(req)
 		local sort = tostring(req.sort or "name")
@@ -1721,7 +1778,7 @@ function update()
 		local next_page = S.wallhaven.pending
 		S.wallhaven.nextAt = now()
 		S.wallhaven.pending = nil
-		wallhaven_fetch(next_page, true)
+		wallhaven_fetch(next_page, true, S.wallhaven.batch)
 	end
 
 	cycle_tick()

@@ -58,7 +58,10 @@ local S: any = {
 	selecting = false,
 	minutes = 15,
 	order = "sequential",
-	sections = { playback = true, image = true, advanced = true, input = false, settings = true, layout = true, wallhaven = true, gpu = true, properties = true },
+	-- Bloques colapsables de Opciones. Cerrados por defecto; el primero
+	-- (Playback) y el diagnóstico de GPU arrancan abiertos. Un grupo ausente
+	-- se dibuja cerrado.
+	sections = { playback = true, gpu = true },
 	draft = {},
 	cleared = {},
 	-- Valores que el usuario acaba de elegir y el store todavía no confirma.
@@ -90,7 +93,7 @@ local S: any = {
 	hoverId = nil,
 	lastFirm = nil,
 	-- Filtros de Wallhaven tal como los publica el service.
-	wh = { purity = "100", categories = "all", sorting = "toplist", order = "desc", ratios = "any", page = 1, lastPage = 1, resmode = "atleast", width = "", height = "" },
+	wh = { purity = "100", categories = "all", sorting = "toplist", order = "desc", ratios = "any", page = 1, lastPage = 1, resmode = "atleast", width = "", height = "", hasMore = false },
 }
 
 -- Snapshots del service. Vivien fuera de S porque el watcher reemplaza la
@@ -475,6 +478,7 @@ local function syncWh(): ()
 	if tonumber(status_wh.lastPage) then
 		S.wh.lastPage = tonumber(status_wh.lastPage)
 	end
+	S.wh.hasMore = status_wh.has_more == true
 	if next(filters) ~= nil then
 		if type(filters.purity) == "string" then
 			S.wh.purity = filters.purity
@@ -650,9 +654,15 @@ local function context(): any
 			render()
 		end,
 		columns = function(): number
-			return math.max(2, math.min(8, math.floor(tonumber(S.localColumns) or tonumber(tbl(tbl(storeTable()).view).columns) or 4)))
+			-- 0 = automático (el ancho real manda en `grid.geometry`); 2..8 es
+			-- un override explícito del usuario.
+			return math.max(0, math.min(8, math.floor(tonumber(S.localColumns) or tonumber(tbl(tbl(storeTable()).view).columns) or 0)))
 		end,
 		spacing = spacingValue,
+		-- `show_header` sólo importa en minimal: en full el header va siempre.
+		showHeader = function(): boolean
+			return config("show_header") == true
+		end,
 		-- Selección y foco
 		focused = focusedIndex,
 		focusTo = focusTo,
@@ -676,6 +686,25 @@ local function context(): any
 		-- Wallhaven
 		syncWh = syncWh,
 		sendWallhaven = sendWallhaven,
+		-- ¿Queda más de la fuente activa? El grid lo consulta al llegar al
+		-- final; el botón "Más" de la barra usa lo mismo.
+		hasMore = function(): boolean
+			return activeSource() == "wallhaven" and S.wh.hasMore == true
+		end,
+		-- Una request por lista: el scroll dispara muchas veces con el mismo
+		-- conteo y el service ya ignora los pedidos concurrentes.
+		loadMore = function(): (boolean)
+			if activeSource() ~= "wallhaven" or S.wh.hasMore ~= true then
+				return false
+			end
+			local total = #catalogItems()
+			if S.moreFor == total then
+				return false
+			end
+			S.moreFor = total
+			send({ action = "wallhaven_more" })
+			return true
+		end,
 	}
 end
 
@@ -847,6 +876,15 @@ local function headerActions(ctx: any): { any }
 	return list
 end
 
+-- Minimal sin `show_header`: una sola fila con la fuente, el toolbar y los
+-- iconos. Sin título ni subtítulo — eso es lo que hace que el panel sea chico.
+local function compactHeader(ctx: any): any
+	return ui.row({ gap = tokens.space.sm, align = "center", justify = "space_between" }, {
+		toolbar(ctx),
+		ui.row({ gap = tokens.space.xs, align = "center" }, headerActions(ctx)),
+	})
+end
+
 local function headerOptions(ctx: any): any
 	local item = findItem(catalogItems(), S.optionsId)
 	local title = if S.optionsId == "gpu" then tr("gpu.title") elseif item then tr("panel.configure") else tr("panel.defaults")
@@ -986,12 +1024,25 @@ local function cycleBar(ctx: any): any
 	}, body)
 end
 
+-- Copia del vacío por fuente: "no hay fondos del workshop" no dice nada con
+-- Wallhaven abierto, y "no hay resultados" no aplica a una carpeta local.
+local EMPTY_KEYS: { [string]: string } = {
+	engine = "panel.no_wallpapers",
+	wallhaven = "panel.no_wallhaven",
+	images = "panel.no_images",
+	videos = "panel.no_videos",
+}
+
 local function emptyState(): any
 	-- Sin catálogo legible (items no es tabla) el mensaje es de fallo, no de
 	-- "no hay nada". `loading`/`error` se resuelven ANTES de llegar acá.
 	local sin_catalogo = type(catalogTable().items) ~= "table"
-	local message = if sin_catalogo then tr("panel.list_failed") else tr("panel.no_wallpapers")
-	return ui.column({ align = "center", justify = "center", gap = tokens.space.md, height = 420 }, {
+	local message = if sin_catalogo
+		then tr("panel.list_failed")
+		else tr(EMPTY_KEYS[activeSource()] or "panel.no_wallpapers")
+	-- 180 y no 420: el vacío no tiene por qué reservar el alto de una grilla
+	-- llena; el panel ya no crece al máximo cuando no hay nada que mostrar.
+	return ui.column({ align = "center", justify = "center", gap = tokens.space.md, height = 180 }, {
 		ui.glyph({ name = "photo", size = 28, color = theme.muted() }),
 		ui.label({ text = message, fontSize = tokens.font.label, color = theme.muted(), maxLines = 2, textAlign = "center" }),
 		ui.button({
@@ -1018,8 +1069,14 @@ render = function(): ()
 		children[#children + 1] = options.body(ctx)
 	else
 		local minimal = layoutFor(viewMode()).layout == "minimal"
-		children[#children + 1] = kit.header(tr("panel.title"), tr("panel.subtitle", { count = tostring(#ctx.items), width = tostring(S.width) }), headerActions(ctx))
-		children[#children + 1] = toolbar(ctx)
+		-- En minimal el header completo es opcional (`show_header`, default
+		-- false); en full va siempre.
+		if not minimal or ctx.showHeader() then
+			children[#children + 1] = kit.header(tr("panel.title"), tr("panel.subtitle", { count = tostring(#ctx.items), width = tostring(S.width) }), headerActions(ctx))
+			children[#children + 1] = toolbar(ctx)
+		else
+			children[#children + 1] = compactHeader(ctx)
+		end
 		if activeSource() == "wallhaven" then
 			children[#children + 1] = wallhaven.bar(ctx)
 		end
@@ -1029,11 +1086,16 @@ render = function(): ()
 		end
 		if #ctx.items == 0 then
 			-- Cargando o con error, el mensaje de "no hay wallpapers" miente:
-			-- primero el estado real, después el vacío.
-			if ctx.catalog.loading == true then
+			-- primero el estado real, después el vacío. El error es el de la
+			-- fuente activa: el del workshop no aplica a Wallhaven.
+			local wh_status = tbl(ctx.status.wallhaven)
+			local source_error = if activeSource() == "wallhaven"
+				then (type(wh_status.error) == "string" and wh_status.error or "")
+				else (type(ctx.catalog.error) == "string" and ctx.catalog.error or "")
+			if ctx.catalog.loading == true or (activeSource() == "wallhaven" and wh_status.loading == true) then
 				children[#children + 1] = kit.loadingState()
-			elseif type(ctx.catalog.error) == "string" and ctx.catalog.error ~= "" then
-				children[#children + 1] = kit.errorState(ctx.catalog.error)
+			elseif source_error ~= "" then
+				children[#children + 1] = kit.errorState(source_error)
 			else
 				children[#children + 1] = emptyState()
 			end
@@ -1047,11 +1109,17 @@ render = function(): ()
 		end
 	end
 
-	children[#children + 1] = kit.footer(tr("screen.footer", {
-		count = tostring(#ctx.items),
-		width = tostring(S.width),
-		entry = tostring(S.entry),
-	}))
+	-- Footer: en minimal una sola línea con contador y entrada (sin ancho, que
+	-- en una tarjeta angosta no aporta y empuja el texto).
+	local minimal_footer = S.tab ~= "options" and layoutFor(viewMode()).layout == "minimal"
+	local footer_text = if minimal_footer
+		then tr("screen.footer_minimal", { count = tostring(#ctx.items), entry = tostring(S.entry) })
+		else tr("screen.footer", {
+			count = tostring(#ctx.items),
+			width = tostring(S.width),
+			entry = tostring(S.entry),
+		})
+	children[#children + 1] = kit.footer(footer_text)
 	panel.render(page.page({ flexGrow = 1 }, children))
 end
 
@@ -1090,7 +1158,9 @@ function M.key(chord: any, pressed: any): ()
 		return
 	end
 	if viewMode() == "grid" then
-		local columns = tonumber(tbl(tbl(storeTable()).view).columns) or 4
+		-- Las columnas del dibujo salen del ancho real, no del store: subir y
+		-- bajar tienen que recorrer la misma fila que se ve.
+		local columns = grid.columnsFor(S.width, tonumber(layoutFor("grid").w) or 0, grid.GAP)
 		if key == "up" or key == "k" then
 			focusTo(math.max(0, focused - columns))
 			return
