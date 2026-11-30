@@ -11,21 +11,62 @@ local TILE_GAP = 4
 local PANEL_MAX_H = 920
 local COLUMNS_MIN = 2
 local COLUMNS_MAX = 8
+-- Tarjeta objetivo cuando el usuario no fija un ancho en Disposición.
+local TARGET_CARD = 240
 
--- Columnas y ancho de celda salen de la MISMA cuenta: si el ancho fijo
--- recalculaba columnas y el dibujo usaba otras, la fila dejaba huecos.
-function M.geometry(ctx: any): (number, number)
-	local content = ctx.width - 2 * PAD_H
-	local fixed = tonumber(ctx.layoutFor("grid").w) or 0
-	if fixed >= 60 then
-		local columns = math.max(1, math.floor((content - 2 * GRID_PAD_H + TILE_GAP) / (fixed + TILE_GAP)))
-		local maximum = math.floor((content - 2 * GRID_PAD_H - (columns - 1) * TILE_GAP) / columns)
-		return columns, math.min(fixed, maximum)
+M.GAP = TILE_GAP
+M.TARGET_CARD = TARGET_CARD
+M.COLUMNS_MIN = COLUMNS_MIN
+M.COLUMNS_MAX = COLUMNS_MAX
+
+local function clamp(value: number, lo: number, hi: number): number
+	return math.max(lo, math.min(hi, value))
+end
+
+-- Columnas que entran con una tarjeta objetivo. Pura y sin ctx: la usan la
+-- vista y la navegación por teclado, que no arma un contexto completo.
+function M.columnsFor(width: number, target: number, gap: number?): number
+	local step = if type(gap) == "number" and gap == gap then math.max(0, gap) else TILE_GAP
+	local inner = width - 2 * PAD_H - 2 * GRID_PAD_H
+	if inner <= 0 then
+		return COLUMNS_MIN
 	end
-	local columns = ctx.columns()
-	columns = math.max(COLUMNS_MIN, math.min(COLUMNS_MAX, math.floor(columns)))
-	local maximum = math.floor((content - 2 * GRID_PAD_H - (columns - 1) * TILE_GAP) / columns)
-	return columns, maximum
+	local card = if type(target) == "number" and target == target and target >= 80 then target else TARGET_CARD
+	-- Redondeo al más cercano: 952 px con tarjeta de 240 piden 4, no 3.
+	local count = math.floor((inner + step) / (card + step) + 0.5)
+	return clamp(count, COLUMNS_MIN, COLUMNS_MAX)
+end
+
+-- Anchos exactos por columna: el resto de la división se reparte de a 1 px
+-- entre las primeras celdas, así la fila llena el ancho y no queda hueco a la
+-- derecha.
+function M.cellWidths(columns: number, width: number, gap: number?): { number }
+	local step = if type(gap) == "number" and gap == gap then math.max(0, gap) else TILE_GAP
+	local inner = width - 2 * PAD_H - 2 * GRID_PAD_H
+	local usable = math.max(1, inner - (columns - 1) * step)
+	-- Piso de 1 px por celda: con un ancho degenerado (0 o negativo) la fila
+	-- se sale del contenedor, pero ninguna celda mide 0.
+	local base = math.max(1, math.floor(usable / columns))
+	local extra = math.max(0, usable - base * columns)
+	local out: { number } = {}
+	for index = 1, columns do
+		out[index] = base + (if index <= extra then 1 else 0)
+	end
+	return out
+end
+
+-- Columnas y ancho de celda salen de la MISMA cuenta. El override manual
+-- (`grid_columns` > 0) manda; si no, el ancho real y la tarjeta objetivo.
+function M.geometry(ctx: any): (number, number)
+	local manual = tonumber(ctx.columns()) or 0
+	local columns: number
+	if manual > 0 then
+		columns = clamp(math.floor(manual), COLUMNS_MIN, COLUMNS_MAX)
+	else
+		columns = M.columnsFor(ctx.width, tonumber(ctx.layoutFor("grid").w) or 0, TILE_GAP)
+	end
+	local widths = M.cellWidths(columns, ctx.width, TILE_GAP)
+	return columns, widths[1]
 end
 
 function M.cardHeight(ctx: any, width: number): number
@@ -150,6 +191,7 @@ function M.body(ctx: any): any
 	local items = ctx.items
 	local total = #items
 	local columns, width = M.geometry(ctx)
+	local widths = M.cellWidths(columns, ctx.width, TILE_GAP)
 	local height = M.cardHeight(ctx, width)
 	local row_h = height + (if ctx.minimal() then 10 else 60)
 	local total_rows = math.ceil(total / columns)
@@ -183,7 +225,8 @@ function M.body(ctx: any): any
 	end
 	local row: { any } = {}
 	for index = start_row * columns + 1, math.min(total, end_row * columns) do
-		row[#row + 1] = cell(ctx, items[index], width, height)
+		local column = (index - 1) % columns + 1
+		row[#row + 1] = cell(ctx, items[index], widths[column], height)
 		if #row == columns then
 			rows[#rows + 1] = ui.row({ gap = TILE_GAP, align = "start" }, row)
 			row = {}

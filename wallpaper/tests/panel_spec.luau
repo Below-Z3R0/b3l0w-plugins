@@ -187,9 +187,12 @@ end) == 1, "grid: key por item (reveal)")
 onKey("Down", true)
 scroll = buscar("scroll")
 
-check(scroll.props.revealKey == "w5", "grid: Down baja una fila y revela")
+-- Las columnas salen del ancho real (1500) y la tarjeta objetivo de 240.
+local columnas = grid.columnsFor(1500, 0, grid.GAP)
+check(columnas >= 2 and columnas <= 8, "grid: columnas derivadas del ancho en 2..8")
+check(scroll.props.revealKey == "w" .. tostring(columnas + 1), "grid: Down baja una fila y revela")
 onKey("Right", true)
-check(buscar("scroll").props.revealKey == "w6", "grid: Right mueve el foco y revela")
+check(buscar("scroll").props.revealKey == "w" .. tostring(columnas + 2), "grid: Right mueve el foco y revela")
 
 local celda = buscar("column", function(node)
 	return node.props.key == "w3"

@@ -512,7 +512,7 @@ local function settings_card(ctx: any): any
 	local sort_labels = { ctx.tr("settings.local_sort.name"), ctx.tr("settings.local_sort.date"), ctx.tr("settings.local_sort.random") }
 	local color = ctx.S.colorDraft or tostring(store.color or ctx.theme.surface())
 	local rows: { any } = {
-		slider_row(ctx, ctx.tr("settings.grid_columns.label"), COLUMNS_MIN, COLUMNS_MAX, 1, ctx.columns(), function(picked)
+		slider_row(ctx, ctx.tr("settings.grid_columns.label"), 0, COLUMNS_MAX, 1, ctx.columns(), function(picked)
 			ctx.setViewField("columns", picked)
 		end, function()
 			ctx.commitViewField("columns", ctx.columns())
