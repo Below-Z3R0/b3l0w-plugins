@@ -67,7 +67,7 @@ local function abrir(mode: any?, width: any?, entry: any?): ()
 	open_as(mode or "compact", width or 1500, entry or "panel")
 end
 
-local function carousel(patch: any): ()
+local function conf_carousel(patch: any): ()
 	for key, value in pairs(patch) do
 		TEST.store.view.carousel[key] = value
 	end
@@ -90,12 +90,12 @@ check(size.tierFor(1234) == 1300 and size.entryFor(1300) == "b3l0w/wallpaper:pan
 local entry, ancho = desired()
 check(entry == "b3l0w/wallpaper:panel" and ancho == 1500, "car 5 slots auto pide el panel base 1500")
 
-carousel({ slots = 3, spacing = 0 })
+conf_carousel({ slots = 3, spacing = 0 })
 TEST.store.view.spacing = 0
 entry, ancho = desired()
 check(ancho == 900 and entry == "b3l0w/wallpaper:panel_w900", "car 3 slots pide 900")
 
-carousel({ slots = 3, panel_w = 1000 })
+conf_carousel({ slots = 3, panel_w = 1000 })
 entry, ancho = desired()
 check(ancho == 1000 and entry == "b3l0w/wallpaper:panel_w1000", "panel_w fija el escalón")
 
@@ -134,11 +134,29 @@ check(contar("column", function(node)
 end) == 5, "carrusel: 5 celdas (slots)")
 
 -- Minimal y "aplicar en"
-carousel({ layout = "minimal" })
+conf_carousel({ layout = "minimal" })
 abrir("compact", 1500, "panel")
 check(not hayTexto("Wallpaper 1"), "minimal: sin caption")
 check(not hayTexto("panel.apply_on"), "minimal: sin selector de salida")
 check(buscar("progress") ~= nil, "minimal respeta la barra de progreso")
+
+-- La tira entera entra en el ancho abierto, aunque la config pida más.
+local light = {
+	width = 800,
+	size = size,
+	spacing = function()
+		return 0
+	end,
+	minimal = function()
+		return false
+	end,
+	layoutFor = function()
+		return { slots = 3, w = 400, panel_w = 0, h = 0 }
+	end,
+}
+local ancho_celda = carousel.slotWidth(light)
+check(size.fits(800, 3, 0, ancho_celda), "carrusel: la tira de 3 entra en 800 px")
+check(ancho_celda < 400, "carrusel: achica la celda antes que recortar")
 
 TEST.reset()
 TEST.store.view.apply_on = false
