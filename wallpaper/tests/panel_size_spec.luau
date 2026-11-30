@@ -158,6 +158,57 @@ eq(size.cardHeight(1, 0, false), size.CARD_MIN_H, "alto: ancho degenerado cae al
 eq(size.cardHeight(800, 0, false), 450, "alto: auto full escala con el ancho")
 eq(size.cardHeight(100, 39, true), 56, "alto: 39 no es fixed, cae al auto")
 
+-- ── alto: matriz del `fixed` (el override manda sobre minimal) ─────────
+
+-- `fixed >= CARD_MIN_H` manda SIEMPRE: minimal no lo recorta, porque el
+-- usuario lo eligió y el slider de alto existe para eso. El único recorte es
+-- el tope del control (por encima de 420 la tarjeta no entra en el panel).
+for _, minimal in ipairs({ true, false }) do
+	eq(size.cardHeight(268, 40, minimal), 40, "alto: fixed 40 en el piso (" .. tostring(minimal) .. ")")
+	eq(size.cardHeight(268, 41, minimal), 41, "alto: fixed 41 un px sobre el piso no se recorta (" .. tostring(minimal) .. ")")
+	eq(size.cardHeight(268, 420, minimal), 420, "alto: fixed 420 en el tope no se toca (" .. tostring(minimal) .. ")")
+	eq(size.cardHeight(268, 421, minimal), 420, "alto: fixed 421 se acota al tope (" .. tostring(minimal) .. ")")
+	eq(size.cardHeight(268, 900, minimal), 420, "alto: fixed 900 (h viejo del store) se acota (" .. tostring(minimal) .. ")")
+	eq(size.cardHeight(268, 2000, minimal), 420, "alto: fixed absurdo se acota (" .. tostring(minimal) .. ")")
+end
+eq(size.cardHeight(268, 39, true), 140, "alto: 39 no es fixed, cae al auto minimal")
+
+-- El alto fijado no depende del ancho de la celda.
+for _, width in ipairs({ 1, 100, 800, 1900 }) do
+	eq(size.cardHeight(width, 200, true), 200, "alto: fixed 200 ignora el ancho, minimal (" .. width .. ")")
+	eq(size.cardHeight(width, 200, false), 200, "alto: fixed 200 ignora el ancho, full (" .. width .. ")")
+end
+
+-- Anchos degenerados: el auto nunca devuelve NaN, negativo ni 0.
+for _, width in ipairs({ 0, -1, 0 / 0 }) do
+	eq(size.cardHeight(width, 0, false), size.CARD_MIN_H, "alto: ancho " .. tostring(width) .. " cae al piso")
+	eq(size.cardHeight(width, 0, true), size.CARD_MIN_H, "alto: ancho " .. tostring(width) .. " cae al piso en minimal")
+end
+
+-- El auto minimal queda entre el piso y el tope del auto en todo ancho.
+for _, width in ipairs({ 0, 40, 100, 268, 748, 800, 1900 }) do
+	local alto = size.cardHeight(width, 0, true)
+	ok(alto >= size.CARD_MIN_H and alto <= size.MINIMAL_AUTO_H, "alto: minimal en [" .. size.CARD_MIN_H .. ", 140] (" .. width .. ")")
+end
+
+-- ── tope del slider de la grilla ───────────────────────────────────────
+
+eq(size.gridCellIn(800, 0, 8), 376, "gridCellIn: 800 px, gap 0")
+eq(size.gridCellIn(800, 8, 8), 372, "gridCellIn: 800 px, gap 8")
+eq(size.gridCellIn(1000, 0, 8), 476, "gridCellIn: 1000 px, gap 0")
+eq(size.gridCellIn(1000, 8, 8), 472, "gridCellIn: 1000 px, gap 8")
+eq(size.gridCellIn(1500, 0, 8), 726, "gridCellIn: 1500 px, gap 0")
+eq(size.gridCellIn(1500, 8, 8), 722, "gridCellIn: 1500 px, gap 8")
+
+-- El tope es la celda real: dos celdas más su gap llenan el interior exacto,
+-- sin el hueco de 4 px que dejaba la cuenta vieja.
+for _, width in ipairs({ 800, 1000, 1500 }) do
+	for _, gap in ipairs({ 0, 8 }) do
+		local cell = size.gridCellIn(width, gap, 8)
+		eq(2 * cell + gap, width - 2 * size.PAD_H - 2 * 8, "gridCellIn: 2 celdas llenan el interior (" .. width .. "/" .. gap .. ")")
+	end
+end
+
 -- ── grilla ─────────────────────────────────────────────────────────────
 
 eq(size.grid(0), 1500, "grid: automático usa el escalón base")
