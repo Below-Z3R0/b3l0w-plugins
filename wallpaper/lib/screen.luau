@@ -27,6 +27,13 @@ local T = noctalia.tr
 -- Densidad de fila: la usan las vistas que no pasan por `kit`.
 local M = {}
 
+-- Ventana de la grilla: tope duro de celdas por render y offset de scroll
+-- (la ventana se calcula desde el offset, no crece para siempre).
+local MAX_WINDOW = 300
+-- Estado de apertura que publica esta pantalla para que el widget sepa si el
+-- panel ya está abierto (derecho = Opciones sin cerrarlo).
+local PANEL_OPEN_KEY = "wes_panel_open"
+
 -- ── estado de la pantalla ──────────────────────────────────────────────
 
 local S: any = {
@@ -69,6 +76,9 @@ local S: any = {
 	output = "*",
 	pageEdit = false,
 	gridWindow = nil,
+	gridOffset = 0,
+	gridStart = 0,
+	lastScreenNonce = nil,
 	optPage = 1,
 	optRows = 0,
 	-- Diagnóstico de GPU.
@@ -372,15 +382,26 @@ end
 
 -- ── requests de la pantalla ────────────────────────────────────────────
 
+-- La ventana dibujada depende de la lista visible: cambiar de fuente, de
+-- búsqueda, de favoritos o de columnas invalida offset y ventana. Sin esto,
+-- `gridWindow` crecía para siempre y cada repintado dibujaba miles de celdas.
+local function resetGrid(): ()
+	S.gridWindow = nil
+	S.gridOffset = 0
+	S.gridStart = 0
+end
+
 local function setSource(next_source: string): ()
 	S.pendingSource = next_source
 	S.focus, S.focusFrom, S.focusTo, S.focusT = 0, 0, 0, 1
+	resetGrid()
 	send({ action = "set_source", source = next_source })
 	render()
 end
 
 local function setView(mode: string): ()
 	S.pendingView = mode
+	resetGrid()
 	send({ action = "set_view", mode = mode, spacing = S.localSpacing or tonumber(tbl(tbl(tbl(storeTable()).view)).spacing) })
 	render()
 end
@@ -417,6 +438,7 @@ end
 
 local function refresh(): ()
 	S.focus, S.focusFrom, S.focusTo, S.focusT = 0, 0, 0, 1
+	resetGrid()
 	send({ action = "refresh" })
 	render()
 end
@@ -615,6 +637,7 @@ local function context(): any
 			render()
 		end,
 		setViewField = function(key: string, value: any)
+			resetGrid()
 			if key == "columns" then
 				S.localColumns = value
 			elseif key == "spacing" then
@@ -728,6 +751,7 @@ local function searchInput(ctx: any): any?
 				S.search = tostring(value or "")
 				S.searchDirty = true
 				S.focus, S.focusFrom, S.focusTo, S.focusT = 0, 0, 0, 1
+				resetGrid()
 				ctx.render()
 			end,
 			onSubmit = function(value: any)
@@ -774,6 +798,7 @@ local function headerActions(ctx: any): { any }
 		iconButton("star", tr("panel.only_favorites"), function()
 			S.onlyFav = not S.onlyFav
 			S.focus, S.focusFrom, S.focusTo, S.focusT = 0, 0, 0, 1
+			resetGrid()
 			render()
 		end, S.onlyFav),
 		iconButton("checks", tr("panel.select_multiple_tooltip"), function()
@@ -786,11 +811,28 @@ local function headerActions(ctx: any): { any }
 			openOptions("gpu")
 		end)
 	end
+	local applied_id = currentId()
+	if applied_id then
+		list[#list + 1] = iconButton(if isFavorite(applied_id) then "star-filled" else "star", tr("panel.favorite"), function()
+			send({ action = "favorite", id = applied_id })
+		end, isFavorite(applied_id))
+	end
 	list[#list + 1] = iconButton("settings", tr("panel.settings"), function()
 		openOptions(nil)
 	end)
-	local running = statusTable().running == true
+	local status = statusTable()
+	local running = status.running == true
+	local paused = status.paused == true
 	if running then
+		list[#list + 1] = ui.button({
+			glyph = if paused then "player-play" else "player-pause",
+			text = tr(if paused then "panel.resume" else "panel.pause"),
+			variant = "ghost",
+			controlSize = "sm",
+			onClick = function()
+				send({ action = if paused then "resume" else "pause" })
+			end,
+		})
 		list[#list + 1] = ui.button({
 			glyph = "player-stop",
 			text = tr("panel.stop"),
@@ -1090,6 +1132,24 @@ end
 
 -- ── ciclo de vida ──────────────────────────────────────────────────────
 
+-- Petición de pantalla pendiente (`wes_screen`): el service publica
+-- `screen`/`name`, el widget publica `tab`. El nonce evita reabrir Opciones por
+-- un pedido ya consumido.
+local function pendingScreen(): (string?, any)
+	local value = noctalia.state.get(keys.screen)
+	if type(value) ~= "table" then
+		return nil, nil
+	end
+	if value.nonce ~= nil and value.nonce == S.lastScreenNonce then
+		return nil, nil
+	end
+	if value.nonce ~= nil then
+		S.lastScreenNonce = value.nonce
+	end
+	local destino = value.tab or value.screen or value.name
+	return if type(destino) == "string" then destino else nil, value.id
+end
+
 function M.open(context: any, mode: string?, width: number?, entry: string?): ()
 	S.open = true
 	S.mode = if mode == "float" then "float" else "compact"
@@ -1099,8 +1159,14 @@ function M.open(context: any, mode: string?, width: number?, entry: string?): ()
 		S.width = size.BASE_W
 	end
 	S.entry = if type(entry) == "string" and entry ~= "" then entry else keys.base_panel
-	S.tab = "browse"
-	S.optionsId = nil
+	-- La pestaña inicial no se pisa: si el widget (o la CLI) pidió Opciones
+	-- antes de abrir, `wes_screen` manda. El `context` string sigue valiendo.
+	local destino, screen_id = pendingScreen()
+	if type(context) == "string" and context == "options" then
+		destino, screen_id = "options", nil
+	end
+	S.tab = if destino == "options" then "options" else "browse"
+	S.optionsId = if destino == "options" then screen_id else nil
 	S.focus, S.focusFrom, S.focusTo, S.focusT = 0, 0, 0, 1
 	S.pendingView = nil
 	S.pendingLayout = nil
@@ -1116,6 +1182,12 @@ function M.open(context: any, mode: string?, width: number?, entry: string?): ()
 	SNAP.status = noctalia.state.get(keys.status)
 	seedFromStore()
 	syncWh()
+	resetGrid()
+	S.lastFirm = nil
+	-- Frame invisible a tamaño máximo: el host decodifica las miniaturas una
+	-- vez y el cambio de foco ya no las vuelve a decodificar más grandes.
+	S.warm = true
+	noctalia.state.set(PANEL_OPEN_KEY, true)
 
 	local items = catalogItems()
 	local status = statusTable()
@@ -1128,9 +1200,10 @@ function M.open(context: any, mode: string?, width: number?, entry: string?): ()
 			end
 		end
 	end
-	if type(context) == "string" and context == "options" then
-		openOptions(nil)
-		return
+	if S.tab == "options" then
+		S.draft = {}
+		S.cleared = {}
+		S.optPage = 1
 	end
 	panel.setNeedsFrameTick(true)
 	render()
@@ -1140,6 +1213,7 @@ function M.close(): ()
 	S.open = false
 	S.hoverDir = 0
 	S.hoverId = nil
+	noctalia.state.set(PANEL_OPEN_KEY, false)
 end
 
 local HOVER_STEP_MS = 260
@@ -1240,6 +1314,7 @@ function M.geometry(): any
 		focus = S.focus,
 		focus_to = S.focusTo,
 		reveal = S.revealPending,
+		warm = S.warm == true,
 		selected = #S.selected,
 		desired_entry = (desiredPanel()),
 	}
@@ -1290,14 +1365,17 @@ noctalia.state.watch(keys.screen, function(value: any)
 	if type(value) ~= "table" then
 		return
 	end
-	local destino = value.screen or value.name
+	local destino = value.tab or value.screen or value.name
 	if type(destino) ~= "string" then
 		return
 	end
+	S.lastScreenNonce = value.nonce or S.lastScreenNonce
 	S.tab = if destino == "options" then "options" else "browse"
 	S.optionsId = value.id
-	if S.tab == "options" and S.optionsId == nil then
-		S.optionsId = nil
+	if S.tab == "options" then
+		S.draft = {}
+		S.cleared = {}
+		S.optPage = 1
 	end
 	S.focus, S.focusFrom, S.focusTo, S.focusT = 0, 0, 0, 1
 	render()
