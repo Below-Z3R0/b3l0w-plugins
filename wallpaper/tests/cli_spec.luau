@@ -80,6 +80,36 @@ cli.apply({ id = "9", output = "eDP-1", opts = {} }, function() end)
 ok(not contains(command or "", "'--opts'"), "apply: opciones vacías no viajan")
 eq(string.sub(command or "", 1, 6), "b3l0w ", "apply: siempre arranca con el binario")
 
+-- F2-08: si hay opciones y no se pueden serializar, no se aplica a medias.
+local failure: string? = nil
+command = nil
+cli.apply({ id = "9", output = "eDP-1", opts = { fps = 60 } }, function(_, err)
+	failure = err
+end)
+eq(failure, "no se pudo serializar --opts", "apply: aborta si --opts no serializa")
+eq(command, nil, "apply: no lanza el comando cuando --opts falla")
+
+failure = nil
+cli.apply({ id = "9", output = "eDP-1", props = { quality = 2 } }, function(_, err)
+	failure = err
+end)
+eq(failure, "no se pudo serializar --props", "apply: aborta si --props no serializa")
+eq(command, nil, "apply: no lanza el comando cuando --props falla")
+
+encoded = ""
+failure = nil
+cli.apply({ id = "9", output = "eDP-1", opts = { fps = 60 } }, function(_, err)
+	failure = err
+end)
+eq(failure, "no se pudo serializar --opts", "apply: una cadena vacía también aborta")
+
+encoded = nil
+failure = nil
+command = nil
+cli.apply({ id = "9", output = "eDP-1" }, function() end)
+eq(failure, nil, "apply: sin opciones no serializa nada")
+ok(contains(command or "", "'--id' '9'"), "apply: sin opciones el comando sale igual")
+
 cli.apply({ kind = "video", file = "/v/a.mp4", output = "eDP-1", video = { loop = false, mute = false, hwdec = false, extra = "--vo=gpu" } }, function() end)
 ok(contains(command, "'--no-video-loop'"), "apply: loop apagado explícito")
 ok(contains(command, "'--no-video-mute'"), "apply: mute apagado explícito")

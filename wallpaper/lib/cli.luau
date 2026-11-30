@@ -102,19 +102,26 @@ function M.apply(req: any, cb: (any, string?) -> ()): ()
 	end
 	-- Las opciones del engine y las propiedades del proyecto viajan como un
 	-- objeto JSON en un solo argumento: el CLI las valida y las traduce a flags.
+	-- Si hay algo para mandar y el encoder del host no lo puede serializar, se
+	-- aborta: aplicar con los defaults del engine, sin log y sin aviso, le come
+	-- al usuario el fps/scaling que pidió.
 	if type(req.opts) == "table" and next(req.opts) ~= nil then
 		local encoded = encode(req.opts)
-		if encoded then
-			args[#args + 1] = "--opts"
-			args[#args + 1] = encoded
+		if type(encoded) ~= "string" or encoded == "" then
+			cb(nil, "no se pudo serializar --opts")
+			return
 		end
+		args[#args + 1] = "--opts"
+		args[#args + 1] = encoded
 	end
 	if type(req.props) == "table" and next(req.props) ~= nil then
 		local encoded = encode(req.props)
-		if encoded then
-			args[#args + 1] = "--props"
-			args[#args + 1] = encoded
+		if type(encoded) ~= "string" or encoded == "" then
+			cb(nil, "no se pudo serializar --props")
+			return
 		end
+		args[#args + 1] = "--props"
+		args[#args + 1] = encoded
 	end
 	-- Los tres toggles de video van explícitos: el CLI arranca con los tres en
 	-- true, así que sólo se manda el flag cuando el valor elegido es false.
