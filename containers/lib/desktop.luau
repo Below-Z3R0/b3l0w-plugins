@@ -1197,47 +1197,64 @@ local function projectRow(project: any, indice: number): any
 	for _, servicio in ipairs(type(project.services) == "table" and project.services or {}) do
 		table.insert(servicios, tostring(servicio))
 	end
+	local corriendo = tonumber(project.running) or 0
+	local total = tonumber(project.containers) or 0
 	local alpha = if S.anim.t < 1 then anim.stagger(indice, anim.ease_out(S.anim.t), 0.03) else 1
+	-- Igual que en contenedores: tres acciones visibles y el resto al menú.
+	local menu = {
+		{ kind = "header", label = nombre },
+		{ id = "restart", label = T("desktop.action.restart") },
+		{ id = "pull", label = T("desktop.action.pull") },
+		{ id = "yaml", label = T("desktop.action.yaml") },
+	}
 	local hijos: { any } = {
-		ui.row({ gap = 10, align = "stretch" }, {
-			ui.label(layout.text(nombre, { fontSize = 14, fontWeight = "semibold" })),
+		ui.row({ gap = 10, align = "center" }, {
+			ui.label(layout.text(nombre, { fontSize = 13, fontWeight = "semibold" })),
 			chip(estado, color),
-			ui.label({
-				text = tostring(tonumber(project.running) or 0) .. "/" .. tostring(tonumber(project.containers) or 0) .. " " .. T("panel.detail.running"),
-				fontSize = 11,
-				color = theme.muted(),
-			}),
-			ui.spacer({ flexGrow = 1 }),
-			iconButton("player-play", T("desktop.action.up"), (tonumber(project.running) or 0) < (tonumber(project.containers) or 0), function()
+			ui.label(layout.text(tostring(corriendo) .. "/" .. tostring(total) .. " " .. T("panel.detail.running"), { fontSize = 11, color = theme.muted() })),
+			ui.label(layout.text(layout.ellipsis(table.concat(servicios, ", "), 52), { fontSize = 11, color = theme.dim(), flexGrow = 1 })),
+			iconButton("player-play", T("desktop.action.up"), corriendo < total, function()
 				send({ action = "compose", project = nombre, verb = "up" })
 			end),
 			iconButton("player-stop", T("desktop.action.down"), true, function()
 				send({ action = "compose", project = nombre, verb = "down" })
 			end),
-			iconButton("refresh", T("desktop.action.restart"), true, function()
-				send({ action = "compose", project = nombre, verb = "restart" })
-			end),
-			iconButton("cloud-download", T("desktop.action.pull"), true, function()
-				send({ action = "compose", project = nombre, verb = "pull" })
-			end),
-			iconButton("file-code", T("desktop.action.yaml"), true, function()
-				S.composeName = nombre
-				S.section = "composefile"
-				send({ action = "compose_file", name = nombre })
-				render()
-			end),
+			ui.button({
+				glyph = "dots",
+				controlSize = "sm",
+				variant = "ghost",
+				tooltip = T("desktop.action.more"),
+				onClick = function()
+					if panel.openContextMenu == nil then
+						return
+					end
+					panel.openContextMenu({
+						items = menu,
+						onActivate = function(accion: string)
+							if accion == "yaml" then
+								S.composeName = nombre
+								S.section = "composefile"
+								send({ action = "compose_file", name = nombre })
+								render()
+							elseif accion == "restart" or accion == "pull" then
+								send({ action = "compose", project = nombre, verb = accion })
+							end
+						end,
+					})
+				end,
+			}),
 		}),
-		ui.label(layout.text(table.concat(servicios, ", "), { fontSize = 11, color = theme.dim() })),
 	}
+	local contenedores: { any } = {}
 	for _, container in ipairs(list("containers")) do
 		if tostring(container.project or "") == nombre then
 			local cid = tostring(container.id or "")
 			local cestado = tostring(container.state or "")
-			table.insert(hijos, ui.row({ gap = 8, align = "stretch" }, {
-				ui.box({ width = 4, height = 16, radius = 2, fill = stateColor(cestado) }),
-				ui.row({ width = 180, align = "center" }, { ui.label(layout.text(tostring(container.name or ""), { fontSize = 12 })) }),
-				ui.row({ width = 160, align = "center" }, { ui.label(layout.text(tostring(container.service or ""), { fontSize = 11, color = theme.muted() })) }),
-				ui.label(layout.text(tostring(container.image or ""), { fontSize = 11, color = theme.dim(), flexGrow = 1 })),
+			table.insert(contenedores, ui.row({ gap = 8, align = "center" }, {
+				ui.box({ width = 3, height = 18, radius = 2, fill = stateColor(cestado) }),
+				celda(tostring(container.name or ""), 190, { fontSize = 12 }),
+				celda(tostring(container.service or ""), 120, { fontSize = 11, color = theme.muted() }),
+				ui.label(layout.text(layout.ellipsis(tostring(container.image or ""), 44), { fontSize = 11, color = theme.muted(), flexGrow = 1 })),
 				chip(cestado, stateColor(cestado)),
 				iconButton(
 					if cestado == "running" then "player-stop" else "player-play",
@@ -1258,9 +1275,20 @@ local function projectRow(project: any, indice: number): any
 			}))
 		end
 	end
+	if #contenedores > 0 then
+		table.insert(hijos, kit.tableHeader({
+			{ text = T("desktop.col.name"), ancho = 190 },
+			{ text = T("desktop.col.detail"), ancho = 120 },
+			{ text = T("desktop.col.image") },
+			{ text = T("desktop.col.state"), ancho = 96 },
+		}))
+		for _, fila in ipairs(contenedores) do
+			table.insert(hijos, fila)
+		end
+	end
 	return ui.column({
 		key = "stack-" .. nombre,
-		gap = 6,
+		gap = 4,
 		padding = 10,
 		radius = 10,
 		fill = theme.raised(),
@@ -1333,8 +1361,15 @@ local function composeView(): any
 	if #proyectos == 0 then
 		table.insert(filas, emptyState(T("desktop.no_stacks")))
 	end
-	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
-		ui.scroll(layout.merge({ key = "compose-scroll", align = "stretch", gap = 8 }, layout.scrollExtra(viewport(0), false)), filas),
+	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 24
+	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
+			kit.chip(tostring(#proyectos), theme.dim()),
+			ui.spacer({ flexGrow = 1 }),
+		}),
+		ui.column({ height = altoScroll, align = "stretch" }, {
+			ui.scroll(layout.merge({ key = "compose-scroll", align = "stretch", gap = 8 }, layout.scrollExtra(altoScroll, false)), filas),
+		}),
 	})
 end
 
@@ -1433,8 +1468,9 @@ local function terminalView(): any
 		}))
 	end
 
-	return ui.column({ gap = 10, padding = 12, align = "stretch" }, {
-		ui.row({ gap = 10, align = "stretch" }, {
+	local altoSalida = CONTENT_H - CONTENT_PAD * 2 - 40 - 20 - 20 - 24
+	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+		ui.row({ height = 40, gap = 10, align = "center" }, {
 			ui.label({ text = T("desktop.terminal_container"), fontSize = 12, color = theme.muted() }),
 			ui.select({
 				key = "exec-select",
@@ -1490,11 +1526,12 @@ local function terminalView(): any
 			ui.label({ text = T("desktop.terminal_quick"), fontSize = 11, color = theme.dim() }),
 			ui.spacer({ flexGrow = 1 }),
 		}),
-		ui.row({ gap = 6, align = "stretch" }, rapidos),
-		ui.scroll(layout.merge({ key = "exec-out", align = "stretch", padding = 8, fill = theme.surface() }, layout.scrollExtra(viewport(160), false)), {
+		ui.row({ gap = 6, align = "center" }, rapidos),
+		ui.scroll(layout.merge({ key = "exec-out", align = "stretch", padding = 10, radius = 8, fill = theme.surface() }, layout.scrollExtra(altoSalida, false)), {
 			ui.label({
 				text = if salida == "" then T("desktop.terminal_empty") else salida,
 				fontSize = 12,
+				fontFamily = "mono",
 				color = if salida == "" then theme.dim() else theme.text(),
 			}),
 		}),
@@ -1504,64 +1541,66 @@ end
 -- ── build ──────────────────────────────────────────────────────────────
 
 local function buildView(): any
-	return ui.column({ gap = 10, padding = 12, align = "stretch" }, {
+	return ui.column({ height = CONTENT_H, gap = 12, padding = CONTENT_PAD, align = "stretch" }, {
 		sectionTitle(T("desktop.build_title")),
-		ui.row({ gap = 10, align = "stretch" }, {
-			celda(T("desktop.build_tag"), 150, { fontSize = 12, color = theme.muted() }),
-			ui.input({
-				key = "build-tag",
-				value = S.form.buildTag,
-				placeholder = "mi-imagen:latest",
-				controlSize = "sm",
-				width = 280,
-				onChange = function(texto: any)
-					S.form.buildTag = tostring(texto or "")
-				end,
+		ui.column({ gap = 8, padding = 12, radius = 10, fill = theme.raised(), align = "stretch" }, {
+			ui.row({ gap = 10, align = "center" }, {
+				celda(T("desktop.build_tag"), 150, { fontSize = 12, color = theme.muted() }),
+				ui.input({
+					key = "build-tag",
+					value = S.form.buildTag,
+					placeholder = "mi-imagen:latest",
+					controlSize = "sm",
+					width = 280,
+					onChange = function(texto: any)
+						S.form.buildTag = tostring(texto or "")
+					end,
+				}),
+			}),
+			ui.row({ gap = 10, align = "center" }, {
+				celda(T("desktop.build_context"), 150, { fontSize = 12, color = theme.muted() }),
+				ui.input({
+					key = "build-context",
+					value = S.form.buildContext,
+					placeholder = ".",
+					controlSize = "sm",
+					width = 280,
+					onChange = function(texto: any)
+						S.form.buildContext = tostring(texto or "")
+					end,
+				}),
+			}),
+			ui.row({ gap = 10, align = "center" }, {
+				celda(T("desktop.build_dockerfile"), 150, { fontSize = 12, color = theme.muted() }),
+				ui.input({
+					key = "build-dockerfile",
+					value = S.form.buildDockerfile,
+					placeholder = "Dockerfile",
+					controlSize = "sm",
+					width = 280,
+					onChange = function(texto: any)
+						S.form.buildDockerfile = tostring(texto or "")
+					end,
+				}),
+				ui.spacer({ flexGrow = 1 }),
+				ui.button({
+					text = T("desktop.build_run"),
+					controlSize = "sm",
+					variant = "primary",
+					enabled = S.form.buildTag ~= "",
+					onClick = function()
+						send({
+							action = "build",
+							tag = S.form.buildTag,
+							context = S.form.buildContext,
+							dockerfile = S.form.buildDockerfile,
+						})
+						render()
+					end,
+				}),
 			}),
 		}),
-		ui.row({ gap = 10, align = "stretch" }, {
-			celda(T("desktop.build_context"), 150, { fontSize = 12, color = theme.muted() }),
-			ui.input({
-				key = "build-context",
-				value = S.form.buildContext,
-				placeholder = ".",
-				controlSize = "sm",
-				width = 280,
-				onChange = function(texto: any)
-					S.form.buildContext = tostring(texto or "")
-				end,
-			}),
-		}),
-		ui.row({ gap = 10, align = "stretch" }, {
-			celda(T("desktop.build_dockerfile"), 150, { fontSize = 12, color = theme.muted() }),
-			ui.input({
-				key = "build-dockerfile",
-				value = S.form.buildDockerfile,
-				placeholder = "Dockerfile",
-				controlSize = "sm",
-				width = 280,
-				onChange = function(texto: any)
-					S.form.buildDockerfile = tostring(texto or "")
-				end,
-			}),
-			ui.spacer({ flexGrow = 1 }),
-			ui.button({
-				text = T("desktop.build_run"),
-				controlSize = "sm",
-				variant = "primary",
-				enabled = S.form.buildTag ~= "",
-				onClick = function()
-					send({
-						action = "build",
-						tag = S.form.buildTag,
-						context = S.form.buildContext,
-						dockerfile = S.form.buildDockerfile,
-					})
-					render()
-				end,
-			}),
-		}),
-		ui.label({ text = T("desktop.build_hint"), fontSize = 11, color = theme.dim() }),
+		ui.label(layout.text(T("desktop.build_hint"), { fontSize = 11, color = theme.muted() })),
 	})
 end
 
@@ -1569,12 +1608,15 @@ end
 
 local function diskView(): any
 	local filas: { any } = {}
+	local totalReclaim = 0
 	for _, fila in ipairs(diskRows()) do
-		table.insert(filas, ui.row({ gap = 12, align = "stretch", padding = 8, radius = 10, fill = theme.surface() }, {
+		local recuperable = tostring(fila.reclaimable or "0B")
+		totalReclaim = totalReclaim + layout.parseBytes(recuperable)
+		table.insert(filas, ui.row({ gap = 10, align = "center", paddingH = 10, height = 44, radius = 8, fill = theme.raised() }, {
 			celda(tostring(fila.type or ""), 150, { fontSize = 13, fontWeight = "semibold" }),
 			celda(tostring(fila.total or 0) .. " (" .. tostring(fila.active or 0) .. ")", 120, { fontSize = 11, color = theme.muted() }),
-			ui.label({ text = tostring(fila.size or ""), fontSize = 12, color = theme.text(), flexGrow = 1 }),
-			celda(T("desktop.disk_reclaimable") .. " " .. tostring(fila.reclaimable or "0B"), 190, { fontSize = 11, color = theme.warn() }),
+			ui.label(layout.text(tostring(fila.size or ""), { fontSize = 12, color = theme.text(), flexGrow = 1 })),
+			celda(recuperable, 150, { fontSize = 11, color = theme.warn() }),
 		}))
 	end
 	if #filas == 0 then
@@ -1602,10 +1644,26 @@ local function diskView(): any
 		}))
 	end
 
-	return ui.column({ height = CONTENT_H, gap = 10, padding = 12, align = "stretch" }, {
+	-- Alto por partes: título + header + scroll + fila de prune.
+	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - 22 - 22 - 24 - 44 - 24
+	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		sectionTitle(T("desktop.disk_title")),
-		ui.scroll(layout.merge({ key = "disk-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(viewport(72), false)), filas),
-		ui.row({ gap = 8, align = "stretch" }, targets),
+		kit.tableHeader({
+			{ text = T("desktop.disk_type"), ancho = 150 },
+			{ text = T("desktop.disk_active"), ancho = 120 },
+			{ text = T("desktop.col.size") },
+			{ text = T("desktop.disk_reclaimable"), ancho = 150 },
+		}),
+		ui.column({ height = altoScroll, align = "stretch" }, {
+			ui.scroll(layout.merge({ key = "disk-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(altoScroll, false)), filas),
+		}),
+		ui.row({ gap = 8, align = "center" }, {
+			ui.label(layout.text(
+				T("desktop.disk_reclaimable") .. ": " .. layout.humanBytes(totalReclaim),
+				{ fontSize = 11, color = theme.muted(), flexGrow = 1 }
+			)),
+			ui.row({ gap = 6, align = "center" }, targets),
+		}),
 	})
 end
 
@@ -2201,8 +2259,9 @@ local function hubView(): any
 	if #filas == 0 then
 		table.insert(filas, emptyState(T("desktop.hub_empty")))
 	end
-	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
-		ui.row({ height = TOOLBAR_H, gap = 8, align = "stretch" }, {
+	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - FOOTER_H - 24
+	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
 			ui.button({
 				glyph = "arrow-left",
 				controlSize = "sm",
@@ -2265,7 +2324,9 @@ local function hubView(): any
 				end,
 			}),
 		}),
-		ui.scroll(layout.merge({ key = "hub-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(viewport(88), false)), filas),
+		ui.column({ height = altoScroll, align = "stretch" }, {
+			ui.scroll(layout.merge({ key = "hub-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(altoScroll, false)), filas),
+		}),
 		pageFooter(#todos, pages),
 	})
 end
