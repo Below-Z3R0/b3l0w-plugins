@@ -92,7 +92,7 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `lib/{keys,tokens,theme,prefs,layout,ui,panel_size,engine,store,cli}.luau` | — | Base F2: identidad, escala, roles, ajustes, layout, primitivas, geometría, campos, estado y CLI. |
 | `lib/{sources,playback,cycle,probe,gpuprobe}*.luau` | — | F3a: service, fuentes y medición (no los toca el panel). |
 | `lib/thumbs.luau` | 89 | Miniaturas de video: ruta de origen, caché por hash, comando `we still` y enganche. |
-| `service.luau` | 1827 | Orquestador: catálogo, aplicación, ciclo, probe, publicación e IPC; lotes de Wallhaven y thumbs. |
+| `service.luau` | 1838 | Orquestador: catálogo, aplicación, ciclo, probe, publicación e IPC; lotes de Wallhaven y thumbs. |
 | `tests/panel_spec.luau` | 748 | 195 checks: modos, teclas, vistas, minimal/`show_header`, estados y vacío por fuente, opciones colapsables, Wallhaven con lotes, wrappers vs manifest, widget, warm, ventana y caption. |
 | `tests/{sources,thumbs,engine}_spec.luau` | 309, 91, 87 | Puros: filtros y lotes de Wallhaven, miniaturas de video y defaults del motor (114, 21 y 31 checks). |
 | `tests/grid_spec.luau`, `tests/edge_grid.luau` | 113, 57 | Geometría pura de la grilla: columnas, celdas que llenan el ancho y anchos degenerados. |
