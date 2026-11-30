@@ -104,7 +104,7 @@ eq(fixed_c, 214, "carousel: las celdas se reparten en el ancho fijado")
 
 local odd_w, odd_c = size.carousel(5, 8, 0, 1350)
 eq(odd_w, 1400, "carousel: panel_w no alineado sube al escalón")
-ok(odd_c > 0, "carousel: celda positiva con panel no alineado")
+eq(odd_c, 254, "carousel: celda 254 con panel no alineado")
 
 -- ── grilla ─────────────────────────────────────────────────────────────
 
