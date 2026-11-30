@@ -199,14 +199,15 @@ check(hayTexto("1/20"), "key: flecha arriba retrocede en el carrusel")
 -- En grilla j/k saltan una fila y h/l una celda.
 TEST.store.view.mode = "grid"
 abrir("compact", 1500, "panel")
+local cols_grilla = grid.columnsFor(1500, 0, grid.GAP)
 onKey("Down", true)
-eq(buscar("scroll").props.revealKey, "w5", "key: Down en grilla salta una fila")
+eq(buscar("scroll").props.revealKey, "w" .. tostring(cols_grilla + 1), "key: Down en grilla salta una fila")
 onKey("j", true)
-eq(buscar("scroll").props.revealKey, "w9", "key: j en grilla salta otra fila")
+eq(buscar("scroll").props.revealKey, "w" .. tostring(2 * cols_grilla + 1), "key: j en grilla salta otra fila")
 onKey("Right", true)
-eq(buscar("scroll").props.revealKey, "w10", "key: Right en grilla mueve una celda")
+eq(buscar("scroll").props.revealKey, "w" .. tostring(2 * cols_grilla + 2), "key: Right en grilla mueve una celda")
 onKey("k", true)
-eq(buscar("scroll").props.revealKey, "w6", "key: k en grilla sube una fila")
+eq(buscar("scroll").props.revealKey, "w" .. tostring(cols_grilla + 2), "key: k en grilla sube una fila")
 TEST.reset()
 
 -- Catálogo vacío: ninguna tecla publica ni rompe.
@@ -496,6 +497,18 @@ TEST.reset()
 open_options("no-existe")
 check(not hayTexto("panel.no_properties"), "options sin item: no inventa el mensaje de propiedades")
 check(not hayTexto("panel.options_layout"), "options sin item: sin disposición global")
+-- Los enum viven en el bloque Image, cerrado por defecto: se abre.
+buscar("row", function(node)
+	if node.props.onClick ~= nil then
+		for _, child in ipairs(node.children or {}) do
+			if child.__name == "label" and child.props.text == "engine.section_image" then
+				node.props.onClick()
+				return true
+			end
+		end
+	end
+	return false
+end)
 local con_heredar = buscar("select", function(node)
 	return type(node.props.options) == "table" and node.props.options[1] == "engine.inherit"
 end)
