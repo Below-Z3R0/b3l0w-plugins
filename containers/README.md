@@ -31,7 +31,9 @@ un daemon propio.
 
 - **Doble motor**: el snapshot declara `engine` por recurso y el estado de los
   dos binarios (`docker`, `podman`); `--engine auto|docker|podman|all` vive en
-  el CLI.
+  el CLI. La cabecera muestra un chip por motor con su versión, cada fila lleva
+  el de su recurso y la lista de contenedores se filtra por motor cuando hay
+  dos disponibles.
 - **Dashboard**: contenedores corriendo/total, imágenes, volúmenes, redes,
   espacio reclamable, top de CPU/memoria, daemon y eventos recientes.
 - **Contenedores**: filtro por estado y texto, start/stop/restart/pause,

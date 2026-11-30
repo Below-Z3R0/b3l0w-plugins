@@ -74,6 +74,8 @@ local S = {
 	section = "dashboard" :: string,
 	page = 1,
 	filter = "all" :: string,
+	-- Motor por el que se filtra cuando hay docker y podman a la vez.
+	engineFilter = "all" :: string,
 	query = "",
 	target = nil :: string?,
 	detailTab = "summary" :: string,
@@ -268,6 +270,10 @@ local function filtered(tab: string): { any }
 	for _, item in ipairs(list(tab)) do
 		local texto = tostring(item.name or item.repository or "")
 		local estado = item.state
+		-- El motor lo etiqueta el backend en cada recurso; los snapshots de
+		-- un solo motor no traen `engine` y el filtro no los esconde.
+		local motor = tostring(item.engine or "")
+		local pasaMotor = S.engineFilter == "all" or motor == "" or motor == S.engineFilter
 		-- El backend manda "exited" (no "stopped"): comparar contra la
 		-- etiqueta de la UI dejaba el filtro "Parados" siempre vacío.
 		local pasaFiltro
@@ -281,7 +287,7 @@ local function filtered(tab: string): { any }
 		if not pasaFiltro then
 			pasaFiltro = estado == nil
 		end
-		if pasaFiltro and matches(texto) then
+		if pasaFiltro and pasaMotor and matches(texto) then
 			table.insert(salida, item)
 		end
 	end
@@ -336,6 +342,37 @@ end
 
 -- ── cabecera ───────────────────────────────────────────────────────────
 
+-- Motores que reporta el snapshot (el backend los detecta en paralelo).
+local function enginesList(): { any }
+	local engines = snap().engines
+	return type(engines) == "table" and engines or {}
+end
+
+local function enginesDisponibles(): number
+	local total = 0
+	for _, item in ipairs(enginesList()) do
+		if item.available ~= false then
+			total += 1
+		end
+	end
+	return total
+end
+
+-- Un chip por motor con su versión; tenue si el binario no está.
+local function engineChips(): any
+	local hijos: { any } = {}
+	for _, item in ipairs(enginesList()) do
+		local nombre = tostring(item.name or "?")
+		local version = tostring(item.version or "")
+		local texto = if version ~= "" then nombre .. " " .. version else nombre
+		table.insert(hijos, kit.chip(texto, if item.available ~= false then theme.ok() else theme.dim()))
+	end
+	if #hijos == 0 then
+		return ui.box({ width = 0, height = 0, opacity = 0 })
+	end
+	return ui.row({ gap = 6, align = "center" }, hijos)
+end
+
 local function topbar(): any
 	local st = status()
 	return ui.row({
@@ -347,6 +384,7 @@ local function topbar(): any
 	}, {
 		ui.glyph({ name = "brand-docker", size = 20 }),
 		ui.label({ text = T("desktop.title"), fontSize = 16, fontWeight = "semibold" }),
+		engineChips(),
 		ui.label({
 			text = if st.busy == true then T("panel.refreshing") else "",
 			fontSize = 11,
@@ -416,6 +454,15 @@ local function daemonInfo(): any
 			ui.label({ text = etiqueta, fontSize = 11, color = theme.muted(), flexGrow = 1 }),
 			ui.label({ text = valor, fontSize = 11, color = theme.text(), maxLines = 1 }),
 		}))
+	end
+	-- Motores detectados: nombre + versión, o el aviso de que falta.
+	local motores: { string } = {}
+	for _, motor in ipairs(enginesList()) do
+		local nombre = tostring(motor.name or "?")
+		table.insert(motores, if motor.available ~= false then nombre .. " " .. tostring(motor.version or "") else nombre .. " (—)")
+	end
+	if #motores > 0 then
+		par(T("desktop.daemon.engines"), table.concat(motores, " · "))
 	end
 	par(T("desktop.daemon.version"), tostring(info.serverVersion or "-"))
 	par(T("desktop.daemon.driver"), tostring(info.driver or "-"))
@@ -571,6 +618,7 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 			ui.row({ gap = 8, align = "stretch" }, {
 				ui.label(layout.text(tostring(container.name or ""), { fontSize = 14, fontWeight = "semibold" })),
 				chip(estado, stateColor(estado)),
+				kit.engineChip(tostring(container.engine or ""), enginesList()),
 			}),
 			ui.label(layout.text(layout.ellipsis(tostring(container.image or ""), 42), { fontSize = 11, color = theme.dim() })),
 		}),
@@ -705,6 +753,26 @@ local function containersToolbar(): any
 				render()
 			end,
 		}))
+	end
+	-- Filtro por motor: sólo cuando docker y podman conviven.
+	if enginesDisponibles() > 1 then
+		for _, motor in ipairs({ "all", "docker", "podman" }) do
+			local activo = S.engineFilter == motor
+			table.insert(botones, ui.button({
+				text = if motor == "all" then T("desktop.filter.all") else motor,
+				controlSize = "sm",
+				variant = if activo then "secondary" else "ghost",
+				selected = activo,
+				onClick = function()
+					if S.engineFilter == motor then
+						return
+					end
+					S.engineFilter = motor
+					S.page = 1
+					render()
+				end,
+			}))
+		end
 	end
 	table.insert(botones, ui.spacer({ flexGrow = 1 }))
 	table.insert(botones, ui.button({
