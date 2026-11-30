@@ -70,13 +70,13 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `panel.luau` | 9 | Wrapper del entry compacto base (1500 px): `onOpen/onClose/onKey/onFrameTick`. |
 | `float.luau` | 9 | Wrapper del entry flotante (1500×820, `layer="follow"`). |
 | `panel_e800.luau` … `panel_e1900.luau` | 9 c/u | 11 wrappers de la escalera (sin el escalón 1500, que es `panel`). |
-| `widget.luau` | 204 | Bar widget: tooltip, texto según `show_label`, click/derecho/medio/rueda y resolución de entrada. |
+| `widget.luau` | 207 | Bar widget: tooltip, texto según `show_label`, click/derecho/medio/rueda y resolución de entrada. |
 | `plugin.toml` | 340 | Manifest API 56: settings, widget, 11 escalones + base + flotante, service. |
 | `translations/en.json`, `es.json` | 219 | i18n **plana** (`"panel.title": …`), 217 claves con paridad exacta y sin claves muertas. |
-| `lib/screen.luau` | 1384 | Modo/ancho, pestañas, header/footer, ciclo, teclas, watchers, animación, `desired()`. |
+| `lib/screen.luau` | 1394 | Modo/ancho, pestañas, header/footer, ciclo, teclas, watchers, animación, `desired()`. |
 | `lib/views/carousel.luau` | 305 | Tira coverflow, geometría, firma de animación, celdas y caption. |
 | `lib/views/grid.luau` | 228 | Columnas/ancho, celdas, scroll virtualizado, huecos y `revealKey`. |
-| `lib/views/wallhaven.luau` | 276 | Barra de filtros, chips, paginador y estados. |
+| `lib/views/wallhaven.luau` | 283 | Barra de filtros, chips, paginador y estados. |
 | `lib/views/options.luau` | 839 | Engine (FIELDS), wallhaven, disposición, ajustes y GPU. |
 | `lib/views/properties.luau` | 79 | Tarjeta de propiedades del proyecto. |
 | `lib/{keys,tokens,theme,prefs,layout,ui,panel_size,engine,store,cli}.luau` | — | Base F2: identidad, escala, roles, ajustes, layout, primitivas, geometría, campos, estado y CLI. |
@@ -84,7 +84,7 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `service.luau` | 1781 | Orquestador: catálogo, aplicación, ciclo, probe, publicación e IPC. |
 | `tests/panel_spec.luau` | 598 | 146 checks: modos, teclas, vistas, estados, wrappers vs manifest, widget, warm, ventana y caption. |
 | `tests/panel_bench.luau` | 78 | Bench de 2400 items (grilla, grilla al final y Opciones); `./tests/run.sh bench`. |
-| `tests/run.sh` | 113 | Inlina los módulos, carga los 13 wrappers reales y corre spec o bench. |
+| `tests/run.sh` | 191 | Inlina los módulos, carga los 13 wrappers reales y corre spec, edge o bench. |
 
 ## Decisiones
 
