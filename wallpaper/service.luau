@@ -25,6 +25,7 @@ local src_engine = require("./lib/sources/engine.luau")
 local src_local = require("./lib/sources/local.luau")
 local src_wh = require("./lib/sources/wallhaven.luau")
 local thumbs = require("./lib/thumbs.luau")
+local thumbs_service = require("./lib/service/thumbs.luau")
 
 -- Mapa base→real que leen otros plugins desde el disco.
 local PANEL_ENTRY_FILE = "~/.local/state/noctalia/panel-entries.json"
@@ -42,7 +43,6 @@ local CATALOG_TICK_MS = 1000
 local RESCAN_MS = 30000
 local THUMBS_TICK_MS = 5000
 local SAVE_DEBOUNCE_MS = 1500
-local THUMB_CACHE_MS = 15000
 local STATUS_MS = playback.STATUS_MS
 -- Después de aplicar se le da al CLI una ventana antes de creerle que no hay
 -- nada corriendo: `apply` es asíncrono y el primer `status` puede llegar antes.
@@ -432,87 +432,16 @@ local function download_dir(): string
 	return wallhaven_dir()
 end
 
-local function thumbs_dir(): string
-	return (S.dataDir or "/tmp") .. "/thumbs"
-end
-
--- Ruta de la miniatura de un video, estable por contenido (djb2 de la ruta).
-local function video_thumb_path(path: string): string
-	return thumbs.path_for(thumbs_dir(), path)
-end
-
--- Reengancha las miniaturas ya generadas: el catálogo se recrea en cada
--- escaneo y los items nuevos vienen sin `thumb`.
--- El listado va por shell y se cachea 15 s: `listDir` en el callback se comía
--- el presupuesto de CPU con 97 miniaturas.
-local function apply_cached_thumbs(kind: string, lista: { any }?)
-	local dir = thumbs_dir()
-	local cache = S.thumbCache
-	if not cache or now() - S.thumbCacheAt > THUMB_CACHE_MS then
-		if S.thumbCachePending then
-			return
-		end
-		S.thumbCachePending = true
-		noctalia.runAsync("ls -1 " .. quote(dir) .. " 2>/dev/null", function(result: any)
-			S.thumbCachePending = false
-			S.thumbCacheAt = now()
-			if type(result) ~= "table" or type(result.stdout) ~= "string" then
-				return
-			end
-			local nuevo: { [string]: boolean } = {}
-			for line in string.gmatch(result.stdout, "[^\n]+") do
-				local name = line:gsub("^%s+", ""):gsub("%s+$", "")
-				if name ~= "" then
-					nuevo[name] = true
-				end
-			end
-			S.thumbCache = nuevo
-			-- El listado llegó tarde: se engancha ahora, sin volver a escanear.
-			apply_cached_thumbs(kind, lista)
-		end)
-		return
-	end
-	-- Cualquier item de tipo video necesita frame, venga de `videos`, `images`
-	-- o de una búsqueda: antes `images` cortaba acá y el `.mp4` quedaba sin
-	-- miniatura. Las imágenes son su propia miniatura y no entran.
-	thumbs.attach(lista or S.items, cache, dir, kind)
-end
-
--- Miniaturas de videos y de previews del workshop: mpvpaper no deja pedir un
--- frame, así que lo hace el CLI (`we still`, ffmpeg, ~0.4 s por video). Se
--- generan de a cuatro para no encadenar procesos.
-local function video_thumbs()
-	local kind = source()
-	local dir = thumbs_dir()
-	noctalia.runAsync("mkdir -p " .. quote(dir), nil, 3000)
-
-	local started = 0
-	local changed = false
-	for _, job in ipairs(S.items) do
-		local path = thumbs.source_path(job, kind)
-		if path ~= nil and job.thumb == nil then
-			local dest = video_thumb_path(path)
-			if noctalia.fileExists(dest) then
-				job.thumb = dest
-				changed = true
-			elseif started < 4 then
-				started = started + 1
-				noctalia.runAsync(thumbs.still_command(path, dest), function(result: any)
-					if noctalia.fileExists(dest) then
-						job.thumb = dest
-						publish_catalog()
-					else
-						local code = type(result) == "table" and result.exitCode or -1
-						noctalia.log("[thumbs] fallo code=" .. tostring(code))
-					end
-				end)
-			end
-		end
-	end
-	if changed then
-		publish_catalog()
-	end
-end
+-- Dominio thumbs (carpeta, ruta estable, caché del listado y frames de video).
+-- El service sigue siendo el dueño del host y del estado: el módulo recibe
+-- `S` y las publicaciones por `deps`.
+local thumbs_svc = thumbs_service.make({
+	S = S,
+	source = source,
+	now = now,
+	quote = quote,
+	publish_catalog = publish_catalog,
+})
 
 -- Escaneo de carpetas locales: catálogo primero y miniaturas después, para que
 -- la lista aparezca antes de que ffmpeg termine.
@@ -543,7 +472,7 @@ local function scan_local(kind: string, dir: string, depth: number)
 			return
 		end
 		S.itemsError = nil
-		apply_cached_thumbs("images", items)
+		thumbs_svc.apply_cached_thumbs("images", items)
 		S.items = items
 		S.itemsRoot = dir
 		S.itemsStamp = now()
@@ -561,7 +490,7 @@ local function scan_local(kind: string, dir: string, depth: number)
 			sort = base.sort,
 			depth = depth,
 			max = LOCAL_MAX,
-			thumbs = thumbs_dir(),
+			thumbs = thumbs_svc.thumbs_dir(),
 		}
 		src_local.scan(con_thumbs, function(generated: { any }?, second_err: string?)
 			if S.scanToken ~= token or second_err or generated == nil then
@@ -614,7 +543,7 @@ local function scan_engine(force: boolean)
 		S.itemsError = nil
 		S.items = items
 		S.itemsStamp = now()
-		apply_cached_thumbs("engine", items)
+		thumbs_svc.apply_cached_thumbs("engine", items)
 		publish_catalog()
 		noctalia.log(string.format("[engine] %d items", #items))
 	end)
@@ -1768,7 +1697,7 @@ function update()
 
 	if now() - S.thumbsAt > THUMBS_TICK_MS then
 		S.thumbsAt = now()
-		video_thumbs()
+		thumbs_svc.video_thumbs()
 	end
 
 	-- Página siguiente de Wallhaven, espaciada para no chocar con el límite de
