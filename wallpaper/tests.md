@@ -17,9 +17,9 @@ cd wallpaper
 
 luau-compile tests/edge_*.luau     # sintaxis de los specs nuevos
 luau-compile tests/panel_edge_spec.luau
-./tests/pure.sh                    # 1441 checks (base + bordes + F3a + grilla + thumbs)
+./tests/pure.sh                    # 1708 checks (base + bordes + F3a + grilla + thumbs)
 ./tests/pure.sh store edge_cli     # un subconjunto
-./tests/run.sh                     # 195 checks de la pantalla (screen + views)
+./tests/run.sh                     # 211 checks de la pantalla (screen + views)
 ./tests/run.sh edge                # 242 checks de borde (tester F3b, verdes)
 ./tests/run.sh bench               # benchmark del render con 2400 items
 ```
