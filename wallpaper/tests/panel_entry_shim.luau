@@ -37,7 +37,7 @@ end
 -- Abre y luego dispara `wes_screen`, igual que el service con open_screen.
 function open_options(id: any): ()
 	open_as("compact", 1500, "panel")
-	TEST.watchers["wes_screen"]({ screen = "options", id = id })
+	TEST.emit("wes_screen", { screen = "options", id = id })
 end
 
 function desired(): (string, number)
