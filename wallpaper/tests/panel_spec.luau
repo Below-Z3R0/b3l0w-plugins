@@ -336,6 +336,29 @@ abrir("compact", 1500, "panel")
 check(hayTexto("panel.wh_loading"), "wallhaven: estado de carga")
 TEST.reset()
 
+-- R3-2: load-more desde el final de la grilla, una request por lista.
+TEST.store.source = "wallhaven"
+TEST.store.view.mode = "grid"
+TEST.status.wallhaven = { page = 1, lastPage = 9, loading = false, error = nil, has_more = true }
+abrir("compact", 1500, "panel")
+check(boton(function(node)
+	return node.props.key == "wh-more"
+end) ~= nil, "wallhaven: botón más")
+local scroll_wh = buscar("scroll")
+scroll_wh.props.onScroll(999999, 999999)
+check(ultimo() ~= nil and ultimo().action == "wallhaven_more", "grid: al llegar al final pide el lote")
+local pedidos = #TEST.requests
+scroll_wh = buscar("scroll")
+scroll_wh.props.onScroll(999999, 999999)
+check(#TEST.requests == pedidos, "grid: no repite el lote con la misma lista")
+
+TEST.status.wallhaven = { page = 1, lastPage = 1, loading = false, error = nil, has_more = false }
+abrir("compact", 1500, "panel")
+check(boton(function(node)
+	return node.props.key == "wh-more"
+end) == nil, "wallhaven: sin has_more no hay botón más")
+TEST.reset()
+
 -- ── Vacío y error de catálogo ──────────────────────────────────────────
 
 TEST.catalog = { items = {} }

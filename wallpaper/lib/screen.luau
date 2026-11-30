@@ -93,7 +93,7 @@ local S: any = {
 	hoverId = nil,
 	lastFirm = nil,
 	-- Filtros de Wallhaven tal como los publica el service.
-	wh = { purity = "100", categories = "all", sorting = "toplist", order = "desc", ratios = "any", page = 1, lastPage = 1, resmode = "atleast", width = "", height = "" },
+	wh = { purity = "100", categories = "all", sorting = "toplist", order = "desc", ratios = "any", page = 1, lastPage = 1, resmode = "atleast", width = "", height = "", hasMore = false },
 }
 
 -- Snapshots del service. Vivien fuera de S porque el watcher reemplaza la
@@ -478,6 +478,7 @@ local function syncWh(): ()
 	if tonumber(status_wh.lastPage) then
 		S.wh.lastPage = tonumber(status_wh.lastPage)
 	end
+	S.wh.hasMore = status_wh.has_more == true
 	if next(filters) ~= nil then
 		if type(filters.purity) == "string" then
 			S.wh.purity = filters.purity
@@ -685,6 +686,25 @@ local function context(): any
 		-- Wallhaven
 		syncWh = syncWh,
 		sendWallhaven = sendWallhaven,
+		-- ¿Queda más de la fuente activa? El grid lo consulta al llegar al
+		-- final; el botón "Más" de la barra usa lo mismo.
+		hasMore = function(): boolean
+			return activeSource() == "wallhaven" and S.wh.hasMore == true
+		end,
+		-- Una request por lista: el scroll dispara muchas veces con el mismo
+		-- conteo y el service ya ignora los pedidos concurrentes.
+		loadMore = function(): (boolean)
+			if activeSource() ~= "wallhaven" or S.wh.hasMore ~= true then
+				return false
+			end
+			local total = #catalogItems()
+			if S.moreFor == total then
+				return false
+			end
+			S.moreFor = total
+			send({ action = "wallhaven_more" })
+			return true
+		end,
 	}
 end
 
