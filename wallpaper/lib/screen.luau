@@ -570,6 +570,15 @@ end
 
 -- ── contexto para las vistas ───────────────────────────────────────────
 
+-- Separación del carrusel (0..100) con el override local del slider.
+local function spacingValue(): number
+	local value = tonumber(S.localSpacing) or tonumber(tbl(tbl(storeTable()).view).spacing)
+	if value == nil then
+		return 15
+	end
+	return math.max(0, math.min(100, value))
+end
+
 -- Sólo lo que una vista necesita. Las vistas no tocan `noctalia` ni el store
 -- directamente: piden por acá y así el spec puede mover el mundo desde TEST.
 local function context(): any
@@ -620,13 +629,7 @@ local function context(): any
 		columns = function(): number
 			return math.max(2, math.min(8, math.floor(tonumber(S.localColumns) or tonumber(tbl(tbl(storeTable()).view).columns) or 4)))
 		end,
-		spacing = function(): number
-			local value = tonumber(S.localSpacing) or tonumber(tbl(tbl(storeTable()).view).spacing)
-			if value == nil then
-				return 15
-			end
-			return math.max(0, math.min(100, value))
-		end,
+		spacing = spacingValue,
 		-- Selección y foco
 		focused = focusedIndex,
 		focusTo = focusTo,
@@ -1184,7 +1187,11 @@ function M.frameTick(delta: any): ()
 		S.focusT = math.min(1, S.focusT + step / FOCUS_MS)
 		local eased = 1 - (1 - S.focusT) ^ 3
 		S.focus = S.focusFrom + (S.focusTo - S.focusFrom) * eased
-		local firm = carousel.signature(context(), S.focus)
+		-- Contexto liviano para la firma: no filtra el catálogo ni arma helpers
+		-- por frame. Con 1200 resultados de Wallhaven, `context()` a 60 fps se
+		-- notaba en el render.
+		local light = { S = S, width = S.width, size = size, layoutFor = layoutFor, spacing = spacingValue }
+		local firm = carousel.signature(light, S.focus)
 		if S.focusT >= 1 or firm ~= S.lastFirm then
 			S.lastFirm = firm
 			render()
