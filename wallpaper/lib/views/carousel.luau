@@ -271,15 +271,19 @@ function M.body(ctx: any): any
 
 	local focused = math.max(0, math.min(math.floor(ctx.S.focusTo + 0.5), total - 1))
 	local progress_on = ctx.layoutFor("carousel").progress ~= false
+	-- La barra sólo en el flotante; en compacto queda el contador N/total.
+	local show_bar = progress_on and ctx.mode ~= "compact"
 	local kids: { any } = { row }
 	local footer: { any } = {}
 	if progress_on then
-		footer[#footer + 1] = ui.progress({
-			progress = if total <= 1 then 0 else focused / math.max(1, total - 1),
-			height = 2,
-			radius = 1,
-			width = ctx.width - 2 * ctx.size.PAD_H - ctx.size.CROP,
-		})
+		if show_bar then
+			footer[#footer + 1] = ui.progress({
+				progress = if total <= 1 then 0 else focused / math.max(1, total - 1),
+				height = 2,
+				radius = 1,
+				width = ctx.width - 2 * ctx.size.PAD_H - ctx.size.CROP,
+			})
+		end
 		footer[#footer + 1] = ui.label({
 			text = tostring(focused + 1) .. "/" .. tostring(total),
 			fontSize = ctx.tokens.font.micro,
