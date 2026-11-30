@@ -1,0 +1,140 @@
+-- Spec de playback: camino de imagen/Wallhaven (orden stop → setWallpaper) y
+-- traducción de `we status`. Sin procesos ni sesión gráfica: stubs de cli/host.
+local total = 0
+local fallos = 0
+
+local function ok(cond, nombre, detalle)
+	total = total + 1
+	if cond then
+		return
+	end
+	fallos = fallos + 1
+	print(string.format("  FALLO %s %s", nombre, detalle or ""))
+end
+
+local function eq(a, b, nombre)
+	ok(a == b, nombre, "esperado=" .. tostring(b) .. " obtenido=" .. tostring(a))
+end
+
+-- ── stubs del host y del CLI ─────────────────────────────────────────────
+local orden = {}
+local archivos = {}
+
+noctalia = {
+	setWallpaper = function(out, path)
+		orden[#orden + 1] = "set " .. tostring(out) .. " " .. tostring(path)
+	end,
+	setWallpaperEnabled = function() end,
+	runAsync = function(cmd, cb)
+		orden[#orden + 1] = "async"
+		if cb then
+			cb({ exitCode = 0, stdout = "", stderr = "" })
+		end
+	end,
+	fileExists = function(path)
+		return archivos[path] == true
+	end,
+	download = function(url, dest, cb)
+		orden[#orden + 1] = "download"
+		archivos[dest] = true
+		cb(true)
+	end,
+}
+
+cli.stop = function(outputs, cb)
+	orden[#orden + 1] = "stop " .. tostring(outputs)
+	if cb then
+		cb({ ok = true }, nil)
+	end
+end
+
+cli.apply = function(req, cb)
+	orden[#orden + 1] = "apply " .. tostring(req.kind) .. " " .. tostring(req.output)
+	cb({ ok = true }, nil)
+end
+
+-- ── F3a-01: imagen detiene el motor antes de pintar ──────────────────────
+orden = {}
+local ok_img, err_img = nil, nil
+playback.apply({
+	item = { id = "/pics/a.png", file = "/pics/a.png", type = "image" },
+	output = "eDP-1",
+}, function(ok, err)
+	ok_img = ok
+	err_img = err
+end)
+eq(ok_img, true, "imagen aplica")
+eq(err_img, nil, "imagen sin error")
+eq(orden[1], "stop eDP-1", "imagen detiene la salida antes de pintar")
+eq(orden[2], "set eDP-1 /pics/a.png", "imagen pinta después del stop")
+
+-- Wallhaven: la descarga va primero y el stop justo antes del set.
+orden = {}
+archivos = {}
+playback.apply({
+	item = { id = "w1", type = "wallhaven", full = "https://w/1.jpg" },
+	output = "HDMI-A-1",
+	images_dir = "/dl",
+}, function(ok)
+	ok_img = ok
+end)
+eq(ok_img, true, "wallhaven aplica")
+local i_stop, i_set = nil, nil
+for i, paso in ipairs(orden) do
+	if paso == "stop HDMI-A-1" and i_stop == nil then
+		i_stop = i
+	end
+	if paso == "set HDMI-A-1 /dl/w1.jpg" and i_set == nil then
+		i_set = i
+	end
+end
+ok(i_stop ~= nil and i_set ~= nil, "wallhaven detiene y pinta la salida")
+ok(i_stop < i_set, "wallhaven detiene antes de pintar")
+
+-- Wallhaven cacheado: ya está en disco, igual detiene antes de pintar.
+orden = {}
+archivos = { ["/dl/w2.png"] = true }
+playback.apply({
+	item = { id = "w2", type = "wallhaven", full = "https://w/2.png" },
+	output = "eDP-1",
+	images_dir = "/dl",
+}, function() end)
+eq(orden[1], "stop eDP-1", "wallhaven cacheado detiene primero")
+eq(orden[2], "set eDP-1 /dl/w2.png", "wallhaven cacheado usa el archivo local")
+
+-- El motor sigue su camino: sin stop (el CLI reemplaza el proceso).
+orden = {}
+playback.apply({
+	item = { id = "123", type = "scene" },
+	output = "eDP-1",
+	opts = { fps = 30 },
+}, function(ok)
+	ok_img = ok
+end)
+eq(orden[1], "apply engine eDP-1", "engine va al CLI sin stop previo")
+eq(ok_img, true, "engine aplica")
+
+-- Video local: también al CLI, con kind video.
+orden = {}
+playback.apply({
+	item = { id = "/vids/b.mp4", file = "/vids/b.mp4", type = "video" },
+	output = "eDP-1",
+}, function() end)
+eq(orden[1], "apply video eDP-1", "video local usa kind video")
+
+-- Errores de entrada: no tocan el host.
+orden = {}
+playback.apply({ item = { type = "wallhaven", id = "x" }, output = "eDP-1" }, function(ok, err)
+	eq(ok, false, "wallhaven sin url falla")
+	eq(err, "sin url de imagen", "wallhaven sin url reporta el motivo")
+end)
+playback.apply({ item = { type = "wallhaven", id = "x", full = "https://w/x.jpg" }, output = "eDP-1" }, function(ok, err)
+	eq(ok, false, "wallhaven sin carpeta falla")
+	eq(err, "sin carpeta de descargas", "wallhaven sin carpeta reporta el motivo")
+end)
+eq(#orden, 0, "los errores no tocan el host")
+
+print(string.format("  %d/%d checks OK", total - fallos, total))
+if fallos > 0 then
+	error(string.format("%d fallos", fallos))
+end

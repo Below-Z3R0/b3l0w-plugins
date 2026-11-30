@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Specs puros del plugin: store, panel_size, el puente al CLI y el design
-# system, sin sesión gráfica ni procesos.
+# Specs puros del plugin: store, panel_size, el puente al CLI, el design
+# system, las fuentes por CLI, el ciclo, la medición de GPU y el playback, sin
+# sesión gráfica ni procesos.
 #
 # `luau` no resuelve los `require` relativos desde un archivo temporal, así que
-# cada módulo puro se INLINA dentro de una función que devuelve su tabla (el
-# mismo truco que tests/run.sh usa para panel_size). Las dependencias también se
-# inlinan: `keys` como tabla, `engine` antes que `store`, `tokens`/`theme`/`prefs`
-# antes que `ui` y `layout`.
+# cada módulo puro se INLINA dentro de una función que devuelve su tabla. Las
+# dependencias también se inlinan y sus `require` se borran: el preludio las
+# declara como locales en el orden en que se necesitan.
 #
 #   ./tests/pure.sh                 # todos los casos
-#   ./tests/pure.sh store edge_cli  # los que se pidan
+#   ./tests/pure.sh store playback  # los que se pidan
 #
 # Los specs acumulan sus fallas y terminan con error: un caso rojo NO corta la
 # suite, se lista al final y el runner sale 1.
@@ -18,16 +18,13 @@ set -uo pipefail
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 trap 'rm -f "$raiz"/.pure-*.luau "$raiz"/.pure-*.err' EXIT
 
-# Inlina un módulo: borra los `require` (los resuelve el preludio) y degrada los
-# `export type`, que son ilegales dentro de una función.
+# Inlina un módulo: borra los `require` de los módulos que resuelve el preludio
+# y degrada los `export type`, que son ilegales dentro de una función. El
+# patrón no lleva puntos escapados: los nombres son fijos y así no hay dos
+# formas de escribir lo mismo.
 modulo() {
-	sed -e 's|^local keys = require("\./keys\.luau")|-- keys inline|' \
-		-e 's|^local engine = require("\./engine\.luau")|-- engine inline|' \
-		-e 's|^local tokens = require("\./tokens\.luau")|-- tokens inline|' \
-		-e 's|^local theme = require("\./theme\.luau")|-- theme inline|' \
-		-e 's|^local prefs = require("\./prefs\.luau")|-- prefs inline|' \
-		-e 's|^local gpuprobe = require("\./gpuprobe\.luau")|-- gpuprobe inline|' \
-		-e 's|^local cli = require("\.\./cli\.luau")|-- cli inline|' \
+	sed -E \
+		-e 's#^local (keys|engine|tokens|theme|prefs|gpuprobe|cli) = require\("[^"]+"\)#-- \1 inline#' \
 		-e 's|^export type |type |' \
 		"$1"
 }
@@ -64,9 +61,11 @@ preludio() {
 	printf 'local cli = (function()\n'
 	modulo "$raiz/lib/cli.luau"
 	printf '\nend)()\n'
-	# Medición de GPU y sus consumidores: `probe` requiere gpuprobe, así que va
-	# después. Las fuentes se apoyan en `cli`, que ya está arriba; los specs
-	# reemplazan `cli.we` por un stub síncrono.
+	# playback va después de cli: sus llamadas al host se stubbean en el spec.
+	printf 'local playback = (function()\n'
+	modulo "$raiz/lib/playback.luau"
+	printf '\nend)()\n'
+	# `probe` requiere gpuprobe, así que gpuprobe va antes.
 	printf 'local gpuprobe = (function()\n'
 	modulo "$raiz/lib/gpuprobe.luau"
 	printf '\nend)()\n'
@@ -76,6 +75,8 @@ preludio() {
 	printf 'local probe = (function()\n'
 	modulo "$raiz/lib/probe.luau"
 	printf '\nend)()\n'
+	# Las fuentes se apoyan en `cli`, que ya está arriba; los specs reemplazan
+	# `cli.we`/`cli.wallhaven` por stubs síncronos.
 	printf 'local sources_engine = (function()\n'
 	modulo "$raiz/lib/sources/engine.luau"
 	printf '\nend)()\n'
@@ -107,7 +108,7 @@ correr() {
 
 casos=("$@")
 if [ ${#casos[@]} -eq 0 ]; then
-	casos=(store panel_size cli ui tema prefs sources cycle probe edge_store edge_panel_size edge_cli edge_ui edge_theme edge_prefs)
+	casos=(store panel_size cli ui tema prefs sources cycle probe playback edge_store edge_panel_size edge_cli edge_ui edge_theme edge_prefs)
 fi
 
 fallos=()
@@ -123,6 +124,7 @@ for caso in "${casos[@]}"; do
 		sources) correr sources sources_spec.luau || estado=$? ;;
 		cycle) correr cycle cycle_spec.luau || estado=$? ;;
 		probe) correr probe probe_spec.luau || estado=$? ;;
+		playback) correr playback playback_spec.luau || estado=$? ;;
 		edge_store) correr edge_store edge_store.luau || estado=$? ;;
 		edge_panel_size) correr edge_panel_size edge_panel_size.luau || estado=$? ;;
 		edge_cli) correr edge_cli edge_cli.luau || estado=$? ;;
@@ -130,7 +132,7 @@ for caso in "${casos[@]}"; do
 		edge_theme) correr edge_theme edge_theme.luau || estado=$? ;;
 		edge_prefs) correr edge_prefs edge_prefs.luau || estado=$? ;;
 		*)
-			echo "caso desconocido: $caso (store|panel_size|cli|ui|tema|prefs|edge_*)"
+			echo "caso desconocido: $caso (store|panel_size|cli|ui|tema|prefs|sources|cycle|probe|playback|edge_*)"
 			exit 2
 			;;
 	esac

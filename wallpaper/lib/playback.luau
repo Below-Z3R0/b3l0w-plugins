@@ -129,10 +129,26 @@ function M.palette(output: string, item: any, enabled: boolean): ()
 	noctalia.setWallpaperEnabled(output, false)
 end
 
--- Una imagen local no corre ningún motor: el host la pinta directo.
+-- Un solo wallpaper por salida: antes de pintar una imagen se bajan los
+-- procesos de esa salida (motor o mpvpaper). Sin esto quedan dos fondos
+-- compitiendo por la GPU y la imagen queda tapada por el motor.
+local function stop_streams(output: string, cb: () -> ()): ()
+	if type(output) ~= "string" or output == "" then
+		cb()
+		return
+	end
+	cli.stop(output, function(_decoded: any, _err: string?)
+		cb()
+	end)
+end
+
+-- Una imagen local no corre ningún motor: se detiene lo que hubiera y el host
+-- la pinta directo.
 local function set_image(output: string, path: string, cb: ((ok: boolean, err: string?) -> ())): ()
-	M.repaint(output, path)
-	cb(true, nil)
+	stop_streams(output, function()
+		M.repaint(output, path)
+		cb(true, nil)
+	end)
 end
 
 -- Wallhaven: el host necesita una ruta local, así que se baja una vez y se
