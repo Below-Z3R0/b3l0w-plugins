@@ -9,7 +9,6 @@ local PAD_H = 16
 local GRID_PAD_H = 8
 local TILE_GAP = 4
 local PANEL_MAX_H = 920
-local WINDOW = 120
 local COLUMNS_MIN = 2
 local COLUMNS_MAX = 8
 
@@ -74,7 +73,7 @@ local function frame(ctx: any, item: any, width: number, height: number): any
 		justify = "center",
 		border = border,
 		borderWidth = borderWidth,
-		fill = if applied then ctx.theme.alpha("primary", 0.12) else "#00000000",
+		fill = if applied then ctx.theme.alpha("primary", 0.12) else ctx.theme.alpha("surface", 0),
 		tooltip = tooltip,
 	}, { preview })
 end
@@ -89,7 +88,7 @@ local function marks(ctx: any, item: any, applied: boolean, width: number): any
 	elseif ctx.isSelected(tostring(item.id)) then
 		row[#row + 1] = ui.glyph({ name = "check", size = ctx.tokens.icon.sm, color = ctx.theme.accent() })
 	end
-	local chars = math.max(8, math.floor((width - 16) / 6.2))
+	local chars = math.min(22, math.max(8, math.floor((width - 16) / 6.2)))
 	local title = ctx.itemTitle(item)
 	if utf8.len(title) and utf8.len(title) > chars then
 		local cut = utf8.offset(title, chars)
@@ -126,6 +125,12 @@ local function cell(ctx: any, item: any, width: number, height: number): any
 end
 
 -- Alto que ocupa el chrome sobre la grilla dentro del max_height del panel.
+-- Alto estimado de la ventana del flotante (alto fijo 820 menos chrome). En
+-- compacto manda `max_height`; en flotante el scroll reparte por flexGrow y
+-- este número sólo dimensiona cuántas filas se dibujan.
+local FLOAT_VIEW_H = 560
+local MAX_WINDOW = 300
+
 local function chrome(ctx: any): number
 	local total = 56
 	if ctx.activeSource() == "wallhaven" then
@@ -143,22 +148,54 @@ end
 
 function M.body(ctx: any): any
 	local items = ctx.items
-	local window = math.min(#items, ctx.S.gridWindow or WINDOW)
+	local total = #items
 	local columns, width = M.geometry(ctx)
 	local height = M.cardHeight(ctx, width)
+	local row_h = height + (if ctx.minimal() then 10 else 60)
+	local total_rows = math.ceil(total / columns)
+
+	-- Filas que entran en la ventana del panel, más dos de buffer. El tope de
+	-- 300 celdas por render se respeta bajando filas, no dejando de dibujar.
+	local view_h = if ctx.mode == "float" then FLOAT_VIEW_H else math.max(row_h, PANEL_MAX_H - chrome(ctx))
+	local visible_rows = math.ceil(view_h / row_h) + 2
+	local max_rows = math.max(1, math.floor(MAX_WINDOW / columns))
+	visible_rows = math.max(1, math.min(visible_rows, max_rows))
+
+	-- La ventana sale del offset de scroll. `revealPending` (teclado/nav) manda
+	-- sobre el offset para que el foco quede a la vista.
+	local focus_index = ctx.focused()
+	local reveal = ctx.S.revealPending == true
+	ctx.S.revealPending = false
+	local start_row = math.floor((tonumber(ctx.S.gridOffset) or 0) / row_h)
+	if reveal then
+		start_row = math.floor(focus_index / columns) - 1
+	end
+	start_row = math.max(0, math.min(start_row, math.max(0, total_rows - visible_rows)))
+	local end_row = math.min(total_rows, start_row + visible_rows)
+	ctx.S.gridStart = start_row
+	ctx.S.gridWindow = (end_row - start_row) * columns
+
 	local rows: { any } = {}
+	-- Huecos arriba y abajo: sin ellos el contenido mide sólo la ventana y el
+	-- host no tiene rango real de scroll.
+	if start_row > 0 then
+		rows[#rows + 1] = ui.box({ height = start_row * row_h })
+	end
 	local row: { any } = {}
-	for index = 1, window do
+	for index = start_row * columns + 1, math.min(total, end_row * columns) do
 		row[#row + 1] = cell(ctx, items[index], width, height)
-		if #row == columns or index == window then
+		if #row == columns then
 			rows[#rows + 1] = ui.row({ gap = TILE_GAP, align = "start" }, row)
 			row = {}
 		end
 	end
-	-- Media fila al final: sin esto la última fila queda pegada al borde.
-	rows[#rows + 1] = ui.box({ height = math.floor(height / 2) })
+	if #row > 0 then
+		rows[#rows + 1] = ui.row({ gap = TILE_GAP, align = "start" }, row)
+	end
+	if end_row < total_rows then
+		rows[#rows + 1] = ui.box({ height = (total_rows - end_row) * row_h })
+	end
 
-	local row_h = height + (if ctx.minimal() then 10 else 60)
 	local props: any = {
 		key = "grid-scroll",
 		gap = TILE_GAP,
@@ -168,21 +205,20 @@ function M.body(ctx: any): any
 	if ctx.mode == "float" then
 		props.flexGrow = 1
 	else
-		local available = PANEL_MAX_H - chrome(ctx)
-		local visible = math.max(1, math.floor(available / row_h))
-		props.height = math.min(#rows * row_h, visible * row_h)
+		props.height = math.min(PANEL_MAX_H - chrome(ctx), total_rows * row_h)
 	end
-	local focus_item = items[ctx.focused() + 1]
-	local reveal = ctx.S.revealPending
-	ctx.S.revealPending = false
+	local focus_item = items[focus_index + 1]
 	if reveal and focus_item then
 		props.revealKey = tostring(focus_item.id)
 	end
 	props.onScroll = function(offset: any, max_offset: any)
-		local pos = tonumber(offset) or 0
-		local limit = tonumber(max_offset) or 0
-		if window < #items and pos + 1200 >= limit then
-			ctx.S.gridWindow = window + WINDOW
+		local pos = math.max(0, tonumber(offset) or 0)
+		local limit = math.max(0, tonumber(max_offset) or 0)
+		ctx.S.gridOffset = math.min(pos, limit)
+		local next_start = math.floor(ctx.S.gridOffset / row_h)
+		next_start = math.max(0, math.min(next_start, math.max(0, total_rows - visible_rows)))
+		if next_start ~= ctx.S.gridStart then
+			ctx.S.gridStart = next_start
 			ctx.render()
 		end
 	end
