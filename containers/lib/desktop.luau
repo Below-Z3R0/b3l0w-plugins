@@ -950,7 +950,7 @@ local function resourceRow(tab: string, titulo: string, detalle: string, id: str
 	-- el driver/mountpoint fuera de la fila. La fila es de una sola línea.
 	local hijos: { any } = {
 		ui.label(layout.text(layout.ellipsis(titulo, 40), { fontSize = 13, fontWeight = "semibold" })),
-		ui.label(layout.text(layout.ellipsis(detalle, 60), { fontSize = 11, color = theme.dim(), flexGrow = 1 })),
+		celda(layout.ellipsis(detalle, 60), 420, { fontSize = 11, color = theme.dim() }),
 	}
 	-- Detalle: `docker volume inspect` / `network inspect`. El resultado se
 	-- publica en su propia clave y se muestra en una vista aparte.
