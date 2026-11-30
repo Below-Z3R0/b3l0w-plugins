@@ -29,10 +29,12 @@ caso="${1:-spec}"
 
 {
 	cat "$raiz/tests/host_stub.luau"
-	# El `luau` de los tests no resuelve requires relativos, así que la
-	# geometría se inlina como una función que devuelve su módulo.
+	# El `luau` de los tests no resuelve requires relativos, así que las
+	# dependencias puras se inlinan: `keys` como tabla y la geometría como una
+	# función que devuelve su módulo.
+	printf 'local keys = { id = "b3l0w/wallpaper", base_panel = "b3l0w/wallpaper:panel" }\n'
 	printf 'local panel_size = (function()\n'
-	cat "$raiz/lib/panel_size.luau"
+	sed 's|^local keys = require("\./keys\.luau")|-- keys inline|' "$raiz/lib/panel_size.luau"
 	printf '\nend)()\n'
 	modulo
 	cat "$raiz/tests/panel_entry_shim.luau"
