@@ -1,32 +1,9 @@
--- Entry del panel de b3l0w/wallpaper, escalón de 1300 px.
---
--- El host es dueño del tamaño: el manifest declara este panel con 1300 px y el
--- API de `panel` no tiene `setWidth` (`render`, `close`, `openContextMenu`,
--- `setWantsSecondTicks`, `setNeedsFrameTick` y nada más). Por eso cada
--- escalón de la escalera es un entry propio, y el ancho lo pasa este archivo:
--- el módulo calcula el layout con él.
---
--- `require` ejecuta el módulo en su propio ámbito, así que las funciones de
--- ciclo de vida definidas en `panel.luau` NO salen del módulo: este entry las
--- publica como GLOBALS.
+--!nonstrict
+-- Escalón de 1300 px de la escalera. El ancho lo fija el manifiesto; este
+-- entry sólo se lo pasa a la pantalla (el host no redimensiona un panel abierto).
+local screen = require("./lib/screen.luau")
 
-local app = require("./panel.luau")
-
-local ANCHO = 1300
-local ENTRY = "panel_w1300"
-
-function onOpen(context: any): ()
-	app.open(context, ANCHO, ENTRY)
-end
-
-function onClose(): ()
-	app.close()
-end
-
-function onKey(chord: any, pressed: any)
-	app.key(chord, pressed)
-end
-
-function onFrameTick(delta: any): ()
-	app.frameTick(delta)
-end
+function onOpen(context: any): () screen.open(context, "compact", 1300, "panel_w1300") end
+function onClose(): () screen.close() end
+function onKey(chord: any, pressed: any): () screen.key(chord, pressed) end
+function onFrameTick(delta: any): () screen.frameTick(delta) end
