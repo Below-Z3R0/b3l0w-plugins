@@ -246,12 +246,12 @@ local function wallhaven_card(ctx: any): any
 		end
 	end
 	local purity_values = { "100", "010", "001" }
-	local purity_labels = { "SFW", "Sketchy", "NSFW" }
+	local purity_labels = { ctx.tr("panel.wh_purity_sfw"), ctx.tr("panel.wh_purity_sketchy"), ctx.tr("panel.wh_purity_nsfw") }
 	local category_values = { "111", "100", "010", "001" }
 	local rows: { any } = {
 		form_row(ctx, ctx.tr("panel.wh_sorting"), ui.select({
 			options = {
-				"Top",
+				ctx.tr("panel.wh_sort_top"),
 				ctx.tr("panel.wh_sort_date"),
 				ctx.tr("panel.wh_sort_relevance"),
 				ctx.tr("panel.wh_sort_random"),
@@ -282,7 +282,7 @@ local function wallhaven_card(ctx: any): any
 			end,
 		})),
 		form_row(ctx, ctx.tr("panel.wh_categories"), ui.select({
-			options = { ctx.tr("panel.wh_any"), "General", "Anime", "People" },
+			options = { ctx.tr("panel.wh_any"), ctx.tr("panel.wh_cat_general"), ctx.tr("panel.wh_cat_anime"), ctx.tr("panel.wh_cat_people") },
 			selectedIndex = index_of(category_values, wh.categories),
 			controlSize = "sm",
 			width = 190,
@@ -510,7 +510,7 @@ local function settings_card(ctx: any): any
 	local store = ctx.store
 	local sorts = { "name", "date", "random" }
 	local sort_labels = { ctx.tr("settings.local_sort.name"), ctx.tr("settings.local_sort.date"), ctx.tr("settings.local_sort.random") }
-	local color = ctx.S.colorDraft or tostring(store.color or "#1e1e2e")
+	local color = ctx.S.colorDraft or tostring(store.color or ctx.theme.surface())
 	local rows: { any } = {
 		slider_row(ctx, ctx.tr("settings.grid_columns.label"), COLUMNS_MIN, COLUMNS_MAX, 1, ctx.columns(), function(picked)
 			ctx.setViewField("columns", picked)
@@ -545,7 +545,7 @@ local function settings_card(ctx: any): any
 			ui.input({
 				key = "color-hex",
 				value = color,
-				placeholder = "#1e1e2e",
+				placeholder = ctx.theme.surface(),
 				controlSize = "sm",
 				width = 110,
 				onChange = function(value: any)
@@ -795,6 +795,13 @@ function M.body(ctx: any): any
 		local props = if item then properties.card(ctx, item) else nil
 		if props then
 			sections[#sections + 1] = props
+		elseif item then
+			sections[#sections + 1] = ui.label({
+				text = ctx.tr("panel.no_properties"),
+				fontSize = ctx.tokens.font.body,
+				color = ctx.theme.muted(),
+				maxLines = 2,
+			})
 		end
 		local with_unset = type(id) == "string"
 		for _, group in ipairs(GROUPS) do

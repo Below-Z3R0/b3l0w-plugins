@@ -9,10 +9,25 @@ local M = {}
 local PAD_H = 16
 local CROP = 12
 local EDGE_W = 26
-local TITLE_MAX = 32
+-- El viejo cortaba a 22 codepoints: el Workshop tiene títulos largos y el host
+-- no recorta solo.
+local TITLE_MAX = 22
 
 local function clamp(value: number, lo: number, hi: number): number
 	return math.max(lo, math.min(hi, value))
+end
+
+-- Corte por codepoints: nunca parte un carácter multibyte.
+local function truncate(text: string, max: number): string
+	local length = utf8.len(text)
+	if not length or length <= max then
+		return text
+	end
+	local cut = utf8.offset(text, max)
+	if not cut then
+		return text
+	end
+	return string.sub(text, 1, cut - 1) .. "…"
 end
 
 -- Cuántos wallpapers se ven (3 o 5, siempre impar: el enfocado al centro).
@@ -132,14 +147,14 @@ local function frame(ctx: any, item: any, width: number, height: number, focused
 		justify = "center",
 		border = border,
 		borderWidth = borderWidth,
-		fill = if applied then ctx.theme.alpha("primary", 0.12) else "#00000000",
+		fill = if applied then ctx.theme.alpha("primary", 0.12) else ctx.theme.alpha("surface", 0),
 		tooltip = tooltip,
 		opacity = alpha or 1,
 		onClick = onClick,
 	}, { still(ctx, item, img_w, img_h) })
 end
 
-local function caption(ctx: any, item: any, applied: boolean): any
+local function caption(ctx: any, item: any, applied: boolean, width: number): any
 	local marks: { any } = {}
 	if ctx.isFavorite(tostring(item.id)) then
 		marks[#marks + 1] = ui.glyph({ name = "star-filled", size = ctx.tokens.icon.xs, color = ctx.theme.accent() })
@@ -150,10 +165,11 @@ local function caption(ctx: any, item: any, applied: boolean): any
 		marks[#marks + 1] = ui.glyph({ name = "check", size = ctx.tokens.icon.sm, color = ctx.theme.accent() })
 	end
 	marks[#marks + 1] = ui.label({
-		text = ctx.itemTitle(item),
+		text = truncate(ctx.itemTitle(item), TITLE_MAX),
 		fontSize = ctx.tokens.font.body,
 		color = if applied then ctx.theme.accent() else ctx.theme.text(),
 		maxLines = 1,
+		maxWidth = math.max(80, width),
 		flexGrow = 1,
 	})
 	return ui.row({ gap = ctx.tokens.space.xs, align = "center" }, marks)
@@ -280,7 +296,7 @@ function M.body(ctx: any): any
 	if not minimal then
 		local item = items[focused + 1]
 		if item then
-			kids[#kids + 1] = caption(ctx, item, ctx.current == item.id)
+			kids[#kids + 1] = caption(ctx, item, ctx.current == item.id, slot_w)
 		end
 	end
 	return ui.column({ gap = ctx.tokens.space.lg, align = "stretch" }, kids)

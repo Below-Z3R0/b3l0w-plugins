@@ -11,7 +11,7 @@ local MAX_VALUES = { 120, 600, 1200, 2400 }
 
 local function sorting_labels(ctx: any): { string }
 	return {
-		"Top",
+		ctx.tr("panel.wh_sort_top"),
 		ctx.tr("panel.wh_sort_date"),
 		ctx.tr("panel.wh_sort_relevance"),
 		ctx.tr("panel.wh_sort_random"),
@@ -105,23 +105,23 @@ local function chips_row(ctx: any): any
 	local page = math.max(1, tonumber(ctx.S.wh.page) or 1)
 	local last = math.max(1, tonumber(ctx.S.wh.lastPage) or 1)
 	local row: { any } = {
-		chip(ctx, "SFW", digit(purity, 1) == "1", function()
+		chip(ctx, ctx.tr("panel.wh_purity_sfw"), digit(purity, 1) == "1", function()
 			ctx.sendWallhaven({ purity = toggle_digit(purity, 1, "100") })
 		end),
-		chip(ctx, "Sketchy", digit(purity, 2) == "1", function()
+		chip(ctx, ctx.tr("panel.wh_purity_sketchy"), digit(purity, 2) == "1", function()
 			ctx.sendWallhaven({ purity = toggle_digit(purity, 2, "100") })
 		end),
-		chip(ctx, "NSFW", digit(purity, 3) == "1", function()
+		chip(ctx, ctx.tr("panel.wh_purity_nsfw"), digit(purity, 3) == "1", function()
 			ctx.sendWallhaven({ purity = toggle_digit(purity, 3, "100") })
 		end),
 		ui.label({ text = "·", fontSize = ctx.tokens.font.small, color = ctx.theme.muted() }),
-		chip(ctx, "General", digit(categories, 1) == "1", function()
+		chip(ctx, ctx.tr("panel.wh_cat_general"), digit(categories, 1) == "1", function()
 			ctx.sendWallhaven({ categories = toggle_digit(categories, 1, "111") })
 		end),
-		chip(ctx, "Anime", digit(categories, 2) == "1", function()
+		chip(ctx, ctx.tr("panel.wh_cat_anime"), digit(categories, 2) == "1", function()
 			ctx.sendWallhaven({ categories = toggle_digit(categories, 2, "111") })
 		end),
-		chip(ctx, "People", digit(categories, 3) == "1", function()
+		chip(ctx, ctx.tr("panel.wh_cat_people"), digit(categories, 3) == "1", function()
 			ctx.sendWallhaven({ categories = toggle_digit(categories, 3, "111") })
 		end),
 		ui.spacer(),
