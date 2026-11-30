@@ -139,9 +139,33 @@ local function copyOpts(source: engine.Opts?): engine.Opts
 	return out
 end
 
+-- Copia plana de una disposición: LayoutState sólo tiene escalares.
+local function copyLayout(layout: LayoutState?): LayoutState
+	local out: { [string]: any } = {}
+	if type(layout) == "table" then
+		for key, value in pairs(layout) do
+			out[key] = value
+		end
+	end
+	return out :: LayoutState
+end
+
+-- Copia de los filtros de Wallhaven (escalares: lo garantiza migrate).
+local function copyFilters(filters: { [string]: any }?): { [string]: any }?
+	if type(filters) ~= "table" then
+		return nil
+	end
+	local out: { [string]: any } = {}
+	for key, value in pairs(filters) do
+		out[key] = value
+	end
+	return out
+end
+
 -- Copia estructural explícita: el llamador puede mutar el resultado sin tocar
--- el original. `carousel`/`grid` y los filtros de Wallhaven quedan compartidos
--- (son tablas de sólo lectura para quien recibe el estado).
+-- el original. Las tablas anidadas también se copian (`view.carousel`,
+-- `view.grid` y los filtros de Wallhaven): compartirlas hacía que ajustar el
+-- `slots` de una copia corrompiera el estado ya publicado en el host.
 local function copyState(state: State): State
 	local properties: { [string]: { [string]: any } } = {}
 	for id, props in pairs(state.properties or {}) do
@@ -199,8 +223,9 @@ local function copyState(state: State): State
 		color = state.color,
 		favorites = favorites,
 		-- Los filtros de Wallhaven son parte del estado: sin esta copia,
-		-- marcar un favorito (que pasa por copyState) los borraba.
-		wallhaven_filters = state.wallhaven_filters,
+		-- marcar un favorito (que pasa por copyState) los borraba, y sin
+		-- copiarlos en profundidad, mutar la copia corrompía el original.
+		wallhaven_filters = copyFilters(state.wallhaven_filters),
 		wallhaven_max = state.wallhaven_max,
 		view = {
 			mode = state.view.mode,
@@ -208,8 +233,8 @@ local function copyState(state: State): State
 			spacing = state.view.spacing,
 			apply_on = state.view.apply_on ~= false,
 			view_label = state.view.view_label ~= false,
-			carousel = state.view.carousel,
-			grid = state.view.grid,
+			carousel = copyLayout(state.view.carousel),
+			grid = copyLayout(state.view.grid),
 		},
 	}
 end

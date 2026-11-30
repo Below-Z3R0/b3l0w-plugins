@@ -283,6 +283,30 @@ local defaults_next = store.replace_defaults(s0, { fps = 30, bogus = "x" })
 same(defaults_next.defaults, { fps = 30 }, "replace_defaults: valida contra engine")
 eq(next(s0.defaults), nil, "replace_defaults: no muta el original")
 
+-- ── copias (F2-01) ─────────────────────────────────────────────────────
+-- La copia no puede compartir tablas anidadas: mutar el resultado no puede
+-- tocar el estado original (es el que el host ya publicó en `wes_store`).
+
+local original = store.migrate({ view = { carousel = { slots = 5 } }, wallhaven_filters = { query = "cats" } })
+local copia = store.toggle_favorite(original, "w1")
+ok(copia ~= original, "copia: es otra tabla")
+
+copia.view.carousel.slots = 3
+eq(original.view.carousel.slots, 5, "copia: view.carousel no se comparte")
+eq(copia.view.carousel ~= original.view.carousel, true, "copia: view.carousel es otra tabla")
+
+copia.view.grid.slots = 3
+copia.view.grid.panel_w = 800
+eq(original.view.grid.slots, 5, "copia: view.grid no se comparte")
+eq(original.view.grid.panel_w, 0, "copia: view.grid.panel_w no se comparte")
+
+copia.wallhaven_filters.query = "dogs"
+eq(original.wallhaven_filters.query, "cats", "copia: wallhaven_filters no se comparte")
+
+-- Y el camino de vuelta: mutar el original tampoco cambia la copia ya hecha.
+original.view.carousel.slots = 5
+eq(copia.view.carousel.slots, 3, "copia: el original no pisa la copia")
+
 -- ── disco ──────────────────────────────────────────────────────────────
 
 eq(store.has_state("/data"), false, "has_state: sin archivo")
