@@ -778,9 +778,10 @@ local function video_options(): any
 	}
 end
 
--- Lanza un item en una salida. No toca `last` ni publica: lo usan tanto apply
--- como la medición de GPU, que no debe cambiar la elección del usuario.
-local function launch(item: any, output: string, opts: engine.Opts?): ()
+-- Lanza un item en una salida. No toca `last` ni publica: lo usan apply, el
+-- relanzamiento y la medición de GPU. `on_done(ok)` corre en el callback del
+-- CLI para que nadie marque "aplicado" antes del resultado (F3a-04).
+local function launch(item: any, output: string, opts: engine.Opts?, on_done: ((ok: boolean) -> ())?): ()
 	local req = {
 		item = item,
 		output = output,
@@ -795,10 +796,16 @@ local function launch(item: any, output: string, opts: engine.Opts?): ()
 			if item.type ~= "image" and item.type ~= "wallhaven" then
 				playback.palette(output, item, sync_colors())
 			end
+			if on_done then
+				on_done(true)
+			end
 			return
 		end
 		dbg("apply-failed", { id = item.id, output = output, err = err })
 		noctalia.notifyError(noctalia.tr("panel.apply_failed"), tostring(item.title or item.id))
+		if on_done then
+			on_done(false)
+		end
 	end)
 end
 
@@ -895,8 +902,12 @@ local function apply(id: string, output: string?, force: boolean?)
 		if output == "*" then
 			local opts = options_for(id)
 			for _, entry in ipairs(noctalia.outputs()) do
-				launch(item, entry.name, opts)
-				mark_applied(item, entry.name, opts.fps)
+				local target = entry.name
+				launch(item, target, opts, function(ok: boolean)
+					if ok then
+						mark_applied(item, target, opts.fps)
+					end
+				end)
 			end
 			S.status.output = "*"
 			publish_status()
@@ -909,8 +920,12 @@ local function apply(id: string, output: string?, force: boolean?)
 			return
 		end
 
-		launch(item, target, options_for(id))
-		mark_applied(item, target, options_for(id).fps)
+		local opts = options_for(id)
+		launch(item, target, opts, function(ok: boolean)
+			if ok then
+				mark_applied(item, target, opts.fps)
+			end
+		end)
 	end)
 end
 
@@ -1015,14 +1030,26 @@ local function probe_start(id: string)
 		S.probe.restore[output] = previous.id
 	end
 
-	launch(item, output, options_for(id))
-	mark_running(item, output, options_for(id).fps)
+	local opts = options_for(id)
 	S.probe.id = id
 	S.probe.output = output
 	S.probe.startedAt = now()
 	S.probe.prev = gpuprobe.read()
 	S.probe.phase = "warmup"
-	publish_status()
+	launch(item, output, opts, function(ok: boolean)
+		if not ok then
+			-- No se mide lo que no arrancó: la fase vuelve a idle para que la
+			-- cola siga con el próximo item.
+			S.probe.id = nil
+			S.probe.output = nil
+			S.probe.prev = nil
+			S.probe.phase = "idle"
+			publish_status()
+			return
+		end
+		mark_running(item, output, opts.fps)
+		publish_status()
+	end)
 end
 
 local function probe_tick()
@@ -1672,14 +1699,22 @@ ensure_catalog(false)
 publish_store()
 publish_status()
 
--- Restaura lo que estaba sonando antes de una recarga del shell.
+-- Restaura lo que estaba sonando antes de una recarga del shell. Se marca
+-- recién cuando el CLI confirma: si falla, `last` sigue siendo el intento y no
+-- hay estado "aplicado" fantasma (F3a-04).
 local last = S.state.last
 if type(last) == "table" and type(last.id) == "string" and type(last.output) == "string" then
-	resolve_item(last.id, function(item: any?)
+	local target = last.output
+	local lastId = last.id
+	resolve_item(lastId, function(item: any?)
 		if item then
-			launch(item, last.output :: string, options_for(last.id :: string))
-			mark_running(item, last.output :: string, options_for(last.id :: string).fps)
-			publish_status()
+			local opts = options_for(lastId)
+			launch(item, target, opts, function(ok: boolean)
+				if ok then
+					mark_running(item, target, opts.fps)
+					publish_status()
+				end
+			end)
 		end
 	end)
 end
