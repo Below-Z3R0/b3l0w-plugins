@@ -750,9 +750,9 @@ local function detailView(): any
 			table.insert(filas, meter(T("panel.detail.cpu"), tonumber(stats.cpuPct) or 0, ""))
 			table.insert(filas, meter(T("panel.detail.memory"), tonumber(stats.memPct) or 0, tostring(stats.memUsage or "")))
 			table.insert(filas, ui.row({ gap = 16, align = "center" }, {
-				ui.label({ text = "net " .. tostring(stats.netIo or "-"), fontSize = 11, color = theme.dim() }),
-				ui.label({ text = "io " .. tostring(stats.blockIo or "-"), fontSize = 11, color = theme.dim() }),
-				ui.label({ text = "pids " .. tostring(stats.pids or 0), fontSize = 11, color = theme.dim() }),
+				ui.label({ text = T("desktop.detail.netio") .. " " .. tostring(stats.netIo or "-"), fontSize = 11, color = theme.dim() }),
+				ui.label({ text = T("desktop.detail.blockio") .. " " .. tostring(stats.blockIo or "-"), fontSize = 11, color = theme.dim() }),
+				ui.label({ text = T("desktop.detail.pids") .. " " .. tostring(stats.pids or 0), fontSize = 11, color = theme.dim() }),
 			}))
 		else
 			table.insert(filas, ui.label({ text = T("panel.detail.no_stats"), fontSize = 11, color = theme.dim() }))
