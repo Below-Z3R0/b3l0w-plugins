@@ -66,11 +66,31 @@ function M.entryFor(width: number): string
 	return keys.id .. ":panel_w" .. tostring(width)
 end
 
+-- Celda mínima: por debajo de esto la miniatura no se lee.
+M.CELL_MIN = 80
+
+-- Un conteo de celdas usable: entero positivo y finito. `slots` llega de la UI
+-- (`carouselSlots()`), así que puede venir 0, negativo o NaN; con esos valores
+-- la división de `maxCellIn` daría infinito o NaN.
+local function cellCount(slots: number): number?
+	if slots ~= slots or slots == math.huge or slots == -math.huge or slots < 1 then
+		return nil
+	end
+	return slots
+end
+
 -- La celda más ancha que entra en un panel de `width` px con `slots` celdas.
 function M.maxCellIn(width: number, slots: number, gap: number): number
+	local count = cellCount(slots)
+	if count == nil then
+		-- Sin celdas no hay reparto: un ancho infinito no es un ancho.
+		return M.CELL_MIN
+	end
+	-- Un gap NaN contaminaría toda la cuenta; se trata como 0.
+	local step = if gap ~= gap then 0 else gap
 	local inner = width - 2 * M.PAD_H - M.CROP
-	local available = inner - 2 * M.EDGE_W - (slots - 1) * gap
-	return math.max(80, math.floor(available / slots))
+	local available = inner - 2 * M.EDGE_W - (count - 1) * step
+	return math.max(M.CELL_MIN, math.floor(available / count))
 end
 
 -- Tope del control de ancho de tarjeta: lo que entra en el panel más ancho.
