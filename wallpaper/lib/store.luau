@@ -85,7 +85,7 @@ export type State = {
 local STATE_FILE = "state.json"
 local VERSION = 1
 local DEFAULT_MINUTES = 15
-local DEFAULT_COLUMNS = 4
+local DEFAULT_COLUMNS = 0
 local DEFAULT_SPACING = 15
 local MAX_MINUTES = 1440
 local MIN_WALLHAVEN_MAX = 24
@@ -125,6 +125,16 @@ local function clampInt(value: number?, fallback: number, lo: number, hi: number
 		return hi
 	end
 	return n
+end
+
+-- Columnas de la grilla: 0 es "automático" (el ancho real manda); cualquier
+-- valor explícito se recorta a 2..8. Un 1 o un negativo no es una grilla.
+local function cleanColumns(value: any): number
+	local n = asNumber(value)
+	if n == nil or math.floor(n) <= 0 then
+		return DEFAULT_COLUMNS
+	end
+	return clampInt(n, DEFAULT_COLUMNS, 2, 8)
 end
 
 -- ── copia ──────────────────────────────────────────────────────────────
@@ -461,7 +471,7 @@ function M.migrate(raw: any): State
 	out.view = {
 		spacing = clampInt(asNumber(view.spacing), DEFAULT_SPACING, 0, 100),
 		mode = (view.mode == "grid") and "grid" or "carousel",
-		columns = clampInt(asNumber(view.columns), DEFAULT_COLUMNS, 2, 8),
+		columns = cleanColumns(view.columns),
 		apply_on = view.apply_on ~= false,
 		view_label = view.view_label ~= false,
 		carousel = cleanLayout(view.carousel, true),

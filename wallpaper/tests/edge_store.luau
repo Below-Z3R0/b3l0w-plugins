@@ -205,7 +205,7 @@ check(
 
 local vp = store.migrate({ view = { mode = "grid" } })
 eq(vp.view.mode, "grid", "vista parcial: el modo elegido manda")
-eq(vp.view.columns, 4, "vista parcial: columnas por default")
+eq(vp.view.columns, 0, "vista parcial: columnas automáticas por default")
 eq(vp.view.spacing, 15, "vista parcial: separación por default")
 eq(vp.view.apply_on, true, "vista parcial: selector de salida visible")
 eq(vp.view.view_label, true, "vista parcial: etiqueta de vista visible")
@@ -222,7 +222,7 @@ eq(
 	false,
 	"carrusel: progress false se respeta"
 )
-eq(store.migrate({ view = { columns = 0 / 0 } }).view.columns, 4, "vista: columnas NaN al default")
+eq(store.migrate({ view = { columns = 0 / 0 } }).view.columns, 0, "vista: columnas NaN al default automático")
 eq(store.migrate({ view = { spacing = 1 / 0 } }).view.spacing, 15, "vista: spacing infinito al default")
 eq(store.migrate({ view = { carousel = "x" } }).view.carousel.slots, 3, "vista: carrusel no-tabla cae a defaults")
 eq(store.migrate({ view = { mode = "GRID" } }).view.mode, "carousel", "vista: modo con mayúsculas no es grid")

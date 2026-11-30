@@ -1119,7 +1119,9 @@ function M.key(chord: any, pressed: any): ()
 		return
 	end
 	if viewMode() == "grid" then
-		local columns = tonumber(tbl(tbl(storeTable()).view).columns) or 4
+		-- Las columnas del dibujo salen del ancho real, no del store: subir y
+		-- bajar tienen que recorrer la misma fila que se ve.
+		local columns = grid.columnsFor(S.width, tonumber(layoutFor("grid").w) or 0, grid.GAP)
 		if key == "up" or key == "k" then
 			focusTo(math.max(0, focused - columns))
 			return
