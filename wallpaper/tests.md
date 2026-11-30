@@ -5,6 +5,11 @@ Inventario de specs. `tests/run.sh` cubre la pantalla nueva (211 checks en `spec
 F3a (sources, cycle, probe) y las piezas del R3 (thumbs) con módulos inlinados y stubs del host,
 sin sesión gráfica ni procesos.
 
+El service y sus dominios en `lib/service/*` (thumbs y Wallhaven, con `deps` inyectadas) no
+tienen spec propio: necesitan el host completo. Su red se cubre con `luau-compile` sobre
+`service.luau` y los módulos, y su lógica pura ya vive —y se prueba— en `lib/sources/wallhaven.luau`
+(filtros, página de la API, merge, lote) y en `lib/thumbs.luau` (hash de ruta, comando, enganche).
+
 ## Cómo correr
 
 ```bash
@@ -12,9 +17,9 @@ cd wallpaper
 
 luau-compile tests/edge_*.luau     # sintaxis de los specs nuevos
 luau-compile tests/panel_edge_spec.luau
-./tests/pure.sh                    # 1441 checks (base + bordes + F3a + grilla + thumbs)
+./tests/pure.sh                    # 1708 checks (base + bordes + F3a + grilla + thumbs)
 ./tests/pure.sh store edge_cli     # un subconjunto
-./tests/run.sh                     # 195 checks de la pantalla (screen + views)
+./tests/run.sh                     # 211 checks de la pantalla (screen + views)
 ./tests/run.sh edge                # 242 checks de borde (tester F3b, verdes)
 ./tests/run.sh bench               # benchmark del render con 2400 items
 ```
