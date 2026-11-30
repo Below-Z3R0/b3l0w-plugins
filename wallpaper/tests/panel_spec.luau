@@ -447,9 +447,9 @@ check(boton(function(node)
 	return node.props.text == "panel.refresh"
 end) ~= nil, "vacío: acción de reintento")
 local vacio = buscar("column", function(node)
-	return node.props.height == 180
+	return node.props.height == tokens.layout.empty
 end)
-check(vacio ~= nil, "vacío: alto bajo (180, no 420)")
+check(vacio ~= nil, "vacío: alto bajo (token empty, no 420)")
 check(buscar("column", function(node)
 	return node.props.height == 420
 end) == nil, "vacío: ya no reserva 420 px")
@@ -513,6 +513,39 @@ walk(arbol, function(node)
 end)
 -- 2 de engine (fps, volume) + 3 de carrusel + 3 de grilla + 2 de ajustes.
 check(#sliders == 10, "opciones: 10 sliders exactos")
+
+-- El tope del ancho de tarjeta sale del panel ABIERTO, no del máximo del
+-- manifiesto: un slider que pide más de lo que entra vuelve a mentir.
+local car_w_slider = nil
+walk(arbol, function(node)
+	if car_w_slider ~= nil or node.__name ~= "row" then
+		return
+	end
+	local labeled = false
+	for _, child in ipairs(node.children or {}) do
+		if child.__name == "label" and child.props.text == "settings.layout.carousel_w" then
+			labeled = true
+		end
+	end
+	if labeled then
+		for _, child in ipairs(node.children or {}) do
+			if child.__name == "slider" then
+				car_w_slider = child
+			end
+		end
+	end
+end)
+check(car_w_slider ~= nil, "opciones: slider de ancho del carrusel localizable")
+if car_w_slider ~= nil then
+	local spacing_now = tonumber(TEST.store.view.spacing) or 0
+	check(car_w_slider.props.max == size.maxCellIn(1500, 5, spacing_now), "opciones: tope del slider = celda que entra en el panel abierto")
+	check(car_w_slider.props.max < size.maxCard(5, spacing_now), "opciones: el tope no se calcula sobre el panel máximo")
+	check(car_w_slider.props.width == tokens.layout.slider, "opciones: slider con el ancho del token")
+end
+local slots_select = buscar("select", function(node)
+	return node.props.key == "carousel-slots"
+end)
+check(slots_select ~= nil and slots_select.props.width == tokens.layout.select, "opciones: select de slots con el ancho del token")
 local fps_slider = nil
 walk(arbol, function(node)
 	if node.__name == "row" and fps_slider == nil then
