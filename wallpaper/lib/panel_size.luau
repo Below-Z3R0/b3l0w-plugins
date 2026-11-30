@@ -151,8 +151,9 @@ end
 -- Alto de tarjeta. `fixed` (h configurado por el usuario) manda SIEMPRE que sea
 -- un alto usable, acotado al rango del control (`CARD_MIN_H`..`CARD_MAX_H`: el
 -- store acepta h hasta 900, pero una tarjeta más alta que 420 no entra en el
--- panel). El recorte a `MINIMAL_AUTO_H` es sólo del alto automático (9:16 del
--- ancho), donde el panel encoge en vez de crecer al máximo del manifiesto.
+-- panel). El auto (9:16 del ancho) tiene el mismo rango: piso `CARD_MIN_H` y
+-- tope `CARD_MAX_H` (en minimal, además, el tope del auto `MINIMAL_AUTO_H`),
+-- así el alto que dibuja la vista siempre es representable por su slider.
 M.CARD_MIN_H = 40
 M.CARD_MAX_H = 420
 M.CARD_RATIO = 9 / 16
@@ -169,9 +170,9 @@ function M.cardHeight(width: number, fixed: number, minimal: boolean): number
 	end
 	local auto = math.max(M.CARD_MIN_H, math.floor(math.max(1, width) * M.CARD_RATIO))
 	if minimal then
-		return math.min(auto, M.MINIMAL_AUTO_H)
+		return math.min(auto, math.min(M.MINIMAL_AUTO_H, M.CARD_MAX_H))
 	end
-	return auto
+	return math.min(auto, M.CARD_MAX_H)
 end
 
 -- (ancho del panel, ancho de celda) para el carrusel:
