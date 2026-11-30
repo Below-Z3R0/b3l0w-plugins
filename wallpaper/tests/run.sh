@@ -1,57 +1,59 @@
 #!/usr/bin/env bash
-# Corre los tests del panel sin sesión gráfica.
+# Corre el spec de la pantalla sin sesión gráfica.
 #
-# El panel es un módulo (`panel.luau`, devuelve `M`) y cada entry del
-# manifiesto publica los hooks como globales. El test arma un solo script
-# concatenando
-#   tests/host_stub.luau + panel.luau (sin el require del motor)
-#   + tests/panel_entry_shim.luau + tests/panel_spec.luau
-# en un archivo temporal dentro del repo (los `require` son relativos).
+# `luau` no resuelve `require` relativos desde un archivo temporal, así que cada
+# módulo se INLINA dentro de una función que devuelve su tabla (el mismo truco
+# que tests/pure.sh). El orden importa: las dependencias van antes que sus
+# consumidores y las vistas antes que `screen`.
 #
-#   ./tests/run.sh          # spec
-#   ./tests/run.sh bench    # benchmark del render
+#   ./tests/run.sh
 set -euo pipefail
 
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 temporal="$raiz/.panel-spec.luau"
-trap 'rm -f "$temporal"' EXIT
+trap 'rm -f "$temporal" "$temporal.err"' EXIT
 
-# El módulo, sin el `return M` (rompería la concatenación) y con el motor
-# vacío: en el test sólo hacen falta to_argv/properties_argv.
+# Quita los `require` (los resuelve el preludio) y degrada los `export type`,
+# que son ilegales dentro de una función.
 modulo() {
-	sed -e 's|^local engine = require("\./lib/engine\.luau")|local engine = setmetatable({}, { __index = function() return function() return {} end end })|' \
-		-e 's|^local panel_size = require("\./lib/panel_size\.luau")|-- panel_size se inlina arriba|' \
-		-e 's|^return M$|-- return M (el runner concatena el módulo)|' \
-		"$raiz/panel.luau"
+	sed -E -e 's|^local [A-Za-z_][A-Za-z0-9_]* = require\("[^"]*"\)$|-- require inline|' \
+		-e 's|^export type |type |' \
+		"$1"
 }
 
-caso="${1:-spec}"
+inlina() {
+	local nombre="$1" archivo="$2"
+	printf 'local %s = (function()\n' "$nombre"
+	modulo "$archivo"
+	printf '\nend)()\n'
+}
 
 {
 	cat "$raiz/tests/host_stub.luau"
-	# El `luau` de los tests no resuelve requires relativos, así que las
-	# dependencias puras se inlinan: `keys` como tabla y la geometría como una
-	# función que devuelve su módulo.
-	printf 'local keys = { id = "b3l0w/wallpaper", base_panel = "b3l0w/wallpaper:panel" }\n'
-	printf 'local panel_size = (function()\n'
-	sed 's|^local keys = require("\./keys\.luau")|-- keys inline|' "$raiz/lib/panel_size.luau"
-	printf '\nend)()\n'
-	modulo
+	# Identidad y claves de estado: el service las publica con estos nombres.
+	printf 'local keys = { id = "b3l0w/wallpaper", base_panel = "b3l0w/wallpaper:panel", status = "wes_status", catalog = "wes_catalog", store = "wes_store", nav = "wes_nav", screen = "wes_screen", request = "wes_request", panel_entry = "panel_entry" }\n'
+	inlina tokens "$raiz/lib/tokens.luau"
+	inlina theme "$raiz/lib/theme.luau"
+	inlina prefs "$raiz/lib/prefs.luau"
+	inlina kit "$raiz/lib/ui.luau"
+	inlina size "$raiz/lib/panel_size.luau"
+	inlina engine "$raiz/lib/engine.luau"
+	inlina properties "$raiz/lib/views/properties.luau"
+	inlina carousel "$raiz/lib/views/carousel.luau"
+	inlina grid "$raiz/lib/views/grid.luau"
+	inlina wallhaven "$raiz/lib/views/wallhaven.luau"
+	inlina options "$raiz/lib/views/options.luau"
+	inlina page "$raiz/lib/layout.luau"
+	inlina screen "$raiz/lib/screen.luau"
 	cat "$raiz/tests/panel_entry_shim.luau"
-	if [ "$caso" = "bench" ]; then
-		cat "$raiz/tests/panel_bench.luau"
-	else
-		cat "$raiz/tests/panel_spec.luau"
-	fi
+	cat "$raiz/tests/panel_spec.luau"
 } >"$temporal"
 
 if ! luau-compile --binary "$temporal" >/dev/null 2>"$temporal.err"; then
 	echo "no compila:"
 	cat "$temporal.err"
-	rm -f "$temporal.err"
 	exit 1
 fi
-rm -f "$temporal.err"
 
-echo "── panel ($caso) ──"
+echo "── panel (screen) ──"
 luau "$temporal"
