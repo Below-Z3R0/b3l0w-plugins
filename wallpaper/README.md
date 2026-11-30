@@ -83,7 +83,8 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `widget.luau` | 207 | Bar widget: tooltip, texto según `show_label`, click/derecho/medio/rueda y resolución de entrada. |
 | `plugin.toml` | 363 | Manifest API 56: settings (incl. `engine_fps` 15..60), widget, 11 escalones + base + flotante, service. |
 | `translations/en.json`, `es.json` | 227 | i18n **plana** (`"panel.title": …`), 227 claves con paridad exacta y sin claves muertas. |
-| `lib/screen.luau` | 1464 | Modo/ancho, pestañas, header condicional en minimal, footer, ciclo, teclas, watchers, animación, `desired()`, vacío por fuente y `loadMore`. |
+| `lib/screen.luau` | 1051 | Estado, modo/ancho, pestañas, `context()`, `render`, footer, teclas, watchers, animación, `desired()` y `loadMore`; delega el cromo en `lib/screen/chrome.luau`. |
+| `lib/screen/chrome.luau` | 431 | Cromo (`M.fn(ctx)`): `outputRow`, `nowPlaying`, `iconButton`, `sourceSelect`, `searchInput`, `toolbar`, `headerActions`, `compactHeader`, `headerOptions`, `minutesControl`, `orderControl`, `cycleBar` y `emptyState`. |
 | `lib/views/carousel.luau` | 302 | Tira coverflow ajustada al ancho, geometría, firma de animación, celdas y caption. |
 | `lib/views/grid.luau` | 275 | Columnas automáticas por ancho, celdas que llenan la fila, scroll virtualizado, huecos, `revealKey` y disparo de lotes al final. |
 | `lib/views/wallhaven.luau` | 304 | Barra de filtros, chips, paginador (1/1 sin resultados), “Cargar más” y banner de la fuente activa. |
@@ -99,7 +100,7 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `tests/{sources,thumbs,engine}_spec.luau` | 309, 91, 87 | Puros: filtros y lotes de Wallhaven, miniaturas de video y defaults del motor (114, 21 y 31 checks). |
 | `tests/grid_spec.luau`, `tests/edge_grid.luau` | 153, 94 | Geometría pura de la grilla: columnas, celdas que llenan el ancho, cromo y tope del slider de `panel_size` (sin cuenta paralela) y anchos degenerados. |
 | `tests/panel_bench.luau` | 78 | Bench de 2400 items (grilla, grilla al final y Opciones); `./tests/run.sh bench`. |
-| `tests/run.sh` | 191 | Inlina los módulos, carga los 13 wrappers reales y corre spec, edge o bench. |
+| `tests/run.sh` | 192 | Inlina los módulos, carga los 13 wrappers reales y corre spec, edge o bench. |
 
 ## Decisiones
 
