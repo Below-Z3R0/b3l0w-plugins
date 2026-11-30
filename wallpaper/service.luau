@@ -812,9 +812,24 @@ end
 
 -- ── aplicar / detener ──────────────────────────────────────────────────────
 
+-- Opciones del motor: base del plugin (30 fps, sin interacción con el mouse),
+-- ajuste `engine_fps` del manifiesto, defaults del usuario y override del
+-- wallpaper, en ese orden. Los flags de pausa retirados no viajan nunca, ni
+-- siquiera desde un state.json viejo.
 local function options_for(id: string): engine.Opts
+	local base: engine.Opts = {
+		fps = engine.base_fps(setting("engine_fps", engine.FPS_DEFAULT)),
+		disable_mouse = true,
+	}
 	local overrides = S.state.overrides or {}
-	return engine.resolve(S.state.defaults or {}, overrides[id])
+	local opts = engine.resolve(base, S.state.defaults or {})
+	opts = engine.resolve(opts, overrides[id])
+	-- Un override roto no puede dejar al motor sin fps/mouse: se completa con
+	-- la base del plugin.
+	opts = engine.fill_base(opts)
+	opts.no_fullscreen_pause = nil
+	opts.fullscreen_pause_only_active = nil
+	return opts
 end
 
 -- Opciones de reproducción de video: el mismo conjunto que expone el plugin

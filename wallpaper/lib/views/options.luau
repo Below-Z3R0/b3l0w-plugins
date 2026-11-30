@@ -86,9 +86,11 @@ end
 -- ── engine ─────────────────────────────────────────────────────────────
 
 local GROUPS = {
-	{ key = "playback", fields = { "fps", "volume", "silent", "noautomute", "no_audio_processing" } },
+	{ key = "playback", fields = { "volume", "silent", "noautomute", "no_audio_processing" } },
 	{ key = "image", fields = { "scaling", "clamp", "layer" } },
-	{ key = "performance", fields = { "disable_particles", "disable_parallax" } },
+	-- El fps vive acá: es lo que más pesa en el iGPU y lo primero que se toca
+	-- cuando el motor calienta. El default sale de `engine_fps`.
+	{ key = "performance", fields = { "fps", "disable_particles", "disable_parallax" } },
 	{ key = "input", fields = { "disable_mouse" } },
 }
 
@@ -226,6 +228,16 @@ local function engine_card(ctx: any, group: any, base: any, with_unset: boolean)
 	end
 	if #rows == 0 then
 		return nil
+	end
+	if group.key == "performance" then
+		-- La base del manifiesto (`engine_fps`) no se edita acá, pero el usuario
+		-- tiene que saber de dónde sale el valor con el que arranca el motor.
+		rows[#rows + 1] = ui.label({
+			text = ctx.tr("settings.engine_fps.description"),
+			fontSize = ctx.tokens.font.micro,
+			color = ctx.theme.muted(),
+			maxLines = 2,
+		})
 	end
 	return section_card(ctx, ctx.tr("engine.section_" .. group.key), group.key, rows)
 end
