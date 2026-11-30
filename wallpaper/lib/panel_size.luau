@@ -168,7 +168,11 @@ function M.cardHeight(width: number, fixed: number, minimal: boolean): number
 	if fixed >= M.CARD_MIN_H then
 		return math.min(fixed, M.CARD_MAX_H)
 	end
-	local auto = math.max(M.CARD_MIN_H, math.floor(math.max(1, width) * M.CARD_RATIO))
+	-- Ancho no finito: NaN y -inf no describen una celda, así que se tratan
+	-- como 1 px y el piso CARD_MIN_H se encarga; +inf lo acota el tope del
+	-- control (420/140), que corre después.
+	local span = if width == width and width ~= -math.huge then width else 1
+	local auto = math.max(M.CARD_MIN_H, math.floor(math.max(1, span) * M.CARD_RATIO))
 	if minimal then
 		return math.min(auto, math.min(M.MINIMAL_AUTO_H, M.CARD_MAX_H))
 	end
