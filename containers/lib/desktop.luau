@@ -946,9 +946,13 @@ local function resourceRow(tab: string, titulo: string, detalle: string, id: str
 	-- Los hijos se arman en una tabla y se agregan con `table.insert`: un
 	-- `if ... else nil end` adentro de un literal de tabla no es válido en
 	-- Luau (rompe el conteo de posicionales).
+	-- Nombre y detalle en columna: un volumen anónimo tiene 64 hex de nombre y
+	-- con un label flexible empujaba el detalle fuera de la fila.
 	local hijos: { any } = {
-		ui.label(layout.text(titulo, { fontSize = 13, fontWeight = "semibold", flexGrow = 1 })),
-		ui.label(layout.text(detalle, { fontSize = 11, color = theme.dim() })),
+		ui.column({ gap = 2, flexGrow = 1, minWidth = 0, align = "start" }, {
+			ui.label(layout.text(layout.ellipsis(titulo, 46), { fontSize = 13, fontWeight = "semibold" })),
+			ui.label(layout.text(layout.ellipsis(detalle, 70), { fontSize = 11, color = theme.dim() })),
+		}),
 	}
 	-- Detalle: `docker volume inspect` / `network inspect`. El resultado se
 	-- publica en su propia clave y se muestra en una vista aparte.
