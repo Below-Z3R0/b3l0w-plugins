@@ -135,6 +135,25 @@ for _, gap in ipairs({ 0, 100 }) do
 	ok(size.fits(800, 5, gap, fit), "fitStrip: gap " .. gap .. " entra")
 end
 
+-- ── alto de tarjeta ────────────────────────────────────────────────────
+
+-- El `fixed` del usuario manda SIEMPRE, también en minimal: el recorte a 140
+-- es sólo del alto automático. Si esto se rompe, el slider de alto no hace nada.
+eq(size.CARD_MIN_H, 40, "alto: piso del control")
+eq(size.CARD_MAX_H, 420, "alto: tope del control")
+eq(size.CARD_RATIO, 9 / 16, "alto: relación 16:9")
+eq(size.MINIMAL_AUTO_H, 140, "alto: tope del auto en minimal")
+eq(size.cardHeight(268, 420, true), 420, "alto: fixed 420 manda en minimal")
+eq(size.cardHeight(268, 420, false), 420, "alto: fixed 420 manda en full")
+eq(size.cardHeight(268, 60, true), 60, "alto: fixed 60 se respeta en minimal")
+eq(size.cardHeight(268, 300, true), 300, "alto: fixed intermedio se respeta en minimal")
+eq(size.cardHeight(268, 40, true), 40, "alto: fixed en el piso se respeta")
+eq(size.cardHeight(268, 0, true), 140, "alto: auto minimal recortado a 140")
+eq(size.cardHeight(800, 0, true), 140, "alto: auto ancho en minimal también recorta")
+eq(size.cardHeight(268, 0, false), 150, "alto: auto full = 9:16 del ancho")
+eq(size.cardHeight(800, 0, false), 450, "alto: auto full escala con el ancho")
+eq(size.cardHeight(100, 39, true), 56, "alto: 39 no es fixed, cae al auto")
+
 -- ── grilla ─────────────────────────────────────────────────────────────
 
 eq(size.grid(0), 1500, "grid: automático usa el escalón base")

@@ -133,18 +133,26 @@ function M.maxCard(slots: number, gap: number): number
 	return M.maxCellIn(M.MAX_W, slots, gap)
 end
 
--- Tope de alto con tarjeta en minimal: el panel encoge en vez de crecer hasta
--- el máximo del manifiesto. `fixed` (h configurado) manda si es válido; si no,
--- el 9:16 del ancho, siempre recortado al tope.
-M.MINIMAL_CARD_MAX = 140
+-- Alto de tarjeta. `fixed` (h configurado por el usuario) manda SIEMPRE que sea
+-- un alto usable; el recorte a `MINIMAL_AUTO_H` es sólo del alto automático
+-- (9:16 del ancho), donde el panel encoge en vez de crecer al máximo del
+-- manifiesto. `CARD_MIN_H`/`CARD_MAX_H` son el rango del control de Opciones.
+M.CARD_MIN_H = 40
+M.CARD_MAX_H = 420
+M.CARD_RATIO = 9 / 16
+M.MINIMAL_AUTO_H = 140
+-- Piso de columnas de la grilla: lo usan la vista y el tope de su slider.
+M.COLUMNS_MIN = 2
 
 function M.cardHeight(width: number, fixed: number, minimal: boolean): number
-	local auto = math.floor(math.max(1, width) * 9 / 16)
-	local height = if fixed >= 40 then fixed else auto
-	if minimal then
-		return math.min(height, M.MINIMAL_CARD_MAX)
+	if fixed >= M.CARD_MIN_H then
+		return fixed
 	end
-	return height
+	local auto = math.floor(math.max(1, width) * M.CARD_RATIO)
+	if minimal then
+		return math.min(auto, M.MINIMAL_AUTO_H)
+	end
+	return auto
 end
 
 -- (ancho del panel, ancho de celda) para el carrusel:

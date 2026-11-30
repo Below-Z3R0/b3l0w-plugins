@@ -169,7 +169,7 @@ end) == nil, "minimal: footer sin el ancho redundante")
 local celda_min = buscar("column", function(node)
 	return node.props.key == "w1" and node.props.height ~= nil
 end)
-check(celda_min ~= nil and celda_min.props.height <= size.MINIMAL_CARD_MAX, "minimal: tarjeta con tope de alto")
+check(celda_min ~= nil and celda_min.props.height <= size.MINIMAL_AUTO_H, "minimal: tarjeta con tope de alto")
 local fuente_min = buscar("select", function(node)
 	return type(node.props.options) == "table" and #node.props.options == 4
 end)
