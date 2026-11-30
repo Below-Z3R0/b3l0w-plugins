@@ -8,7 +8,8 @@
 -- requests por `wes_request`.
 --
 -- Las vistas viven en `lib/views/*` y reciben un `ctx` (abajo): un contrato
--- chico para no repetir accesores en cinco archivos.
+-- chico para no repetir accesores en cinco archivos. El cromo (header,
+-- toolbar, ciclo, vacío) vive en `lib/screen/chrome.luau` y usa el mismo `ctx`.
 
 local keys = require("./keys.luau")
 local tokens = require("./tokens.luau")
@@ -21,6 +22,7 @@ local carousel = require("./views/carousel.luau")
 local grid = require("./views/grid.luau")
 local wallhaven = require("./views/wallhaven.luau")
 local options = require("./views/options.luau")
+local chrome = require("./screen/chrome.luau")
 
 local T = noctalia.tr
 
@@ -521,79 +523,6 @@ local function sendWallhaven(patch: any): ()
 	render()
 end
 
--- ── chrome compartido ──────────────────────────────────────────────────
-
--- Selector de salida: "*" aplica en cada monitor; el resto, sólo en uno.
-local function outputRow(): any
-	local names: { string } = { "*" }
-	for _, entry in ipairs(noctalia.outputs() or {}) do
-		names[#names + 1] = tostring(entry.name)
-	end
-	local index = 0
-	for position, name in ipairs(names) do
-		if name == (S.output or "*") then
-			index = position - 1
-		end
-	end
-	return ui.row({ align = "center", gap = tokens.space.sm }, {
-		ui.label({ text = tr("panel.apply_on"), fontSize = tokens.font.body, color = theme.muted(), maxLines = 1 }),
-		ui.select({
-			options = names,
-			selectedIndex = math.max(0, index),
-			controlSize = "sm",
-			width = 170,
-			onChange = function(value: any)
-				local picked = names[(tonumber(value) or 0) + 1]
-				if picked then
-					S.output = picked
-					render()
-				end
-			end,
-		}),
-	})
-end
-
--- Barra "reproduciendo ahora": sólo con ciclo activo, para no duplicar el Stop
--- del header cuando hay un wallpaper fijo.
-local function nowPlaying(ctx: any): any?
-	local status = ctx.status
-	local cycle = tbl(status.cycle)
-	if status.running ~= true or cycle.active ~= true then
-		return nil
-	end
-	local id = ctx.current
-	local item = findItem(ctx.items, id)
-	local title = if item then itemTitle(item) elseif type(status.title) == "string" then status.title else nil
-	if title == nil then
-		return nil
-	end
-	local row: { any } = {
-		ui.glyph({ name = "movie", size = tokens.icon.md, color = theme.accent() }),
-		ui.label({ text = title, fontSize = tokens.font.body, color = theme.text(), flexGrow = 1, maxLines = 1 }),
-		ui.label({ text = tostring(status.output or ""), fontSize = tokens.font.small, color = theme.muted(), maxLines = 1 }),
-	}
-	if item then
-		row[#row + 1] = ui.button({
-			glyph = "settings",
-			variant = "ghost",
-			controlSize = "sm",
-			tooltip = tr("panel.configure"),
-			onClick = function()
-				openOptions(item.id)
-			end,
-		})
-	end
-	return ui.row({
-		gap = tokens.space.sm,
-		align = "center",
-		padding = tokens.space.md,
-		radius = tokens.radius.md,
-		fill = theme.alpha("surface_container", 0.35),
-		border = theme.alpha("outline_variant", 0.30),
-		borderWidth = 1,
-	}, row)
-end
-
 -- ── contexto para las vistas ───────────────────────────────────────────
 
 -- Separación del carrusel (0..100) con el override local del slider.
@@ -680,9 +609,14 @@ local function context(): any
 		setView = setView,
 		setSource = setSource,
 		activeSource = activeSource,
-		outputRow = function(): any
-			return outputRow()
-		end,
+		-- Cromo: `lib/screen/chrome.luau` no toca el estado ni el store, así
+		-- que recibe los mismos accesores que una vista.
+		tbl = tbl,
+		resetGrid = resetGrid,
+		statusTable = statusTable,
+		catalogTable = catalogTable,
+		catalogItems = catalogItems,
+		currentId = currentId,
 		-- Wallhaven
 		syncWh = syncWh,
 		sendWallhaven = sendWallhaven,
@@ -708,353 +642,6 @@ local function context(): any
 	}
 end
 
--- ── header / footer ────────────────────────────────────────────────────
-
-local function iconButton(glyph: string, tooltip: string, onClick: () -> (), selected: boolean?): any
-	return ui.button({
-		glyph = glyph,
-		variant = "ghost",
-		controlSize = "sm",
-		tooltip = tooltip,
-		selected = selected == true,
-		onClick = onClick,
-	})
-end
-
-local SOURCES = { "engine", "images", "videos", "wallhaven" }
-local SOURCE_KEYS = { "panel.source_engine", "panel.source_images", "panel.source_videos", "panel.source_wallhaven" }
-
-local function sourceSelect(ctx: any): any
-	local labels: { string } = {}
-	local selected = 0
-	local current = activeSource()
-	for index, value in ipairs(SOURCES) do
-		labels[index] = tr(SOURCE_KEYS[index])
-		if value == current then
-			selected = index - 1
-		end
-	end
-	return ui.select({
-		options = labels,
-		selectedIndex = selected,
-		controlSize = "sm",
-		width = 168,
-		onChange = function(value: any)
-			local index = tonumber(value)
-			local target = index and SOURCES[index + 1]
-			if target and target ~= activeSource() then
-				ctx.setSource(target)
-			end
-		end,
-	})
-end
-
-local function searchInput(ctx: any): any?
-	local source = activeSource()
-	if source == "wallhaven" then
-		return ui.input({
-			key = "search-input",
-			value = S.whQuery ~= "" and S.whQuery or S.wh.query,
-			placeholder = tr("panel.search"),
-			controlSize = "sm",
-			width = 320,
-			onChange = function(value: any)
-				S.whQuery = tostring(value or "")
-				S.searchDirty = true
-			end,
-			onSubmit = function(value: any)
-				S.whQuery = tostring(value or "")
-				S.searchDirty = false
-				ctx.sendWallhaven({ query = S.whQuery })
-			end,
-		})
-	end
-	if viewMode() == "grid" then
-		return ui.input({
-			key = "search-input",
-			value = S.search,
-			placeholder = tr("panel.search"),
-			controlSize = "sm",
-			width = 320,
-			onChange = function(value: any)
-				S.search = tostring(value or "")
-				S.searchDirty = true
-				S.focus, S.focusFrom, S.focusTo, S.focusT = 0, 0, 0, 1
-				resetGrid()
-				ctx.render()
-			end,
-			onSubmit = function(value: any)
-				S.search = tostring(value or "")
-				ctx.focusTo(0)
-			end,
-		})
-	end
-	return nil
-end
-
-local function toolbar(ctx: any): any
-	local left: { any } = { sourceSelect(ctx) }
-	local text = tr("panel.toggle_view")
-	local mode = viewMode()
-	left[#left + 1] = ui.button({
-		glyph = if mode == "carousel" then "layout-grid" else "layout-list",
-		text = if viewFlag("view_label") then tr(if mode == "carousel" then "panel.view_carousel" else "panel.view_grid") else nil,
-		variant = "ghost",
-		controlSize = "sm",
-		tooltip = text,
-		onClick = function()
-			setView(if mode == "carousel" then "grid" else "carousel")
-		end,
-	})
-	local input = searchInput(ctx)
-	if input then
-		table.insert(left, input)
-	end
-	if activeSource() == "wallhaven" then
-		left[#left + 1] = iconButton("search", tr("panel.search_go"), function()
-			ctx.sendWallhaven({ query = S.whQuery ~= "" and S.whQuery or S.wh.query })
-		end)
-	end
-	if viewFlag("apply_on") and not (layoutFor(mode).layout == "minimal") then
-		left[#left + 1] = ctx.outputRow()
-	end
-	return ui.row({ gap = tokens.space.sm, align = "center" }, left)
-end
-
-local function headerActions(ctx: any): { any }
-	local list: { any } = {
-		iconButton("refresh", tr("panel.refresh"), refresh),
-		iconButton("star", tr("panel.only_favorites"), function()
-			S.onlyFav = not S.onlyFav
-			S.focus, S.focusFrom, S.focusTo, S.focusT = 0, 0, 0, 1
-			resetGrid()
-			render()
-		end, S.onlyFav),
-		iconButton("checks", tr("panel.select_multiple_tooltip"), function()
-			S.selecting = not S.selecting
-			render()
-		end, S.selecting),
-	}
-	if activeSource() == "engine" then
-		list[#list + 1] = iconButton("gauge", tr("panel.diagnostics"), function()
-			openOptions("gpu")
-		end)
-	end
-	local applied_id = currentId()
-	if applied_id then
-		list[#list + 1] = iconButton(if isFavorite(applied_id) then "star-filled" else "star", tr("panel.favorite"), function()
-			send({ action = "favorite", id = applied_id })
-		end, isFavorite(applied_id))
-	end
-	list[#list + 1] = iconButton("settings", tr("panel.settings"), function()
-		openOptions(nil)
-	end)
-	local status = statusTable()
-	local running = status.running == true
-	local paused = status.paused == true
-	if running then
-		list[#list + 1] = ui.button({
-			glyph = if paused then "player-play" else "player-pause",
-			text = tr(if paused then "panel.resume" else "panel.pause"),
-			variant = "ghost",
-			controlSize = "sm",
-			onClick = function()
-				send({ action = if paused then "resume" else "pause" })
-			end,
-		})
-		list[#list + 1] = ui.button({
-			glyph = "player-stop",
-			text = tr("panel.stop"),
-			variant = "ghost",
-			controlSize = "sm",
-			tooltip = tr("panel.stop_tooltip"),
-			onClick = function()
-				send({ action = "stop" })
-			end,
-		})
-	end
-	return list
-end
-
--- Minimal sin `show_header`: una sola fila con la fuente, el toolbar y los
--- iconos. Sin título ni subtítulo — eso es lo que hace que el panel sea chico.
-local function compactHeader(ctx: any): any
-	return ui.row({ gap = tokens.space.sm, align = "center", justify = "space_between" }, {
-		toolbar(ctx),
-		ui.row({ gap = tokens.space.xs, align = "center" }, headerActions(ctx)),
-	})
-end
-
-local function headerOptions(ctx: any): any
-	local item = findItem(catalogItems(), S.optionsId)
-	local title = if S.optionsId == "gpu" then tr("gpu.title") elseif item then tr("panel.configure") else tr("panel.defaults")
-	local list: { any } = {
-		ui.button({
-			glyph = "arrow-left",
-			variant = "ghost",
-			controlSize = "sm",
-			tooltip = tr("panel.back"),
-			onClick = closeOptions,
-		}),
-	}
-	list[#list + 1] = ui.label({
-		text = title,
-		fontSize = tokens.font.title,
-		fontWeight = "bold",
-		color = theme.text(),
-		flexGrow = 1,
-		maxLines = 1,
-	})
-	list[#list + 1] = ui.button({
-		glyph = "check",
-		text = tr("engine.apply"),
-		variant = "primary",
-		controlSize = "sm",
-		onClick = function()
-			options.apply(ctx)
-		end,
-	})
-	list[#list + 1] = ui.button({
-		glyph = "restore",
-		text = tr("engine.reset"),
-		variant = "ghost",
-		controlSize = "sm",
-		onClick = function()
-			S.draft = {}
-			S.cleared = {}
-			render()
-		end,
-	})
-	if type(S.optionsId) == "string" and S.optionsId ~= "gpu" then
-		list[#list + 1] = ui.button({
-			glyph = "trash",
-			text = tr("engine.clear_overrides"),
-			variant = "ghost",
-			controlSize = "sm",
-			onClick = function()
-				S.draft = {}
-				S.cleared = {}
-				local payload: any = { action = "set_options", engine = {}, clear_overrides = true, id = S.optionsId }
-				send(payload)
-				render()
-			end,
-		})
-	end
-	local close = kit.closeAction(tr("screen.close"))
-	if close ~= nil then
-		list[#list + 1] = close
-	end
-	return ui.row({ gap = tokens.space.xs, align = "center" }, list)
-end
-
--- ── ciclo ──────────────────────────────────────────────────────────────
-
-local function minutesControl(): any
-	return ui.row({ align = "center", gap = tokens.space.sm }, {
-		ui.slider({
-			min = 1,
-			max = 120,
-			step = 1,
-			value = S.minutes,
-			width = 200,
-			onChange = function(value: any)
-				local picked = tonumber(value)
-				if picked then
-					S.minutes = math.max(1, math.min(120, math.floor(picked + 0.5)))
-				end
-			end,
-			onDragEnd = function()
-				render()
-			end,
-		}),
-		ui.label({ text = tostring(S.minutes) .. " " .. tr("panel.minutes"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = 60 }),
-	})
-end
-
-local function orderControl(): any
-	return ui.select({
-		options = { tr("panel.order_sequential"), tr("panel.order_random") },
-		selectedIndex = if S.order == "random" then 1 else 0,
-		controlSize = "sm",
-		onChange = function(index: any)
-			S.order = if (math.floor(tonumber(index) or 0) == 1) then "random" else "sequential"
-			render()
-		end,
-	})
-end
-
-local function cycleBar(ctx: any): any
-	local cycle = tbl(statusTable().cycle)
-	local running = cycle.active == true
-	local count = tonumber(cycle.count) or #S.selected
-	local summary = if running
-		then tr("panel.cycle_running", { count = tostring(count), minutes = tostring(S.minutes) })
-		else tr("panel.selected_count", { count = tostring(#S.selected) })
-	local body: { any } = {
-		ui.label({ text = summary, fontSize = tokens.font.body, color = theme.text(), flexGrow = 1, maxLines = 1 }),
-		ui.label({ text = tr("panel.every"), fontSize = tokens.font.body, color = theme.muted() }),
-		minutesControl(),
-		orderControl(),
-	}
-	body[#body + 1] = ui.button({
-		text = if running then tr("panel.cycle_stop") else tr("panel.cycle_start"),
-		glyph = if running then "player-stop" else "player-play",
-		variant = if running then "ghost" else "primary",
-		controlSize = "sm",
-		onClick = function()
-			if running then
-				send({ action = "cycle_stop" })
-				return
-			end
-			if #S.selected == 0 then
-				noctalia.notifyError(tr("panel.cycle_needs_selection"))
-				return
-			end
-			send({ action = "cycle_start", ids = S.selected, minutes = S.minutes, order = S.order })
-		end,
-	})
-	return ui.row({
-		gap = tokens.space.md,
-		align = "center",
-		padding = tokens.space.md,
-		radius = tokens.radius.md,
-		fill = theme.alpha("surface_container", 0.45),
-		border = if running then theme.alpha("primary", 0.55) else theme.alpha("outline_variant", 0.35),
-		borderWidth = 1,
-	}, body)
-end
-
--- Copia del vacío por fuente: "no hay fondos del workshop" no dice nada con
--- Wallhaven abierto, y "no hay resultados" no aplica a una carpeta local.
-local EMPTY_KEYS: { [string]: string } = {
-	engine = "panel.no_wallpapers",
-	wallhaven = "panel.no_wallhaven",
-	images = "panel.no_images",
-	videos = "panel.no_videos",
-}
-
-local function emptyState(): any
-	-- Sin catálogo legible (items no es tabla) el mensaje es de fallo, no de
-	-- "no hay nada". `loading`/`error` se resuelven ANTES de llegar acá.
-	local sin_catalogo = type(catalogTable().items) ~= "table"
-	local message = if sin_catalogo
-		then tr("panel.list_failed")
-		else tr(EMPTY_KEYS[activeSource()] or "panel.no_wallpapers")
-	-- 180 y no 420: el vacío no tiene por qué reservar el alto de una grilla
-	-- llena; el panel ya no crece al máximo cuando no hay nada que mostrar.
-	return ui.column({ align = "center", justify = "center", gap = tokens.space.md, height = tokens.layout.empty }, {
-		ui.glyph({ name = "photo", size = 28, color = theme.muted() }),
-		ui.label({ text = message, fontSize = tokens.font.label, color = theme.muted(), maxLines = 2, textAlign = "center" }),
-		ui.button({
-			glyph = "refresh",
-			text = tr("panel.refresh"),
-			variant = "outline",
-			controlSize = "sm",
-			onClick = refresh,
-		}),
-	})
-end
-
 -- ── render ─────────────────────────────────────────────────────────────
 
 render = function(): ()
@@ -1065,24 +652,24 @@ render = function(): ()
 	local children: { any } = {}
 
 	if S.tab == "options" then
-		children[#children + 1] = headerOptions(ctx)
+		children[#children + 1] = chrome.headerOptions(ctx)
 		children[#children + 1] = options.body(ctx)
 	else
 		local minimal = layoutFor(viewMode()).layout == "minimal"
 		-- En minimal el header completo es opcional (`show_header`, default
 		-- false); en full va siempre.
 		if not minimal or ctx.showHeader() then
-			children[#children + 1] = kit.header(tr("panel.title"), tr("panel.subtitle", { count = tostring(#ctx.items), width = tostring(S.width) }), headerActions(ctx))
-			children[#children + 1] = toolbar(ctx)
+			children[#children + 1] = kit.header(tr("panel.title"), tr("panel.subtitle", { count = tostring(#ctx.items), width = tostring(S.width) }), chrome.headerActions(ctx))
+			children[#children + 1] = chrome.toolbar(ctx)
 		else
-			children[#children + 1] = compactHeader(ctx)
+			children[#children + 1] = chrome.compactHeader(ctx)
 		end
 		if activeSource() == "wallhaven" then
 			children[#children + 1] = wallhaven.bar(ctx)
 		end
 		local cycle = tbl(statusTable().cycle)
 		if S.selecting or cycle.active == true then
-			children[#children + 1] = cycleBar(ctx)
+			children[#children + 1] = chrome.cycleBar(ctx)
 		end
 		if #ctx.items == 0 then
 			-- Cargando o con error, el mensaje de "no hay wallpapers" miente:
@@ -1097,7 +684,7 @@ render = function(): ()
 			elseif source_error ~= "" then
 				children[#children + 1] = kit.errorState(source_error)
 			else
-				children[#children + 1] = emptyState()
+				children[#children + 1] = chrome.emptyState(ctx)
 			end
 		elseif viewMode() == "grid" then
 			children[#children + 1] = grid.body(ctx)
@@ -1105,7 +692,7 @@ render = function(): ()
 			children[#children + 1] = carousel.body(ctx)
 		end
 		if not minimal then
-			children[#children + 1] = nowPlaying(ctx)
+			children[#children + 1] = chrome.nowPlaying(ctx)
 		end
 	end
 
