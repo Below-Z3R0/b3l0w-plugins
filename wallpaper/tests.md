@@ -5,6 +5,11 @@ Inventario de specs. `tests/run.sh` cubre la pantalla nueva (211 checks en `spec
 F3a (sources, cycle, probe) y las piezas del R3 (thumbs) con módulos inlinados y stubs del host,
 sin sesión gráfica ni procesos.
 
+El service y sus dominios en `lib/service/*` (thumbs y Wallhaven, con `deps` inyectadas) no
+tienen spec propio: necesitan el host completo. Su red se cubre con `luau-compile` sobre
+`service.luau` y los módulos, y su lógica pura ya vive —y se prueba— en `lib/sources/wallhaven.luau`
+(filtros, página de la API, merge, lote) y en `lib/thumbs.luau` (hash de ruta, comando, enganche).
+
 ## Cómo correr
 
 ```bash
