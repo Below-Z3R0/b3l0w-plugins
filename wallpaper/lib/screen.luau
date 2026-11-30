@@ -1040,7 +1040,7 @@ render = function(): ()
 		local minimal = layoutFor(viewMode()).layout == "minimal"
 		-- En minimal el header completo es opcional (`show_header`, default
 		-- false); en full va siempre.
-		if not minimal or config("show_header") == true then
+		if not minimal or ctx.showHeader() then
 			children[#children + 1] = kit.header(tr("panel.title"), tr("panel.subtitle", { count = tostring(#ctx.items), width = tostring(S.width) }), headerActions(ctx))
 			children[#children + 1] = toolbar(ctx)
 		else
