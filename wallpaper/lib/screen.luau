@@ -650,9 +650,15 @@ local function context(): any
 			render()
 		end,
 		columns = function(): number
-			return math.max(2, math.min(8, math.floor(tonumber(S.localColumns) or tonumber(tbl(tbl(storeTable()).view).columns) or 4)))
+			-- 0 = automático (el ancho real manda en `grid.geometry`); 2..8 es
+			-- un override explícito del usuario.
+			return math.max(0, math.min(8, math.floor(tonumber(S.localColumns) or tonumber(tbl(tbl(storeTable()).view).columns) or 0)))
 		end,
 		spacing = spacingValue,
+		-- `show_header` sólo importa en minimal: en full el header va siempre.
+		showHeader = function(): boolean
+			return config("show_header") == true
+		end,
 		-- Selección y foco
 		focused = focusedIndex,
 		focusTo = focusTo,
@@ -847,6 +853,15 @@ local function headerActions(ctx: any): { any }
 	return list
 end
 
+-- Minimal sin `show_header`: una sola fila con la fuente, el toolbar y los
+-- iconos. Sin título ni subtítulo — eso es lo que hace que el panel sea chico.
+local function compactHeader(ctx: any): any
+	return ui.row({ gap = tokens.space.sm, align = "center", justify = "space_between" }, {
+		toolbar(ctx),
+		ui.row({ gap = tokens.space.xs, align = "center" }, headerActions(ctx)),
+	})
+end
+
 local function headerOptions(ctx: any): any
 	local item = findItem(catalogItems(), S.optionsId)
 	local title = if S.optionsId == "gpu" then tr("gpu.title") elseif item then tr("panel.configure") else tr("panel.defaults")
@@ -991,7 +1006,9 @@ local function emptyState(): any
 	-- "no hay nada". `loading`/`error` se resuelven ANTES de llegar acá.
 	local sin_catalogo = type(catalogTable().items) ~= "table"
 	local message = if sin_catalogo then tr("panel.list_failed") else tr("panel.no_wallpapers")
-	return ui.column({ align = "center", justify = "center", gap = tokens.space.md, height = 420 }, {
+	-- 180 y no 420: el vacío no tiene por qué reservar el alto de una grilla
+	-- llena; el panel ya no crece al máximo cuando no hay nada que mostrar.
+	return ui.column({ align = "center", justify = "center", gap = tokens.space.md, height = 180 }, {
 		ui.glyph({ name = "photo", size = 28, color = theme.muted() }),
 		ui.label({ text = message, fontSize = tokens.font.label, color = theme.muted(), maxLines = 2, textAlign = "center" }),
 		ui.button({
@@ -1018,8 +1035,14 @@ render = function(): ()
 		children[#children + 1] = options.body(ctx)
 	else
 		local minimal = layoutFor(viewMode()).layout == "minimal"
-		children[#children + 1] = kit.header(tr("panel.title"), tr("panel.subtitle", { count = tostring(#ctx.items), width = tostring(S.width) }), headerActions(ctx))
-		children[#children + 1] = toolbar(ctx)
+		-- En minimal el header completo es opcional (`show_header`, default
+		-- false); en full va siempre.
+		if not minimal or config("show_header") == true then
+			children[#children + 1] = kit.header(tr("panel.title"), tr("panel.subtitle", { count = tostring(#ctx.items), width = tostring(S.width) }), headerActions(ctx))
+			children[#children + 1] = toolbar(ctx)
+		else
+			children[#children + 1] = compactHeader(ctx)
+		end
 		if activeSource() == "wallhaven" then
 			children[#children + 1] = wallhaven.bar(ctx)
 		end
@@ -1047,11 +1070,17 @@ render = function(): ()
 		end
 	end
 
-	children[#children + 1] = kit.footer(tr("screen.footer", {
-		count = tostring(#ctx.items),
-		width = tostring(S.width),
-		entry = tostring(S.entry),
-	}))
+	-- Footer: en minimal una sola línea con contador y entrada (sin ancho, que
+	-- en una tarjeta angosta no aporta y empuja el texto).
+	local minimal_footer = S.tab ~= "options" and layoutFor(viewMode()).layout == "minimal"
+	local footer_text = if minimal_footer
+		then tr("screen.footer_minimal", { count = tostring(#ctx.items), entry = tostring(S.entry) })
+		else tr("screen.footer", {
+			count = tostring(#ctx.items),
+			width = tostring(S.width),
+			entry = tostring(S.entry),
+		})
+	children[#children + 1] = kit.footer(footer_text)
 	panel.render(page.page({ flexGrow = 1 }, children))
 end
 

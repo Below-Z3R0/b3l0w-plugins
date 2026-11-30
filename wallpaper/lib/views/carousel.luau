@@ -63,10 +63,7 @@ end
 
 function M.slotHeight(ctx: any, width: number): number
 	local fixed = tonumber(ctx.layoutFor("carousel").h) or 0
-	if fixed >= 40 then
-		return fixed
-	end
-	return math.floor(width * 9 / 16)
+	return ctx.size.cardHeight(width, fixed, ctx.minimal())
 end
 
 -- Coverflow: caída de tamaño por distancia. `spacing` 0 = todas parecidas,
