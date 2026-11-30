@@ -28,6 +28,9 @@ El script vive fuera del repo (scratch) y hace:
    `Right`/`Left`/`Next`/`Prior`, `update()` e IPC inválido; cierra y confirma
    que los watchers no renderizan.
 7. **Entry `desktop`**: `onOpen`/`onKey`/`update`/`onIpc`/`onClose` delegan.
+8. **Motores**: con un snapshot de dos motores, el arnés verifica el chip por
+   motor en la cabecera, la fila "Motores" del bloque Engine, el chip en cada
+   fila y los botones de filtro por motor.
 
 ## Qué NO cubre
 
