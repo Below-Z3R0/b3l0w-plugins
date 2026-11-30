@@ -23,6 +23,41 @@ local function normalize_type(raw: any): string
 	return "other"
 end
 
+-- Instalaciones posibles de Steam en Linux (relativo a $HOME). El backend
+-- también auto-detecta, pero el viejo resolvía el root acá y lo pasaba con
+-- `--root`; sin él, un Steam en una ruta no estándar daba catálogo vacío
+-- (F3a-12).
+local WORKSHOP_SUFFIX = "/steamapps/workshop/content/431960"
+local STEAM_PREFIXES = {
+	"/.steam/steam",
+	"/.steam/root",
+	"/.local/share/Steam",
+	"/.var/app/com.valvesoftware.Steam/.local/share/Steam",
+	"/snap/steam/common/.local/share/Steam",
+}
+
+function M.roots(): { string }
+	local roots: { string } = {}
+	local home = noctalia.expandPath("~")
+	if type(home) ~= "string" or home == "" then
+		return roots
+	end
+	for _, prefix in ipairs(STEAM_PREFIXES) do
+		roots[#roots + 1] = home .. prefix .. WORKSHOP_SUFFIX
+	end
+	return roots
+end
+
+-- Primera instalación cuyo workshop existe, o nil (el CLI auto-detecta).
+function M.find_root(): string?
+	for _, root in ipairs(M.roots()) do
+		if noctalia.fileExists(root) then
+			return root
+		end
+	end
+	return nil
+end
+
 -- Los argumentos de `we list`. Con `root` se fuerza una instalación concreta.
 function M.args(root: string?): { string }
 	local args: { string } = { "list", "--json" }

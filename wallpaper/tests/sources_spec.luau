@@ -82,6 +82,17 @@ end)
 eq(#engine_items, 0, "engine.fetch error devuelve lista vacía")
 eq(engine_err, "exit 1: no such file", "engine.fetch propaga el error")
 
+-- F3a-12: el root del workshop se resuelve como el viejo.
+local esperado = "/home/u/.local/share/Steam/steamapps/workshop/content/431960"
+noctalia = {
+	expandPath = function() return "/home/u" end,
+	fileExists = function(path) return path == esperado end,
+}
+eq(#sources_engine.roots(), 5, "roots lista las instalaciones de Steam")
+eq(sources_engine.find_root(), esperado, "find_root resuelve la instalación existente")
+noctalia.fileExists = function() return false end
+eq(sources_engine.find_root(), nil, "find_root sin instalación devuelve nil")
+
 -- ── local ────────────────────────────────────────────────────────────────
 
 eq(join(sources_local.args({})), "scan --kind image --sort name --max 400 --depth 2 --json", "local.args defaults")

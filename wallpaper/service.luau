@@ -596,17 +596,29 @@ end
 
 -- Catálogo del Workshop. El recorrido en Luau medía 26-30 ms fríos contra un
 -- presupuesto de 25 ms: `set_source` moría a mitad. El CLI tarda 2 ms.
+-- Root del workshop: el ajuste `engine_root` manda; si no, se resuelve como
+-- el viejo (`~/.local/share/Steam/...`) y el CLI auto-detecta como último
+-- recurso (F3a-12).
+local function engine_root(): string?
+	local configured = setting("engine_root", "")
+	if type(configured) == "string" and configured ~= "" then
+		return noctalia.expandPath(configured)
+	end
+	return src_engine.find_root()
+end
+
 local function scan_engine(force: boolean)
-	if not force and now() - S.itemsStamp < RESCAN_MS and S.itemsRoot == "" then
+	if not force and now() - S.itemsStamp < RESCAN_MS then
 		return
 	end
 	S.scanToken = S.scanToken + 1
 	local token = S.scanToken
-	dbg("scan-engine", { force = tostring(force) })
-	S.itemsRoot = ""
+	local root = engine_root()
+	dbg("scan-engine", { force = tostring(force), root = tostring(root) })
+	S.itemsRoot = root or ""
 	S.itemsStamp = now()
 
-	src_engine.fetch(nil, function(items: { any }?, err: string?)
+	src_engine.fetch(root, function(items: { any }?, err: string?)
 		if S.scanToken ~= token then
 			return
 		end
