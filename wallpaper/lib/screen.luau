@@ -1024,11 +1024,22 @@ local function cycleBar(ctx: any): any
 	}, body)
 end
 
+-- Copia del vacío por fuente: "no hay fondos del workshop" no dice nada con
+-- Wallhaven abierto, y "no hay resultados" no aplica a una carpeta local.
+local EMPTY_KEYS: { [string]: string } = {
+	engine = "panel.no_wallpapers",
+	wallhaven = "panel.no_wallhaven",
+	images = "panel.no_images",
+	videos = "panel.no_videos",
+}
+
 local function emptyState(): any
 	-- Sin catálogo legible (items no es tabla) el mensaje es de fallo, no de
 	-- "no hay nada". `loading`/`error` se resuelven ANTES de llegar acá.
 	local sin_catalogo = type(catalogTable().items) ~= "table"
-	local message = if sin_catalogo then tr("panel.list_failed") else tr("panel.no_wallpapers")
+	local message = if sin_catalogo
+		then tr("panel.list_failed")
+		else tr(EMPTY_KEYS[activeSource()] or "panel.no_wallpapers")
 	-- 180 y no 420: el vacío no tiene por qué reservar el alto de una grilla
 	-- llena; el panel ya no crece al máximo cuando no hay nada que mostrar.
 	return ui.column({ align = "center", justify = "center", gap = tokens.space.md, height = 180 }, {
@@ -1075,11 +1086,16 @@ render = function(): ()
 		end
 		if #ctx.items == 0 then
 			-- Cargando o con error, el mensaje de "no hay wallpapers" miente:
-			-- primero el estado real, después el vacío.
-			if ctx.catalog.loading == true then
+			-- primero el estado real, después el vacío. El error es el de la
+			-- fuente activa: el del workshop no aplica a Wallhaven.
+			local wh_status = tbl(ctx.status.wallhaven)
+			local source_error = if activeSource() == "wallhaven"
+				then (type(wh_status.error) == "string" and wh_status.error or "")
+				else (type(ctx.catalog.error) == "string" and ctx.catalog.error or "")
+			if ctx.catalog.loading == true or (activeSource() == "wallhaven" and wh_status.loading == true) then
 				children[#children + 1] = kit.loadingState()
-			elseif type(ctx.catalog.error) == "string" and ctx.catalog.error ~= "" then
-				children[#children + 1] = kit.errorState(ctx.catalog.error)
+			elseif source_error ~= "" then
+				children[#children + 1] = kit.errorState(source_error)
 			else
 				children[#children + 1] = emptyState()
 			end

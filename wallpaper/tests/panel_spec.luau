@@ -359,6 +359,30 @@ check(boton(function(node)
 end) == nil, "wallhaven: sin has_more no hay botón más")
 TEST.reset()
 
+-- R3-4: el banner es el de la fuente activa y el vacío/pager también.
+TEST.store.source = "wallhaven"
+TEST.catalog = { items = {}, error = "workshop roto", loading = false }
+TEST.status.wallhaven = { page = 2, lastPage = 2, loading = false, error = nil }
+abrir("compact", 1500, "panel")
+check(not hayTexto("workshop roto"), "wallhaven: no muestra el error del workshop")
+check(hayTexto("panel.no_wallhaven"), "wallhaven: vacío propio")
+check(boton(function(node)
+	return node.props.text == "1/1"
+end) ~= nil, "wallhaven: pager 1/1 con 0 resultados")
+
+TEST.status.wallhaven = { page = 1, lastPage = 1, loading = false, error = "rate limit" }
+abrir("compact", 1500, "panel")
+check(hayTexto("rate limit"), "wallhaven: muestra el error de su fuente")
+
+for _, caso in ipairs({ { "images", "panel.no_images" }, { "videos", "panel.no_videos" } }) do
+	TEST.reset()
+	TEST.store.source = caso[1]
+	TEST.catalog = { items = {} }
+	abrir("compact", 1500, "panel")
+	check(hayTexto(caso[2]), "vacío con fuente " .. caso[1])
+end
+TEST.reset()
+
 -- ── Vacío y error de catálogo ──────────────────────────────────────────
 
 TEST.catalog = { items = {} }

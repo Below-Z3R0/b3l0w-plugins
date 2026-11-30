@@ -109,8 +109,14 @@ end
 local function chips_row(ctx: any): any
 	local purity = purity_code(ctx.S.wh.purity)
 	local categories = categories_code(ctx.S.wh.categories)
-	local page = math.max(1, tonumber(ctx.S.wh.page) or 1)
+	local total_items = #(type(ctx.catalog.items) == "table" and ctx.catalog.items or {})
 	local last = math.max(1, tonumber(ctx.S.wh.lastPage) or 1)
+	local page = math.max(1, tonumber(ctx.S.wh.page) or 1)
+	-- Sin resultados no hay 2/2: el paginador arranca y termina en 1/1.
+	if total_items == 0 then
+		page, last = 1, 1
+	end
+	page = math.min(page, last)
 	local row: { any } = {
 		chip(ctx, ctx.tr("panel.wh_purity_sfw"), digit(purity, 1) == "1", function()
 			ctx.sendWallhaven({ purity = toggle_digit(purity, 1, "100") })
@@ -269,7 +275,9 @@ function M.bar(ctx: any): any
 	if loading then
 		children[#children + 1] = ctx.kit.banner(ctx.tr("panel.wh_loading"), "info")
 	end
-	local error = ctx.catalog.error or (ctx.status.wallhaven and ctx.status.wallhaven.error)
+	-- Sólo el error de la fuente activa: `catalog.error` es el del workshop y
+	-- con Wallhaven abierto mostraba un fallo que no tiene nada que ver.
+	local error = ctx.status.wallhaven and ctx.status.wallhaven.error
 	if type(error) == "string" and error ~= "" then
 		children[#children + 1] = ctx.kit.banner(error, "error", {
 			ui.button({
