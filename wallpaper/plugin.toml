@@ -223,7 +223,7 @@ width = 800
 height = "content"
 max_height = 920
 placement = "attached"
-capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p"]
+capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p", "j", "k", "h", "l"]
 
 [[panel]]
 id = "panel_w900"
@@ -232,7 +232,7 @@ width = 900
 height = "content"
 max_height = 920
 placement = "attached"
-capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p"]
+capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p", "j", "k", "h", "l"]
 
 [[panel]]
 id = "panel_w1000"
@@ -241,7 +241,7 @@ width = 1000
 height = "content"
 max_height = 920
 placement = "attached"
-capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p"]
+capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p", "j", "k", "h", "l"]
 
 [[panel]]
 id = "panel_w1100"
@@ -250,7 +250,7 @@ width = 1100
 height = "content"
 max_height = 920
 placement = "attached"
-capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p"]
+capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p", "j", "k", "h", "l"]
 
 [[panel]]
 id = "panel_w1200"
@@ -259,7 +259,7 @@ width = 1200
 height = "content"
 max_height = 920
 placement = "attached"
-capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p"]
+capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p", "j", "k", "h", "l"]
 
 [[panel]]
 id = "panel_w1300"
@@ -268,7 +268,7 @@ width = 1300
 height = "content"
 max_height = 920
 placement = "attached"
-capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p"]
+capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p", "j", "k", "h", "l"]
 
 [[panel]]
 id = "panel_w1400"
@@ -277,7 +277,7 @@ width = 1400
 height = "content"
 max_height = 920
 placement = "attached"
-capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p"]
+capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p", "j", "k", "h", "l"]
 
 # Escalón base: la única entrada VISIBLE en el launcher.
 [[panel]]
@@ -287,7 +287,7 @@ width = 1500
 height = "content"
 max_height = 920
 placement = "attached"
-capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p"]
+capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p", "j", "k", "h", "l"]
 
 [[panel]]
 id = "panel_w1600"
@@ -296,7 +296,7 @@ width = 1600
 height = "content"
 max_height = 920
 placement = "attached"
-capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p"]
+capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p", "j", "k", "h", "l"]
 
 [[panel]]
 id = "panel_w1700"
@@ -305,7 +305,7 @@ width = 1700
 height = "content"
 max_height = 920
 placement = "attached"
-capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p"]
+capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p", "j", "k", "h", "l"]
 
 [[panel]]
 id = "panel_w1800"
@@ -314,7 +314,7 @@ width = 1800
 height = "content"
 max_height = 920
 placement = "attached"
-capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p"]
+capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p", "j", "k", "h", "l"]
 
 [[panel]]
 id = "panel_w1900"
@@ -323,7 +323,7 @@ width = 1900
 height = "content"
 max_height = 920
 placement = "attached"
-capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p"]
+capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p", "j", "k", "h", "l"]
 
 # Flotante: alto fijo (el scroll usa flexGrow, nunca height dentro de content).
 [[panel]]
@@ -333,7 +333,7 @@ width = 1500
 height = 820
 placement = "floating"
 layer = "follow"
-capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p"]
+capture_keys = ["Left", "Right", "Up", "Down", "Prior", "Next", "Home", "End", "Return", "g", "f", "p", "j", "k", "h", "l"]
 
 [[service]]
 id = "start"
