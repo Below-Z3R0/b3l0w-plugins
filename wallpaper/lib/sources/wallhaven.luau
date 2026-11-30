@@ -256,6 +256,46 @@ function M.merge(existing: { any }?, fresh: { any }?): ({ any }, number)
 	return out, #out - #(existing or {})
 end
 
+-- La API rota el seed por request: `seed` no es estable y pedir "la misma
+-- página" devuelve otro set. Por eso el lote se pagina de verdad y el dedupe
+-- por id compensa los repetidos; si una página no trae nada nuevo, el lote
+-- sigue con la siguiente.
+M.BATCH_PAGES = 3
+M.PER_PAGE = 24
+
+-- ¿Queda algo por pedir? El cupo manda sobre la última página.
+function M.has_more(page: any, last_page: any, count: any, cap: any): boolean
+	local p = finite_page(page)
+	local last = tonumber(last_page)
+	if type(last) ~= "number" or last ~= last then
+		last = 1
+	end
+	local n = tonumber(count) or 0
+	local limit = tonumber(cap) or 0
+	if limit > 0 and n >= limit then
+		return false
+	end
+	return p < math.max(1, math.floor(last))
+end
+
+-- Páginas de un lote: nunca más de `max` (tope de ritmo de la API), más allá
+-- de la última, ni más de lo que falta para el cupo.
+function M.batch_size(page: any, last_page: any, count: any, cap: any, max: any): number
+	if not M.has_more(page, last_page, count, cap) then
+		return 0
+	end
+	local p = finite_page(page)
+	local last = math.max(1, math.floor(tonumber(last_page) or 1))
+	local n = tonumber(count) or 0
+	local limit = tonumber(cap) or 0
+	local pages = math.min(math.floor(tonumber(max) or M.BATCH_PAGES), last - p)
+	if limit > 0 then
+		local missing = math.max(0, limit - n)
+		pages = math.min(pages, math.max(1, math.ceil(missing / M.PER_PAGE)))
+	end
+	return math.max(0, pages)
+end
+
 -- Extensión del archivo remoto, para no guardar un PNG como .jpg.
 function M.extension(item: any): string
 	if type(item) == "table" and type(item.full) == "string" then

@@ -239,6 +239,25 @@ eq(#merged, 3, "wallhaven.merge deduplica")
 eq(added, 1, "wallhaven.merge cuenta las nuevas")
 eq(merged[3].id, "c", "wallhaven.merge conserva el orden")
 
+-- R3-2: la API rota el seed, así que el lote pagina y el dedupe compensa.
+eq(sources_wh.has_more(1, 5, 24, 1200), true, "has_more: quedan páginas")
+eq(sources_wh.has_more(5, 5, 24, 1200), false, "has_more: última página")
+eq(sources_wh.has_more(2, 9, 1200, 1200), false, "has_more: cupo lleno")
+eq(sources_wh.has_more(1, 1, 0, 1200), false, "has_more: una sola página")
+eq(sources_wh.has_more(0 / 0, 5, 0, 1200), true, "has_more: página NaN cae a 1")
+
+eq(sources_wh.batch_size(1, 10, 24, 1200, 3), 3, "batch: lote completo de 3")
+eq(sources_wh.batch_size(9, 10, 24, 1200, 3), 1, "batch: no pasa la última página")
+eq(sources_wh.batch_size(10, 10, 24, 1200, 3), 0, "batch: sin páginas pendientes")
+eq(sources_wh.batch_size(1, 10, 1190, 1200, 3), 1, "batch: no pide más de lo que falta para el cupo")
+eq(sources_wh.batch_size(1, 10, 1200, 1200, 3), 0, "batch: cupo lleno no pide")
+eq(sources_wh.batch_size(1, 10, 24, 1200, nil), 3, "batch: tope por defecto 3")
+
+-- Repetidos: la página nueva apenas suma, pero el lote sigue (seed rotado).
+local rotado, nuevas = sources_wh.merge({ { id = "a" }, { id = "b" } }, { { id = "a" }, { id = "b" }, { id = "z" } })
+eq(nuevas, 1, "merge: la página rotada suma sólo los ids nuevos")
+eq(sources_wh.has_more(2, 9, #rotado, 1200), true, "batch: con repetidos todavía hay más")
+
 -- F3a-13: el camino real de cli (exit code + decode) también se ejerce.
 cli.we = real_we
 noctalia = {

@@ -184,6 +184,19 @@ local function chips_row(ctx: any): any
 			ctx.sendWallhaven({ page = page + 1 })
 		end,
 	})
+	-- Lote de páginas de la misma consulta: la API rota el seed, así que esto
+	-- trae resultados nuevos sin repetir los ya vistos.
+	if ctx.S.wh.hasMore == true then
+		row[#row + 1] = ui.button({
+			key = "wh-more",
+			text = ctx.tr("panel.wh_more"),
+			variant = "secondary",
+			controlSize = "sm",
+			onClick = function()
+				ctx.loadMore()
+			end,
+		})
+	end
 	return ui.row({ gap = ctx.tokens.space.sm, align = "center" }, row)
 end
 

@@ -264,6 +264,14 @@ function M.body(ctx: any): any
 			ctx.S.gridStart = next_start
 			ctx.render()
 		end
+		-- Final del catálogo: se pide el lote siguiente. `loadMore` deduplica
+		-- por conteo, así que el scroll puede seguir disparando sin spamear.
+		if type(ctx.loadMore) == "function" and type(ctx.hasMore) == "function" and ctx.hasMore() then
+			local last_visible = math.min(total_rows, next_start + visible_rows)
+			if last_visible >= total_rows then
+				ctx.loadMore()
+			end
+		end
 	end
 	return ui.scroll(props, rows)
 end
