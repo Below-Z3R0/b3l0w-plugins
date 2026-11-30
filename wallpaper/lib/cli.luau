@@ -179,6 +179,17 @@ local WALLHAVEN_FLAGS: { { key: string, flag: string } } = {
 	{ key = "sorting", flag = "--sorting" },
 }
 
+-- Una página es un entero >= 1. NaN o infinito no son páginas: el estado los
+-- descarta (edge-store-1) pero un state.json viejo o un panel con la fórmula
+-- rota todavía pueden pasarlos, y `tostring(math.floor(nan))` daba "nan".
+local function page_arg(value: any): string
+	local number = tonumber(value)
+	if type(number) ~= "number" or number ~= number or number == math.huge or number == -math.huge then
+		return "1"
+	end
+	return tostring(math.max(1, math.floor(number)))
+end
+
 -- `wallhaven search`: opts = { query, page, purity, categories, sorting, extra }.
 -- `extra` son flags crudos que se agregan tal cual (resolución, ratios) cuando
 -- el backend los sume, sin recompilar el plugin.
@@ -191,8 +202,15 @@ function M.wallhaven(opts: any, cb: (any, string?) -> ()): ()
 			args[#args + 1] = field.flag
 			args[#args + 1] = value
 		elseif type(value) == "number" then
-			args[#args + 1] = field.flag
-			args[#args + 1] = tostring(math.floor(value))
+			if field.key == "page" then
+				args[#args + 1] = field.flag
+				args[#args + 1] = page_arg(value)
+			elseif value == value and value ~= math.huge and value ~= -math.huge then
+				-- Los filtros numéricos que no son página se truncan; uno no
+				-- finito se omite en vez de viajar como "nan".
+				args[#args + 1] = field.flag
+				args[#args + 1] = tostring(math.floor(value))
+			end
 		end
 	end
 	if type(source.extra) == "table" then
