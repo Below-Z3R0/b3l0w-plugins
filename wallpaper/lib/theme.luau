@@ -54,14 +54,36 @@ local function role(name: string): string?
 	return nil
 end
 
--- Superficie base: la que el shell usa para tarjetas y filas.
-local function surfaceBase(): string
-	return role("surface_container") or role("surface_variant") or role("surface") or "#808080"
+-- Modo oscuro del shell: única fuente para elegir el polo de texto/superficie
+-- cuando el tema no declara `on_surface`/`surface`. Sin el host se asume claro,
+-- que es el caso seguro (texto oscuro sobre papel).
+local function dark(): boolean
+	local ok, value = pcall(function()
+		return noctalia.isDarkMode()
+	end)
+	return ok and value == true
 end
 
--- Color de texto principal del tema.
+-- Tinta y papel neutros del modo actual. No son "un hex pensado para oscuro":
+-- el polo lo elige `isDarkMode()` y el valor es el extremo neutro.
+local function ink(): string
+	return if dark() then "#FFFFFF" else "#000000"
+end
+
+local function paper(): string
+	return if dark() then "#000000" else "#FFFFFF"
+end
+
+-- Superficie base: la que el shell usa para tarjetas y filas. Primero los roles
+-- del tema; sólo si no hay ninguno se cae al papel del modo.
+local function surfaceBase(): string
+	return role("surface_container") or role("surface_variant") or role("surface") or paper()
+end
+
+-- Color de texto principal del tema: `on_surface`, la variante, y recién
+-- entonces la tinta del modo (nunca un blanco fijo que rompa temas claros).
 local function onSurfaceBase(): string
-	return role("on_surface") or "#FFFFFF"
+	return role("on_surface") or role("on_surface_variant") or ink()
 end
 
 -- ── API pública ────────────────────────────────────────────────────────
@@ -156,10 +178,7 @@ function M.info(): string
 end
 
 function M.isDark(): boolean
-	local ok, value = pcall(function()
-		return noctalia.isDarkMode()
-	end)
-	return ok and value == true
+	return dark()
 end
 
 return M
