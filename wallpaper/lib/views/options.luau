@@ -20,7 +20,6 @@ local MINUTES = { min = 1, max = 120 }
 local PANEL_MIN_W = 800
 local PANEL_MAX_W = 1900
 local PANEL_STEP = 100
-local COLUMNS_MIN = 2
 local COLUMNS_MAX = 8
 
 -- ── helpers de formulario ──────────────────────────────────────────────
