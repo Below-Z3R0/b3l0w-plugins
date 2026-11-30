@@ -139,9 +139,38 @@ eq(sources_wh.api_page(0 / 0, {}), 1, "api_page sanitiza NaN")
 eq(sources_wh.last_page(10, 1, { sorting = "relevance", query = "" }), 9, "last_page descuenta uno con relevancia")
 eq(sources_wh.last_page(1, 1, { sorting = "relevance", query = "" }), 1, "last_page nunca baja de 1")
 
+-- F3a-06: whitelists. Lo inválido vuelve al default o se descarta.
+local limpio = sources_wh.sanitize({ purity = "nsfw", categories = "anime", sorting = "views", order = "asc", ratios = "4x3", res = "1920x1080", resmode = "exact" })
+eq(limpio.purity, "nsfw", "sanitize conserva purity válido")
+eq(limpio.categories, "anime", "sanitize conserva categories válida")
+eq(limpio.sorting, "views", "sanitize conserva sorting válido")
+eq(limpio.order, "asc", "sanitize conserva order válido")
+eq(limpio.ratios, "4x3", "sanitize conserva ratios válido")
+eq(limpio.res, "1920x1080", "sanitize conserva res válida")
+eq(limpio.resmode, "exact", "sanitize conserva resmode exacto")
+
+local sucio = sources_wh.sanitize({ purity = "xxx", categories = 42, sorting = "mejor", order = "arriba", ratios = "3x7", res = "grande", resmode = "casi" })
+eq(sucio.purity, "sfw", "sanitize degrada purity inválido al default")
+eq(sucio.categories, "all", "sanitize degrada categories inválida al default")
+eq(sucio.sorting, "date_added", "sanitize degrada sorting inválido al default")
+eq(sucio.order, nil, "sanitize descarta order inválido")
+eq(sucio.ratios, nil, "sanitize descarta ratios inválido")
+eq(sucio.res, nil, "sanitize descarta res inválida")
+eq(sucio.resmode, "atleast", "sanitize degrada resmode al default")
+
+local bits_ok = sources_wh.sanitize({ purity = "111", categories = "010" })
+eq(bits_ok.purity, "111", "sanitize acepta códigos de bits de purity")
+eq(bits_ok.categories, "010", "sanitize acepta códigos de bits de categories")
+eq(sources_wh.sanitize(nil).sorting, "date_added", "sanitize sin filtros usa defaults")
+eq(sources_wh.sanitize({ query = 5 }).query, "", "sanitize descarta query no-string")
+
+-- Los flags que llegan al CLI ya vienen saneados: nada de basura.
+local args_sucios = sources_wh.args({ purity = "xxx", order = "arriba", res = "grande" }, 1, nil)
+eq(join(args_sucios), "wallhaven search --page 1 --purity sfw --categories all --sorting date_added --resmode atleast --json", "args usa filtros saneados")
+
 local wh_args = sources_wh.args({ query = "gato", purity = "sfw", categories = "general", sorting = "date_added", order = "desc" }, 2, "K")
-eq(join(wh_args), "wallhaven search --page 2 --query gato --purity sfw --categories general --sorting date_added --order desc --api-key K --json", "wallhaven.args completo")
-eq(join(sources_wh.args({}, 1, nil)), "wallhaven search --page 1 --json", "wallhaven.args sin filtros ni key")
+eq(join(wh_args), "wallhaven search --page 2 --query gato --purity sfw --categories general --sorting date_added --order desc --resmode atleast --api-key K --json", "wallhaven.args completo")
+eq(join(sources_wh.args({}, 1, nil)), "wallhaven search --page 1 --purity sfw --categories all --sorting date_added --resmode atleast --json", "wallhaven.args sin filtros manda defaults saneados")
 
 local raw = sources_wh.normalize({
 	id = "abc",

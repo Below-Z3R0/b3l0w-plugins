@@ -27,6 +27,73 @@ local FILTER_KEYS: { string } = {
 	"ratios",
 }
 
+-- Whitelists locales. El backend valida igual, pero un filtro basura del
+-- store no tiene por qué viajar hasta la API y hacer fallar la búsqueda
+-- entera: lo que no matchea vuelve al default o se descarta (F3a-06).
+local PURITY = { sfw = true, sketchy = true, nsfw = true, all = true }
+local CATEGORIES = { general = true, anime = true, people = true, all = true }
+local SORTING = {
+	relevance = true,
+	random = true,
+	date_added = true,
+	toplist = true,
+	views = true,
+	favorites = true,
+	hot = true,
+}
+local RATIOS = {
+	landscape = true,
+	portrait = true,
+	["16x9"] = true,
+	["16x10"] = true,
+	["21x9"] = true,
+	["32x9"] = true,
+	["48x9"] = true,
+	["9x16"] = true,
+	["10x16"] = true,
+	["9x18"] = true,
+	["1x1"] = true,
+	["3x2"] = true,
+	["4x3"] = true,
+	["5x4"] = true,
+}
+
+local function allowed(value: any, table_map: { [string]: boolean }): boolean
+	return type(value) == "string" and table_map[value] == true
+end
+
+-- Purity/categories aceptan además los códigos de tres bits de la API.
+local function bits(value: any): boolean
+	return type(value) == "string" and string.match(value, "^[01][01][01]$") ~= nil
+end
+
+local DEFAULTS = { purity = "sfw", categories = "all", sorting = "date_added" }
+
+-- Filtros limpios. Decisión documentada: lo inválido se degrada al default
+-- (purity/categories/sorting/resmode) o se omite (order/ratios/res), porque
+-- perder la búsqueda por un valor viejo del store es peor que buscar con el
+-- default.
+function M.sanitize(filters: any): any
+	local f = type(filters) == "table" and filters or {}
+	local out: any = {
+		query = type(f.query) == "string" and f.query or "",
+		purity = (allowed(f.purity, PURITY) or bits(f.purity)) and f.purity or DEFAULTS.purity,
+		categories = (allowed(f.categories, CATEGORIES) or bits(f.categories)) and f.categories or DEFAULTS.categories,
+		sorting = allowed(f.sorting, SORTING) and f.sorting or DEFAULTS.sorting,
+		resmode = (f.resmode == "exact") and "exact" or "atleast",
+	}
+	if f.order == "asc" or f.order == "desc" then
+		out.order = f.order
+	end
+	if allowed(f.ratios, RATIOS) then
+		out.ratios = f.ratios
+	end
+	if type(f.res) == "string" and string.match(f.res, "^%d+x%d+$") ~= nil then
+		out.res = f.res
+	end
+	return out
+end
+
 local function finite_page(value: any): number
 	local n = tonumber(value)
 	if type(n) ~= "number" or n ~= n or n == math.huge or n == -math.huge then
@@ -39,7 +106,7 @@ end
 -- se pide una más y se descuenta una del total (invariante del plugin oficial).
 function M.api_page(page: any, filters: any): number
 	local real = finite_page(page)
-	local f = type(filters) == "table" and filters or {}
+	local f = M.sanitize(filters)
 	local no_query = f.sorting == "relevance" and (type(f.query) ~= "string" or f.query == "")
 	return real + (no_query and 1 or 0)
 end
@@ -51,7 +118,7 @@ function M.last_page(raw: any, page: any, filters: any): number
 		last = 1
 	end
 	last = math.max(1, math.floor(last))
-	local f = type(filters) == "table" and filters or {}
+	local f = M.sanitize(filters)
 	if f.sorting == "relevance" and (type(f.query) ~= "string" or f.query == "") then
 		return math.max(1, last - 1)
 	end
@@ -61,7 +128,7 @@ end
 -- Opciones de `we wallhaven search`, con la página ya traducida a la de la
 -- API. La key es opcional; sin ella la API sólo devuelve SFW.
 function M.opts(filters: any, page: any, api_key: string?): any
-	local f = type(filters) == "table" and filters or {}
+	local f = M.sanitize(filters)
 	local opts: any = { page = M.api_page(page, f) }
 	for _, key in ipairs(FILTER_KEYS) do
 		opts[key] = f[key]
