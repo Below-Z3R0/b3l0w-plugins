@@ -58,6 +58,10 @@ preludio() {
 	printf 'local size = (function()\n'
 	modulo "$raiz/lib/panel_size.luau"
 	printf '\nend)()\n'
+	# Salidas: puro, sin host; el service lo usa para no mandar "*".
+	printf 'local outputs = (function()\n'
+	modulo "$raiz/lib/outputs.luau"
+	printf '\nend)()\n'
 	printf 'local cli = (function()\n'
 	modulo "$raiz/lib/cli.luau"
 	printf '\nend)()\n'
@@ -108,7 +112,7 @@ correr() {
 
 casos=("$@")
 if [ ${#casos[@]} -eq 0 ]; then
-	casos=(store panel_size cli ui tema prefs sources cycle probe playback edge_store edge_panel_size edge_cli edge_ui edge_theme edge_prefs)
+	casos=(store panel_size cli ui tema prefs sources cycle probe playback outputs edge_store edge_panel_size edge_cli edge_ui edge_theme edge_prefs)
 fi
 
 fallos=()
@@ -125,6 +129,7 @@ for caso in "${casos[@]}"; do
 		cycle) correr cycle cycle_spec.luau || estado=$? ;;
 		probe) correr probe probe_spec.luau || estado=$? ;;
 		playback) correr playback playback_spec.luau || estado=$? ;;
+		outputs) correr outputs outputs_spec.luau || estado=$? ;;
 		edge_store) correr edge_store edge_store.luau || estado=$? ;;
 		edge_panel_size) correr edge_panel_size edge_panel_size.luau || estado=$? ;;
 		edge_cli) correr edge_cli edge_cli.luau || estado=$? ;;
@@ -132,7 +137,7 @@ for caso in "${casos[@]}"; do
 		edge_theme) correr edge_theme edge_theme.luau || estado=$? ;;
 		edge_prefs) correr edge_prefs edge_prefs.luau || estado=$? ;;
 		*)
-			echo "caso desconocido: $caso (store|panel_size|cli|ui|tema|prefs|sources|cycle|probe|playback|edge_*)"
+			echo "caso desconocido: $caso (store|panel_size|cli|ui|tema|prefs|sources|cycle|probe|playback|outputs|edge_*)"
 			exit 2
 			;;
 	esac

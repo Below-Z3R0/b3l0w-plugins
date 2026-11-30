@@ -1,0 +1,46 @@
+-- Spec de la resolución de salidas: "*" nunca llega al CLI.
+local total = 0
+local fallos = 0
+
+local function ok(cond, nombre, detalle)
+	total = total + 1
+	if cond then
+		return
+	end
+	fallos = fallos + 1
+	print(string.format("  FALLO %s %s", nombre, detalle or ""))
+end
+
+local function join(list)
+	local out = {}
+	for _, value in ipairs(list or {}) do
+		out[#out + 1] = tostring(value)
+	end
+	return table.concat(out, ",")
+end
+
+local function eq(a, b, nombre)
+	ok(a == b, nombre, "esperado=" .. tostring(b) .. " obtenido=" .. tostring(a))
+end
+
+local host = { { name = "eDP-1" }, { name = "HDMI-A-1" } }
+
+ok(outputs.is_real("eDP-1"), "is_real acepta un nombre")
+ok(not outputs.is_real("*"), "is_real rechaza el comodín")
+ok(not outputs.is_real(""), "is_real rechaza vacío")
+ok(not outputs.is_real(nil), "is_real rechaza nil")
+
+eq(join(outputs.real(host)), "eDP-1,HDMI-A-1", "real toma los nombres del host")
+eq(join(outputs.real({ "eDP-1", "*", "", "eDP-1" })), "eDP-1", "real filtra comodín, vacío y repetidos")
+eq(#outputs.real(nil), 0, "real sin host")
+eq(#outputs.real("eDP-1"), 0, "real con no-tabla")
+
+eq(join(outputs.targets(host, "eDP-1")), "eDP-1", "targets usa la salida actual")
+eq(join(outputs.targets(host, "*")), "eDP-1,HDMI-A-1", "targets expande el comodín")
+eq(join(outputs.targets(host, nil)), "eDP-1,HDMI-A-1", "targets sin salida actual usa todas")
+eq(join(outputs.targets({}, "*")), "", "targets sin salidas no inventa ninguna")
+
+print(string.format("  %d/%d checks OK", total - fallos, total))
+if fallos > 0 then
+	error(string.format("%d fallos", fallos))
+end

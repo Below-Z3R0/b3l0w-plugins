@@ -18,6 +18,7 @@ local store = require("./lib/store.luau")
 local gpuprobe = require("./lib/gpuprobe.luau")
 local panel_size = require("./lib/panel_size.luau")
 local cycle_lib = require("./lib/cycle.luau")
+local outputs_lib = require("./lib/outputs.luau")
 local probe = require("./lib/probe.luau")
 local playback = require("./lib/playback.luau")
 local src_engine = require("./lib/sources/engine.luau")
@@ -745,7 +746,7 @@ local function current_output(): string?
 	if focused then
 		return focused
 	end
-	if type(S.status.output) == "string" then
+	if type(S.status.output) == "string" and S.status.output ~= "*" then
 		return S.status.output
 	end
 	local lastApplied = S.state.last
@@ -853,16 +854,25 @@ local function stop(output: string?)
 end
 
 -- Relanza lo que está en pantalla para que tome las opciones nuevas.
+-- `S.status.output` puede ser "*" (se aplicó a todas las salidas): se expande a
+-- las salidas reales del host, porque "*" no es un nombre y `--output '*'` no
+-- arranca en ningún monitor (F3a-02).
 local function restart_running()
 	local id = S.status.id
 	if type(id) ~= "string" or id == "" then
+		return
+	end
+	local targets = outputs_lib.targets(noctalia.outputs(), S.status.output)
+	if #targets == 0 then
 		return
 	end
 	resolve_item(id, function(item: any?)
 		if item == nil then
 			return
 		end
-		launch(item, S.status.output or current_output() or "", options_for(id))
+		for _, output in ipairs(targets) do
+			launch(item, output, options_for(id))
+		end
 	end)
 end
 
