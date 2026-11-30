@@ -88,6 +88,36 @@ eq(size.gridCellIn(1500, grid.GAP, grid.GRID_PAD_H), grid.cellWidths(grid.COLUMN
 -- El interior se reparte con el padding del panel, no con un 16 local.
 eq(suma(grid.cellWidths(2, 1000, 0), 0), 1000 - 2 * size.PAD_H - 2 * grid.GRID_PAD_H, "grid: usa el padding del panel")
 
+-- ── tope del slider de ancho: la celda real, no una 4 px más ancha ─────
+
+-- El tope del slider (`gridCellIn`) y la celda que dibuja la fila de 2
+-- columnas tienen que ser el MISMO número en toda la escalera y con gap 0/4/8;
+-- si se separan, elegir el tope deja el slider mintiendo.
+local anchos = { 800, 1000, 1500, 1900 }
+for _, ancho in ipairs(anchos) do
+	for _, gap in ipairs({ 0, grid.GAP, 8 }) do
+		local tope = size.gridCellIn(ancho, gap, grid.GRID_PAD_H)
+		local celda = grid.cellWidths(grid.COLUMNS_MIN, ancho, gap)[1]
+		eq(tope, celda, "tope del slider = celda real (" .. ancho .. "px, gap " .. gap .. ")")
+		-- Y ese tope tiene que producir exactamente 2 columnas, no 3.
+		eq(grid.columnsFor(ancho, tope, gap), grid.COLUMNS_MIN, "el tope del slider da 2 columnas (" .. ancho .. "px, gap " .. gap .. ")")
+		check(tope >= 80, "el tope del slider no baja del mínimo del control (" .. ancho .. "px, gap " .. gap .. ")")
+	end
+end
+
+-- El alto que dibuja la grilla es el número que promete el slider: nada de
+-- sumarle un piso propio en la vista (grid.luau:191 delega en cardHeight; el
+-- carrusel hace lo mismo en carousel.luau:66).
+for _, ancho in ipairs(anchos) do
+	local celda = grid.cellWidths(grid.COLUMNS_MIN, ancho, grid.GAP)[1]
+	for _, minimal in ipairs({ true, false }) do
+		eq(size.cardHeight(celda, size.CARD_MAX_H, minimal), size.CARD_MAX_H, "la grilla dibuja 420 exactos (" .. ancho .. ", minimal=" .. tostring(minimal) .. ")")
+		eq(size.cardHeight(celda, size.CARD_MIN_H, minimal), size.CARD_MIN_H, "la grilla respeta el piso de 40 (" .. ancho .. ", minimal=" .. tostring(minimal) .. ")")
+		local auto = size.cardHeight(celda, 0, minimal)
+		check(auto >= size.CARD_MIN_H and (not minimal or auto <= size.MINIMAL_AUTO_H), "alto automático en rango (" .. ancho .. ", minimal=" .. tostring(minimal) .. ")")
+	end
+end
+
 -- ── geometry: override manual ──────────────────────────────────────────
 
 local function ctx(width: number, columns: number, target: number): any
