@@ -142,6 +142,9 @@ M.CARD_MIN_H = 40
 M.CARD_MAX_H = 420
 M.CARD_RATIO = 9 / 16
 M.MINIMAL_AUTO_H = 140
+-- Alias histórico: lo leen copias fuera del árbol (plugin instalado, otros
+-- worktrees); el nombre nuevo es el que manda.
+M.MINIMAL_CARD_MAX = M.MINIMAL_AUTO_H
 -- Piso de columnas de la grilla: lo usan la vista y el tope de su slider.
 M.COLUMNS_MIN = 2
 
