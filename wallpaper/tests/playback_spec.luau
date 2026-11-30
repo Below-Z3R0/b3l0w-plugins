@@ -174,6 +174,40 @@ ultimo_cmd = nil
 playback.signal("*", true)
 eq(ultimo_cmd, nil, "signal ignora el comodín")
 
+-- ── F3a-13: map_status (we status -> wes_status) ────────────────────────
+local vacio = playback.map_status(nil)
+eq(vacio.running, false, "map_status sin respuesta no corre")
+eq(vacio.paused, false, "map_status sin respuesta no pausa")
+eq(playback.map_status({ ok = false }).running, false, "map_status ok=false")
+
+local uno = playback.map_status({ ok = true, items = {
+	{ running = true, id = "123", title = "Ciudad", output = "eDP-1", fps = 30, since = 1000, paused = true, pid = 42 },
+} })
+eq(uno.running, true, "map_status un proceso corre")
+eq(uno.id, "123", "map_status toma el id")
+eq(uno.title, "Ciudad", "map_status toma el título")
+eq(uno.output, "eDP-1", "map_status toma la salida")
+eq(uno.fps, 30, "map_status toma los fps")
+eq(uno.since, 1000, "map_status toma el since")
+eq(uno.paused, true, "map_status toma paused")
+
+local anidado = playback.map_status({ items = {
+	{ running = true, output = "HDMI-A-1", item = { id = "/v/a.mp4", title = "video" } },
+} })
+eq(anidado.id, "/v/a.mp4", "map_status desenvuelve el item anidado")
+eq(anidado.title, "video", "map_status usa el título anidado")
+
+-- Dos procesos: manda el primero vivo; el pidfile viejo (running=false) se
+-- ignora y una respuesta plana (sin items) también se acepta.
+local dos = playback.map_status({ ok = true, items = {
+	{ running = false, pid = 999, id = "fantasma" },
+	{ active = true, output = "eDP-1", id = "vivo" },
+	{ running = true, output = "HDMI-A-1", id = "segundo" },
+} })
+eq(dos.id, "vivo", "map_status saltea el proceso muerto")
+eq(dos.output, "eDP-1", "map_status usa la salida del primero vivo")
+eq(playback.map_status({ { alive = true, id = "plano" } }).id, "plano", "map_status acepta array plano")
+
 print(string.format("  %d/%d checks OK", total - fallos, total))
 if fallos > 0 then
 	error(string.format("%d fallos", fallos))

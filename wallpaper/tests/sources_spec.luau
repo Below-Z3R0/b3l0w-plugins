@@ -4,6 +4,9 @@
 local total = 0
 local fallos = 0
 
+-- Se guarda antes de stubbear: el caso de exit code ejercita cli.json real.
+local real_we = cli.we
+
 local function ok(cond, nombre, detalle)
 	total = total + 1
 	if cond then
@@ -228,6 +231,21 @@ local merged, added = sources_wh.merge({ { id = "a" }, { id = "b" } }, { { id = 
 eq(#merged, 3, "wallhaven.merge deduplica")
 eq(added, 1, "wallhaven.merge cuenta las nuevas")
 eq(merged[3].id, "c", "wallhaven.merge conserva el orden")
+
+-- F3a-13: el camino real de cli (exit code + decode) también se ejerce.
+cli.we = real_we
+noctalia = {
+	runAsync = function(cmd, cb)
+		cb({ exitCode = 1, stdout = "", stderr = "boom" })
+	end,
+	json = { decode = function() return {} end, encode = function() return nil end },
+}
+local exit_err = nil
+sources_engine.fetch(nil, function(items, err)
+	local_items = items
+	exit_err = err
+end)
+ok(type(exit_err) == "string" and string.find(exit_err, "exit 1") ~= nil, "engine.fetch propaga el exit code real de cli.json", tostring(exit_err))
 
 local wh_items, wh_total, wh_err = nil, 0, "sin llamar"
 local wh_opts = nil
