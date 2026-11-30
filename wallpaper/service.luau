@@ -1511,14 +1511,16 @@ local function act_color(req: any)
 		noctalia.notifyError(noctalia.tr("panel.color_invalid"), tostring(req.color or ""))
 		return
 	end
-	local target = current_output()
-	if not target then
-		noctalia.notifyError(noctalia.tr("panel.apply_failed"), "color #" .. hex)
-		return
-	end
 	playback.color(hex, S.dataDir or "/tmp", function(path: string?, err: string?)
 		if err or path == nil then
 			dbg("color-failed", { err = err })
+			noctalia.notifyError(noctalia.tr("panel.apply_failed"), "color #" .. hex)
+			return
+		end
+		-- La salida se resuelve acá: en el click `focusedOutputName()` puede
+		-- venir vacío y el host ya tiene foco cuando vuelve el CLI (F3a-14).
+		local target = current_output()
+		if not target then
 			noctalia.notifyError(noctalia.tr("panel.apply_failed"), "color #" .. hex)
 			return
 		end
