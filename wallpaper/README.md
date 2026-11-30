@@ -84,18 +84,18 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `plugin.toml` | 363 | Manifest API 56: settings (incl. `engine_fps` 15..60), widget, 11 escalones + base + flotante, service. |
 | `translations/en.json`, `es.json` | 227 | i18n **plana** (`"panel.title": …`), 227 claves con paridad exacta y sin claves muertas. |
 | `lib/screen.luau` | 1464 | Modo/ancho, pestañas, header condicional en minimal, footer, ciclo, teclas, watchers, animación, `desired()`, vacío por fuente y `loadMore`. |
-| `lib/views/carousel.luau` | 303 | Tira coverflow ajustada al ancho, geometría, firma de animación, celdas y caption. |
-| `lib/views/grid.luau` | 279 | Columnas automáticas por ancho, celdas que llenan la fila, scroll virtualizado, huecos, `revealKey` y disparo de lotes al final. |
+| `lib/views/carousel.luau` | 302 | Tira coverflow ajustada al ancho, geometría, firma de animación, celdas y caption. |
+| `lib/views/grid.luau` | 275 | Columnas automáticas por ancho, celdas que llenan la fila, scroll virtualizado, huecos, `revealKey` y disparo de lotes al final. |
 | `lib/views/wallhaven.luau` | 304 | Barra de filtros, chips, paginador (1/1 sin resultados), “Cargar más” y banner de la fuente activa. |
-| `lib/views/options.luau` | 887 | Engine (FIELDS) en bloques colapsables, fps en Performance, viewport del scroll, wallhaven, disposición, ajustes y GPU. |
+| `lib/views/options.luau` | 888 | Engine (FIELDS) en bloques colapsables, fps en Performance, viewport del scroll, wallhaven, disposición, ajustes y GPU. |
 | `lib/views/properties.luau` | 79 | Tarjeta de propiedades del proyecto. |
 | `lib/{keys,tokens,theme,prefs,layout,ui,panel_size,engine,store,cli}.luau` | — | Base F2: identidad, escala, roles, ajustes, layout, primitivas, geometría, campos, estado y CLI. |
 | `lib/{sources,playback,cycle,probe,gpuprobe}*.luau` | — | F3a: service, fuentes y medición (no los toca el panel). |
 | `lib/thumbs.luau` | 89 | Miniaturas de video: ruta de origen, caché por hash, comando `we still` y enganche. |
 | `service.luau` | 1838 | Orquestador: catálogo, aplicación, ciclo, probe, publicación e IPC; lotes de Wallhaven y thumbs. |
-| `tests/panel_spec.luau` | 748 | 195 checks: modos, teclas, vistas, minimal/`show_header`, estados y vacío por fuente, opciones colapsables, Wallhaven con lotes, wrappers vs manifest, widget, warm, ventana y caption. |
+| `tests/panel_spec.luau` | 836 | 208 checks: modos, teclas, vistas, minimal/`show_header`, estados y vacío por fuente, alto de tarjeta compartido (grilla y carrusel con la misma `h`), opciones colapsables (tope real del slider), Wallhaven con lotes, wrappers vs manifest, widget, warm, ventana y caption. |
 | `tests/{sources,thumbs,engine}_spec.luau` | 309, 91, 87 | Puros: filtros y lotes de Wallhaven, miniaturas de video y defaults del motor (114, 21 y 31 checks). |
-| `tests/grid_spec.luau`, `tests/edge_grid.luau` | 113, 57 | Geometría pura de la grilla: columnas, celdas que llenan el ancho y anchos degenerados. |
+| `tests/grid_spec.luau`, `tests/edge_grid.luau` | 121, 57 | Geometría pura de la grilla: columnas, celdas que llenan el ancho, cromo de `panel_size` y anchos degenerados. |
 | `tests/panel_bench.luau` | 78 | Bench de 2400 items (grilla, grilla al final y Opciones); `./tests/run.sh bench`. |
 | `tests/run.sh` | 191 | Inlina los módulos, carga los 13 wrappers reales y corre spec, edge o bench. |
 
@@ -138,7 +138,11 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
   offset se reinicia y la ventana nunca pasa de 300 celdas.
 - **Minimal real.** En `minimal` el header completo (título + subtítulo) sólo se dibuja con
   `show_header = true`; por defecto queda una fila con fuente, toolbar e iconos, el footer pierde
-  el ancho redundante, el vacío mide 180 px y la tarjeta del carrusel se recorta a 140 px de alto.
+  el ancho redundante y el vacío mide `tokens.layout.empty` (180 px).
+- **Una sola fórmula de alto.** `panel_size.cardHeight` es la única fuente: si el usuario fija
+  `h` (`CARD_MIN_H` 40..`CARD_MAX_H` 420) se respeta **siempre**, también en minimal; el recorte a
+  `MINIMAL_AUTO_H` (140) aplica sólo al alto automático (9:16 del ancho). La grilla y el carrusel
+  miden lo mismo con la misma `h`, y el tope del slider de ancho es `maxCellIn` del panel abierto.
 - **Grilla por ancho.** `grid_columns = 0` (default) deriva las columnas del ancho real y una
   tarjeta objetivo de 240 px (o `view.grid.w` si es >= 80); un valor 2–8 es override manual. El
   resto de la división se reparte de a 1 px para que la fila llene el panel.
