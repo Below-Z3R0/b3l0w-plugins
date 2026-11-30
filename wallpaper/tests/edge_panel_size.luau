@@ -251,19 +251,19 @@ local inf = 1 / 0
 for _, fixed in ipairs({ 0, 39, 40, 41, 420, 421, 900, 2000 }) do
 	for _, width in ipairs({ 48, 268, 800 }) do
 		for _, minimal in ipairs({ true, false }) do
-			local auto = math.max(size.CARD_MIN_H, math.floor(math.max(1, width) * size.CARD_RATIO))
+			local auto = math.min(math.max(size.CARD_MIN_H, math.floor(math.max(1, width) * size.CARD_RATIO)), size.CARD_MAX_H)
 			local techo = if fixed >= size.CARD_MIN_H
 				then math.min(fixed, size.CARD_MAX_H)
 				elseif minimal then math.min(auto, size.MINIMAL_AUTO_H)
 				else auto
 			local alto = size.cardHeight(width, fixed, minimal)
 			eq(alto, techo, "alto: fixed " .. fixed .. " w " .. width .. " minimal=" .. tostring(minimal))
-			-- El rango del control sólo aplica al alto fijado: el automático full
-			-- (9:16 del ancho) puede pasarse de 420 a propósito.
+			-- El rango del control aplica al fijo y al auto: ningún alto dibujado
+			-- puede quedar fuera de lo que el slider de 40..420 representa.
 			if fixed >= size.CARD_MIN_H then
 				check(sano(alto, size.CARD_MIN_H, size.CARD_MAX_H), "alto: fixed " .. fixed .. " w " .. width .. " en el rango del control")
 			else
-				check(alto == alto and alto >= size.CARD_MIN_H, "alto: " .. fixed .. " w " .. width .. " cae a un auto usable")
+				check(alto == alto and alto >= size.CARD_MIN_H and alto <= size.CARD_MAX_H, "alto: " .. fixed .. " w " .. width .. " cae a un auto usable")
 			end
 		end
 	end
@@ -289,15 +289,13 @@ eq(size.cardHeight(268, inf, false), size.CARD_MAX_H, "alto: fixed inf se acota 
 eq(size.cardHeight(268, nan, false), 150, "alto: fixed NaN cae al auto full")
 eq(size.cardHeight(268, nan, true), size.MINIMAL_AUTO_H, "alto: fixed NaN cae al auto minimal")
 
--- Propiedad conocida (NO es rojo): el auto full no se acota a CARD_MAX_H,
--- crece con el ancho. En todo panel real (>= 800) supera el tope del slider
--- de 420, así que el 9:16 y el rango del control no coinciden en full.
--- El comentario de panel_size.luau:151-155 ("una tarjeta más alta que 420 no
--- entra en el panel") vale para el `fixed`, no para el automático.
-check(size.cardHeight(800, 0, false) > size.CARD_MAX_H, "alto: el auto full de 800 ya supera el tope del slider (propiedad)")
-eq(size.cardHeight(800, 0, false), 450, "alto: auto full de 800 = 450")
-eq(size.cardHeight(1500, 0, false), 843, "alto: auto full de 1500 = 843")
-eq(size.cardHeight(1900, 0, false), 1068, "alto: auto full de 1900 = 1068")
+-- El auto full también se acota al rango del control: con 800/1500/1900 px el
+-- 9:16 pediría 450/843/1068, pero el slider de alto no pasa de 420 y una
+-- tarjeta más alta no la representa ningún control. Los números viejos
+-- (450/843/1068) quedaban fuera del rango que el propio fix declara.
+eq(size.cardHeight(800, 0, false), size.CARD_MAX_H, "alto: auto full de 800 se acota a 420")
+eq(size.cardHeight(1500, 0, false), size.CARD_MAX_H, "alto: auto full de 1500 se acota a 420")
+eq(size.cardHeight(1900, 0, false), size.CARD_MAX_H, "alto: auto full de 1900 se acota a 420")
 
 if #fallas > 0 then
 	for _, falla in ipairs(fallas) do
