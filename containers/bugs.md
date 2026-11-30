@@ -33,6 +33,8 @@ verificaron con `luau-compile` y el arnés de render con host stub
 | B5 | MEDIA | ambos núcleos | `stateColor`, `chip`, `metricCard`, `usageBar`, `emptyState`, `sectionTitle`, `celda` y `pageFooter` duplicados y con diferencias. | Una sola definición en `lib/ui.luau`; las dos pantallas la consumen. |
 | B6 | BAJA | ambos núcleos | `function render()` creaba un global en la VM del entry. | `local render` declarado adelantado y asignación a ese upvalue. |
 | B7 | ALTA | `lib/desktop.luau` | El alto se pedía con `flexGrow`: el host no lo reparte en vertical, la fila quedaba en su contenido y las listas clipeaban filas con media pantalla muerta. | `CONTENT_H` explícito en las vistas y viewport numérico por scroll. |
+| B8 | ALTA | `lib/desktop.luau` | La sidebar era un bloque sólido (`theme.raised()`) pegado al borde: tapaba el redondeo de la superficie y parecía una columna externa. | Fondo del host + `border`/`radius`; el row del cuerpo con `padding`. |
+| B9 | ALTA | `lib/desktop.luau` | `PANEL_H = 1080` / `PANEL_W = 1400` fijos: en un monitor de 720 el dashboard se cortaba y las tarjetas no entraban. | `noctalia.outputs()` en cada render, menos el margen del panel. |
 
 ## Abiertos
 
