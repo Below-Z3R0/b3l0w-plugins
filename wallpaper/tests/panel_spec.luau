@@ -243,16 +243,16 @@ TEST.store.source = "wallhaven"
 TEST.status.wallhaven = { page = 2, lastPage = 7, loading = false, error = nil }
 abrir("compact", 1500, "panel")
 check(boton(function(node)
-	return node.props.text == "SFW"
+	return node.props.text == "panel.wh_purity_sfw"
 end) ~= nil, "wallhaven: chip SFW")
 check(boton(function(node)
-	return node.props.text == "General"
+	return node.props.text == "panel.wh_cat_general"
 end) ~= nil, "wallhaven: chip General")
 check(boton(function(node)
 	return node.props.text == "2/7"
 end) ~= nil, "wallhaven: paginador")
 local nsfw = boton(function(node)
-	return node.props.text == "NSFW"
+	return node.props.text == "panel.wh_purity_nsfw"
 end)
 nsfw.props.onClick()
 check(ultimo().action == "set_wallhaven" and ultimo().purity == "101", "wallhaven: chip cambia la pureza")
@@ -305,7 +305,8 @@ walk(arbol, function(node)
 		sliders[#sliders + 1] = node
 	end
 end)
-check(#sliders > 2, "opciones: sliders de engine")
+-- 2 de engine (fps, volume) + 3 de carrusel + 3 de grilla + 2 de ajustes.
+check(#sliders == 10, "opciones: 10 sliders exactos")
 local fps_slider = nil
 walk(arbol, function(node)
 	if node.__name == "row" and fps_slider == nil then
@@ -340,9 +341,32 @@ walk(arbol, function(node)
 		toggles[#toggles + 1] = node
 	end
 end)
-check(#toggles >= 2, "opciones: toggles")
-toggles[#toggles].props.onChange(false)
-check(ultimo().action == "set_debug", "opciones: toggle de debug")
+-- apply_on, view_label, progreso del carrusel, sync_colors y debug.
+-- 7 booleanos del engine (silent, noautomute, no_audio_processing, parallax,
+-- particulas, fullscreen x2) + apply_on, view_label, progreso, sync_colors,
+-- debug. El grupo input está colapsado y no aporta.
+check(#toggles == 12, "opciones: 12 toggles exactos")
+local debug_toggle = nil
+walk(arbol, function(node)
+	if debug_toggle == nil and node.__name == "row" then
+		for _, child in ipairs(node.children or {}) do
+			if child.__name == "column" then
+				for _, grand in ipairs(child.children or {}) do
+					if grand.__name == "label" and grand.props.text == "settings.debug.label" then
+						for _, sibling in ipairs(node.children) do
+							if sibling.__name == "toggle" then
+								debug_toggle = sibling
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+check(debug_toggle ~= nil, "opciones: toggle de debug localizable por etiqueta")
+debug_toggle.props.onChange(false)
+check(ultimo().action == "set_debug" and ultimo().enabled == true, "opciones: toggle de debug manda enabled=true")
 
 -- Teclas de opciones
 local before = buscar("scroll", function(node)
@@ -398,15 +422,15 @@ TEST.reset()
 
 abrir("compact", 1500, "panel")
 TEST.store.view.mode = "grid"
-TEST.watchers["wes_store"](TEST.store)
+TEST.emit("wes_store", TEST.store)
 check(buscar("scroll") ~= nil, "watcher de store repinta")
 
 TEST.store.view.mode = "carousel"
-TEST.watchers["wes_store"](TEST.store)
-TEST.watchers["wes_nav"]({ delta = 1 })
+TEST.emit("wes_store", TEST.store)
+TEST.emit("wes_nav", { delta = 1 })
 check(hayTexto("2/20"), "wes_nav mueve el foco")
 
-TEST.watchers["wes_screen"]({ screen = "options" })
+TEST.emit("wes_screen", { screen = "options" })
 check(hayTexto("engine.fps"), "wes_screen abre opciones")
 abrir("compact", 1500, "panel")
 
@@ -431,7 +455,137 @@ walk(arbol, function(node)
 end)
 check(sin_color == 0, "árbol: todo label tiene color por rol")
 
-check(geometry().desired_entry ~= nil, "geometry: expone la entrada deseada")
+check(geometry().desired_entry == "b3l0w/wallpaper:panel", "geometry: entrada deseada exacta")
+
+-- ── Wrappers reales vs manifest (F3b-06) ──────────────────────────────
+
+TEST.reset()
+check(#MANIFEST == 13, "manifest: 13 paneles")
+local invocados = 0
+for _, panel in ipairs(MANIFEST) do
+	local entry = WRAPPERS[panel.file]
+	check(entry ~= nil, "wrapper cargado: " .. panel.entry)
+	if entry ~= nil and entry.onOpen ~= nil then
+		TEST.writes["wes_screen"] = nil
+		entry.onOpen({})
+		local g = geometry()
+		check(g.mode == panel.mode and g.width == panel.width and g.entry == panel.id,
+			"wrapper " .. panel.entry .. " abre " .. panel.mode .. "/" .. tostring(panel.width) .. "/" .. panel.id)
+		invocados += 1
+	end
+end
+check(invocados == 13, "13 wrappers invocados")
+
+-- ── Widget (F3b-01, F3b-03) ────────────────────────────────────────────
+
+TEST.reset()
+onClick()
+check(TEST.toggled == "b3l0w/wallpaper:panel", "widget: click abre el escalón base")
+TEST.config.panel_mode = "float"
+onClick()
+check(TEST.toggled == "b3l0w/wallpaper:float", "widget: panel_mode float abre :float")
+
+TEST.reset()
+TEST.status = { running = true, id = "w1", title = "Un título bastante largo para la barra", cycle = { active = false } }
+TEST.config.show_label = true
+TEST.emit("wes_status", TEST.status)
+check(TEST.bar.text ~= "" and utf8.len(TEST.bar.text) <= 20, "widget: show_label pinta el título corto")
+TEST.config.show_label = false
+TEST.emit("wes_status", TEST.status)
+check(TEST.bar.text == "", "widget: sin show_label sólo el glifo")
+
+-- Derecho con el panel cerrado: publica Opciones y abre en esa pestaña.
+TEST.reset()
+TEST.status = { running = true, id = "w1", title = "Uno", cycle = { active = false } }
+onRightClick()
+check(TEST.writes["wes_screen"] ~= nil and TEST.writes["wes_screen"].tab == "options", "widget: derecho publica tab options")
+check(TEST.toggled == "b3l0w/wallpaper:panel", "widget: derecho abre el panel")
+onOpen({})
+check(hayTexto("engine.fps"), "widget: derecho abre en Opciones")
+
+-- Derecho con el panel abierto: cambia de pestaña sin cerrar.
+TEST.writes["wes_panel_open"] = true
+TEST.toggled = nil
+onRightClick()
+check(TEST.toggled == nil, "widget: derecho con panel abierto no cierra")
+TEST.emit("wes_screen", TEST.writes["wes_screen"])
+check(hayTexto("engine.fps"), "widget: derecho cambia de tab sin cerrar")
+
+-- Medio y rueda.
+TEST.reset()
+TEST.status = { running = true, id = "w7", title = "Siete", cycle = { active = false } }
+onMiddleClick()
+check(ultimo().action == "favorite" and ultimo().id == "w7", "widget: medio marca favorito")
+onScroll(1, 1, true)
+check(TEST.writes["wes_nav"] ~= nil and TEST.writes["wes_nav"].delta == 1, "widget: rueda sin ciclo navega")
+TEST.status.cycle = { active = true, count = 2 }
+onScroll(1, 1, true)
+check(ultimo().action == "apply" and ultimo().id ~= nil, "widget: rueda con ciclo aplica")
+
+-- ── Calentamiento del carrusel (F3b-04) ────────────────────────────────
+
+TEST.reset()
+abrir("compact", 1500, "panel")
+check(geometry().warm == true, "warm: se activa al abrir")
+local opacos = contar("column", function(node)
+	return node.props.opacity == 0
+end)
+check(opacos > 0, "warm: primer render decodifica a tamaño máximo")
+onFrameTick(16)
+check(geometry().warm == false, "warm: se apaga en el primer frame")
+check(contar("column", function(node)
+	return node.props.opacity == 0
+end) == 0, "warm: después del frame no quedan frames invisibles")
+
+-- ── Ventana del grid (F3b-02) ──────────────────────────────────────────
+
+TEST.reset()
+TEST.catalog = { items = {}, source = "engine", loading = false }
+for i = 1, 1200 do
+	TEST.catalog.items[i] = { id = "g" .. tostring(i), title = "Grid " .. tostring(i), thumb = "/tmp/x.jpg" }
+end
+TEST.store.view.mode = "grid"
+abrir("compact", 1500, "panel")
+local function celdas_grid(): number
+	return contar("column", function(node)
+		return type(node.props.key) == "string" and string.match(node.props.key, "^g%d+$") ~= nil
+	end)
+end
+check(celdas_grid() > 0 and celdas_grid() <= 300, "grid: ventana inicial acotada")
+local primera_ventana = celdas_grid()
+local scroll_grid = buscar("scroll")
+scroll_grid.props.onScroll(999999, 999999)
+check(celdas_grid() <= 300, "grid: ventana acotada al llegar al final")
+check(buscar("column", function(node)
+	return node.props.key == "g1200"
+end) ~= nil, "grid: el final del catálogo es alcanzable")
+for _ = 1, 50 do
+	local s = buscar("scroll")
+	s.props.onScroll(999999, 999999)
+end
+check(celdas_grid() == primera_ventana, "grid: scrollear 50 veces no agranda la ventana")
+
+-- ── Caption del carrusel (F3b-08) ──────────────────────────────────────
+
+TEST.reset()
+TEST.catalog.items[1].title = string.rep("á", 30) .. "😀"
+abrir("compact", 1500, "panel")
+local recortado = buscar("label", function(node)
+	return type(node.props.text) == "string" and string.find(node.props.text, "…", 1, true) ~= nil
+end)
+check(recortado ~= nil, "caption: trunca títulos largos")
+check(recortado ~= nil and utf8.len(recortado.props.text) <= 22, "caption: 22 codepoints como máximo")
+check(recortado ~= nil and recortado.props.maxWidth ~= nil, "caption: maxWidth en el label")
+
+-- ── Sin hex literales (F3b-12) ─────────────────────────────────────────
+
+local hex_literales = 0
+walk(arbol, function(node)
+	if type(node.props.fill) == "string" and node.props.fill == "#00000000" then
+		hex_literales += 1
+	end
+end)
+check(hex_literales == 0, "árbol: sin el hex transparente literal")
 
 -- ── Resultado ──────────────────────────────────────────────────────────
 

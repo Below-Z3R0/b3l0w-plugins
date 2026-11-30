@@ -65,6 +65,8 @@ TEST = {
 	toggled = nil,
 	settings_opened = false,
 	now = 1700000000000,
+	writes = {},
+	bar = { glyph = nil, tooltip = nil, text = nil },
 }
 
 function TEST.reset()
@@ -78,10 +80,20 @@ function TEST.reset()
 	TEST.toggled = nil
 	TEST.settings_opened = false
 	TEST.now = 1700000000000
+	TEST.writes = {}
+	TEST.bar = { glyph = nil, tooltip = nil, text = nil }
 end
 
 function TEST.last_request()
 	return TEST.requests[#TEST.requests]
+end
+
+-- El host puede tener varios entries residentes escuchando la misma clave; el
+-- runner los carga en un solo archivo, así que `watch` acumula.
+function TEST.emit(key: string, value: any): ()
+	for _, fn in ipairs(TEST.watchers[key] or {}) do
+		fn(value)
+	end
 end
 
 noctalia = {
@@ -95,13 +107,17 @@ noctalia = {
 				return TEST.status
 			elseif key == "panel_entry" then
 				return TEST.panel_entries
+			elseif key == "wes_screen" or key == "wes_panel_open" then
+				return TEST.writes[key]
 			end
 			return nil
 		end,
 		watch = function(key, fn)
-			TEST.watchers[key] = fn
+			TEST.watchers[key] = TEST.watchers[key] or {}
+			table.insert(TEST.watchers[key], fn)
 		end,
 		set = function(key, value)
+			TEST.writes[key] = value
 			if key == "wes_request" then
 				TEST.requests[#TEST.requests + 1] = value
 			end
@@ -159,6 +175,18 @@ noctalia = {
 	setWallpaper = function() end,
 	setWallpaperEnabled = function() end,
 	setUpdateInterval = function() end,
+}
+
+barWidget = {
+	setGlyph = function(name)
+		TEST.bar.glyph = name
+	end,
+	setText = function(text)
+		TEST.bar.text = text
+	end,
+	setTooltip = function(text)
+		TEST.bar.tooltip = text
+	end,
 }
 
 panel = {
