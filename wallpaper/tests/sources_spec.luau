@@ -187,7 +187,13 @@ eq(sucio.sorting, "date_added", "sanitize degrada sorting inválido al default")
 eq(sucio.order, nil, "sanitize descarta order inválido")
 eq(sucio.ratios, nil, "sanitize descarta ratios inválido")
 eq(sucio.res, nil, "sanitize descarta res inválida")
-eq(sucio.resmode, "atleast", "sanitize degrada resmode al default")
+eq(sucio.resmode, nil, "sanitize no deja resmode sin res")
+
+-- R3-1: el backend rechaza "--resmode necesita --res"; sin res no viaja.
+eq(sources_wh.sanitize({ resmode = "exact" }).resmode, nil, "sanitize sin res descarta resmode")
+eq(sources_wh.sanitize({ res = "1920x1080" }).resmode, "atleast", "sanitize con res siembra resmode")
+eq(sources_wh.opts({ resmode = "exact" }, 1, nil).resmode, nil, "opts sin res no manda resmode")
+eq(sources_wh.opts({ res = "1920x1080", resmode = "exact" }, 1, nil).resmode, "exact", "opts con res manda resmode")
 
 local bits_ok = sources_wh.sanitize({ purity = "111", categories = "010" })
 eq(bits_ok.purity, "111", "sanitize acepta códigos de bits de purity")
@@ -197,11 +203,12 @@ eq(sources_wh.sanitize({ query = 5 }).query, "", "sanitize descarta query no-str
 
 -- Los flags que llegan al CLI ya vienen saneados: nada de basura.
 local args_sucios = sources_wh.args({ purity = "xxx", order = "arriba", res = "grande" }, 1, nil)
-eq(join(args_sucios), "wallhaven search --page 1 --purity sfw --categories all --sorting date_added --resmode atleast --json", "args usa filtros saneados")
+eq(join(args_sucios), "wallhaven search --page 1 --purity sfw --categories all --sorting date_added --json", "args usa filtros saneados")
 
 local wh_args = sources_wh.args({ query = "gato", purity = "sfw", categories = "general", sorting = "date_added", order = "desc" }, 2, "K")
-eq(join(wh_args), "wallhaven search --page 2 --query gato --purity sfw --categories general --sorting date_added --order desc --resmode atleast --api-key K --json", "wallhaven.args completo")
-eq(join(sources_wh.args({}, 1, nil)), "wallhaven search --page 1 --purity sfw --categories all --sorting date_added --resmode atleast --json", "wallhaven.args sin filtros manda defaults saneados")
+eq(join(wh_args), "wallhaven search --page 2 --query gato --purity sfw --categories general --sorting date_added --order desc --api-key K --json", "wallhaven.args completo")
+eq(join(sources_wh.args({}, 1, nil)), "wallhaven search --page 1 --purity sfw --categories all --sorting date_added --json", "wallhaven.args sin filtros manda defaults saneados")
+eq(join(sources_wh.args({ res = "1920x1080", resmode = "exact" }, 1, nil)), "wallhaven search --page 1 --purity sfw --categories all --sorting date_added --res 1920x1080 --resmode exact --json", "wallhaven.args con res manda resmode")
 
 local raw = sources_wh.normalize({
 	id = "abc",

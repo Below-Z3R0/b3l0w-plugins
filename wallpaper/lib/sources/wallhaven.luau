@@ -73,6 +73,9 @@ local DEFAULTS = { purity = "sfw", categories = "all", sorting = "date_added" }
 -- (purity/categories/sorting/resmode) o se omite (order/ratios/res), porque
 -- perder la búsqueda por un valor viejo del store es peor que buscar con el
 -- default.
+--
+-- `resmode` sólo existe ACOMPAÑADO de `res`: el backend rechaza la búsqueda
+-- entera con "--resmode necesita --res" y era el default de toda consulta.
 function M.sanitize(filters: any): any
 	local f = type(filters) == "table" and filters or {}
 	local out: any = {
@@ -80,7 +83,6 @@ function M.sanitize(filters: any): any
 		purity = (allowed(f.purity, PURITY) or bits(f.purity)) and f.purity or DEFAULTS.purity,
 		categories = (allowed(f.categories, CATEGORIES) or bits(f.categories)) and f.categories or DEFAULTS.categories,
 		sorting = allowed(f.sorting, SORTING) and f.sorting or DEFAULTS.sorting,
-		resmode = (f.resmode == "exact") and "exact" or "atleast",
 	}
 	if f.order == "asc" or f.order == "desc" then
 		out.order = f.order
@@ -90,6 +92,7 @@ function M.sanitize(filters: any): any
 	end
 	if type(f.res) == "string" and string.match(f.res, "^%d+x%d+$") ~= nil then
 		out.res = f.res
+		out.resmode = (f.resmode == "exact") and "exact" or "atleast"
 	end
 	return out
 end
@@ -131,7 +134,11 @@ function M.opts(filters: any, page: any, api_key: string?): any
 	local f = M.sanitize(filters)
 	local opts: any = { page = M.api_page(page, f) }
 	for _, key in ipairs(FILTER_KEYS) do
-		opts[key] = f[key]
+		-- `resmode` sin `res` no viaja: sanitize ya lo deja afuera, y acá se
+		-- vuelve a descartar por si el filtro crudo lo traía.
+		if key ~= "resmode" or f.res ~= nil then
+			opts[key] = f[key]
+		end
 	end
 	if type(api_key) == "string" and api_key ~= "" then
 		opts.api_key = api_key
