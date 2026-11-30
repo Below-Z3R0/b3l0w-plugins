@@ -32,11 +32,12 @@ function M.show_label(): boolean
 	return config("show_label") == true
 end
 
--- Forma del panel: compact (barra de acciones + contenido) o wide (con sidebar).
+-- Forma del panel: `compact` (atado a la barra) o `float` (ventana 1500×820).
+-- `wide` es el nombre viejo del setting y se acepta como alias.
 function M.panel_mode(): string
 	local value = config("panel_mode")
-	if value == "wide" then
-		return "wide"
+	if value == "float" or value == "wide" then
+		return "float"
 	end
 	return "compact"
 end

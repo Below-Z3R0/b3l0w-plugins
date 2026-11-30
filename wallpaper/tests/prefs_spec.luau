@@ -35,8 +35,11 @@ eq(prefs.animations(), true, "prefs: animaciones encendidas por defecto")
 config = { density = "compact", show_label = true, panel_mode = "wide", animations = false }
 eq(prefs.density(), "compact", "prefs: densidad compact")
 eq(prefs.show_label(), true, "prefs: etiqueta encendida")
-eq(prefs.panel_mode(), "wide", "prefs: panel wide")
+-- `wide` es el nombre viejo del setting; la forma vigente es `float`.
+eq(prefs.panel_mode(), "float", "prefs: panel wide es alias de float")
 eq(prefs.animations(), false, "prefs: animaciones apagadas")
+config = { panel_mode = "float" }
+eq(prefs.panel_mode(), "float", "prefs: panel float")
 
 config = { density = "comfortable" }
 eq(prefs.density(), "comfortable", "prefs: densidad comfortable")

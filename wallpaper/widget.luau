@@ -6,10 +6,14 @@
 
 local keys = require("./lib/keys.luau")
 local size = require("./lib/panel_size.luau")
+local prefs = require("./lib/prefs.luau")
 
 local GLYPH = "movie"
 local TITLE_MAX = 20
 local PANEL_ENTRY_FILE = "~/.local/state/noctalia/panel-entries.json"
+-- Lo publica `lib/screen.luau` al abrir/cerrar: con el panel abierto, el botón
+-- derecho cambia de pestaña en vez de cerrarlo.
+local PANEL_OPEN_KEY = "wes_panel_open"
 
 local requestCount = 0
 
@@ -37,6 +41,13 @@ end
 local function paint(status: any): ()
 	status = type(status) == "table" and status or getTable(keys.status)
 	barWidget.setGlyph(GLYPH)
+	-- `show_label`: con texto, la barra muestra el título corto además del
+	-- glifo; sin texto, sólo el glifo (tooltip completo).
+	local short = ""
+	if type(status) == "table" and status.running == true and type(status.title) == "string" and status.title ~= "" then
+		short = truncate(status.title, TITLE_MAX)
+	end
+	barWidget.setText(if prefs.show_label() then short else "")
 	if not status or status.running ~= true then
 		barWidget.setTooltip(noctalia.tr("widget.idle"))
 		return
@@ -102,7 +113,7 @@ end
 -- el escalón que pide la configuración (`panel_entry` publicado por el service
 -- o, si todavía no está, el cálculo con `view.<modo>.panel_w`).
 local function panelEntry(): string
-	if noctalia.getConfig("panel_mode") == "float" then
+	if prefs.panel_mode() == "float" then
 		return keys.id .. ":float"
 	end
 	local map = getTable(keys.panel_entry)
@@ -141,10 +152,19 @@ function onClick(): ()
 	noctalia.togglePanel(panelEntry())
 end
 
--- Botón derecho: abre el panel directo en Opciones (lo que el panel built-in
--- hace con su engranaje). El panel lee `wes_screen` al abrir.
+-- Botón derecho: deja el pedido de Opciones en `wes_screen` ANTES de abrir (el
+-- service no hace falta en el camino) y abre el panel. Con el panel ya abierto
+-- el watcher de la pantalla cambia de pestaña y no se cierra/reabre.
 function onRightClick(): ()
-	send({ action = "open_screen", screen = "options" })
+	requestCount += 1
+	noctalia.state.set(keys.screen, {
+		screen = "options",
+		tab = "options",
+		nonce = tostring(noctalia.nowMs()) .. ":right:" .. tostring(requestCount),
+	})
+	if noctalia.state.get(PANEL_OPEN_KEY) == true then
+		return
+	end
 	noctalia.togglePanel(panelEntry())
 end
 
