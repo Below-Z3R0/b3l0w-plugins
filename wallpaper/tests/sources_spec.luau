@@ -131,6 +131,23 @@ eq(#local_items, 2, "local.scan normaliza la lista")
 eq(local_err, nil, "local.scan sin error")
 eq(local_args[3], "image", "local.scan usa --kind image")
 
+-- F3a-10: el backend puede envolver la respuesta en { ok, items }.
+cli.we = function(args, cb)
+	cb({ ok = true, items = { { id = "77", title = "Envuelto", type = "scene" } } }, nil)
+end
+sources_engine.fetch(nil, function(items)
+	eq(#items, 1, "engine.fetch acepta { ok, items }")
+	eq(items[1].id, "77", "engine.fetch normaliza la respuesta envuelta")
+end)
+cli.we = function(args, cb)
+	cb({ ok = true, items = { { file = "/pics/w.png" } } }, nil)
+end
+sources_local.scan({ kind = "images" }, function(items)
+	eq(#items, 1, "local.scan acepta { ok, items }")
+end)
+eq(#sources_engine.normalize_all({ ok = true }), 0, "normalize_all sin items no explota")
+eq(#sources_local.normalize_all(nil), 0, "normalize_all nil")
+
 -- ── wallhaven ────────────────────────────────────────────────────────────
 
 eq(sources_wh.api_page(1, { sorting = "relevance", query = "" }), 2, "api_page suma uno con relevancia sin texto")

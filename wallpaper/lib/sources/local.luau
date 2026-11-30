@@ -160,12 +160,21 @@ function M.normalize(raw: any, kind: string?): any?
 	}
 end
 
+-- Igual que la fuente engine: array pelado o `{ ok = true, items = [...] }`
+-- (F3a-10).
+function M.entries(raw: any): { any }
+	if type(raw) ~= "table" then
+		return {}
+	end
+	if type(raw.items) == "table" then
+		return raw.items
+	end
+	return raw
+end
+
 function M.normalize_all(raw: any, kind: string?): { any }
 	local items: { any } = {}
-	if type(raw) ~= "table" then
-		return items
-	end
-	for _, entry in ipairs(raw) do
+	for _, entry in ipairs(M.entries(raw)) do
 		local item = M.normalize(entry, kind)
 		if item then
 			items[#items + 1] = item
