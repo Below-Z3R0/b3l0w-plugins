@@ -987,8 +987,10 @@ local function cycleBar(ctx: any): any
 end
 
 local function emptyState(): any
-	local loading = type(catalogTable().items) ~= "table"
-	local message = if loading then tr("panel.list_failed") else tr("panel.no_wallpapers")
+	-- Sin catálogo legible (items no es tabla) el mensaje es de fallo, no de
+	-- "no hay nada". `loading`/`error` se resuelven ANTES de llegar acá.
+	local sin_catalogo = type(catalogTable().items) ~= "table"
+	local message = if sin_catalogo then tr("panel.list_failed") else tr("panel.no_wallpapers")
 	return ui.column({ align = "center", justify = "center", gap = tokens.space.md, height = 420 }, {
 		ui.glyph({ name = "photo", size = 28, color = theme.muted() }),
 		ui.label({ text = message, fontSize = tokens.font.label, color = theme.muted(), maxLines = 2, textAlign = "center" }),
@@ -1026,7 +1028,15 @@ render = function(): ()
 			children[#children + 1] = cycleBar(ctx)
 		end
 		if #ctx.items == 0 then
-			children[#children + 1] = emptyState()
+			-- Cargando o con error, el mensaje de "no hay wallpapers" miente:
+			-- primero el estado real, después el vacío.
+			if ctx.catalog.loading == true then
+				children[#children + 1] = kit.loadingState()
+			elseif type(ctx.catalog.error) == "string" and ctx.catalog.error ~= "" then
+				children[#children + 1] = kit.errorState(ctx.catalog.error)
+			else
+				children[#children + 1] = emptyState()
+			end
 		elseif viewMode() == "grid" then
 			children[#children + 1] = grid.body(ctx)
 		else
