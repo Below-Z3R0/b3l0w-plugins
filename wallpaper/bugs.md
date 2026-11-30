@@ -195,3 +195,93 @@ serialización no tiene spec propio.
   real.
 - **`catalog/local/wallhaven` eliminados**: `grep -rn --include=*.luau "lib/catalog\|lib/wallhaven\|\./lib/local\.luau\|\./lib/wallhaven\.luau" wallpaper/`
   → 0; el único `--root` que sobrevive es un flag opcional sin llamador (F3a-12).
+
+---
+
+## F3b — Fix de la revisión (13/13 cerrados)
+
+Contexto cero. Sujeto: `lib/screen.luau` (1306), `lib/views/{carousel 289, grid 192, wallhaven 276,
+options 832, properties 79}`, 13 wrappers de 9 líneas, `widget.luau` (184), `plugin.toml` (API 56,
+13 paneles / 1 widget), `translations/{en,es}.json` (238 claves) y `tests/panel_spec.luau` (93).
+Paridad contra `git show 81d056d:wallpaper/panel.luau` y `references/ui-and-layout.md` /
+`panels-and-modes.md`. `luau-compile` sobre los 12 archivos: limpio.
+
+## F3b — Pantalla nueva (entries, vistas, widget, manifest)
+
+| ID | Sev | Estado | archivo:línea | Escenario reproducible | Impacto | Fix |
+|---|---|---|---|---|---|---|
+| F3b-01 | MEDIA | cerrado | `widget.luau:146-149`, `lib/screen.luau:1102`, `:1131-1134`, `:1289-1304` | Click derecho en el widget con el panel cerrado: `onRightClick` hace `send({action="open_screen", screen="options"})` (→ `wes_request`) y recién después `noctalia.togglePanel(panelEntry())`. El service convierte eso en `wes_screen` (`service.luau:1326-1332`). Si el service publica antes de `onOpen` (despacho síncrono del `state.set`, o panel residente con el watcher ya registrado), el watcher deja `S.tab="options"` y `M.open` lo pisa con `S.tab="browse"` en `:1102`; `open` sólo honra el modo options si `context` es la cadena `"options"` (`:1131`), cosa que `togglePanel(entry)` no puede mandar. Con el panel ya abierto, `togglePanel` lo cierra, así que tampoco entra a Opciones. | El atajo "derecho abre Opciones" que anuncia el README (`README.md:40`) abre la galería o cierra el panel según el orden de despacho; no hay camino determinista al panel de Opciones desde el widget. | Leer `noctalia.state.get(keys.screen)` en `M.open` (aceptando `screen`/`name` y el `nonce`) antes de fijar `S.tab`, o pasar la pantalla como argumento de `togglePanel`. |
+| F3b-02 | MEDIA | cerrado | `lib/views/grid.luau:146`, `:184-187`, `lib/screen.luau:375-380` | Con 1200 resultados de Wallhaven, bajar hasta el final dos veces (`onScroll` → `S.gridWindow = window + 120` → `240` → `360`…). Cambiar de fuente con el selector (`setSource`), filtrar por favoritos o buscar: `gridWindow` sólo se resetea en `M.open` (`screen.luau:1110`), no en `setSource`/`focusTo`/búsqueda. | Cada render dibuja `min(#items, gridWindow)` celdas (hasta 2400): el costo por repintado crece con el uso y no vuelve atrás; con el presupuesto de 25 ms del host el scroll y el `frameTick` se abortan a mitad. El panel viejo dibujaba una ventana de viewport con `S.offset`/`maxOffset` (`81d056d:panel.luau:1923-1984`). | Resetear `S.gridWindow` en `setSource`, en el cambio de búsqueda/favoritos y en `refresh`, y acotar la ventana dibujada a las filas visibles ± una pantalla. |
+| F3b-03 | MEDIA | cerrado | `plugin.toml:40-45`, `lib/prefs.luau:31-32` | Apagar "show_label" en los ajustes del plugin y abrir el panel: `prefs.show_label()` no tiene ningún consumidor (`grep -rn "show_label" --include=*.luau wallpaper/` → sólo `plugin.toml` y la definición en `prefs.luau`). | Ajuste visible en Noctalia que no hace nada: el carrusel sigue mostrando el caption (`carousel.luau:280-285`) y la grilla sus marcas (`grid.luau:114-116`). También `prefs.panel_mode()` queda sin uso (el widget lee la config directo). | Usar `prefs.show_label()` en el caption del carrusel y en `grid marks`, o sacar el setting del manifest. |
+| F3b-04 | MEDIA | cerrado | `lib/screen.luau:78`, `:1181-1185`, `lib/views/carousel.luau:223-227` | Abrir el panel: el viejo `open()` hacía `S.warm = true` (`81d056d:panel.luau`, bloque `S.anim = 0; S.warm = true; panel.setNeedsFrameTick(true)`), el nuevo nunca lo pone en `true` (sólo `warm = false` en `S` y `S.warm = false` al consumirlo). | La rama de calentamiento del carrusel es código muerto: el primer render decodifica cada miniatura al tamaño escalado del vecino y cada cambio de foco vuelve a decodificar a tamaño mayor — el tirón que el viejo evitaba dibujando un frame invisible a tamaño máximo. | `S.warm = true` en `M.open` antes del primer `render()` (y de paso `S.lastFirm = nil`). |
+| F3b-05 | BAJA | cerrado | `plugin.toml:226` (y los 12 `capture_keys` iguales), `lib/screen.luau:1042-1053` | Con el panel abierto, pulsar `j`, `k`, `h` o `l`: el host sólo entrega los chords de `capture_keys` (`Left, Right, Up, Down, Prior, Next, Home, End, Return, g, f, p`), así que `key == "j"/"k"/"h"/"l"` nunca se alcanza. | Las ramas vim del handler (y la navegación `j/k` por filas de la grilla en `:1042-1047`) son inalcanzables; el README tampoco las documenta. Código muerto que parece una feature. | Agregar `"j","k","h","l"` a los `capture_keys` o borrar las ramas. |
+| F3b-06 | BAJA | cerrado | `tests/panel_entry_shim.luau:13-35`, `tests/run.sh:48`, `tests/panel_spec.luau:84` | El runner no carga `panel.luau`, `float.luau` ni ningún `panel_e*.luau`: el shim replica `onOpen` con `SCREEN_MODE/SCREEN_WIDTH/SCREEN_ENTRY` propios. Cambiar `panel_e800.luau:6` a `screen.open(context, "compact", 900, "panel_w800")` (o borrar una `[[panel]]` del manifest) deja el suite en 93/93; `check(#tiers == 12)` (`panel_spec.luau:84`) mira `panel_size`, no el manifest. `grep -rln widget tests/` → vacío: el widget no tiene ninguna cobertura. | El eje "escalera" (13 entries con ids del manifest, `panel_entry` resuelto antes de abrir) y el widget completo (click/right/middle/scroll/tooltip) no están verificados por ningún test. | Agregar al runner un check que lea cada wrapper y compare `(modo, ancho, id)` con `plugin.toml`, y un spec mínimo del widget con `barWidget` stubbeado. |
+| F3b-07 | BAJA | cerrado | `tests/run.sh:1-59` (sin rama `bench`), commit `6347ad0` | `git show --stat 6347ad0` borra `tests/panel_bench.luau` (78 líneas, medía ms/render con 2400 items y las opciones abiertas) y `run.sh` perdió el `if [ "$caso" = "bench" ]`. Hoy `./tests/run.sh bench` corre el spec e ignora el argumento, y `.hermes.md` sigue documentando el bench. | No queda forma de medir el presupuesto de 25 ms/callback: el commit de perf `038d9a5` ("firma del carrusel sin reconstruir el contexto por frame") no tiene medición y la ventana creciente de F3b-02 tampoco se puede acotar con datos. | Restaurar un modo `bench` sobre el harness actual (mismo `host_stub`, catálogo de 2400 y opciones abiertas). |
+| F3b-08 | BAJA | cerrado | `lib/views/carousel.luau:152-158` | Catálogo de Workshop con un título largo (p. ej. 60 caracteres): el caption es `ui.label({text = ctx.itemTitle(item), maxLines = 1, flexGrow = 1})` sin `maxWidth` ni corte. El viejo truncaba por codepoints con `truncate(itemTitle(item), math.min(TITLE_MAX=22, max_chars))` (`81d056d:panel.luau:788-821`); la grilla nueva sí trunca (`grid.luau:92-99`). | El texto desborda el ancho de la tira (el host no recorta solo) y desplaza las marcas ★/✓/⚠ del caption; con títulos del Workshop es el caso normal, no el borde. | Truncar por codepoints en `caption` como ya hace `grid.marks`, o `maxWidth = width` de la celda. |
+| F3b-09 | BAJA | cerrado | `README.md:36`, `lib/screen.luau:771-806` | Leer el README y buscar los controles: "Pausa/reanudar (`p` o el header), favoritos (`f`, botón o botón del medio del widget)". `headerActions` sólo tiene refresh, favoritos-filtro, selección, gauge, settings y Stop; no hay botón de pausa ni de marcar favorito (el `star` es `onlyFav`, un filtro). | El README promete dos controles del header que no existen; el usuario que no usa el teclado no puede pausar ni marcar favorito desde el panel. | Agregar el botón de pausa/favorito o corregir la fila del README. |
+| F3b-10 | BAJA | cerrado | `README.md:33`, `lib/views/options.luau:786-817`, `README.md:68` | "Opciones: los 13 campos del engine…, tema, color sólido, orden local, debug, densidad y forma del panel": `M.body` arma engine, wallhaven, layout y settings; no hay control de `density` ni de `panel_mode` (viven sólo en el manifest). Además la tabla Archivos dice `lib/screen.luau | 1299` y el archivo tiene 1306. | Dos afirmaciones del README no se corresponden con el código; la fila de líneas quedó stale con `038d9a5`. | Sacar densidad/forma del panel de la lista de Opciones (o agregar los toggles) y actualizar el conteo. |
+| F3b-11 | BAJA | cerrado | `translations/en.json`, `translations/es.json` | `grep` de las 238 claves contra todo el Luau: 18 no las referencia nadie — `panel.pause`, `panel.resume`, `panel.favorite`, `panel.properties`, `panel.no_properties`, `panel.missing_project_json`, `panel.count`, `panel.range`, `panel.unlabeled`, `panel.defaults_tooltip`, `panel.apply_options`, `panel.cycle_started`, `screen.next_open`, `settings.debug.on`, `settings.debug.off`, `settings.carousel_spacing.description`, `plugin_name`, `plugin_description`. | La paridad 238/238 pasa (misma basura en los dos idiomas) y esconde que no hay mensaje para "sin propiedades"/"falta project.json" (`properties.card` devuelve `nil` y no dice nada). Se arrastran del panel viejo, donde también estaban muertas. | Podar las 18 o cablear las que faltan (pausa en el header, mensaje de propiedades vacías). |
+| F3b-12 | BAJA | cerrado | `lib/views/wallhaven.luau:14`, `:108-125`, `lib/views/options.luau:249-252`, `:285`, `lib/views/carousel.luau:135`, `lib/views/grid.luau:77`, `lib/views/options.luau:513`, `:548` | Cadenas de UI en Luau: `"Top"` como opción de orden (el resto usa `panel.wh_sort_*`), chips y select con `"SFW"/"Sketchy"/"NSFW"/"General"/"Anime"/"People"`. Y hex literales: `fill = "#00000000"` en las dos tarjetas y `"#1e1e2e"` como color por defecto del input. | Contradice "ninguna cadena de UI vive en Luau salvo glifos" (`README.md`) y "colores sólo por rol" (`lib/ui.luau:4-6`); "Top" queda sin traducir y el hex fijo no sigue al tema. | `panel.wh_sort_top` + claves de chips; `theme.alpha("surface", 0)` para el transparente. |
+| F3b-13 | BAJA | cerrado | `tests/panel_spec.luau:308`, `:343-345`, `:434` | Aserciones de conteo: `check(#sliders > 2)`, `check(#toggles >= 2)` y `toggles[#toggles].props.onChange(false)` (asume que el último toggle del árbol es el de debug; hoy lo es por el orden layout→settings). `check(geometry().desired_entry ~= nil)` es siempre verdadera si `size.entryFor` no explota. | Reordenar las tarjetas de Opciones o borrar un slider deja el suite verde apuntando al control equivocado; el check de `desired_entry` no afirma qué entrada se espera. | Localizar los controles por etiqueta (`engine.debug`/`engine.fps`) y afirmar el valor exacto de `desired_entry`. |
+
+### Ejes revisados sin hallazgos
+
+- **Wrappers (13).** `panel.luau` (compact/1500/`panel`), `float.luau` (float/1500/`float`) y los 11
+  `panel_e800..panel_e1900` pasan exactamente el ancho y el id de su `[[panel]]` en `plugin.toml`
+  (verificado con `for f in panel*.luau; grep -o 'screen.open(...)'`). Ninguno guarda el modo en una
+  variable de módulo: `S.mode` se fija desde el argumento en `M.open:1095` y ningún `open(context)`
+  puede pisarlo con `nil`. `close/key/frameTick` existen y las vistas no definen globales
+  (`grep -rn "^function [a-zA-Z]" lib/` → sólo `function M.*`).
+- **Layout API 56.** Raíz `page.page({flexGrow=1})` sin `fill` ni `width` (`screen.luau:1003`,
+  `layout.luau:26-31`); scroll con `height` numérico en compacto y `flexGrow` en flotante en grilla
+  (`grid.luau:168-174`) y opciones (`options.luau:779-784`); sin `wrap`, sin `width` en label, sin
+  `maxWidth` en `ui.row`/`ui.column` (`grep` vacío); `ui.box` siempre hoja; colores por rol salvo
+  F3b-12. `height="content"` + `max_height` y `density`/`show_label`/`panel_mode` declarados.
+- **Escalera.** `size.entryFor`/`tierFor` producen los 12 ids compactos + `:float`; el widget resuelve
+  `panel_entry` (estado, después archivo, después `view.<modo>.panel_w`) antes de `togglePanel` y el
+  service MERGEA `panel-entries.json` en vez de pisarlo (`service.luau:237-278`). No hay cierre +
+  reapertura para cambiar de ancho.
+- **i18n.** Todas las claves literales y dinámicas de `screen`/vistas/widget existen en `en` y `es`
+  (paridad exacta, 238/238); lo que falta es poda (F3b-11) y literales (F3b-12), no claves rotas.
+- **Widget.** `onClick`, `onMiddleClick`, `onScroll` (con `startsGesture`), tooltip con ciclo/★,
+  truncado por codepoints a 20 y fallback de entrada están implementados y coherentes con
+  `[widget.actions] middle/right = "none"`; el único defecto es el camino a Opciones (F3b-01).
+- **Constantes de chrome.** `56/92/48/44` (`grid.luau:129-142`) y `OPTIONS_H = 820`
+  (`options.luau:12`) son idénticas a las del panel viejo (`81d056d:panel.luau:1909-1921` y
+  `:107`), así que no las reporto como regresión; quedan como riesgo si cambia el alto real del
+  header/footer.
+
+### Cierre (fix F3b-01..F3b-13)
+
+Cada fila se cerró en `plugin/wallpaper`; el suite quedó en **146 checks del panel** (antes 93),
+**1161 puros** y **i18n 217/217 sin claves muertas**. Commits: F3b-01 `ae09011`+`5596170`,
+F3b-02 `ae09011`+`c5f9a61`, F3b-03 `5596170`, F3b-04 `ae09011`, F3b-05 `9eb7e92`,
+F3b-06/07/13 `d5ddb33`, F3b-08 `6f95f9b`, F3b-09 `ae09011`+`5d5a1a2`, F3b-10 `5d5a1a2`,
+F3b-11 `6f95f9b`+`fb9a5a0`, F3b-12 `6f95f9b`+`fb9a5a0`.
+
+- **F3b-01.** `screen.open` consume `wes_screen` (`tab`/`screen`/`name` + nonce) antes de fijar la
+  pestaña; el widget publica `tab = "options"` antes de abrir y usa `wes_panel_open` para no
+  cerrar un panel ya abierto. Tests: widget derecho cerrado → Opciones; abierto → cambia de tab.
+- **F3b-02.** La grilla dibuja filas visibles ± buffer desde `S.gridOffset` con huecos arriba y
+  abajo, tope de 300 celdas; `resetGrid()` en fuente, vista, búsqueda, favoritos, columnas y
+  refresh. Test: 50 scrolls al final no agrandan la ventana y `g1200` es alcanzable.
+- **F3b-03.** `prefs.show_label()` pinta el título corto en la barra (`setText`); `panel_mode()`
+  acepta `float`/`wide`. Tests del widget en ambos estados y de prefs.
+- **F3b-04.** `S.warm = true` al abrir y `false` en el primer `frameTick`; test de opacidad 0 y
+  limpieza.
+- **F3b-05.** `j/k/h/l` en los 13 `capture_keys`; verificado desde el manifest.
+- **F3b-06.** El runner carga los 13 wrappers reales y los compara contra `plugin.toml`; el widget
+  se ejercita con `barWidget` stubbeado (click/derecho/medio/rueda/tooltip/etiqueta).
+- **F3b-07.** `./tests/run.sh bench` renderiza 2400 items (grilla, final y Opciones) e imprime
+  ms/render; falla a 4× el presupuesto de 25 ms.
+- **F3b-08.** Caption truncado a 22 codepoints y `maxWidth`; test con multibyte.
+- **F3b-09.** El header suma pausa/reanudar y favorito del wallpaper en pantalla (y el README lo
+  refleja).
+- **F3b-10.** README: densidad/`panel_mode` ya no figuran en Opciones; conteos al día (screen 1384,
+  spec 598, etc.).
+- **F3b-11.** 28 claves muertas podadas (217 restantes), `panel.no_properties` cableada como
+  mensaje cuando el wallpaper no expone propiedades.
+- **F3b-12.** Chips y orden “Top” por clave (`panel.wh_*`); transparente con
+  `theme.alpha("surface", 0)` y color por defecto del input desde el tema.
+- **F3b-13.** Aserciones exactas: 10 sliders, 12 toggles, debug localizado por etiqueta
+  (`enabled = true`) y `desired_entry` exacta.
