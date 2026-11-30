@@ -39,4 +39,29 @@ function M.targets(list: any, current: any): { string }
 	return M.real(list)
 end
 
+-- Trabajos de relanzamiento: cada salida con su propio id, tomados de los
+-- procesos vivos (`{ [output] = { id = ... } }`). Sin procesos se cae a un
+-- trabajo por salida real con el id del status. Ordenado por salida para que
+-- dos corridas iguales hagan lo mismo (F3a-07).
+function M.jobs(procs: any, status: any, list: any): { { id: string, output: string } }
+	local out: { { id: string, output: string } } = {}
+	if type(procs) == "table" then
+		for output, proc in pairs(procs) do
+			local id = type(proc) == "table" and proc.id or nil
+			if M.is_real(output) and type(id) == "string" and id ~= "" then
+				out[#out + 1] = { id = id, output = output }
+			end
+		end
+	end
+	if #out == 0 and type(status) == "table" and type(status.id) == "string" and status.id ~= "" then
+		for _, name in ipairs(M.targets(list, status.output)) do
+			out[#out + 1] = { id = status.id, output = name }
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.output < b.output
+	end)
+	return out
+end
+
 return M

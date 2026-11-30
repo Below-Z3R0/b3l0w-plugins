@@ -40,6 +40,23 @@ eq(join(outputs.targets(host, "*")), "eDP-1,HDMI-A-1", "targets expande el comod
 eq(join(outputs.targets(host, nil)), "eDP-1,HDMI-A-1", "targets sin salida actual usa todas")
 eq(join(outputs.targets({}, "*")), "", "targets sin salidas no inventa ninguna")
 
+-- F3a-07: cada salida relanza su propio id.
+-- La clave "*" no es una salida: si status no trae id no hay trabajo.
+local jobs = outputs.jobs({ ["*"] = { id = "111" } }, { id = "" }, host)
+eq(#jobs, 0, "jobs ignora la clave comodin")
+
+local jobs2 = outputs.jobs({ ["eDP-1"] = { id = "111" }, ["HDMI-A-1"] = { id = "222" } }, { id = "111", output = "*" }, host)
+eq(#jobs2, 2, "jobs arma un trabajo por salida")
+eq(jobs2[1].output, "HDMI-A-1", "jobs ordena por salida")
+eq(jobs2[1].id, "222", "jobs usa el id de esa salida")
+eq(jobs2[2].id, "111", "jobs no repite el id del status")
+
+local jobs3 = outputs.jobs({}, { id = "999", output = "*" }, host)
+eq(#jobs3, 2, "jobs sin procesos expande el comodin")
+eq(jobs3[1].id, "999", "jobs usa el id del status como fallback")
+eq(#outputs.jobs({}, { id = "" }, host), 0, "jobs sin id no hace nada")
+eq(#outputs.jobs({ ["eDP-1"] = { id = "1" } }, { id = "1", output = "eDP-1" }, host), 1, "jobs prefiere los procesos vivos")
+
 print(string.format("  %d/%d checks OK", total - fallos, total))
 if fallos > 0 then
 	error(string.format("%d fallos", fallos))

@@ -899,26 +899,21 @@ local function stop(output: string?)
 end
 
 -- Relanza lo que está en pantalla para que tome las opciones nuevas.
--- `S.status.output` puede ser "*" (se aplicó a todas las salidas): se expande a
--- las salidas reales del host, porque "*" no es un nombre y `--output '*'` no
--- arranca en ningún monitor (F3a-02).
+-- Recorre los procesos vivos: cada salida con SU id (dos monitores pueden
+-- tener wallpapers distintos). `S.status.output` puede ser "*": se expande a
+-- las salidas reales, porque "*" no es un nombre y `--output '*'` no arranca
+-- en ningún monitor (F3a-02, F3a-07).
 local function restart_running()
-	local id = S.status.id
-	if type(id) ~= "string" or id == "" then
-		return
-	end
-	local targets = outputs_lib.targets(noctalia.outputs(), S.status.output)
-	if #targets == 0 then
-		return
-	end
-	resolve_item(id, function(item: any?)
-		if item == nil then
-			return
-		end
-		for _, output in ipairs(targets) do
+	local jobs = outputs_lib.jobs(S.procs, S.status, noctalia.outputs())
+	for _, job in ipairs(jobs) do
+		local id, output = job.id, job.output
+		resolve_item(id, function(item: any?)
+			if item == nil then
+				return
+			end
 			launch(item, output, options_for(id))
-		end
-	end)
+		end)
+	end
 end
 
 local function apply(id: string, output: string?, force: boolean?)
