@@ -62,6 +62,10 @@ preludio() {
 	printf 'local grid = (function()\n'
 	modulo "$raiz/lib/views/grid.luau"
 	printf '\nend)()\n'
+	# Miniaturas de video: puro (hash de ruta, comando y enganche).
+	printf 'local thumbs = (function()\n'
+	modulo "$raiz/lib/thumbs.luau"
+	printf '\nend)()\n'
 	# Salidas: puro, sin host; el service lo usa para no mandar "*".
 	printf 'local outputs = (function()\n'
 	modulo "$raiz/lib/outputs.luau"
@@ -116,7 +120,7 @@ correr() {
 
 casos=("$@")
 if [ ${#casos[@]} -eq 0 ]; then
-	casos=(store panel_size grid cli ui tema prefs sources cycle probe playback outputs edge_store edge_panel_size edge_grid edge_cli edge_ui edge_theme edge_prefs)
+	casos=(store panel_size grid cli ui tema prefs sources thumbs cycle probe playback outputs edge_store edge_panel_size edge_grid edge_cli edge_ui edge_theme edge_prefs)
 fi
 
 fallos=()
@@ -132,6 +136,7 @@ for caso in "${casos[@]}"; do
 		tema) correr tema theme_spec.luau || estado=$? ;;
 		prefs) correr prefs prefs_spec.luau || estado=$? ;;
 		sources) correr sources sources_spec.luau || estado=$? ;;
+		thumbs) correr thumbs thumbs_spec.luau || estado=$? ;;
 		cycle) correr cycle cycle_spec.luau || estado=$? ;;
 		probe) correr probe probe_spec.luau || estado=$? ;;
 		playback) correr playback playback_spec.luau || estado=$? ;;

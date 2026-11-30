@@ -24,6 +24,7 @@ local playback = require("./lib/playback.luau")
 local src_engine = require("./lib/sources/engine.luau")
 local src_local = require("./lib/sources/local.luau")
 local src_wh = require("./lib/sources/wallhaven.luau")
+local thumbs = require("./lib/thumbs.luau")
 
 -- Mapa base→real que leen otros plugins desde el disco.
 local PANEL_ENTRY_FILE = "~/.local/state/noctalia/panel-entries.json"
@@ -437,11 +438,7 @@ end
 
 -- Ruta de la miniatura de un video, estable por contenido (djb2 de la ruta).
 local function video_thumb_path(path: string): string
-	local hash = 5381
-	for index = 1, #path do
-		hash = (hash * 33 + string.byte(path, index)) % 4294967296
-	end
-	return thumbs_dir() .. "/v-" .. string.format("%x", hash) .. ".jpg"
+	return thumbs.path_for(thumbs_dir(), path)
 end
 
 -- Reengancha las miniaturas ya generadas: el catálogo se recrea en cada
@@ -449,10 +446,6 @@ end
 -- El listado va por shell y se cachea 15 s: `listDir` en el callback se comía
 -- el presupuesto de CPU con 97 miniaturas.
 local function apply_cached_thumbs(kind: string, lista: { any }?)
-	if kind == "images" then
-		-- Una imagen ya es su propia miniatura.
-		return
-	end
 	local dir = thumbs_dir()
 	local cache = S.thumbCache
 	if not cache or now() - S.thumbCacheAt > THUMB_CACHE_MS then
@@ -479,20 +472,10 @@ local function apply_cached_thumbs(kind: string, lista: { any }?)
 		end)
 		return
 	end
-	for _, item in ipairs(lista or S.items) do
-		if type(item) == "table" and item.thumb == nil then
-			local source_path = item.file
-			if kind == "engine" and type(item.preview) == "string" then
-				source_path = item.preview
-			end
-			if type(source_path) == "string" and source_path ~= "" then
-				local base = string.match(video_thumb_path(source_path), "([^/]+)$")
-				if base and cache[base] then
-					item.thumb = dir .. "/" .. base
-				end
-			end
-		end
-	end
+	-- Cualquier item de tipo video necesita frame, venga de `videos`, `images`
+	-- o de una búsqueda: antes `images` cortaba acá y el `.mp4` quedaba sin
+	-- miniatura. Las imágenes son su propia miniatura y no entran.
+	thumbs.attach(lista or S.items, cache, dir, kind)
 end
 
 -- Miniaturas de videos y de previews del workshop: mpvpaper no deja pedir un
@@ -500,30 +483,23 @@ end
 -- generan de a cuatro para no encadenar procesos.
 local function video_thumbs()
 	local kind = source()
-	if kind ~= "videos" and kind ~= "engine" then
-		return
-	end
 	local dir = thumbs_dir()
 	noctalia.runAsync("mkdir -p " .. quote(dir), nil, 3000)
 
 	local started = 0
 	local changed = false
-	for _, item in ipairs(S.items) do
-		local path = item.file
-		if kind == "engine" and item.thumb == nil and type(item.preview) == "string" then
-			path = item.preview
-		end
-		if type(path) == "string" and item.thumb == nil and path ~= "" then
+	for _, job in ipairs(S.items) do
+		local path = thumbs.source_path(job, kind)
+		if path ~= nil and job.thumb == nil then
 			local dest = video_thumb_path(path)
 			if noctalia.fileExists(dest) then
-				item.thumb = dest
+				job.thumb = dest
 				changed = true
 			elseif started < 4 then
 				started = started + 1
-				local target = item
-				noctalia.runAsync("b3l0w we still --file " .. quote(path) .. " --out " .. quote(dest), function(result: any)
+				noctalia.runAsync(thumbs.still_command(path, dest), function(result: any)
 					if noctalia.fileExists(dest) then
-						target.thumb = dest
+						job.thumb = dest
 						publish_catalog()
 					else
 						local code = type(result) == "table" and result.exitCode or -1
