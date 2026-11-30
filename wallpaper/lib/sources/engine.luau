@@ -1,0 +1,97 @@
+--!strict
+-- Fuente "engine": el catálogo del Workshop de Steam.
+--
+-- El backend es el dueño del recorrido: `b3l0w we list --json` ya devuelve los
+-- items normalizados (id, título, tipo, preview y las propiedades del
+-- proyecto). Acá sólo se traduce esa forma a la que consume el panel y se
+-- resuelven los ids sueltos que no están en el catálogo actual.
+--
+-- El `root` es opcional: sin él el CLI busca la instalación de Steam por su
+-- cuenta (y avisa con un error claro si no la encuentra).
+
+local cli = require("../cli.luau")
+
+local M = {}
+
+-- El backend dice `video|scene|web|unknown`; el catálogo habla
+-- `scene|video|web|other`. `other` es lo que el service usa para distinguir un
+-- wallpaper del workshop de una imagen o un video local.
+local function normalize_type(raw: any): string
+	if raw == "scene" or raw == "video" or raw == "web" then
+		return raw
+	end
+	return "other"
+end
+
+-- Los argumentos de `we list`. Con `root` se fuerza una instalación concreta.
+function M.args(root: string?): { string }
+	local args: { string } = { "list", "--json" }
+	if type(root) == "string" and root ~= "" then
+		args[#args + 1] = "--root"
+		args[#args + 1] = root
+	end
+	return args
+end
+
+-- Un item del catálogo del workshop, en la forma que usa el panel.
+function M.normalize(raw: any): any?
+	if type(raw) ~= "table" then
+		return nil
+	end
+	local id = raw.id
+	if type(id) ~= "string" or id == "" then
+		return nil
+	end
+	local title = raw.title
+	return {
+		id = id,
+		title = (type(title) == "string" and title ~= "") and title or id,
+		type = normalize_type(raw.type),
+		path = raw.dir,
+		file = raw.file,
+		preview = raw.preview,
+		tags = type(raw.tags) == "table" and raw.tags or {},
+		props = type(raw.properties) == "table" and raw.properties or {},
+	}
+end
+
+-- El catálogo completo, normalizado.
+function M.normalize_all(raw: any): { any }
+	local items: { any } = {}
+	if type(raw) ~= "table" then
+		return items
+	end
+	for _, entry in ipairs(raw) do
+		local item = M.normalize(entry)
+		if item then
+			items[#items + 1] = item
+		end
+	end
+	return items
+end
+
+-- `we list --json`. Devuelve (items, error).
+function M.fetch(root: string?, cb: (items: { any }, err: string?) -> ()): ()
+	cli.we(M.args(root), function(decoded: any, err: string?)
+		if err then
+			cb({}, err)
+			return
+		end
+		cb(M.normalize_all(decoded), nil)
+	end)
+end
+
+-- `we info <id> --json`: un item suelto, para cuando el id no está en el
+-- catálogo que el panel está mirando (aplicar un wallpaper del workshop
+-- mientras se ve la carpeta de imágenes, por ejemplo).
+function M.info(id: string, cb: (item: any?, err: string?) -> ()): ()
+	cli.we({ "info", id, "--json" }, function(decoded: any, err: string?)
+		if err then
+			cb(nil, err)
+			return
+		end
+		cb(M.normalize(decoded), nil)
+	end)
+end
+
+return M

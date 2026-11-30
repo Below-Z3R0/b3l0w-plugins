@@ -1,0 +1,209 @@
+--!strict
+-- Fuente "wallhaven": búsqueda por el CLI (`b3l0w we wallhaven search`).
+--
+-- Antes el plugin hablaba la API por HTTP; ahora el backend es el único que
+-- conoce la red y la key. Acá quedan las dos reglas que no son del backend:
+-- la página real de la API cuando se ordena por relevancia sin texto, y la
+-- acumulación de páginas sin duplicados.
+--
+-- RIESGO DOCUMENTADO: la key viaja como `--api-key` en la línea de comandos,
+-- así que es visible en `ps` para el mismo usuario. El CLI también acepta
+-- `WALLHAVEN_API_KEY`; cuando el host permita pasar entorno, ese es el camino.
+
+local cli = require("../cli.luau")
+
+local M = {}
+
+-- Orden de los flags estables: dos búsquedas iguales dan el mismo argv.
+local STRING_FLAGS: { { key: string, flag: string } } = {
+	{ key = "query", flag = "--query" },
+	{ key = "purity", flag = "--purity" },
+	{ key = "categories", flag = "--categories" },
+	{ key = "sorting", flag = "--sorting" },
+	{ key = "order", flag = "--order" },
+	{ key = "res", flag = "--res" },
+	{ key = "resmode", flag = "--resmode" },
+	{ key = "ratios", flag = "--ratios" },
+}
+
+M.STRING_FLAGS = STRING_FLAGS
+
+local function finite_page(value: any): number
+	local n = tonumber(value)
+	if type(n) ~= "number" or n ~= n or n == math.huge or n == -math.huge then
+		return 1
+	end
+	return math.max(1, math.floor(n))
+end
+
+-- Con orden por relevancia y sin texto la API devuelve vacía la primera página:
+-- se pide una más y se descuenta una del total (invariante del plugin oficial).
+function M.api_page(page: any, filters: any): number
+	local real = finite_page(page)
+	local f = type(filters) == "table" and filters or {}
+	local no_query = f.sorting == "relevance" and (type(f.query) ~= "string" or f.query == "")
+	return real + (no_query and 1 or 0)
+end
+
+-- `relevance` sin texto corre la numeración: el total también baja uno.
+function M.last_page(raw: any, page: any, filters: any): number
+	local last = tonumber(raw)
+	if type(last) ~= "number" or last ~= last or last == math.huge then
+		last = 1
+	end
+	last = math.max(1, math.floor(last))
+	local f = type(filters) == "table" and filters or {}
+	if f.sorting == "relevance" and (type(f.query) ~= "string" or f.query == "") then
+		return math.max(1, last - 1)
+	end
+	return last
+end
+
+-- Argumentos de `we wallhaven search`. La key es opcional; sin ella la API
+-- sólo devuelve SFW.
+function M.args(filters: any, page: any, api_key: string?): { string }
+	local f = type(filters) == "table" and filters or {}
+	local args: { string } = { "wallhaven", "search", "--page", tostring(M.api_page(page, f)) }
+	for _, field in ipairs(STRING_FLAGS) do
+		local value = f[field.key]
+		if type(value) == "string" and value ~= "" then
+			args[#args + 1] = field.flag
+			args[#args + 1] = value
+		end
+	end
+	if type(api_key) == "string" and api_key ~= "" then
+		args[#args + 1] = "--api-key"
+		args[#args + 1] = api_key
+	end
+	args[#args + 1] = "--json"
+	return args
+end
+
+-- La respuesta puede venir tal cual la API (`{ data, meta }`) o ya aplanada
+-- por el CLI (`{ items, last_page }`). Se aceptan las dos.
+function M.entries(decoded: any): { any }
+	if type(decoded) ~= "table" then
+		return {}
+	end
+	if type(decoded.items) == "table" then
+		return decoded.items
+	end
+	if type(decoded.data) == "table" then
+		return decoded.data
+	end
+	return decoded
+end
+
+function M.total_pages(decoded: any): number
+	if type(decoded) ~= "table" then
+		return 1
+	end
+	local direct = tonumber(decoded.last_page) or tonumber(decoded.lastPage)
+	if direct then
+		return math.max(1, math.floor(direct))
+	end
+	local meta = decoded.meta
+	if type(meta) == "table" then
+		local last = tonumber(meta.last_page)
+		if last then
+			return math.max(1, math.floor(last))
+		end
+	end
+	return 1
+end
+
+local function thumb_of(raw: any): string?
+	local thumbs = raw.thumbs
+	if type(thumbs) == "table" then
+		if type(thumbs.large) == "string" then
+			return thumbs.large
+		end
+		if type(thumbs.original) == "string" then
+			return thumbs.original
+		end
+	end
+	if type(raw.thumb_url) == "string" then
+		return raw.thumb_url
+	end
+	return nil
+end
+
+-- Un resultado a la forma del panel: `full` es la imagen original (la que se
+-- descarga), `thumb_url` la miniatura remota (el service la baja por partes).
+function M.normalize(raw: any): any?
+	if type(raw) ~= "table" then
+		return nil
+	end
+	local id = raw.id
+	if type(id) ~= "string" or id == "" then
+		return nil
+	end
+	local full = raw.path
+	if type(full) ~= "string" or full == "" then
+		full = raw.full
+	end
+	local title = raw.resolution
+	if type(title) ~= "string" or title == "" then
+		title = raw.title
+	end
+	return {
+		id = id,
+		title = (type(title) == "string" and title ~= "") and title or id,
+		type = "wallhaven",
+		full = (type(full) == "string" and full ~= "") and full or nil,
+		thumb_url = thumb_of(raw),
+		page_url = type(raw.url) == "string" and raw.url or raw.page_url,
+		bytes = tonumber(raw.file_size) or tonumber(raw.bytes) or 0,
+		purity = type(raw.purity) == "string" and raw.purity or nil,
+	}
+end
+
+function M.normalize_all(raw: any): { any }
+	local items: { any } = {}
+	for _, entry in ipairs(M.entries(raw)) do
+		local item = M.normalize(entry)
+		if item then
+			items[#items + 1] = item
+		end
+	end
+	return items
+end
+
+-- Suma páginas sin duplicados: la lista acumulada es la que navega el panel.
+function M.merge(existing: { any }?, fresh: { any }?): ({ any }, number)
+	local out: { any } = {}
+	local known: { [string]: boolean } = {}
+	for _, list in ipairs({ existing or {}, fresh or {} }) do
+		for _, item in ipairs(list) do
+			if type(item) == "table" and type(item.id) == "string" and not known[item.id] then
+				known[item.id] = true
+				out[#out + 1] = item
+			end
+		end
+	end
+	return out, #out - #(existing or {})
+end
+
+-- Extensión del archivo remoto, para no guardar un PNG como .jpg.
+function M.extension(item: any): string
+	if type(item) == "table" and type(item.full) == "string" then
+		local ext = string.match(item.full, "%.(%w+)$")
+		if ext then
+			return string.lower(ext)
+		end
+	end
+	return "jpg"
+end
+
+-- `we wallhaven search`. Devuelve (items, last_page, nil) o (nil, nil, error).
+function M.fetch(filters: any, page: any, api_key: string?, cb: (items: { any }?, last_page: number, err: string?) -> ()): ()
+	cli.we(M.args(filters, page, api_key), function(decoded: any, err: string?)
+		if err then
+			cb(nil, 0, err)
+			return
+		end
+		cb(M.normalize_all(decoded), M.total_pages(decoded), nil)
+	end)
+end
+
+return M
