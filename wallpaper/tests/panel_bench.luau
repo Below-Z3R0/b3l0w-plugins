@@ -1,78 +1,78 @@
 --!nocheck
--- Bench del panel: costo por render con catálogos reales (40 engine, 2400
--- wallhaven) y con las opciones abiertas. Se ejecuta con tests/run.sh bench.
+-- Benchmark del render: 2400 items en la grilla y Opciones abiertas, como el
+-- panel viejo (`tests/panel_bench.luau` de 6347ad0^). Se corre con
+-- `./tests/run.sh bench`; imprime ms/render y falla si supera el presupuesto
+-- del host (25 ms por callback) por más de 4x.
 --
--- El presupuesto del host es 25 ms por callback: si un render se pasa, la
--- acción se aborta a mitad y el panel queda sin publicar. Este número es el que
--- hay que mirar antes de agregar trabajo al árbol.
+-- No valida UI: sólo mide árbol + cálculo de ventana/geometría.
 
-local repeticiones = 40
-local arbol: any = nil
-panel.render = function(tree: any)
-	arbol = tree
+local function walk(node: any, fn: (any) -> ()): ()
+	if type(node) ~= "table" then
+		return
+	end
+	fn(node)
+	for _, child in ipairs(node.children or {}) do
+		walk(child, fn)
+	end
 end
 
--- `despues` fuerza el estado que onOpen no puede dejar (por ejemplo cambiar de
--- pantalla, porque onOpen siempre vuelve a browse).
-local function medir(nombre: string, preparar: (() -> ())?, despues: (() -> ())?): ()
-	local function vuelta(): ()
-		if preparar then
-			preparar()
-		end
-		onOpen({})
-		if despues then
-			despues()
-		end
-	end
-	vuelta() -- calentamiento: la primera pasada paga la compilación JIT
-	local inicio = os.clock()
-	for _ = 1, repeticiones do
-		vuelta()
-	end
-	local total = (os.clock() - inicio) * 1000 / repeticiones
-	print(string.format("  %-34s %6.2f ms/render", nombre, total))
+local ITEMS = 2400
+local RENDERS = 30
+local BUDGET_MS = 25
+
+TEST.reset()
+TEST.catalog = { items = {}, source = "engine", loading = false }
+for i = 1, ITEMS do
+	TEST.catalog.items[i] = {
+		id = "bench-" .. tostring(i),
+		title = "Wallpaper de prueba con un título bastante largo #" .. tostring(i),
+		kind = "video",
+		thumb = "/tmp/bench.jpg",
+		preview = "/tmp/bench.jpg",
+	}
 end
 
-local function items(cantidad: number): { any }
-	local lista: { any } = {}
-	for i = 1, cantidad do
-		lista[i] = {
-			id = "w" .. tostring(i),
-			title = "Wallpaper con un nombre largo " .. tostring(i),
-			kind = (i % 3 == 0) and "images" or "video",
-			preview = "/tmp/x.jpg",
-			tags = { "4K", "Ambient" },
-		}
+local function medir(nombre: string, preparar: () -> ()): number
+	preparar()
+	-- Un render de calentamiento: el primero arma memo/decodificaciones.
+	open_as("compact", 1500, "panel")
+	local start = os.clock()
+	for _ = 1, RENDERS do
+		open_as("compact", 1500, "panel")
 	end
-	return lista
+	local elapsed = (os.clock() - start) * 1000 / RENDERS
+	print(string.format("%-10s %8.2f ms/render (%d items)", nombre, elapsed, ITEMS))
+	return elapsed
 end
 
-local vista = TEST.store.view
-
-TEST.catalog.items = items(40)
-vista.mode = "carousel"
-medir("carrusel · 40 items", function() end)
-
-TEST.catalog.items = items(2400)
-medir("carrusel · 2400 items", function() end)
-
-vista.mode = "grid"
-vista.columns = 4
-medir("grilla · 2400 items", function() end)
-
-vista.grid = { layout = "minimal", w = 0, h = 0 }
-medir("grilla minimal · 2400 items", function() end)
-
-vista.mode = "carousel"
-vista.carousel = { layout = "full", w = 335, h = 240, progress = true }
-medir("carrusel 335 px · 2400 items", function() end)
-
--- Opciones: es la pantalla más grande del panel.
-TEST.catalog.items = items(40)
-medir("opciones · 40 items", nil, function()
-	S.screen = "options"
-	onKey("right", true) -- render de Opciones (onOpen siempre deja browse)
+local grilla = medir("grid", function()
+	TEST.store.view.mode = "grid"
+	TEST.store.view.columns = 4
 end)
 
-print("")
-print("  presupuesto del host: 25 ms por callback")
+local opciones = medir("options", function()
+	TEST.store.view.mode = "carousel"
+	open_options(nil)
+end)
+
+-- Vuelve a la grilla para medir el peor caso con la ventana ya avanzada.
+TEST.store.view.mode = "grid"
+open_as("compact", 1500, "panel")
+local scroll = nil
+walk(TEST.tree, function(node)
+	if node.__name == "scroll" then
+		scroll = node
+	end
+end)
+if scroll and scroll.props.onScroll then
+	scroll.props.onScroll(999999, 999999)
+end
+local peor = medir("grid/fin", function()
+	TEST.store.view.mode = "grid"
+end)
+
+local tope = math.max(grilla, opciones, peor)
+print(string.format("presupuesto %d ms · peor %.2f ms", BUDGET_MS, tope))
+if tope > BUDGET_MS * 4 then
+	error(string.format("render fuera de presupuesto: %.2f ms > %d ms", tope, BUDGET_MS * 4))
+end
