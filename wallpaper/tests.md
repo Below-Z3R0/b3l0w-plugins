@@ -1,8 +1,8 @@
 # tests.md — b3l0w/wallpaper
 
-Inventario de specs. `tests/run.sh` cubre el panel viejo (117 checks, sin red); `tests/pure.sh`
-cubre la base F2 (store, panel_size, cli, tema, ui, prefs), los módulos de F3a (sources, cycle,
-probe) con módulos inlinados y stubs del host, sin sesión gráfica ni procesos.
+Inventario de specs. `tests/run.sh` cubre la pantalla nueva (93 checks, sin red);
+`tests/pure.sh` cubre la base F2 (store, panel_size, cli, tema, ui, prefs) y los módulos de F3a
+(sources, cycle, probe) con módulos inlinados y stubs del host, sin sesión gráfica ni procesos.
 
 ## Cómo correr
 
@@ -12,7 +12,7 @@ cd wallpaper
 luau-compile tests/edge_*.luau     # sintaxis de los specs nuevos
 ./tests/pure.sh                    # 1160 checks (342 base + 688 de borde + 130 de F3a)
 ./tests/pure.sh store edge_cli     # un subconjunto
-./tests/run.sh                     # 117 checks del panel viejo
+./tests/run.sh                     # 93 checks de la pantalla (screen + views)
 ```
 
 `pure.sh` inlina cada módulo puro dentro de una función (`keys`, `engine`, `tokens`, `theme`,
@@ -32,6 +32,7 @@ esconde las siguientes.
 |---|---|---|---|---|
 | `tests/store_spec.luau` | `store` | defaults, migrate, block, favoritos, overrides, copias, disco | 129 | verde |
 | `tests/panel_size_spec.luau` | `panel_size` | escalera, `tierFor`, `entryFor`, celdas, carrusel, grilla | 45 | verde |
+| `tests/panel_spec.luau` | `panel` (`run.sh`) | escalera y `desired()`, compacto/flotante, carrusel 3/5 y minimal, grilla con alto numérico y `revealKey`, click/teclas, selección y ciclo, Wallhaven (chips/pager/error/carga), vacío y error de catálogo, opciones (engine, debug, PgDn), propiedades, GPU, watchers y props inválidas | 93 | verde |
 | `tests/cli_spec.luau` | `cli` | citado, `apply`/`stop`/`status`/`wallhaven`, callbacks | 46 | verde |
 | `tests/ui_spec.luau` | `ui` | tokens, layout, `closeAction`, primitivas, árboles | 60 | verde |
 | `tests/theme_spec.luau` | `tema` | roles por nombre, tema claro/oscuro, alfa, fallbacks | 44 | verde |
@@ -66,4 +67,6 @@ Cierre: `edge-store-1` → ef7d814 · `edge-size-1` → 432969a · `edge-cli-1` 
 - `lib/layout.luau` se prueba dentro del caso `ui` (`merge`, `page`, `fixed`, `row`, `scroll`, `spacer`).
 - `lib/engine.luau` se prueba a través de `store` (rangos de `FIELDS` vía `cleanOpts`) y de `ui`/`cli` indirectamente; desde F3a no arma argv (`resolve` devuelve opciones canónicas y descarta el sentinel `default`), y ese camino lo ejerce `set_options` del service.
 - `lib/playback.luau` no tiene spec propio: la mitad que no toca el host es `map_status`, y el resto son llamadas al host y al CLI que sólo se pueden ejercitar en sesión gráfica (F4).
-- El panel viejo (`panel.luau`) sigue cubierto por `tests/run.sh`; este inventario no lo duplica.
+- La pantalla (`lib/screen.luau` + `lib/views/*`) la cubre `tests/panel_spec.luau` vía `tests/run.sh`:
+  los módulos se inlinan, el host se stubea y `panel.render` se intercepta para mirar el árbol.
+  Los entries reales son wrappers; el shim monta compacto o flotante y dispara los watchers.
