@@ -78,8 +78,10 @@ un daemon propio.
 | `panel.luau` | 22 | Entry del panel compacto: delega en `screen.open(context, "compact")`. |
 | `float.luau` | 25 | Entry del panel flotante: delega en `screen.open(context, "float")`. |
 | `desktop.luau` | 30 | Entry del desktop: delega en `desktop.open/close/key/frameTick/update/ipc`. |
-| `lib/screen.luau` | 1155 | Núcleo del compacto/flotante: lista, detalle, formularios y acciones de la vista chica. |
-| `lib/desktop.luau` | 2354 | Núcleo del desktop: barra lateral, dashboard y las 18 secciones. |
+| `lib/screen.luau` | 72 | Núcleo del compacto/flotante: lista, detalle, formularios y acciones de la vista chica. |
+| `lib/desktop.luau` | 1188 | Núcleo del desktop: barra lateral, dashboard y las 18 secciones. |
+| `lib/desk/geometry.luau` | 109 | Geometría del desktop: medidas del monitor real (`measure`), `viewport` y constantes de alto. |
+| `lib/desk/rows.luau` | 3922 | Filas del dashboard: consumo por contenedor, info del daemon y eventos. |
 | `lib/ui.luau` | 147 | Design system: `stateColor`, `chip`, `iconButton`, `celda`, `usageBar`, `metricCard`, `emptyState`, `sectionTitle`, `pageFooter`. |
 | `lib/layout.luau` | 195 | Layout puro: ancho de columnas, `scrollExtra`, `merge`, bytes (`parseBytes`/`humanBytes`). |
 | `lib/theme.luau` | 166 | Colores por rol del tema, con fallback mezclado para temas claros. |

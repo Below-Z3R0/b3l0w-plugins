@@ -9,7 +9,7 @@
 -- El host es dueño del tamaño: el manifest declara `width = "fill"` /
 -- `height = "fill"`. El ALTO no se reparte con `flexGrow` (probado: la fila
 -- quedaba en su contenido y el panel dejaba media pantalla muerta), así que
--- las medidas del desktop son explícitas: `CONTENT_H` para las vistas y un
+-- las medidas del desktop son explícitas: `G.CONTENT_H` para las vistas y un
 -- viewport numérico por scroll.
 
 local anim = require("./anim.luau")
@@ -18,6 +18,7 @@ local layout = require("./layout.luau")
 local prefs = require("./prefs.luau")
 local state = require("./state.luau")
 local theme = require("./theme.luau")
+local rows = require("./desk/rows.luau")
 
 -- Primitivas compartidas con el compacto: una sola definición en lib/ui.
 local stateColor = kit.stateColor
@@ -57,68 +58,13 @@ local SCREEN_KEY = "b3l0w_containers_screen"
 local LOGSTREAM_KEY = "b3l0w_containers_logstream"
 local COMPOSEFILE_KEY = "b3l0w_containers_composefile"
 
--- El host no reparte el ALTO con `flexGrow`: con una fila `flexGrow = 1` el
--- árbol se quedó en su alto de contenido y clipeó las filas. Cada vista
--- declara su alto y cada scroll su viewport numérico.
---
--- Las medidas salen del monitor REAL (`noctalia.outputs()`, API 56): antes
--- eran 1080/1400 fijos y en un monitor de 720 el panel se cortaba abajo.
-local TOPBAR_H = 56
-local SIDEBAR_W = 208
-local TOOLBAR_H = 40
-local FOOTER_H = 32
-local ROW_H = 56
-local CONTENT_PAD = 16
-local CARD_GAP = 10
-local CARD_H = 96
-local BODY_PAD = 8
-local MARGEN = 24
-local PANEL_H = 1080
-local PANEL_W = 1920
-local CONTENT_H = PANEL_H - TOPBAR_H - BODY_PAD * 2
-local CARD_W = 200
-
-local function medir()
-	local ok, salidas = pcall(function()
-		return noctalia.outputs()
-	end)
-	if not ok or type(salidas) ~= "table" then
-		return
-	end
-	local elegida: any = nil
-	for _, salida in ipairs(salidas) do
-		if type(salida) == "table" and salida.focused == true then
-			elegida = salida
-			break
-		end
-	end
-	if elegida == nil then
-		elegida = salidas[1]
-	end
-	if type(elegida) ~= "table" then
-		return
-	end
-	local ancho = tonumber(elegida.width)
-	local alto = tonumber(elegida.height)
-	local escala = tonumber(elegida.scale) or 1
-	if ancho == nil or alto == nil or ancho < 320 or alto < 240 then
-		return
-	end
-	if escala > 0 and escala ~= 1 then
-		ancho = math.floor(ancho / escala)
-		alto = math.floor(alto / escala)
-	end
-	-- El panel `fill` no cubre el monitor entero: el shell deja un margen
-	-- (~12 px por lado). Se descuenta para que las tarjetas no toquen el borde.
-	PANEL_W = math.max(320, ancho - MARGEN)
-	PANEL_H = math.max(240, alto - MARGEN)
-	CONTENT_H = math.max(240, PANEL_H - TOPBAR_H - BODY_PAD * 2)
-	CARD_W = math.max(150, math.floor((PANEL_W - SIDEBAR_W - BODY_PAD * 2 - 8 - CONTENT_PAD * 2 - CARD_GAP * 4) / 5))
-end
-
-local function viewport(extra: number): number
-	return math.max(160, CONTENT_H - CONTENT_PAD * 2 - extra)
-end
+-- Geometría compartida: una sola fuente para todas las vistas.
+local G = require("./desk/geometry.luau")
+local TOPBAR_H, SIDEBAR_W, TOOLBAR_H, FOOTER_H = G.TOPBAR_H, G.SIDEBAR_W, G.TOOLBAR_H, G.FOOTER_H
+local ROW_H, CONTENT_PAD, CARD_GAP, CARD_H = G.ROW_H, G.CONTENT_PAD, G.CARD_GAP, G.CARD_H
+local BODY_PAD = G.BODY_PAD
+local viewport = G.viewport
+local medir = G.measure
 
 -- `docker inspect` devuelve ISO con nanosegundos ("2026-11-30T03:37:18.476873906Z"):
 -- se muestra hasta el segundo.
@@ -293,7 +239,7 @@ local function pageSizeFor(rowH: number): number
 	-- el gap del column y el pie. El -2 es un margen: el alto real de las
 	-- filas varía con el texto y sin él el pie quedaba cortado abajo
 	-- (medido: 35 filas de evento dejaban el pie 50 px fuera del panel).
-	local disponible = CONTENT_H - CONTENT_PAD * 2 - FOOTER_H - 8
+	local disponible = G.CONTENT_H - CONTENT_PAD * 2 - FOOTER_H - 8
 	return math.max(3, math.floor(disponible / (rowH + 2)) - 5)
 end
 
@@ -479,96 +425,21 @@ local function topbar(): any
 	})
 end
 
--- ── dashboard ──────────────────────────────────────────────────────────
+-- Las filas del dashboard viven en `desk/rows.luau`: reciben este contexto y
+-- devuelven las funciones armadas (sin estado propio).
+local R = rows.build({
+	T = T,
+	theme = theme,
+	ui = ui,
+	kit = kit,
+	layout = layout,
+	state = state,
+	SNAP_KEY = SNAP_KEY,
+	INFO_KEY = INFO_KEY,
+	enginesList = enginesList,
+})
+local topContainerRow, daemonInfo, eventRow = R.topContainerRow, R.daemonInfo, R.eventRow
 
-local function topContainerRow(fila: any): any
-	local cpu = tonumber(fila.cpuPct) or 0
-	local mem = tonumber(fila.memPct) or 0
-	return ui.row({
-		height = 44,
-		gap = 12,
-		align = "center",
-		paddingH = 10,
-		radius = 8,
-		fill = theme.raised(),
-	}, {
-		ui.label(layout.text(tostring(fila.name or ""), { fontSize = 12, fontWeight = "semibold", flexGrow = 1 })),
-		ui.column({ width = 140, align = "stretch" }, {
-			kit.usageBar(T("panel.detail.cpu"), cpu / 100, string.format("%.1f%%", cpu), theme.info()),
-		}),
-		ui.column({ width = 170, align = "stretch" }, {
-			kit.usageBar(T("panel.detail.memory"), mem / 100, layout.ellipsis(tostring(fila.memUsage or ""), 22), theme.warn()),
-		}),
-	})
-end
-
-local function daemonInfo(): any
-	-- El estado directo: la caché de `state` puede tener un valor viejo (o
-	-- vacío) si el service Todavía no publicó la info del daemon.
-	-- Primero el snapshot (viaja con el daemon); INFO_KEY es el respaldo.
-	local datos = state.table(SNAP_KEY)
-	local info = datos.daemon
-	if type(info) ~= "table" or next(info) == nil then
-		info = noctalia.state.get(INFO_KEY)
-	end
-	if type(info) ~= "table" then
-		info = {}
-	end
-	local filas: { any } = {}
-	local function par(etiqueta: string, valor: string)
-		-- El label de la etiqueta lleva `flexGrow` y el valor va pegado a la
-		-- derecha: sin el flex, el row medía su contenido y el valor se
-		-- salía de la columna.
-		table.insert(filas, ui.row({ gap = 8, align = "center" }, {
-			ui.label(layout.text(etiqueta, { fontSize = 11, color = theme.muted(), flexGrow = 1 })),
-			ui.label(layout.text(valor, { fontSize = 11, color = theme.text() })),
-		}))
-	end
-	-- Motores detectados: nombre + versión, o el aviso de que falta.
-	local motores: { string } = {}
-	for _, motor in ipairs(enginesList()) do
-		local nombre = tostring(motor.name or "?")
-		table.insert(motores, if motor.available ~= false then nombre .. " " .. tostring(motor.version or "") else nombre .. " (—)")
-	end
-	if #motores > 0 then
-		par(T("desktop.daemon.engines"), table.concat(motores, " · "))
-	end
-	par(T("desktop.daemon.version"), tostring(info.serverVersion or "-"))
-	par(T("desktop.daemon.driver"), tostring(info.driver or "-"))
-	par(T("desktop.daemon.cpu"), tostring(info.ncpu or 0) .. " vCPU")
-	par(T("desktop.daemon.memory"), string.format("%.1f GB", (tonumber(info.memTotal) or 0) / 1073741824))
-	par(T("desktop.daemon.os"), tostring(info.os or "-") .. " · " .. tostring(info.arch or "-"))
-	return ui.column({ gap = 6, padding = 10, radius = 10, fill = theme.surface(), align = "stretch" }, filas)
-end
-
-local function eventRow(evento: any): any
-	-- `docker events` manda "exec_start:/bin/sh -c …": la columna muestra el
-	-- verbo y el resto va al tooltip.
-	local accion = tostring(evento.action or "")
-	local detalle = ""
-	local verbo, resto = string.match(accion, "^([^:]+):(.*)$")
-	if verbo ~= nil then
-		accion = verbo
-		detalle = resto
-	end
-	-- La hora se recorta a HH:MM:SS: `docker events --json` trae el
-	-- timestamp ISO completo (largo y de ancho variable) y, como el `width`
-	-- de un label no se aplica, cada fila quedaba desplazada distinto: los
-	-- eventos salían escalonados.
-	local hora = string.match(tostring(evento.time or ""), "(%d%d:%d%d:%d%d)")
-	if hora == nil then
-		hora = tostring(evento.time or "")
-	end
-	local color = if accion == "die" or accion == "destroy" then theme.danger() elseif accion == "start" then theme.ok() else theme.dim()
-	-- Las columnas van dentro de un flex con `width`: el host descarta el
-	-- `width` de un label, así que con labels sueltos cada fila arrancaba
-	-- en una x distinta.
-	return ui.row({ gap = 10, align = "stretch", padding = 4 }, {
-		celda(hora, 70, { fontSize = 11, color = theme.dim() }),
-		celda(accion, 90, { fontSize = 11, color = color, tooltip = (if detalle ~= "" then detalle else nil) }),
-		ui.label(layout.text(tostring(evento.name or evento.image or ""), { fontSize = 12, color = theme.text(), flexGrow = 1 })),
-	})
-end
 
 local function dashboardView(): any
 	local st = status()
@@ -586,28 +457,28 @@ local function dashboardView(): any
 		tostring(tonumber(st.running) or 0) .. "/" .. tostring(tonumber(st.containers) or 0),
 		T("desktop.metric.running"),
 		theme.ok(),
-		CARD_W
+		G.CARD_W
 	))
 	table.insert(tarjetas, metricCard(
 		T("desktop.metric.images"),
 		tostring(#list("images")),
 		T("desktop.metric.stored"),
 		theme.info(),
-		CARD_W
+		G.CARD_W
 	))
 	table.insert(tarjetas, metricCard(
 		T("desktop.metric.volumes"),
 		tostring(#list("volumes")),
 		T("desktop.metric.stored"),
 		theme.info(),
-		CARD_W
+		G.CARD_W
 	))
 	table.insert(tarjetas, metricCard(
 		T("desktop.metric.networks"),
 		tostring(#list("networks")),
 		T("desktop.metric.stored"),
 		theme.info(),
-		CARD_W
+		G.CARD_W
 	))
 	-- El `total` del df es la salida de texto multilínea: en una tarjeta se ve
 	-- vacío. Va el reclaimable (una línea) y el desglose debajo.
@@ -625,7 +496,7 @@ local function dashboardView(): any
 		if totalReclaim > 0 then layout.humanBytes(totalReclaim) else "-",
 		(if #detalle > 0 then detalle else T("desktop.metric.used")),
 		theme.warn(),
-		CARD_W
+		G.CARD_W
 	))
 
 	local top: { any } = {}
@@ -646,10 +517,10 @@ local function dashboardView(): any
 
 	-- El dashboard reparte alto y ancho con números: el host no reparte el
 	-- alto con `flexGrow` y las cinco tarjetas no entran con ancho elástico.
-	local filaH = CONTENT_H - CONTENT_PAD * 2 - CARD_H - 10
+	local filaH = G.CONTENT_H - CONTENT_PAD * 2 - CARD_H - 10
 	local izquierdaH = filaH - 20 - 22 - 16
 	local derechaH = filaH - 20 - 24 - 152 - 20 - 22 - 24
-	return ui.column({ height = CONTENT_H, gap = 10, padding = CONTENT_PAD, align = "stretch" }, {
+	return ui.column({ height = G.CONTENT_H, gap = 10, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ gap = CARD_GAP, align = "stretch" }, tarjetas),
 		ui.row({ height = filaH, gap = 12, align = "stretch" }, {
 			ui.column({ gap = 8, flexGrow = 3, align = "stretch" }, {
@@ -914,8 +785,8 @@ local function containersView(): any
 		table.insert(filas, emptyState(T("desktop.empty")))
 	end
 	-- Alto por partes: toolbar + cabecera de tabla + scroll + pie.
-	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - FOOTER_H - 24
-	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - FOOTER_H - 24
+	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		containersToolbar(),
 		kit.tableHeader({
 			{ text = T("desktop.col.name") },
@@ -1032,8 +903,8 @@ local function imagesView(): any
 	if #items == 0 then
 		table.insert(filas, emptyState(T("desktop.empty")))
 	end
-	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - FOOTER_H - 24
-	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - FOOTER_H - 24
+	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
 			ui.input({
 				key = "desk-search-img",
@@ -1158,8 +1029,8 @@ local function resourcesView(tab: string): any
 	if #items == 0 then
 		table.insert(filas, emptyState(T("desktop.empty")))
 	end
-	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - 24
-	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - 24
+	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
 			kit.chip(tostring(#items), theme.dim()),
 			ui.spacer({ flexGrow = 1 }),
@@ -1361,8 +1232,8 @@ local function composeView(): any
 	if #proyectos == 0 then
 		table.insert(filas, emptyState(T("desktop.no_stacks")))
 	end
-	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 24
-	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 24
+	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
 			kit.chip(tostring(#proyectos), theme.dim()),
 			ui.spacer({ flexGrow = 1 }),
@@ -1396,7 +1267,7 @@ local function composefileView(): any
 			}))
 		end
 	end
-	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
+	return ui.column({ height = G.CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
 		ui.row({ gap = 10, align = "center" }, {
 			ui.button({
 				glyph = "arrow-left",
@@ -1468,8 +1339,8 @@ local function terminalView(): any
 		}))
 	end
 
-	local altoSalida = CONTENT_H - CONTENT_PAD * 2 - 40 - 20 - 20 - 24
-	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+	local altoSalida = G.CONTENT_H - CONTENT_PAD * 2 - 40 - 20 - 20 - 24
+	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ height = 40, gap = 10, align = "center" }, {
 			ui.label({ text = T("desktop.terminal_container"), fontSize = 12, color = theme.muted() }),
 			ui.select({
@@ -1541,7 +1412,7 @@ end
 -- ── build ──────────────────────────────────────────────────────────────
 
 local function buildView(): any
-	return ui.column({ height = CONTENT_H, gap = 12, padding = CONTENT_PAD, align = "stretch" }, {
+	return ui.column({ height = G.CONTENT_H, gap = 12, padding = CONTENT_PAD, align = "stretch" }, {
 		sectionTitle(T("desktop.build_title")),
 		ui.column({ gap = 8, padding = 12, radius = 10, fill = theme.raised(), align = "stretch" }, {
 			ui.row({ gap = 10, align = "center" }, {
@@ -1645,8 +1516,8 @@ local function diskView(): any
 	end
 
 	-- Alto por partes: título + header + scroll + fila de prune.
-	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - 22 - 22 - 24 - 44 - 24
-	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - 22 - 22 - 24 - 44 - 24
+	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		sectionTitle(T("desktop.disk_title")),
 		kit.tableHeader({
 			{ text = T("desktop.disk_type"), ancho = 150 },
@@ -1688,8 +1559,8 @@ local function eventsView(): any
 	if #filas == 0 then
 		table.insert(filas, emptyState(T("desktop.no_events")))
 	end
-	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - 22 - FOOTER_H - 24
-	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - 22 - FOOTER_H - 24
+	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		kit.tableHeader({
 			{ text = T("desktop.col.time"), ancho = 70 },
 			{ text = T("desktop.col.action"), ancho = 90 },
@@ -1952,9 +1823,9 @@ local function detailView(): any
 		table.insert(cuerpo, ui.scroll({ key = "logs-scroll", align = "stretch", gap = 1, flexGrow = 1 }, visibles))
 	end
 
-	-- `height = CONTENT_H`: el scroll del cuerpo recibe su viewport numérico
+	-- `height = G.CONTENT_H`: el scroll del cuerpo recibe su viewport numérico
 	-- y el header/tabs quedan fijos arriba.
-	return ui.column({ height = CONTENT_H, gap = 10, padding = 12, align = "stretch" }, {
+	return ui.column({ height = G.CONTENT_H, gap = 10, padding = 12, align = "stretch" }, {
 		ui.row({ gap = 10, align = "stretch" }, {
 			ui.button({
 				glyph = "arrow-left",
@@ -2259,8 +2130,8 @@ local function hubView(): any
 	if #filas == 0 then
 		table.insert(filas, emptyState(T("desktop.hub_empty")))
 	end
-	local altoScroll = CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - FOOTER_H - 24
-	return ui.column({ height = CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - FOOTER_H - 24
+	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
 			ui.button({
 				glyph = "arrow-left",
@@ -2357,7 +2228,7 @@ local function inspectView(): any
 	if #filas == 0 then
 		table.insert(filas, emptyState(T("desktop.inspect_empty")))
 	end
-	return ui.column({ height = CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
+	return ui.column({ height = G.CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
 		ui.row({ gap = 10, align = "stretch" }, {
 			ui.button({
 				glyph = "arrow-left",
@@ -2442,7 +2313,7 @@ render = function(): ()
 	local st = status()
 	local cuerpo: any
 	if st.error ~= nil and st.error ~= "" then
-		cuerpo = ui.column({ height = CONTENT_H, gap = 10, padding = CONTENT_PAD, align = "stretch" }, {
+		cuerpo = ui.column({ height = G.CONTENT_H, gap = 10, padding = CONTENT_PAD, align = "stretch" }, {
 			kit.errorState(tostring(st.error), function()
 				send({ action = "refresh" })
 			end),
@@ -2451,7 +2322,7 @@ render = function(): ()
 	elseif type(snap().containers) ~= "table" then
 		-- El service todavía no publicó el snapshot: sin esto el panel
 		-- mostraba ceros como si no hubiera contenedores.
-		cuerpo = ui.column({ height = CONTENT_H, padding = CONTENT_PAD, align = "stretch" }, {
+		cuerpo = ui.column({ height = G.CONTENT_H, padding = CONTENT_PAD, align = "stretch" }, {
 			kit.loadingState(T("panel.loading")),
 		})
 	else
@@ -2464,18 +2335,18 @@ render = function(): ()
 	-- fondo. Heredando el ancho del panel quedan adentro.
 	-- El fondo lo pone la config del usuario: acá NO se pinta uno propio.
 	panel.render(ui.column({
-		height = PANEL_H,
+		height = G.PANEL_H,
 		gap = 0,
 		align = "stretch",
 	}, {
 		topbar(),
 		-- El alto va explícito: con `flexGrow` la fila se quedaba en su
 		-- contenido y el panel dejaba media pantalla muerta abajo.
-		ui.row({ height = CONTENT_H + BODY_PAD * 2, align = "stretch", gap = 8, padding = BODY_PAD }, {
+		ui.row({ height = G.CONTENT_H + BODY_PAD * 2, align = "stretch", gap = 8, padding = BODY_PAD }, {
 			sidebar(),
 			-- La columna de contenido también lleva alto: el root de cada
 			-- vista lo declara y el scroll recibe su viewport numérico.
-			ui.column({ height = CONTENT_H, flexGrow = 1, align = "stretch" }, { cuerpo }),
+			ui.column({ height = G.CONTENT_H, flexGrow = 1, align = "stretch" }, { cuerpo }),
 		}),
 	}))
 end
