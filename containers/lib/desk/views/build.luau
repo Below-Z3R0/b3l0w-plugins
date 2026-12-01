@@ -37,7 +37,7 @@ local function buildView(): any
 					value = S.form.buildTag,
 					placeholder = "mi-imagen:latest",
 					controlSize = "sm",
-					width = 280,
+					width = 420,
 					onChange = function(texto: any)
 						S.form.buildTag = tostring(texto or "")
 					end,
@@ -50,7 +50,7 @@ local function buildView(): any
 					value = S.form.buildContext,
 					placeholder = ".",
 					controlSize = "sm",
-					width = 280,
+					width = 420,
 					onChange = function(texto: any)
 						S.form.buildContext = tostring(texto or "")
 					end,
@@ -63,7 +63,7 @@ local function buildView(): any
 					value = S.form.buildDockerfile,
 					placeholder = "Dockerfile",
 					controlSize = "sm",
-					width = 280,
+					width = 420,
 					onChange = function(texto: any)
 						S.form.buildDockerfile = tostring(texto or "")
 					end,

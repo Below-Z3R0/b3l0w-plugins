@@ -38,8 +38,8 @@ local function resourceRow(tab: string, titulo: string, detalle: string, id: str
 	-- volumen (64 hex + mountpoint) empujaba las acciones fuera de la fila.
 	local hijos: { any } = {
 		ui.column({ gap = 1, flexGrow = 1, align = "start" }, {
-			ui.label(layout.text(layout.ellipsis(titulo, 44), { fontSize = 13, fontWeight = "semibold" })),
-			ui.label(layout.text(layout.ellipsis(detalle, 86), { fontSize = 11, color = theme.muted(), tooltip = detalle })),
+			ui.label(layout.text(layout.ellipsis(titulo, 62), { fontSize = 13, fontWeight = "semibold" })),
+			ui.label(layout.text(layout.ellipsis(detalle, 120), { fontSize = 11, color = theme.muted(), tooltip = detalle })),
 		}),
 	}
 	-- Detalle: `docker volume inspect` / `network inspect`. El resultado se

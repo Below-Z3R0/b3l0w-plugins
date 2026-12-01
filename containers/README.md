@@ -80,27 +80,27 @@ un daemon propio.
 | `desktop.luau` | 30 | Entry del desktop: delega en `desktop.open/close/key/frameTick/update/ipc`. |
 | `lib/anim.luau` | 61 | Animación de entrada: `ease_out`, `stagger`. |
 | `lib/cli.luau` | 82 | Puente al CLI: `json`, `text`, `shell`, `available`, `quote`; `runAsync` con timeout. |
-| `lib/desk/geometry.luau` | 118 | Geometría del desktop: salida real, barras reservadas, `viewport` y `inner`. |
+| `lib/desk/geometry.luau` | 130 | Geometría del desktop: salida real, barras reservadas, `viewport` y `inner`. |
 | `lib/desk/rows.luau` | 109 | Filas del dashboard: consumo por contenedor, info del daemon y eventos. |
 | `lib/desk/views/build.luau` | 98 | Vista Build: campos en tarjeta y acción primaria. |
-| `lib/desk/views/compose.luau` | 164 | Vista Compose: tarjeta por proyecto con sus servicios y acciones. |
-| `lib/desk/views/containers.luau` | 289 | Vista Contenedores: fila con acciones, filtros por motor/estado y tabla paginada. |
-| `lib/desk/views/dashboard.luau` | 144 | Vista Dashboard: métricas, top de consumo, daemon y eventos recientes. |
+| `lib/desk/views/compose.luau` | 189 | Vista Compose: tarjeta por proyecto con sus servicios y acciones. |
+| `lib/desk/views/containers.luau` | 300 | Vista Contenedores: fila con acciones, filtros por motor/estado y tabla paginada. |
+| `lib/desk/views/dashboard.luau` | 165 | Vista Dashboard: métricas, top de consumo, daemon y eventos recientes. |
 | `lib/desk/views/detail.luau` | 309 | Vista Detalle: pestañas de resumen, puertos, mounts, env, logs, top y diff. |
 | `lib/desk/views/forms.luau` | 308 | Formularios: crear, renombrar, copiar, tag, commit, run, backup de volumen. |
-| `lib/desk/views/images.luau` | 185 | Vista Imágenes: fila con acciones y tabla paginada. |
-| `lib/desk/views/panes.luau` | 246 | Paneles auxiliares: compose file, inspect y hub de imágenes. |
-| `lib/desk/views/resources.luau` | 139 | Vistas Volúmenes y Redes: fila con detalle en tooltip y acciones. |
-| `lib/desk/views/tables.luau` | 126 | Vistas Disk y Events: tablas con cabecera, pie y acciones de prune. |
-| `lib/desk/views/terminal.luau` | 154 | Vista Terminal: selector de contenedor, comandos rápidos y salida monoespaciada. |
-| `lib/desktop.luau` | 890 | Núcleo del desktop: contexto, barra lateral, topbar, dispatcher de vistas y hooks. |
+| `lib/desk/views/images.luau` | 188 | Vista Imágenes: fila con acciones y tabla paginada. |
+| `lib/desk/views/panes.luau` | 248 | Paneles auxiliares: compose file, inspect y hub de imágenes. |
+| `lib/desk/views/resources.luau` | 144 | Vistas Volúmenes y Redes: fila con detalle en tooltip y acciones. |
+| `lib/desk/views/tables.luau` | 131 | Vistas Disk y Events: tablas con cabecera, pie y acciones de prune. |
+| `lib/desk/views/terminal.luau` | 159 | Vista Terminal: selector de contenedor, comandos rápidos y salida monoespaciada. |
+| `lib/desktop.luau` | 891 | Núcleo del desktop: contexto, barra lateral, topbar, dispatcher de vistas y hooks. |
 | `lib/layout.luau` | 195 | Layout puro: ancho de columnas, `scrollExtra`, `merge`, bytes (`parseBytes`/`humanBytes`). |
 | `lib/prefs.luau` | 43 | Lectura de settings con defaults. |
 | `lib/screen.luau` | 1188 | Núcleo del compacto/flotante: lista, detalle, formularios y acciones de la vista chica. |
 | `lib/state.luau` | 44 | Caché del estado compartido (`read`/`store`/`table`/`watch`). |
 | `lib/store.luau` | 52 | Persistencia JSON en `pluginDataDir()` para lo que sobrevive al reinicio. |
 | `lib/theme.luau` | 171 | Colores por rol del tema, con fallback mezclado para temas claros. |
-| `lib/ui.luau` | 220 | Design system: `stateColor`, `chip`, `iconButton`, `celda`, `usageBar`, `cardHeight`, `metricCard`, `emptyState`, `sectionTitle`, `pageFooter`. |
+| `lib/ui.luau` | 238 | Design system: `stateColor`, `chip`, `iconButton`, `celda`, `usageBar`, `cardHeight`, `metricCard`, `emptyState`, `sectionTitle`, `pageFooter`. |
 | `translations/{es,en}.json` | 243 c/u | Textos planos, paridad exacta entre los dos idiomas. |
 
 ## Decisiones
