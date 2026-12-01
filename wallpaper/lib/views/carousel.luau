@@ -8,6 +8,7 @@ local M = {}
 
 -- El cromo (padding, recorte, zonas de hover) y el alto salen de `ctx.size`
 -- (panel_size): la misma cuenta que la grilla y el service.
+local compat = require("../compat.luau")
 -- El viejo cortaba a 22 codepoints: el Workshop tiene títulos largos y el host
 -- no recorta solo.
 local TITLE_MAX = 22
@@ -119,9 +120,13 @@ local function frame(ctx: any, item: any, width: number, height: number, focused
 	if applied then
 		border = ctx.theme.ok()
 	end
+	local compat_warn = compat.warns_item(item, ctx.status, ctx.store.show_compat_warning)
 	if item.purity == "nsfw" then
 		border, borderWidth = ctx.theme.danger(), 3
 	elseif item.purity == "sketchy" then
+		border, borderWidth = ctx.theme.warn(), 2
+	elseif compat_warn then
+		-- Escena convertida a MP4: se reproduce el video, sin interactividad.
 		border, borderWidth = ctx.theme.warn(), 2
 	elseif focused or selected then
 		borderWidth = 2
@@ -132,6 +137,8 @@ local function frame(ctx: any, item: any, width: number, height: number, focused
 	local tooltip: string? = nil
 	if blocked then
 		tooltip = ctx.tr("panel.gpu_badge", { pct = tostring(math.floor(tonumber(blocked.busy_pct) or 0)) })
+	elseif compat_warn then
+		tooltip = ctx.tr("panel.compat_badge")
 	end
 	local inset = 2 * 3 + 2 * borderWidth
 	local img_w = math.max(24, width - inset)

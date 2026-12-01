@@ -27,6 +27,7 @@ local function default_store()
 		last = {},
 		source = "engine",
 		sync_colors = true,
+		show_compat_warning = true,
 		debug = false,
 		local_sort = "name",
 		color = nil,

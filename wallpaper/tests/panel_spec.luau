@@ -332,6 +332,46 @@ check(alto_carrusel(60, "minimal") == 60, "alto: carrusel minimal respeta h=60")
 check(alto_grid(60, "minimal") == 60, "alto: grilla minimal respeta h=60")
 -- Sin fixed, el auto minimal sigue recortado a 140.
 check(alto_carrusel(0, "minimal") == size.MINIMAL_AUTO_H, "alto: sin h, minimal usa el auto recortado")
+
+-- ── Compatibilidad: escenas convertidas a MP4 ──────────────────────────
+
+local function marco(id: string): any
+	return buscar("column", function(node)
+		return node.props.key == id .. "/f"
+	end)
+end
+
+TEST.store.view.mode = "grid"
+TEST.catalog.items[1].compat = { state = "partial", video = "/home/u/Videos/wallpaper-compat/w1.mp4" }
+TEST.catalog.items[2].compat = { state = "full" }
+TEST.catalog.items[3].compat = { state = "unsupported" }
+abrir("compact", 1500, "panel")
+check(marco("w1") ~= nil and marco("w1").props.border == theme.warn() and marco("w1").props.borderWidth == 2,
+	"compat: grilla partial pinta borde warn")
+check(marco("w1").props.tooltip == "panel.compat_badge", "compat: partial explica el motivo en tooltip")
+check(marco("w2").props.border ~= theme.warn(), "compat: grilla full no pinta warn")
+check(marco("w3").props.border == theme.warn(), "compat: grilla unsupported pinta warn")
+
+TEST.store.show_compat_warning = false
+abrir("compact", 1500, "panel")
+check(marco("w1").props.border ~= theme.warn(), "compat: toggle en false no pinta warn")
+
+TEST.store.show_compat_warning = true
+TEST.catalog.items[1].compat = nil
+abrir("compact", 1500, "panel")
+check(marco("w1").props.border ~= theme.warn(), "compat: item sin compat no pinta warn")
+
+-- `status` completa el item en pantalla cuando el catálogo no trae compat.
+TEST.status = { running = true, id = "w1", paused = false, compat = { state = "partial" }, cycle = { active = false } }
+abrir("compact", 1500, "panel")
+check(marco("w1") ~= nil and marco("w1").props.border == theme.warn(), "compat: status completa el item en pantalla")
+TEST.reset()
+
+-- Carrusel: mismo borde en el marco de la tira.
+TEST.catalog.items[1].compat = { state = "partial" }
+abrir("compact", 1500, "panel")
+check(marco("w1") ~= nil and marco("w1").props.border == theme.warn() and marco("w1").props.borderWidth == 2,
+	"compat: carrusel partial pinta borde warn")
 TEST.reset()
 
 -- ── Selección y ciclo ──────────────────────────────────────────────────
@@ -604,10 +644,9 @@ walk(arbol, function(node)
 		toggles[#toggles + 1] = node
 	end
 end)
--- apply_on, view_label, progreso del carrusel, sync_colors y debug.
--- 3 booleanos de Playback + 2 de Performance (10). Avanzado ya no existe
--- (los flags de pausa se retiraron) e Input sigue cerrado.
-check(#toggles == 10, "opciones: 10 toggles exactos")
+-- apply_on, view_label, progreso del carrusel, sync_colors, aviso de
+-- compatibilidad y debug.
+check(#toggles == 11, "opciones: 11 toggles exactos")
 local debug_toggle = nil
 walk(arbol, function(node)
 	if debug_toggle == nil and node.__name == "row" then
@@ -629,6 +668,29 @@ end)
 check(debug_toggle ~= nil, "opciones: toggle de debug localizable por etiqueta")
 debug_toggle.props.onChange(false)
 check(ultimo().action == "set_debug" and ultimo().enabled == true, "opciones: toggle de debug manda enabled=true")
+
+local compat_toggle = nil
+walk(arbol, function(node)
+	if compat_toggle == nil and node.__name == "row" then
+		for _, child in ipairs(node.children or {}) do
+			if child.__name == "column" then
+				for _, grand in ipairs(child.children or {}) do
+					if grand.__name == "label" and grand.props.text == "settings.compat_warning.label" then
+						for _, sibling in ipairs(node.children) do
+							if sibling.__name == "toggle" then
+								compat_toggle = sibling
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+check(compat_toggle ~= nil, "opciones: toggle de aviso de compatibilidad")
+check(compat_toggle.props.checked == true, "opciones: aviso de compatibilidad encendido por defecto")
+compat_toggle.props.onChange()
+check(ultimo().action == "set_compat_warning" and ultimo().enabled == false, "opciones: apagar el aviso manda enabled=false")
 
 -- Teclas de opciones
 local before = buscar("scroll", function(node)
