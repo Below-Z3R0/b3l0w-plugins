@@ -28,7 +28,7 @@ function M.build(C: any): any
 	local noc = noctalia
 
 -- Anchos de las columnas: cabecera y fila leen de acá, así no se desalinean.
-local COL_PORTS, COL_CPU, COL_MEM, COL_ACTIONS = 190, 150, 180, 124
+local COL_PORTS, COL_CPU, COL_MEM, COL_ACTIONS = 190, 150, 180, 156
 
 local function containerRow(container: any, indice: number, stats: { [string]: any }): any
 	local estado = tostring(container.state or "")
