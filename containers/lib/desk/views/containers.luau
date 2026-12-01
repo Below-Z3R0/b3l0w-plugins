@@ -282,7 +282,7 @@ local function containersView(): any
 			{ text = T("panel.detail.cpu"), ancho = COL_CPU },
 			{ text = T("panel.detail.memory"), ancho = COL_MEM },
 			{ text = "", ancho = COL_ACTIONS },
-		}),
+		}, G.contentWidth()),
 		ui.column({ height = altoScroll, align = "stretch" }, {
 			ui.scroll(layout.merge({ key = "cont-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(altoScroll, false)), filas),
 		}),

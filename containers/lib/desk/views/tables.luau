@@ -73,7 +73,7 @@ local function diskView(): any
 			{ text = T("desktop.disk_active"), ancho = 120 },
 			{ text = T("desktop.col.size") },
 			{ text = T("desktop.disk_reclaimable"), ancho = 150 },
-		}),
+		}, G.contentWidth()),
 		ui.column({ height = altoScroll, align = "stretch" }, {
 			ui.scroll(layout.merge({ key = "disk-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(altoScroll, false)), filas),
 		}),
@@ -91,6 +91,9 @@ local function eventsView(): any
 	-- El alto del scroll es el presupuesto real de la página: así entran
 	-- las filas justas y el pie no queda fuera del panel.
 	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - 22 - FOOTER_H - 24
+	-- Medido a 1280: la fila ocupa 26 px (22 + gap) y el alto declarado del
+	-- scroll no es el que el host termina dando, así que el divisor va por
+	-- encima del pitch real para no tocar el pie.
 	local perPage = math.max(1, math.floor(altoScroll / 26))
 	local eventos = eventRows()
 	-- Una fila de evento mide ~24 px; con el alto de contenedor sólo
@@ -111,7 +114,7 @@ local function eventsView(): any
 			{ text = T("desktop.col.time"), ancho = 70 },
 			{ text = T("desktop.col.action"), ancho = 90 },
 			{ text = T("desktop.col.container") },
-		}),
+		}, G.contentWidth()),
 		ui.column({ height = altoScroll, align = "stretch" }, {
 			ui.scroll(layout.merge({ key = "events-scroll", align = "stretch", gap = 2 }, layout.scrollExtra(altoScroll, false)), filas),
 		}),
