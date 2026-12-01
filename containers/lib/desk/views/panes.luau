@@ -65,6 +65,10 @@ local function composefileView(): any
 end
 
 local function hubRows(): { any }
+	-- El alto del scroll es el presupuesto real de la página: así entran
+	-- las filas justas y el pie no queda fuera del panel.
+	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - FOOTER_H - 24
+	local perPage = math.max(1, math.floor(altoScroll / 56))
 	local datos = state.table(HUB_KEY)
 	local filas: { any } = {}
 	for _, item in ipairs(datos.rows or {}) do
@@ -100,7 +104,6 @@ end
 local function hubView(): any
 	local datos = state.table(HUB_KEY)
 	local todos = hubRows()
-	local perPage = pageSizeFor(50)
 	local pages = math.max(1, math.ceil(#todos / perPage))
 	local page = math.max(1, math.min(S.page, pages))
 	local first = (page - 1) * perPage + 1
@@ -112,7 +115,6 @@ local function hubView(): any
 	if #filas == 0 then
 		table.insert(filas, emptyState(T("desktop.hub_empty")))
 	end
-	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - FOOTER_H - 24
 	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
 			ui.button({
