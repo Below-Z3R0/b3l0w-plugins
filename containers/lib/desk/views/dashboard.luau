@@ -92,22 +92,6 @@ local function dashboardView(): any
 		altoTarjetas
 	))
 
-	local top: { any } = {}
-	for _, fila in ipairs(stats) do
-		table.insert(top, topContainerRow(fila))
-	end
-	if #top == 0 then
-		table.insert(top, emptyState(T("desktop.no_stats")))
-	end
-
-	local listaEventos: { any } = {}
-	for _, evento in ipairs(eventos) do
-		table.insert(listaEventos, eventRow(evento))
-	end
-	if #listaEventos == 0 then
-		table.insert(listaEventos, emptyState(T("desktop.no_events")))
-	end
-
 	-- El dashboard reparte alto y ancho con números: el host no reparte el
 	-- alto con `flexGrow` y las cinco tarjetas no entran con ancho elástico.
 	local filaH = G.CONTENT_H - CONTENT_PAD * 2 - altoTarjetas - 10
@@ -117,6 +101,35 @@ local function dashboardView(): any
 	-- 4 gaps de 8 (5 hijos): con 24 el scroll se pasaba 8 px y la última fila
 	-- de eventos quedaba debajo del borde del panel.
 	local derechaH = filaH - 20 - altoDaemon - 20 - 22 - 32
+
+	-- La lista no puede pasarse del alto de su columna: el host no recorta un
+	-- `ui.scroll`, así que se recortan los elementos a los que entran.
+	local filasEventos = math.max(1, math.floor((derechaH - 22) / 26))
+	local filasTop = math.max(1, math.floor((izquierdaH - 22) / 52))
+	local eventosVisibles = {}
+	for i = 1, math.min(#eventos, filasEventos) do
+		eventosVisibles[i] = eventos[i]
+	end
+	local topVisibles = {}
+	for i = 1, math.min(#stats, filasTop) do
+		topVisibles[i] = stats[i]
+	end
+	local top: { any } = {}
+	for _, fila in ipairs(topVisibles) do
+		table.insert(top, topContainerRow(fila))
+	end
+	if #top == 0 then
+		table.insert(top, emptyState(T("desktop.no_stats")))
+	end
+
+	local listaEventos: { any } = {}
+	for _, evento in ipairs(eventosVisibles) do
+		table.insert(listaEventos, eventRow(evento))
+	end
+	if #listaEventos == 0 then
+		table.insert(listaEventos, emptyState(T("desktop.no_events")))
+	end
+
 	return ui.column({ height = G.CONTENT_H, gap = 10, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ gap = CARD_GAP, align = "stretch" }, tarjetas),
 		ui.row({ height = filaH, gap = 12, align = "stretch" }, {
