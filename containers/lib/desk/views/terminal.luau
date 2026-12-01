@@ -75,7 +75,7 @@ local function terminalView(): any
 		}))
 	end
 
-	local altoSalida = G.CONTENT_H - CONTENT_PAD * 2 - 40 - 20 - 20 - 24
+	local altoSalida = G.CONTENT_H - CONTENT_PAD * 2 - 40 - 20 - 20 - 36
 	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ height = 40, gap = 10, align = "center" }, {
 			ui.label({ text = T("desktop.terminal_container"), fontSize = 12, color = theme.muted() }),
@@ -134,12 +134,17 @@ local function terminalView(): any
 			ui.spacer({ flexGrow = 1 }),
 		}),
 		ui.row({ gap = 6, align = "center" }, rapidos),
-		ui.scroll(layout.merge({ key = "exec-out", align = "stretch", padding = 10, radius = 8, fill = theme.surface() }, layout.scrollExtra(altoSalida, false)), {
-			ui.label({
-				text = if salida == "" then T("desktop.terminal_empty") else salida,
-				fontSize = 12,
-				fontFamily = "mono",
-				color = if salida == "" then theme.dim() else theme.text(),
+		-- La caja de salida ocupa el resto del panel: el `ui.scroll` no toma
+		-- un alto propio (se ajusta al contenido), así que el fondo va en la
+		-- columna y el texto scrollea adentro.
+		ui.column({ height = altoSalida, align = "stretch", padding = 10, radius = 8, fill = theme.surface() }, {
+			ui.scroll({ key = "exec-out", align = "stretch" }, {
+				ui.label({
+					text = if salida == "" then T("desktop.terminal_empty") else salida,
+					fontSize = 12,
+					fontFamily = "mono",
+					color = if salida == "" then theme.dim() else theme.text(),
+				}),
 			}),
 		}),
 	})
