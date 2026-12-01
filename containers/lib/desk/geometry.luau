@@ -16,6 +16,8 @@ local M = {
 	CARD_GAP = 10,
 	CARD_H = 96,
 	BODY_PAD = 8,
+	-- Sombra/margen que el host deja alrededor de la ventana flotante.
+	BODY_SLACK = 30,
 	MARGEN = 32,
 	PANEL_H = 1080,
 	PANEL_W = 1920,
@@ -106,7 +108,10 @@ function M.measure()
 	end
 	M.PANEL_W = math.max(320, ancho - M.MARGEN - izq - der)
 	M.PANEL_H = math.max(240, alto - M.MARGEN - arr - aba)
-	M.CONTENT_H = math.max(240, M.PANEL_H - M.TOPBAR_H - M.BODY_PAD * 2)
+		-- La ventana flotante que dibuja el host reserva ~30 px de sombra/margen
+	-- que `noctalia.outputs()` no reporta: sin descontarlos, el último bloque
+	-- de cada vista quedaba debajo del borde (compose, events).
+	M.CONTENT_H = math.max(240, M.PANEL_H - M.TOPBAR_H - M.BODY_PAD * 2 - M.BODY_SLACK)
 	M.CARD_W = math.max(150, math.floor((M.PANEL_W - M.SIDEBAR_W - M.BODY_PAD * 2 - 8 - M.CONTENT_PAD * 2 - M.CARD_GAP * 4) / 5))
 end
 

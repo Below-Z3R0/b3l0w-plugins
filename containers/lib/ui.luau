@@ -123,16 +123,32 @@ end
 
 -- Fila de títulos de columna: `celdas` es una lista de `{ texto, ancho? }`.
 -- Sin ancho, la celda toma el espacio restante.
-function M.tableHeader(celdas: { any }): any
+function M.tableHeader(celdas: { any }, ancho: number?): any
+	-- Cabecera determinista: las celdas flexibles reciben el resto exacto del
+	-- ancho de la fila. Un `ui.label`/`ui.column` con flexGrow no reparte en
+	-- este host (mide el contenido), así que la cabecera se desalineaba.
+	local fijos, flexibles = 0, 0
+	for _, celda in ipairs(celdas) do
+		if celda.ancho ~= nil then
+			fijos = fijos + celda.ancho
+		else
+			flexibles = flexibles + 1
+		end
+	end
+	local resto = if ancho ~= nil then math.max(40, ancho - fijos - 10 * (#celdas - 1) - 8) else nil
+	local anchoFlex = if resto ~= nil and flexibles > 0 then math.floor(resto / flexibles) else nil
 	local hijos: { any } = {}
 	for _, celda in ipairs(celdas) do
 		local texto = tostring(celda.text or celda.texto or "")
 		local props = { fontSize = 10, color = theme.muted(), fontWeight = "semibold" }
-		if celda.ancho ~= nil then
-			table.insert(hijos, M.celda(texto, celda.ancho, props))
+		local w = celda.ancho or anchoFlex
+		if w ~= nil then
+			table.insert(hijos, M.celda(texto, w, props))
 		else
 			props.flexGrow = 1
-			table.insert(hijos, ui.label(layout.text(texto, props)))
+			table.insert(hijos, ui.column({ flexGrow = 1, align = "stretch", gap = 0 }, {
+				ui.label(layout.text(texto, props)),
+			}))
 		end
 	end
 	return ui.row({ gap = 10, padding = 4, align = "stretch" }, hijos)
@@ -187,9 +203,9 @@ end
 -- El pie no conoce el estado de la pantalla: recibe la página y devuelve la
 -- elegida por callback. `key` es la clave i18n ("panel.page_of" o
 -- "desktop.page_of"), así cada panel conserva su texto.
-function M.pageFooter(key: string, page: number, pages: number, total: number, onPage: (number) -> ()): any
+function M.pageFooter(key: string, page: number, pages: number, total: number, onPage: (number) -> (), ancho: number?): any
 	local actual = math.max(1, math.min(page, pages))
-	return ui.row({ gap = 8, padding = 2, align = "center" }, {
+	return ui.row({ gap = 8, padding = 2, align = "center", width = ancho }, {
 		ui.label({
 			text = T(key, { page = tostring(actual), pages = tostring(pages), total = tostring(total) }),
 			flexGrow = 1,

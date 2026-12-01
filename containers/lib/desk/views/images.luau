@@ -171,7 +171,7 @@ local function imagesView(): any
 			{ text = T("desktop.col.name") },
 			{ text = T("desktop.col.created"), ancho = 170 },
 			{ text = "", ancho = 96 },
-		}),
+		}, G.contentWidth()),
 		ui.column({ height = altoScroll, align = "stretch" }, {
 			ui.scroll(layout.merge({ key = "img-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(altoScroll, false)), filas),
 		}),

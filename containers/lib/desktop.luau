@@ -251,7 +251,7 @@ local function pageFooter(total: number, pages: number): any
 	return kit.pageFooter("desktop.page_of", S.page, pages, total, function(pagina: number)
 		S.page = pagina
 		render()
-	end)
+	end, G.contentWidth())
 end
 
 -- El filtro de texto: sólo el panel filtra, el service no sabe de esto.
