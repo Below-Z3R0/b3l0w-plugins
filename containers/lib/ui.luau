@@ -95,10 +95,11 @@ end
 -- entre tarjetas cuyo contenido no encoge (la quinta se salía del panel).
 -- `detalle` acepta un string o una lista de líneas.
 -- Alto de una tarjeta de métrica: 12 de padding arriba y abajo, la línea del
--- valor (20 pt ≈ 24), la etiqueta (11 pt ≈ 15) y una línea por detalle
--- (10 pt ≈ 13). Con 96 fijos la tarjeta de disco se salía de su caja.
+-- valor (20 pt bold ≈ 28), la etiqueta (11 pt ≈ 16), una línea por detalle
+-- (10 pt ≈ 15) y los gaps. Medido en la sesión real a 1920 con tema claro:
+-- con 13 px por detalle la tarjeta de disco dejaba la última línea afuera.
 function M.cardHeight(lineas: number): number
-	return 24 + 15 + 20 + math.max(0, lineas) * 13
+	return 24 + 28 + 16 + math.max(0, lineas) * 15 + 10
 end
 
 function M.metricCard(etiqueta: string, valor: string, detalle: any, color: string, ancho: number?, alto: number?): any
