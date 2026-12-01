@@ -23,10 +23,10 @@ function M.build(C: any): any
 		}, {
 			ui.label(layout.text(tostring(fila.name or ""), { fontSize = 12, fontWeight = "semibold", flexGrow = 1 })),
 			ui.column({ width = 140, align = "stretch" }, {
-				kit.usageBar(T("panel.detail.cpu"), cpu / 100, string.format("%.1f%%", cpu), theme.info()),
+				kit.usageBar("", cpu / 100, string.format("%.1f%%", cpu), theme.info()),
 			}),
 			ui.column({ width = 170, align = "stretch" }, {
-				kit.usageBar(T("panel.detail.memory"), mem / 100, layout.ellipsis(tostring(fila.memUsage or ""), 22), theme.warn()),
+				kit.usageBar("", mem / 100, layout.ellipsis(tostring(fila.memUsage or ""), 22), theme.warn()),
 			}),
 		})
 	end

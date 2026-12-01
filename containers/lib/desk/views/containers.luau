@@ -89,10 +89,10 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 		}),
 		ui.row({ width = COL_PORTS, gap = 4, align = "center" }, puertos),
 		ui.column({ width = COL_CPU, align = "stretch" }, {
-			kit.usageBar(T("panel.detail.cpu"), cpu / 100, string.format("%.1f%%", cpu), theme.info()),
+			kit.usageBar("", cpu / 100, string.format("%.1f%%", cpu), theme.info()),
 		}),
 		ui.column({ width = COL_MEM, align = "stretch" }, {
-			kit.usageBar(T("panel.detail.memory"), mem / 100, string.format("%.0f%%", mem), theme.warn()),
+			kit.usageBar("", mem / 100, string.format("%.0f%%", mem), theme.warn()),
 		}),
 		ui.row({ width = COL_ACTIONS, gap = 2, align = "center" }, {
 			iconButton(
