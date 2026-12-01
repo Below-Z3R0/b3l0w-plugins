@@ -71,14 +71,14 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 	return ui.row({
 		key = "cont-" .. id,
 		height = ROW_H,
+		width = G.contentWidth(),
 		gap = 10,
-		paddingH = 10,
+		padding = 4,
 		align = "center",
 		radius = 8,
 		fill = theme.raised(),
 		opacity = alpha,
 	}, {
-		ui.box({ width = 3, height = 28, radius = 2, fill = stateColor(estado) }),
 		ui.column({ gap = 1, flexGrow = 1, align = "start" }, {
 			ui.row({ gap = 6, align = "center" }, {
 				ui.label(layout.text(nombre, { fontSize = 13, fontWeight = "semibold" })),
@@ -256,9 +256,12 @@ local function containersToolbar(): any
 end
 
 local function containersView(): any
+	-- El alto del scroll es el presupuesto real de la página: así entran
+	-- las filas justas y el pie no queda fuera del panel.
+	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - FOOTER_H - 24
+	local perPage = math.max(1, math.floor(altoScroll / (ROW_H + 4)))
 	local items = filtered("containers")
 	local stats = statsByName()
-	local perPage = pageSize()
 	local pages = math.max(1, math.ceil(#items / perPage))
 	local page = math.max(1, math.min(S.page, pages))
 	local first = (page - 1) * perPage + 1
@@ -271,7 +274,6 @@ local function containersView(): any
 		table.insert(filas, emptyState(T("desktop.empty")))
 	end
 	-- Alto por partes: toolbar + cabecera de tabla + scroll + pie.
-	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - FOOTER_H - 24
 	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		containersToolbar(),
 		kit.tableHeader({

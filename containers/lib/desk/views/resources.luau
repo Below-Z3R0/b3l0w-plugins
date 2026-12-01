@@ -79,8 +79,9 @@ local function resourceRow(tab: string, titulo: string, detalle: string, id: str
 	return ui.row({
 		key = tab .. "-" .. id,
 		height = ROW_H,
+		width = G.contentWidth(),
 		gap = 10,
-		paddingH = 10,
+		padding = 4,
 		align = "center",
 		radius = 8,
 		fill = theme.raised(),
@@ -89,6 +90,10 @@ local function resourceRow(tab: string, titulo: string, detalle: string, id: str
 end
 
 local function resourcesView(tab: string): any
+	-- El alto del scroll es el presupuesto real de la página: así entran
+	-- las filas justas y el pie no queda fuera del panel.
+	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - 24
+	local perPage = math.max(1, math.floor(altoScroll / (ROW_H + 4)))
 	local items = filtered(tab)
 	local filas: { any } = {}
 	for indice, item in ipairs(items) do
@@ -101,7 +106,6 @@ local function resourcesView(tab: string): any
 	if #items == 0 then
 		table.insert(filas, emptyState(T("desktop.empty")))
 	end
-	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - 24
 	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
 			kit.chip(tostring(#items), theme.dim()),

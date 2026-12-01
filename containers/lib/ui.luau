@@ -83,7 +83,7 @@ end
 -- Barra con porcentaje (CPU, memoria, uso de disco).
 function M.usageBar(etiqueta: string, valor: number, detalle: string, color: string): any
 	return ui.column({ gap = 2, flexGrow = 1 }, {
-		ui.row({ gap = 6, align = "stretch", justify = "space_between" }, {
+		ui.row({ gap = 6, align = "center", justify = "space_between" }, {
 			ui.label(layout.text(etiqueta, { fontSize = 11, color = theme.muted() })),
 			ui.label(layout.text(detalle, { fontSize = 11, color = color })),
 		}),

@@ -32,7 +32,7 @@ local function diskView(): any
 	for _, fila in ipairs(diskRows()) do
 		local recuperable = tostring(fila.reclaimable or "0B")
 		totalReclaim = totalReclaim + layout.parseBytes(recuperable)
-		table.insert(filas, ui.row({ gap = 10, align = "center", paddingH = 10, height = 44, radius = 8, fill = theme.raised() }, {
+		table.insert(filas, ui.row({ gap = 10, align = "center", width = G.contentWidth(), padding = 4, height = 44, radius = 8, fill = theme.raised() }, {
 			celda(tostring(fila.type or ""), 150, { fontSize = 13, fontWeight = "semibold" }),
 			celda(tostring(fila.total or 0) .. " (" .. tostring(fila.active or 0) .. ")", 120, { fontSize = 11, color = theme.muted() }),
 			ui.label(layout.text(tostring(fila.size or ""), { fontSize = 12, color = theme.text(), flexGrow = 1 })),
@@ -88,10 +88,13 @@ local function diskView(): any
 end
 
 local function eventsView(): any
+	-- El alto del scroll es el presupuesto real de la página: así entran
+	-- las filas justas y el pie no queda fuera del panel.
+	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - 22 - FOOTER_H - 24
+	local perPage = math.max(1, math.floor(altoScroll / 26))
 	local eventos = eventRows()
 	-- Una fila de evento mide ~24 px; con el alto de contenedor sólo
 	-- entraban 10 y quedaba media pantalla sin usar.
-	local perPage = pageSizeFor(24)
 	local pages = math.max(1, math.ceil(#eventos / perPage))
 	local page = math.max(1, math.min(S.page, pages))
 	local first = (page - 1) * perPage + 1
@@ -103,7 +106,6 @@ local function eventsView(): any
 	if #filas == 0 then
 		table.insert(filas, emptyState(T("desktop.no_events")))
 	end
-	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - 22 - FOOTER_H - 24
 	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		kit.tableHeader({
 			{ text = T("desktop.col.time"), ancho = 70 },
