@@ -8,6 +8,7 @@
 -- host. Nunca los dos.
 
 local cli = require("./cli.luau")
+local compat = require("./compat.luau")
 
 local M = {}
 
@@ -73,6 +74,11 @@ function M.map_status(decoded: any): any
 		out.output = first_string(entry, { "output", "screen", "screen_root" })
 		out.fps = first_number(entry, { "fps" })
 		out.since = first_number(entry, { "since", "started_at", "startedAt" })
+		-- Compat de la escena en pantalla (puede venir anidada en `item`): la
+		-- card del wallpaper aplicado la usa si el catálogo no la trae.
+		if entry.compat ~= nil then
+			out.compat = compat.normalize(entry.compat)
+		end
 		return out
 	end
 	return out

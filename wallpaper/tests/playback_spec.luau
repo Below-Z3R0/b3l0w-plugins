@@ -197,6 +197,19 @@ local anidado = playback.map_status({ items = {
 eq(anidado.id, "/v/a.mp4", "map_status desenvuelve el item anidado")
 eq(anidado.title, "video", "map_status usa el título anidado")
 
+-- Contrato nuevo: `status --json` trae `compat` (plano o anidado en el item).
+local con_compat = playback.map_status({ ok = true, items = {
+	{ running = true, id = "123", output = "eDP-1", compat = { state = "partial", video = "/tmp/123.mp4", duration = 10 } },
+} })
+eq(con_compat.compat.state, "partial", "map_status parsea compat parcial")
+eq(con_compat.compat.video, "/tmp/123.mp4", "map_status parsea el MP4 del compat")
+local compat_anidado = playback.map_status({ items = {
+	{ running = true, id = "7", output = "eDP-1", item = { id = "7", compat = { state = "unsupported" } } },
+} })
+eq(compat_anidado.compat.state, "unsupported", "map_status parsea compat del item anidado")
+local sin_compat = playback.map_status({ items = { { running = true, id = "1", output = "eDP-1" } } })
+eq(sin_compat.compat, nil, "map_status sin compat no inventa el campo")
+
 -- Dos procesos: manda el primero vivo; el pidfile viejo (running=false) se
 -- ignora y una respuesta plana (sin items) también se acepta.
 local dos = playback.map_status({ ok = true, items = {
