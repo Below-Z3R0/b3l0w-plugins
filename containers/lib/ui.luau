@@ -101,7 +101,7 @@ function M.cardHeight(lineas: number): number
 	return 24 + 15 + 20 + math.max(0, lineas) * 13
 end
 
-function M.metricCard(etiqueta: string, valor: string, detalle: any, color: string, ancho: number?): any
+function M.metricCard(etiqueta: string, valor: string, detalle: any, color: string, ancho: number?, alto: number?): any
 	local hijos: { any } = {
 		ui.label(layout.text(valor, { fontSize = 20, fontWeight = "bold", color = color })),
 		ui.label(layout.text(etiqueta, { fontSize = 11, color = theme.muted() })),
@@ -112,7 +112,7 @@ function M.metricCard(etiqueta: string, valor: string, detalle: any, color: stri
 	local lineas = if type(detalle) == "table" then #detalle else 1
 	return ui.column({
 		width = ancho,
-		height = M.cardHeight(lineas),
+		height = alto or M.cardHeight(lineas),
 		gap = 1,
 		padding = 12,
 		radius = 10,

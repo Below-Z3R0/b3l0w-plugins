@@ -37,35 +37,6 @@ local function dashboardView(): any
 	local stats = statsRows()
 	local eventos = eventRows()
 
-	local tarjetas: { any } = {}
-	table.insert(tarjetas, metricCard(
-		T("desktop.metric.containers"),
-		tostring(tonumber(st.running) or 0) .. "/" .. tostring(tonumber(st.containers) or 0),
-		T("desktop.metric.running"),
-		theme.ok(),
-		G.CARD_W
-	))
-	table.insert(tarjetas, metricCard(
-		T("desktop.metric.images"),
-		tostring(#list("images")),
-		T("desktop.metric.stored"),
-		theme.info(),
-		G.CARD_W
-	))
-	table.insert(tarjetas, metricCard(
-		T("desktop.metric.volumes"),
-		tostring(#list("volumes")),
-		T("desktop.metric.stored"),
-		theme.info(),
-		G.CARD_W
-	))
-	table.insert(tarjetas, metricCard(
-		T("desktop.metric.networks"),
-		tostring(#list("networks")),
-		T("desktop.metric.stored"),
-		theme.info(),
-		G.CARD_W
-	))
 	-- El `total` del df es la salida de texto multilínea: en una tarjeta se ve
 	-- vacío. Va el reclaimable (una línea) y el desglose debajo.
 	-- Una línea por tipo: antes iban concatenadas con " · " y la tarjeta
@@ -77,12 +48,48 @@ local function dashboardView(): any
 		totalReclaim = totalReclaim + layout.parseBytes(valor)
 		table.insert(detalle, tostring(fila.type or "?") .. ": " .. valor)
 	end
+	local altoTarjetas = kit.cardHeight(if #detalle > 0 then #detalle else 1)
+
+	local tarjetas: { any } = {}
+	table.insert(tarjetas, metricCard(
+		T("desktop.metric.containers"),
+		tostring(tonumber(st.running) or 0) .. "/" .. tostring(tonumber(st.containers) or 0),
+		T("desktop.metric.running"),
+		theme.ok(),
+		nil,
+		altoTarjetas
+	))
+	table.insert(tarjetas, metricCard(
+		T("desktop.metric.images"),
+		tostring(#list("images")),
+		T("desktop.metric.stored"),
+		theme.info(),
+		nil,
+		altoTarjetas
+	))
+	table.insert(tarjetas, metricCard(
+		T("desktop.metric.volumes"),
+		tostring(#list("volumes")),
+		T("desktop.metric.stored"),
+		theme.info(),
+		nil,
+		altoTarjetas
+	))
+	table.insert(tarjetas, metricCard(
+		T("desktop.metric.networks"),
+		tostring(#list("networks")),
+		T("desktop.metric.stored"),
+		theme.info(),
+		nil,
+		altoTarjetas
+	))
 	table.insert(tarjetas, metricCard(
 		T("desktop.metric.disk"),
 		if totalReclaim > 0 then layout.humanBytes(totalReclaim) else "-",
 		(if #detalle > 0 then detalle else T("desktop.metric.used")),
 		theme.warn(),
-		G.CARD_W
+		nil,
+		altoTarjetas
 	))
 
 	local top: { any } = {}
@@ -103,12 +110,13 @@ local function dashboardView(): any
 
 	-- El dashboard reparte alto y ancho con números: el host no reparte el
 	-- alto con `flexGrow` y las cinco tarjetas no entran con ancho elástico.
-	local altoTarjetas = kit.cardHeight(if #detalle > 0 then #detalle else 1)
 	local filaH = G.CONTENT_H - CONTENT_PAD * 2 - altoTarjetas - 10
 	local filasDaemon = 5 + (if #enginesList() > 0 then 1 else 0)
 	local altoDaemon = 20 + filasDaemon * 17 + (filasDaemon - 1) * 6
 	local izquierdaH = filaH - 20 - 22 - 16
-	local derechaH = filaH - 20 - altoDaemon - 20 - 22 - 24
+	-- 4 gaps de 8 (5 hijos): con 24 el scroll se pasaba 8 px y la última fila
+	-- de eventos quedaba debajo del borde del panel.
+	local derechaH = filaH - 20 - altoDaemon - 20 - 22 - 32
 	return ui.column({ height = G.CONTENT_H, gap = 10, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ gap = CARD_GAP, align = "stretch" }, tarjetas),
 		ui.row({ height = filaH, gap = 12, align = "stretch" }, {
