@@ -116,4 +116,10 @@ function M.viewport(extra: number): number
 	return math.max(160, M.CONTENT_H - M.CONTENT_PAD * 2 - extra)
 end
 
+-- Ancho del área de contenido: el scroll no acota a sus hijos, así que las
+-- filas de una tabla declaran este ancho para alinear con la cabecera.
+function M.contentWidth(): number
+	return math.max(320, M.PANEL_W - M.SIDEBAR_W - M.BODY_PAD * 2 - 8 - M.CONTENT_PAD * 2)
+end
+
 return M
