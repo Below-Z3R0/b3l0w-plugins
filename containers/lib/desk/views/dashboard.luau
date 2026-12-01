@@ -56,7 +56,7 @@ local function dashboardView(): any
 		tostring(tonumber(st.running) or 0) .. "/" .. tostring(tonumber(st.containers) or 0),
 		T("desktop.metric.running"),
 		theme.ok(),
-		nil,
+		G.CARD_W,
 		altoTarjetas
 	))
 	table.insert(tarjetas, metricCard(
@@ -64,7 +64,7 @@ local function dashboardView(): any
 		tostring(#list("images")),
 		T("desktop.metric.stored"),
 		theme.info(),
-		nil,
+		G.CARD_W,
 		altoTarjetas
 	))
 	table.insert(tarjetas, metricCard(
@@ -72,7 +72,7 @@ local function dashboardView(): any
 		tostring(#list("volumes")),
 		T("desktop.metric.stored"),
 		theme.info(),
-		nil,
+		G.CARD_W,
 		altoTarjetas
 	))
 	table.insert(tarjetas, metricCard(
@@ -80,7 +80,7 @@ local function dashboardView(): any
 		tostring(#list("networks")),
 		T("desktop.metric.stored"),
 		theme.info(),
-		nil,
+		G.CARD_W,
 		altoTarjetas
 	))
 	table.insert(tarjetas, metricCard(
@@ -88,7 +88,7 @@ local function dashboardView(): any
 		if totalReclaim > 0 then layout.humanBytes(totalReclaim) else "-",
 		(if #detalle > 0 then detalle else T("desktop.metric.used")),
 		theme.warn(),
-		nil,
+		G.CARD_W,
 		altoTarjetas
 	))
 
