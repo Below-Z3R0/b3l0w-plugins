@@ -108,7 +108,7 @@ local function resourcesView(tab: string): any
 	end
 	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
-			kit.chip(tostring(#items), theme.dim()),
+			kit.chip(tostring(#items), theme.muted()),
 			ui.spacer({ flexGrow = 1 }),
 			ui.button({
 				glyph = "plus",
@@ -123,11 +123,12 @@ local function resourcesView(tab: string): any
 				end,
 			}),
 		}),
+		-- El detalle va como segunda línea de la fila: la cabecera sólo lleva
+		-- nombre y el hueco de las acciones.
 		kit.tableHeader({
 			{ text = T("desktop.col.name") },
-			{ text = T("desktop.col.detail") },
 			{ text = "", ancho = 96 },
-		}),
+		}, G.contentWidth()),
 		ui.column({ height = altoScroll, align = "stretch" }, {
 			ui.scroll(layout.merge({ key = tab .. "-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(altoScroll, false)), filas),
 		}),

@@ -136,22 +136,47 @@ end
 
 local function composeView(): any
 	local proyectos = list("projects")
+	-- El host no recorta un `ui.scroll`: si las tarjetas suman más que el alto
+	-- disponible se dibujan encima del borde del panel. Por eso se pagina por
+	-- alto medido de cada proyecto (cabecera + una fila por servicio).
+	local ALTO_CAB, ALTO_SERVICIO = 56, 30
+	local function altoProyecto(project: any): number
+		local cantidad = #(type(project.services) == "table" and project.services or {})
+		return 24 + ALTO_CAB + cantidad * ALTO_SERVICIO + 8
+	end
+	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - FOOTER_H - 24
+	local paginas: { { any } } = {}
+	local paginaActual, altoActual = {}, 0
+	for _, project in ipairs(proyectos) do
+		local alto = altoProyecto(project) + 8
+		if #paginaActual > 0 and altoActual + alto > altoScroll then
+			table.insert(paginas, paginaActual)
+			paginaActual, altoActual = {}, 0
+		end
+		table.insert(paginaActual, project)
+		altoActual = altoActual + alto
+	end
+	if #paginaActual > 0 then
+		table.insert(paginas, paginaActual)
+	end
+	local totalPaginas = math.max(1, #paginas)
+	local pagina = math.max(1, math.min(S.page, totalPaginas))
 	local filas: { any } = {}
-	for indice, project in ipairs(proyectos) do
+	for indice, project in ipairs(paginas[pagina] or {}) do
 		table.insert(filas, projectRow(project, indice))
 	end
 	if #proyectos == 0 then
 		table.insert(filas, emptyState(T("desktop.no_stacks")))
 	end
-	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 24
 	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
-			kit.chip(tostring(#proyectos), theme.dim()),
+			kit.chip(tostring(#proyectos), theme.muted()),
 			ui.spacer({ flexGrow = 1 }),
 		}),
 		ui.column({ height = altoScroll, align = "stretch" }, {
 			ui.scroll(layout.merge({ key = "compose-scroll", align = "stretch", gap = 8 }, layout.scrollExtra(altoScroll, false)), filas),
 		}),
+		pageFooter(#proyectos, totalPaginas),
 	})
 end
 
