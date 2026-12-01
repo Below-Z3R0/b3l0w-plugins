@@ -27,6 +27,9 @@ function M.build(C: any): any
 	local DETAIL_TABS = C.detailTabs
 	local noc = noctalia
 
+-- Anchos de las columnas: cabecera y fila leen de acá, así no se desalinean.
+local COL_PORTS, COL_CPU, COL_MEM, COL_ACTIONS = 190, 150, 180, 124
+
 local function containerRow(container: any, indice: number, stats: { [string]: any }): any
 	local estado = tostring(container.state or "")
 	local corriendo = estado == "running"
@@ -84,9 +87,14 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 			}),
 			ui.label(layout.text(layout.ellipsis(tostring(container.image or ""), 48), { fontSize = 11, color = theme.muted() })),
 		}),
-		ui.row({ width = 190, gap = 4, align = "center" }, puertos),
-		kit.celda(string.format("cpu %.1f%% · mem %.1f%%", cpu, mem), 140, { fontSize = 11, color = theme.muted() }),
-		ui.row({ gap = 2, align = "center" }, {
+		ui.row({ width = COL_PORTS, gap = 4, align = "center" }, puertos),
+		ui.column({ width = COL_CPU, align = "stretch" }, {
+			kit.usageBar(T("panel.detail.cpu"), cpu / 100, string.format("%.1f%%", cpu), theme.info()),
+		}),
+		ui.column({ width = COL_MEM, align = "stretch" }, {
+			kit.usageBar(T("panel.detail.memory"), mem / 100, string.format("%.0f%%", mem), theme.warn()),
+		}),
+		ui.row({ width = COL_ACTIONS, gap = 2, align = "center" }, {
 			iconButton(
 				if corriendo then "player-stop" else "player-play",
 				if corriendo then T("desktop.action.stop") else T("desktop.action.start"),
@@ -268,9 +276,10 @@ local function containersView(): any
 		containersToolbar(),
 		kit.tableHeader({
 			{ text = T("desktop.col.name") },
-			{ text = T("desktop.col.ports"), ancho = 190 },
-			{ text = T("desktop.col.usage"), ancho = 140 },
-			{ text = "", ancho = 132 },
+			{ text = T("desktop.col.ports"), ancho = COL_PORTS },
+			{ text = T("panel.detail.cpu"), ancho = COL_CPU },
+			{ text = T("panel.detail.memory"), ancho = COL_MEM },
+			{ text = "", ancho = COL_ACTIONS },
 		}),
 		ui.column({ height = altoScroll, align = "stretch" }, {
 			ui.scroll(layout.merge({ key = "cont-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(altoScroll, false)), filas),

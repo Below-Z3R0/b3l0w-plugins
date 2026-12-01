@@ -275,7 +275,7 @@ local function detailView(): any
 	-- `height = G.CONTENT_H`: el scroll del cuerpo recibe su viewport numérico
 	-- y el header/tabs quedan fijos arriba.
 	return ui.column({ height = G.CONTENT_H, gap = 10, padding = 12, align = "stretch" }, {
-		ui.row({ gap = 10, align = "stretch" }, {
+		ui.row({ height = 40, gap = 8, align = "center" }, {
 			ui.button({
 				glyph = "arrow-left",
 				controlSize = "sm",
@@ -290,8 +290,8 @@ local function detailView(): any
 			ui.label({ text = nombre, fontSize = 16, fontWeight = "semibold" }),
 			chip(tostring(info.state or (container and container.state) or ""), stateColor(tostring(info.state or ""))),
 			kit.engineChip(tostring((container and container.engine) or ""), enginesList()),
-			ui.label(layout.text(string.sub(id, 1, 12), { fontSize = 11, color = theme.dim() })),
 			ui.spacer({ flexGrow = 1 }),
+			celda(string.sub(id, 1, 12), 110, { fontSize = 10, color = theme.dim() }),
 		}),
 		-- `height` + `align = "center"`: con `stretch` el botón seleccionado
 		-- se estiraba al alto del row y la pestaña "Summary" salía como un
