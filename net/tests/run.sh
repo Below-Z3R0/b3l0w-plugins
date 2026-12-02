@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Runner de los specs del plugin: sin sesión gráfica y sin host real.
 #
-#   ./tests/run.sh                 # all: design, panel_size, store y service
+#   ./tests/run.sh                 # all: design, panel_size, store, service y regresiones
 #   ./tests/run.sh pure            # design, panel_size, store + chequeos estáticos
-#   ./tests/run.sh service         # probe, actions, dispatch y los bordes del service
+#   ./tests/run.sh service         # probe, actions, dispatch, bordes y regresiones
 #   ./tests/run.sh service <spec>  # además corre un spec suelto (reproducción)
 #
 # `luau` no resuelve los `require` relativos desde un archivo temporal, así que
@@ -21,7 +21,7 @@ suelto="${2:-}"
 
 case "$caso" in
 all)
-	specs="design_spec panel_size_spec store_spec service_spec service_edge_spec"
+	specs="design_spec panel_size_spec store_spec service_spec service_edge_spec service_regression_spec"
 	con_ajustes=1
 	;;
 pure)
@@ -29,7 +29,7 @@ pure)
 	con_ajustes=1
 	;;
 service)
-	specs="service_spec service_edge_spec"
+	specs="service_spec service_edge_spec service_regression_spec"
 	con_ajustes=0
 	;;
 *)
