@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Specs del service modular y del panel. El `luau` de esta máquina no resuelve
-# `require`, así que cada módulo se inlinea en un temporal antes de correr.
+# Specs del service modular y del front modular de kanban. El `luau` de esta
+# máquina no resuelve `require`, así que cada módulo se inlinea en un temporal.
 set -euo pipefail
 
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,6 +41,36 @@ armar() {
 	{
 		while [ "$#" -gt 0 ]; do
 			inline_modulo "$1" "$2"
+			shift 2
+		done
+		cat "tests/$spec"
+	} >"$destino"
+}
+
+# Front modular: cada módulo entra como `local mod_x = (function() ... end)()`
+# y sus require se reescriben al alias ya inlineado.
+inline_front() {
+	local fuente="$1"
+	local nombre="$2"
+	printf 'local %s = (function()\n' "$nombre"
+	sed -E \
+		-e '1{/^--!/d;}' \
+		-e 's|require\("\./views/([a-z_]+)\.luau"\)|mod_views_\1|g' \
+		-e 's|require\("\./lib/([a-z_]+)\.luau"\)|mod_\1|g' \
+		-e 's|require\("\./([a-z_]+)\.luau"\)|mod_\1|g' \
+		"$fuente"
+	printf '\nend)()\n'
+}
+
+# armar_front <spec> <módulo> <alias> [...]: host stub al principio.
+armar_front() {
+	local spec="$1"
+	shift
+	local destino="$build/${spec%.luau}.luau"
+	{
+		cat tests/host_stub.luau
+		while [ "$#" -gt 0 ]; do
+			inline_front "$1" "$2"
 			shift 2
 		done
 		cat "tests/$spec"
@@ -98,8 +128,41 @@ armar_service() {
 }
 armar_service
 
-echo "== fixture del panel =="
-python3 tests/build_panel_fixture.py
+# ── front modular ────────────────────────────────────────────────────
+
+armar_front panel_size_spec.luau \
+	lib/tokens.luau mod_tokens \
+	lib/panel_size.luau mod_panel_size
+
+armar_front format_spec.luau \
+	lib/format.luau mod_format
+
+armar_front selectors_spec.luau \
+	lib/format.luau mod_format \
+	lib/selectors.luau mod_selectors
+
+armar_front screen_spec.luau \
+	lib/tokens.luau mod_tokens \
+	lib/theme.luau mod_theme \
+	lib/layout.luau mod_layout \
+	lib/anim.luau mod_anim \
+	lib/prefs.luau mod_prefs \
+	lib/keys.luau mod_keys \
+	lib/format.luau mod_format \
+	lib/panel_size.luau mod_panel_size \
+	lib/selectors.luau mod_selectors \
+	lib/ui.luau mod_ui \
+	lib/views/chrome.luau mod_views_chrome \
+	lib/views/board.luau mod_views_board \
+	lib/views/overview.luau mod_views_overview \
+	lib/views/notifications.luau mod_views_notifications \
+	lib/views/activity.luau mod_views_activity \
+	lib/views/following.luau mod_views_following \
+	lib/views/repositories.luau mod_views_repositories \
+	lib/views/repo_picker.luau mod_views_repo_picker \
+	lib/views/create.luau mod_views_create \
+	lib/views/state.luau mod_views_state \
+	lib/screen.luau mod_screen
 
 echo "== specs =="
 total_ok=0
@@ -132,7 +195,10 @@ correr requests luau "$build/service_requests_spec.luau"
 correr estado luau "$build/service_state_spec.luau"
 correr service luau "$build/service_service_spec.luau"
 correr cli luau "$build/cli_spec.luau"
-correr panel luau tests/panel_spec.luau
+correr geometria luau "$build/panel_size_spec.luau"
+correr formato luau "$build/format_spec.luau"
+correr selectores luau "$build/selectors_spec.luau"
+correr pantalla luau "$build/screen_spec.luau"
 
 echo ""
 echo "TOTAL: $total_ok ok, $total_fail fallidos"
