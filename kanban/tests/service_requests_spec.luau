@@ -1,0 +1,140 @@
+-- Spec de lib/service/requests.luau con state y actions reales y stubs del host.
+
+local passed, failed = 0, 0
+
+local function check(label: string, ok: boolean, detail: any)
+	if ok then
+		passed += 1
+		print("ok   " .. label)
+	else
+		failed += 1
+		print("FAIL " .. label .. (detail ~= nil and (" -> " .. tostring(detail)) or ""))
+	end
+end
+
+-- ── stubs ────────────────────────────────────────────────────────────
+
+local CONFIG = { open_links = false }
+local PUBLISHED = {}
+local LOGS = {}
+local ERRORS = {}
+local COMMANDS = {}
+local SAVES = {}
+
+local host = {
+	getConfig = function(key: string) return CONFIG[key] end,
+	log = function(line: string) LOGS[#LOGS + 1] = line end,
+	publish = function(key: string, value: any) PUBLISHED[key] = value end,
+	notify = function() end,
+	notifyError = function(_titulo: string, msg: string) ERRORS[#ERRORS + 1] = msg end,
+	commandExists = function() return true end,
+	pluginDataDir = function() return "/tmp" end,
+	runAsync = function(argv: any)
+		COMMANDS[#COMMANDS + 1] = argv
+		return true
+	end,
+	tr = function(key: string) return key end,
+}
+
+local store = {
+	load = function() return nil end,
+	save = function(nombre: string, valor: any) SAVES[nombre] = valor end,
+}
+
+local keys = {
+	status = "k.status", board = "k.board", meta = "k.meta",
+	feed = "k.feed", screen = "k.screen", request = "k.request",
+}
+
+local gh = { asList = function(value: any) return type(value) == "table" and value or {} end }
+local cli = { jsonBin = function() end, textBin = function() end }
+
+local st = state.make({ host = host, gh = gh, store = store, keys = keys })
+
+local calls = { meta = 0, metaReload = nil, board = 0, feeds = 0 }
+local deps = {
+	host = host, cli = cli, gh = gh, store = store, keys = keys, state = st,
+	meta = {
+		refresh = function(reload: boolean)
+			calls.meta += 1
+			calls.metaReload = reload
+		end,
+	},
+	board = { refresh = function() calls.board += 1 end, move = function() end },
+	feeds = {
+		refreshAll = function() calls.feeds += 1 end,
+		refreshNotifications = function() calls.feeds += 1 end,
+	},
+}
+deps.actions = actions.make({
+	host = host, cli = cli, gh = gh, keys = keys, state = st,
+	board = { refresh = function() end },
+	feeds = { refreshNotifications = function() end },
+})
+deps.requests = requests.make(deps)
+
+-- ── nonce ────────────────────────────────────────────────────────────
+
+deps.requests.handle({ action = "refresh", nonce = "n1" })
+deps.requests.handle({ action = "refresh", nonce = "n1" })
+check("nonce repetido no re-despacha", calls.meta == 1, calls.meta)
+check("refresh recarga meta sin reload", calls.metaReload == false, tostring(calls.metaReload))
+check("refresh refresca tablero y feeds", calls.board == 1 and calls.feeds == 1)
+
+-- ── set_repo ─────────────────────────────────────────────────────────
+
+calls.board = 0
+calls.feeds = 0
+SAVES = {}
+PUBLISHED = {}
+deps.requests.handle({ action = "set_repo", repo = "o/r", nonce = "n2" })
+
+check("set_repo fija el repo", st.S.view.repo == "o/r", st.S.view.repo)
+check("set_repo persiste view.json",
+	type(SAVES["view.json"]) == "table" and SAVES["view.json"].repo == "o/r")
+check("set_repo publica tablero vacío antes de gh",
+	PUBLISHED[keys.board] ~= nil
+		and PUBLISHED[keys.board].total == 0
+		and #PUBLISHED[keys.board].columns == 0
+		and PUBLISHED[keys.board].source == "issues")
+check("set_repo publica el repo nuevo en status",
+	PUBLISHED[keys.status] ~= nil and PUBLISHED[keys.status].repo == "o/r", PUBLISHED[keys.status] and PUBLISHED[keys.status].repo)
+check("set_repo refresca tablero y feeds", calls.board == 1 and calls.feeds == 1)
+
+-- ── view ─────────────────────────────────────────────────────────────
+
+deps.requests.handle({ action = "view", tab = "notifications", nonce = "n3" })
+check("view publica screen en el tab pedido",
+	PUBLISHED[keys.screen] ~= nil and PUBLISHED[keys.screen].tab == "notifications")
+check("view propaga el nonce",
+	string.find(tostring(PUBLISHED[keys.screen].nonce), "n3", 1, true) ~= nil, PUBLISHED[keys.screen].nonce)
+
+-- ── acción desconocida ───────────────────────────────────────────────
+
+local ok = pcall(function()
+	deps.requests.handle({ action = "nope", nonce = "n4" })
+end)
+check("acción desconocida no rompe y avisa", ok and #ERRORS > 0, #ERRORS)
+check("payload que no es tabla se ignora", pcall(function() deps.requests.handle("basura") end))
+
+-- ── open_url ─────────────────────────────────────────────────────────
+
+local antes = #COMMANDS
+CONFIG.open_links = false
+deps.actions.openUrl("https://example.com/x")
+check("open respeta open_links=false", #COMMANDS == antes, #COMMANDS)
+
+CONFIG.open_links = true
+deps.actions.openUrl("file:///etc/passwd")
+check("open_url rechaza esquemas que no son http(s)", #COMMANDS == antes, #COMMANDS)
+
+deps.actions.openUrl("https://example.com/x")
+check("open_url abre https con xdg-open",
+	#COMMANDS == antes + 1 and COMMANDS[#COMMANDS][1] == "xdg-open"
+		and COMMANDS[#COMMANDS][2] == "https://example.com/x", #COMMANDS)
+
+print("")
+print(tostring(passed) .. " ok, " .. tostring(failed) .. " fallidos")
+if failed > 0 then
+	error(tostring(failed) .. " checks fallidos")
+end
