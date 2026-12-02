@@ -31,6 +31,10 @@ local files = {}
 local encoded = nil
 local decoded = nil
 local dataDir = "/data"
+local decodeThrows = false
+local encodeThrows = false
+local encodeReturnsNil = false
+local writeResult = true
 
 noctalia.pluginDataDir = function()
 	return dataDir
@@ -39,15 +43,27 @@ noctalia.readFile = function(path)
 	return files[path]
 end
 noctalia.writeFile = function(path, text)
+	if writeResult ~= true then
+		return writeResult
+	end
 	files[path] = text
 	return true
 end
 noctalia.json = {
 	encode = function(value)
+		if encodeThrows then
+			error("encode: JSON invalido")
+		end
 		encoded = value
+		if encodeReturnsNil then
+			return nil
+		end
 		return "json:" .. tostring(value and value.version)
 	end,
 	decode = function(_: string)
+		if decodeThrows then
+			error("decode: JSON invalido")
+		end
 		return decoded
 	end,
 }
@@ -115,6 +131,26 @@ decoded = nil
 eq(store.loadSnapshot("snapshot.json", 1), nil, "store: loadSnapshot sin archivo")
 decoded = "no es una tabla"
 eq(store.loadSnapshot("snapshot.json", 1), nil, "store: loadSnapshot de un JSON que no es tabla")
+
+-- ── el host falla ───────────────────────────────────────────────────────
+
+decodeThrows = true
+eq(store.load("snapshot.json"), nil, "store: load con un decode que lanza")
+eq(store.loadSnapshot("snapshot.json", 1), nil, "store: loadSnapshot con un decode que lanza")
+decodeThrows = false
+
+encodeThrows = true
+eq(store.save("roto.json", { version = 1 }), false, "store: save con un encode que lanza")
+encodeThrows = false
+
+encodeReturnsNil = true
+eq(store.save("roto.json", { version = 1 }), false, "store: save con un encode que devuelve nil")
+encodeReturnsNil = false
+
+writeResult = nil
+eq(store.save("roto.json", { version = 1 }), false, "store: save con un writeFile que devuelve nil")
+writeResult = true
+eq(store.save("roto.json", { version = 1 }), true, "store: save con un writeFile que devuelve true")
 
 print("checks: " .. tostring(checks))
 print("fallas: " .. tostring(failures))

@@ -1,9 +1,5 @@
 --!strict
--- Primitivas visuales del panel: las pantallas componen con estas y no
--- repiten árboles.
---
--- Reglas: el color sale siempre de `theme.*` y las medidas de `tokens.*`.
--- Ningún hex ni ningún número suelto viven acá.
+-- Primitivas visuales del panel: las pantallas componen con estas; el color sale de theme.* y las medidas de tokens.*.
 
 local prefs = require("./prefs.luau")
 local theme = require("./theme.luau")
@@ -22,8 +18,7 @@ local function densityPadding(): number
 	return tokens.space.md
 end
 
--- Una lista sin huecos: un `nil` en el medio rompe `ipairs` y se pierde todo
--- lo que viene después (un `closeAction` puede ser nil).
+-- Una lista sin huecos: un nil en el medio rompe ipairs y se pierde lo que viene detrás (un closeAction puede ser nil).
 local function compact(items: { any }?): { any }
 	local out: { any } = {}
 	if type(items) ~= "table" then
@@ -44,8 +39,7 @@ local function compact(items: { any }?): { any }
 	return out
 end
 
--- La cabecera: título (y subtítulo opcional) a la izquierda, acciones a la
--- derecha.
+-- La cabecera: título (y subtítulo opcional) a la izquierda, acciones a la derecha.
 function M.header(title: string, subtitle: string?, actions: { any }?, subtitleColor: string?): any
 	local left: { any } = {
 		ui.label({ text = title, fontSize = tokens.font.title, fontWeight = "bold", color = theme.text(), flexGrow = 1 }),
@@ -64,8 +58,7 @@ function M.header(title: string, subtitle: string?, actions: { any }?, subtitleC
 	})
 end
 
--- El botón de cierre: `nil` si la shell.hide buttons está apagado, así que
--- nunca va en una lista literal (deja un hueco que corta `ipairs`).
+-- El botón de cierre: nil si shell.show_close_buttons está apagado, porque en una lista literal un nil corta ipairs.
 function M.closeAction(tooltip: string?): any
 	local ok, value = pcall(function()
 		return noctalia.getSetting("shell.show_close_buttons")
@@ -109,8 +102,7 @@ function M.chip(text: string, color: string?): any
 	})
 end
 
--- Una tarjeta: superficie translúcida derivada del rol, nunca un bloque
--- sólido.
+-- Una tarjeta: superficie translúcida derivada del rol, nunca un bloque sólido.
 function M.card(children: { any }, opts: any?): any
 	local p = type(opts) == "table" and opts or {}
 	return ui.column({
@@ -139,8 +131,7 @@ function M.section(title: string, children: { any }): any
 	return ui.column({ gap = tokens.space.md, align = "stretch" }, nodes)
 end
 
--- Una fila de Ajustes: etiqueta y descripción a la izquierda, control a la
--- derecha.
+-- Una fila de Ajustes: etiqueta y descripción a la izquierda, control a la derecha.
 function M.settingRow(label: string, description: string?, control: any): any
 	local text: { any } = {
 		ui.label({ text = label, fontSize = tokens.font.body, fontWeight = "medium", color = theme.text(), maxLines = 1 }),
@@ -154,8 +145,7 @@ function M.settingRow(label: string, description: string?, control: any): any
 	})
 end
 
--- Un aviso con tono: sin tono es neutro; error/warning/info toman el rol
--- semántico.
+-- Un aviso con tono: sin tono es neutro; error/warning/info toman el rol semántico.
 function M.banner(text: string, tone: string?, actions: { any }?): any
 	local color = theme.border()
 	local labelColor = theme.muted()
