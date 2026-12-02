@@ -21,13 +21,12 @@ mutaciones MUT12+ no se ejecutaron.
 
 - F1-01: aserción con el número literal (`cardHeight({}) == 120`, avanzado `== 512`), no con
   `M.CARD_BASE`.
-- F1-02: stub de `getColor` que devuelve valores distintos para `outline` y `outline_variant`;
-  `theme.dim()` tiene que devolver el segundo.
 - F1-03: stub de `getConfig` que devuelve nil y aserciones de los 11 defaults del manifest.
 - F1-04: stub de `ui` que captura `{__name, props, children}`; recorrer el árbol de `header`,
   `card`, `chip`, `tabs` y `closeAction` y afirmar que ningún label lleva `width`, `tooltip`,
   `padding*`, y que ningún flex lleva `minWidth`/`maxWidth`; `closeAction` devuelve nil con
   `shell.show_close_buttons = false`.
+- F1-02 quedó descartado: no lleva test nuevo.
 
 La prueba de que el test sirve es la mutación: se aplica en una copia, el spec tiene que fallar, se
 restaura. Sin esa reversión, el test no prueba nada.
