@@ -118,7 +118,7 @@ function M.build(C: any): any
 				end)
 			end
 		end
-		local rowH = tokens.pad() * 2 + tokens.font.body * 2 + tokens.space.md
+		local rowH = tokens.pad() * 2 + tokens.font.body * 2 + tokens.space.xl + tokens.space.md
 		local perPage = math.max(1, math.floor((C.bodyH() - 32 - tokens.space.md - 34) / rowH))
 		local from, to, pages, page = C.ui.pageBounds(#allRows, perPage, S)
 		local rows = {}
