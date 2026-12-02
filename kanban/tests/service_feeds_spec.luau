@@ -35,6 +35,10 @@ check("merge_search: deduplica por kind+repo+número", #prs == 3, #prs)
 check("merge_search: el PR repetido conserva el primer scope", prs[1].number == 10 and prs[1].scope == "created", prs[1].scope)
 check("merge_search: el repo distinto sí entra", prs[3].number == 12 and prs[3].repository == "o/x", prs[3].repository)
 check("merge_search: guarda el scope de cada fila", prs[2].scope == "created" and prs[3].scope == "review")
+check("merge_search: el PR que entra por dos búsquedas acumula ambos scopes",
+	prs[1].scopes.created == true and prs[1].scopes.review == true, prs[1].scopes and prs[1].scopes.created)
+check("merge_search: la fila nueva arranca con un solo scope",
+	prs[2].scopes.created == true and prs[2].scopes.review == nil)
 check("merge_search: normaliza el estado a minúsculas", prs[1].state == "open", prs[1].state)
 check("merge_search: copia título, url y updatedAt",
 	prs[2].title == "t11" and prs[2].url == "https://gh/o/r/11" and prs[2].updatedAt == "2026-01-011")
@@ -49,6 +53,8 @@ feeds.merge_search(issues, seen_issue, { row(10, "o/r") }, "assigned", "issue")
 check("merge_search: issue con el número de un PR es otra fila", #issues == 1, #issues)
 check("merge_search: kind issue no comparte el seen de pr",
 	issues[1].kind == "issue" and issues[1].scope == "created")
+check("merge_search: el issue repetido acumula el scope nuevo",
+	issues[1].scopes.created == true and issues[1].scopes.assigned == true)
 
 -- ── bordes ───────────────────────────────────────────────────────────
 
