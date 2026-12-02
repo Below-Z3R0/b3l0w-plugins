@@ -7,25 +7,51 @@ cd kanban && bash tests/run.sh
 ```
 
 El runner compila todos los `.luau` (sin `tests/`), regenera el fixture del panel
-y corre los seis specs. Imprime el detalle de cada check y una línea final
+y corre los ocho specs. Imprime el detalle de cada check y una línea final
 `TOTAL: <ok> ok, <fallidos> fallidos`; sale con 1 si alguno falla.
 
 El `luau` de esta máquina no resuelve `require`: el runner inlinea `lib/github.luau`
 como `gh_mod` y cada módulo dentro de una función antes de pegar el spec. Por eso
 los specs no tienen `require` propio.
 
+Para `service_service_spec.luau` el runner inlinea los nueve módulos y `service.luau`
+(con sus `require` reemplazados por los locales ya inlineados) después de
+`tests/service_prelude.luau`, un host de Noctalia observable. Así el spec entra por
+`onIpc`, el punto real de IPC, y no por una copia de la lógica. El reloj del spec de
+`state` se stubea con un `local os` que el módulo resuelve léxicamente (`os` es
+readonly en Luau); no se usa `os.time` real.
+
 ## Matriz de la fase 1b
 
 | Spec | Módulo / superficie | Checks | Qué cubre |
 |---|---|---:|---|
-| `tests/service_board_spec.luau` | `lib/service/board.luau` | 33 | `issues_board` (open/closed, labels, assignees, orden por `updatedAt`), `project_board` (columnas por Status, `No status`, options, fallback de campo, `board_status_field` y ubicación de la tarjeta con campo custom), `sort_cards`, `labelList`, `loginList` |
+| `tests/service_board_spec.luau` | `lib/service/board.luau` | 44 | `issues_board` (open/closed, labels, assignees, orden por `updatedAt`), `project_board` (columnas por Status, `No status`, options, campo custom `estado`, Status sin options, items vacío, labels no-tabla/assignees nil), `sort_cards`, `labelList`, `loginList`, y `move` (sin projectId/fieldId/opción, tarjeta inexistente, sin tablero, issue close/reopen) |
 | `tests/service_meta_spec.luau` | `lib/service/meta.luau` | 13 | `pick_default_repo` (más abiertas, habilitadas sin abiertas, sin issues, lista vacía) y `classify_issue_error` (disabled/invalid/error) |
-| `tests/service_feeds_spec.luau` | `lib/service/feeds.luau` | 22 | `merge_search` deduplica por kind+repo+número, acumula `scopes` y el kind separa PRs de issues; dos `refreshAll` descartan la respuesta vieja y notificaciones marca el intento al empezar |
+| `tests/service_feeds_spec.luau` | `lib/service/feeds.luau` | 26 | `merge_search` deduplica por kind+repo+número y acumula `scopes` (mismo PR en created+review = una fila con ambos scopes); dos `refreshAll` descartan la respuesta vieja en cualquier orden; notificaciones marca el intento al empezar, también al fallar; calendario sin `weeks` publica `weeks = {}` y sin `contributionCalendar` no publica |
 | `tests/service_requests_spec.luau` | `state` + `actions` + `requests` | 20 | nonce repetido no re-despacha, `set_repo` publica tablero vacío y guarda `view.json`, `view` publica `screen`, acción desconocida avisa sin romper, `open_url` respeta `open_links` y el allowlist `http(s)`; `restore` sólo publica el cache que coincide con el view |
-| `tests/cli_spec.luau` | `lib/cli.luau` | 11 | `pump` avisa al descartar tras `MAX_ATTEMPTS` y `launch` avisa cuando la cola está llena |
+| `tests/service_state_spec.luau` | `lib/service/state.luau` | 23 | `cfgInt` recorta mínimo/máximo y acepta string numérico, `cfgString`/`cfgBool` con tipos raros; `publishStatus`/`publishBoard` con `S.board = nil`; `finish` idempotente y con `now` negativo; `restore` (view guardado pisa setting, `project=0` no pisa, source/repo inválidos no pisan, descarta cache de otro source/proyecto sin `columns` de tabla); `feedT`/`metaT` crean tablas |
+| `tests/service_service_spec.luau` | `service.luau` + todos los módulos | 27 | entra por `onIpc`: `view` con tab y nonce, payload no-tabla, JSON roto, payload vacío, JSON string válido, watcher de `state.request`, nonce repetido; y las 11 acciones (refresh, discover, set_repo, set_source inválido→issues, set_source project, set_project fija source, move sin tarjeta, create sin/con título, open file://·javascript:·HTTP://·https, mark_read, mark_all_read) |
+| `tests/cli_spec.luau` | `lib/cli.luau` | 23 | `pump` descarta tras `MAX_ATTEMPTS` y llama al callback; cola llena avisa; `quote` con espacios y comillas simples; `jsonBin`/`textBin`/`json` con exit 0 y stdout vacío vs exit != 0 vs stdout no-JSON; el comando que llega al host cita cada argumento |
 | `tests/panel_spec.luau` | `panel.luau` | 21 | plomería del panel contra el fuente real: filtros de actividad por `scope`/`scopes`, filtros de tarjetas, buscador, label fantasma tras cambiar de repo y traza |
 
-**Total: 120 checks** (33 + 13 + 22 + 20 + 11 + 21). Estado esperado: `120 ok, 0 fallidos`.
+**Total: 197 checks** (44 + 13 + 26 + 20 + 23 + 27 + 23 + 21). Estado real de la
+última corrida: `197 ok, 0 fallidos`, exit 0.
+
+## Matriz de acciones IPC
+
+| Acción | Spec / checks |
+|---|---|
+| `refresh` | `service` (nonce repetido despacha una vez y traza `action=refresh`) |
+| `discover` | `service` (`{}` sin `action` usa el event y relanza meta) |
+| `set_repo` | `requests` + `service` (repo en status, tablero vacío antes de `gh`) |
+| `set_source` | `service` (valor inválido → `issues`; `project` se acepta) |
+| `set_project` | `service` (project, owner y `source = "project"`) |
+| `move` | `service` (tarjeta inexistente deja error) + `board` (metadatos e issues) |
+| `create` | `service` (sin título deja error; con título encola `gh issue create --title`) |
+| `open` | `requests` + `service` (`file://`, `javascript:`, `HTTP://`, `https`) |
+| `mark_read` | `service` (PATCH `notifications/threads/<id>`) |
+| `mark_all_read` | `service` (PUT `notifications`) |
+| `view` | `service` (tab + nonce; payload roto/no-tabla; watcher) |
 
 ## Fixture del panel
 
@@ -33,9 +59,20 @@ los specs no tienen `require` propio.
 (embebe `panel.luau` y reemplaza su `return M` por el `return` con los locales que
 el spec necesita). Lo regenera `tests/run.sh` en cada corrida; no se edita a mano.
 
+## Hallazgos del tester (B7)
+
+Ningún check falla. Estos dos bordes no rompen nada y se cubren afirmando el
+comportamiento actual; quedan como limitación conocida, no como bug abierto.
+
+| ID | Severidad | Archivo:línea | Qué pasa | Repro mínima |
+|---|---|---|---|---|
+| T1 | BAJO | `lib/service/actions.luau:77` | El allowlist compara `^https?://` con case-sensitive: `HTTP://Example.com` se rechaza aunque un esquema URI es case-insensitive. No afecta enlaces reales (la API de GitHub los devuelve en minúsculas) y falla del lado seguro (no abre). | `onIpc("open", { url = "HTTP://Example.com/x" })` → log `esquema no permitido`, sin `xdg-open`. Check: `open: HTTP:// en mayúsculas no se abre`. |
+| T2 | BAJO | `service.luau:112-116` · `lib/service/requests.luau:75-77` | Un evento sin payload (`onIpc("", "")`) o un JSON roto con event vacío termina en `notifyError("Kanban", "acción desconocida: ")` con la acción en blanco: ruido visible si el host emite un evento sin `action`. Sin crash ni cambio de estado. | `onIpc("", "")` → `NOCT_ERRORS` recibe `acción desconocida: `. Check: `onIpc: payload vacío termina en acción desconocida`. |
+
 ## Cobertura
 
-Los specs ejercitan funciones puras y el despacho de requests. Fuera del alcance
-del runner: el ciclo de vida del host (`update`, `onEnable`, `onSuspend`), los
-comandos reales de `gh` y el render del panel. El service se verifica compilando
-y con la captura de pantalla del plugin en Noctalia.
+Los specs ejercitan funciones puras, el despacho de requests y el service completo
+por `onIpc` con host stub. Fuera del alcance del runner: el ciclo de vida del host
+(`update`, `onEnable`, `onSuspend`, `onResume`), los comandos reales de `gh` y el
+render del panel. El service se verifica compilando y con la captura de pantalla
+del plugin en Noctalia.

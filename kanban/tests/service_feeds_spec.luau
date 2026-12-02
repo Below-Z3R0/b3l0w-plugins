@@ -127,6 +127,52 @@ calls2[1](nil, "sin scope notifications")
 check("B2: el error se publica", feed2.notificationsError == "sin scope notifications")
 check("B2: el error no retrocede la marca de intento", S2.lastNotifAt == NOW, S2.lastNotifAt)
 
+-- ── callbacks fuera de orden: nueva primero, vieja después ───────────
+
+local svc_ord, _S_ord, feed_ord, calls_ord = nuevo_svc()
+svc_ord.refreshAll()
+local corte_ord = #calls_ord
+svc_ord.refreshAll()
+calls_ord[corte_ord + 1]({ { id = "nueva", unread = true } }, nil)
+calls_ord[1]({ { id = "vieja", unread = true } }, nil)
+check("B5 inverso: la respuesta vieja no pisa a la nueva",
+	feed_ord.notifications ~= nil and #feed_ord.notifications == 1
+		and feed_ord.notifications[1].id == "nueva" and feed_ord.unread == 1,
+	feed_ord.notifications and feed_ord.notifications[1].id)
+
+-- ── calendario: sin weeks no rompe ───────────────────────────────────
+
+local svc_cal, _S_cal, feed_cal, calls_cal = nuevo_svc()
+svc_cal.refreshAll()
+-- orden de refreshAll: notifications, prs created, prs review, issues created,
+-- issues assigned, contributions (runs y events se saltean sin repo/login).
+calls_cal[6]({
+	data = { viewer = { contributionsCollection = {
+		contributionCalendar = { totalContributions = 42 },
+	} } },
+}, nil)
+check("calendario: sin weeks publica total y weeks vacío",
+	feed_cal.calendar ~= nil and feed_cal.calendar.total == 42
+		and type(feed_cal.calendar.weeks) == "table" and #feed_cal.calendar.weeks == 0,
+	feed_cal.calendar and #feed_cal.calendar.weeks)
+
+calls_cal[6]({ data = { viewer = {} } }, nil)
+check("calendario: sin contributionCalendar no publica",
+	feed_cal.calendar ~= nil and feed_cal.calendar.total == 42)
+
+-- ── el PR que entra por dos búsquedas ocupa una sola fila ────────────
+
+local prs2, seen2 = {}, {}
+feeds.merge_search(prs2, seen2, { row(10, "o/r") }, "created", "pr")
+feeds.merge_search(prs2, seen2, { row(10, "o/r") }, "review", "pr")
+local filas_10 = 0
+for _, pr in ipairs(prs2) do
+	if pr.number == 10 then filas_10 += 1 end
+end
+check("merge_search: mismo PR en created+review deja una fila con ambos scopes",
+	#prs2 == 1 and filas_10 == 1 and prs2[1].scopes.created == true
+		and prs2[1].scopes.review == true, #prs2)
+
 print("")
 print(tostring(passed) .. " ok, " .. tostring(failed) .. " fallidos")
 if failed > 0 then

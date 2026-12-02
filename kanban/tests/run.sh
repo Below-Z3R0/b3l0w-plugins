@@ -54,7 +54,49 @@ armar service_requests_spec.luau \
 	lib/service/state.luau state \
 	lib/service/actions.luau actions \
 	lib/service/requests.luau requests
+# `os` es readonly: el reloj del state se stubea con un `local os` que el módulo
+# resuelve léxicamente (NOCT_NOW lo maneja el spec). Nada de os.time real.
+{
+	printf 'local os = { time = function(): number return NOCT_NOW or 0 end }\n'
+	inline_modulo lib/service/state.luau state
+	cat tests/service_state_spec.luau
+} >"$build/service_state_spec.luau"
 armar cli_spec.luau lib/cli.luau cli
+
+# El spec del service entra por `onIpc`: se inlinean todos los módulos, el host
+# mínimo va en el preludio y los `require` de service.luau se reemplazan por los
+# locales ya inlineados (`service.luau` corre su arranque al cargarse).
+armar_service() {
+	local destino="$build/service_service_spec.luau"
+	{
+		cat tests/service_prelude.luau
+		inline_modulo lib/keys.luau keys_mod
+		inline_modulo lib/cli.luau cli_mod
+		inline_modulo lib/store.luau store_mod
+		inline_modulo lib/service/state.luau state_mod
+		inline_modulo lib/service/board.luau board_mod
+		inline_modulo lib/service/meta.luau meta_mod
+		inline_modulo lib/service/feeds.luau feeds_mod
+		inline_modulo lib/service/actions.luau actions_mod
+		inline_modulo lib/service/requests.luau requests_mod
+		printf 'local service_mod = (function()\n'
+		sed \
+			-e 's|^local keys = require("./lib/keys.luau")$|local keys = keys_mod|' \
+			-e 's|^local cli = require("./lib/cli.luau")$|local cli = cli_mod|' \
+			-e 's|^local gh = require("./lib/github.luau")$|local gh = gh_mod|' \
+			-e 's|^local store = require("./lib/store.luau")$|local store = store_mod|' \
+			-e 's|^local State = require("./lib/service/state.luau")$|local State = state_mod|' \
+			-e 's|^local Board = require("./lib/service/board.luau")$|local Board = board_mod|' \
+			-e 's|^local Meta = require("./lib/service/meta.luau")$|local Meta = meta_mod|' \
+			-e 's|^local Feeds = require("./lib/service/feeds.luau")$|local Feeds = feeds_mod|' \
+			-e 's|^local Actions = require("./lib/service/actions.luau")$|local Actions = actions_mod|' \
+			-e 's|^local Requests = require("./lib/service/requests.luau")$|local Requests = requests_mod|' \
+			service.luau
+		printf '\nend)()\n'
+		cat tests/service_service_spec.luau
+	} >"$destino"
+}
+armar_service
 
 echo "== fixture del panel =="
 python3 tests/build_panel_fixture.py
@@ -87,6 +129,8 @@ correr board luau "$build/service_board_spec.luau"
 correr meta luau "$build/service_meta_spec.luau"
 correr feeds luau "$build/service_feeds_spec.luau"
 correr requests luau "$build/service_requests_spec.luau"
+correr estado luau "$build/service_state_spec.luau"
+correr service luau "$build/service_service_spec.luau"
 correr cli luau "$build/cli_spec.luau"
 correr panel luau tests/panel_spec.luau
 

@@ -164,6 +164,115 @@ check("loginList: acepta strings y tablas",
 	#board.loginList({ { login = "a" }, "b" }) == 2 and board.loginList(nil)[1] == nil)
 check("labelList: nil devuelve vacío", #board.labelList(nil) == 0)
 
+-- ── project_board: bordes adversariales ──────────────────────────────
+
+local opts = { repo = "o/r", project = 1, owner = "o", at = 0, statusField = "Status" }
+
+-- Campo Status sin options: las columnas nacen de los estados de los items.
+local sin_options = board.project_board(
+	{ fields = { { name = "Status", id = "F_sel" } } },
+	{ items = { { id = "PVTI_20", status = "Doing", content = { number = 30, title = "sin options" } } } },
+	opts
+)
+check("project_board: Status sin options usa los estados de los items",
+	sin_options.fieldId == "F_sel" and sin_options.total == 1
+		and #sin_options.columns == 1 and sin_options.columns[1].name == "Doing",
+	#sin_options.columns .. "/" .. tostring(sin_options.columns[1] and sin_options.columns[1].name))
+
+local items_vacio = board.project_board(fields, { items = {} }, opts)
+check("project_board: items vacío conserva las columnas del Status",
+	items_vacio.total == 0 and #items_vacio.columns == 3, #items_vacio.columns)
+
+local basura = board.project_board(
+	fields,
+	{ items = { { id = "PVTI_21", status = "Backlog", content = { number = 31, labels = 5 } } } },
+	opts
+)
+local card_basura = basura.columns[1].cards[1]
+check("project_board: labels no-tabla y assignees nil no rompen",
+	#card_basura.labels == 0 and #card_basura.assignees == 0)
+
+-- ── move: bordes de metadatos ────────────────────────────────────────
+
+local function board_proyecto(projectId: string, fieldId: string)
+	local llamadas = {}
+	local S = {
+		board = {
+			source = "project", projectId = projectId, fieldId = fieldId,
+			options = { Doing = "o2" },
+			columns = {
+				{ id = "Backlog", name = "Backlog", cards = { { id = "PVTI_1", itemId = "PVTI_1", number = 1 } } },
+			},
+		},
+		error = nil, busy = false, phase = "idle", seq = 0, view = { repo = "o/r" },
+	}
+	local st = {
+		S = S,
+		now = function() return 100 end,
+		publishStatus = function() end,
+		finish = function(_phase: string) S.busy = false; S.phase = "idle"; S.at = 100 end,
+	}
+	local deps = {
+		state = st,
+		host = {
+			log = function() end, notify = function() end,
+			notifyError = function() end, tr = function(k: string) return k end,
+		},
+		cli = {
+			textBin = function(bin: string, argv: any, cb: any)
+				llamadas[#llamadas + 1] = { bin = bin, argv = argv, cb = cb }
+			end,
+			jsonBin = function(bin: string, argv: any, cb: any)
+				llamadas[#llamadas + 1] = { bin = bin, argv = argv, cb = cb }
+			end,
+		},
+	}
+	return board.make(deps), S, llamadas
+end
+
+local m1, S1, c1 = board_proyecto("", "F_status")
+m1.move("PVTI_1", "Doing")
+check("move: proyecto sin projectId no llama gh",
+	#c1 == 0 and S1.error == "proyecto sin campo/opción para mover", S1.error)
+
+local m2, S2, c2 = board_proyecto("PVT_9", "")
+m2.move("PVTI_1", "Doing")
+check("move: proyecto sin fieldId no llama gh",
+	#c2 == 0 and S2.error == "proyecto sin campo/opción para mover", S2.error)
+
+local m3, S3, c3 = board_proyecto("PVT_9", "F_status")
+m3.move("PVTI_1", "Nada")
+check("move: opción desconocida no llama gh",
+	#c3 == 0 and S3.error == "proyecto sin campo/opción para mover", S3.error)
+
+local m4, S4, c4 = board_proyecto("PVT_9", "F_status")
+m4.move("NO_EXISTE", "Doing")
+check("move: tarjeta inexistente no llama gh",
+	#c4 == 0 and type(S4.error) == "string"
+		and string.find(S4.error, "tarjeta inexistente", 1, true) ~= nil, S4.error)
+
+local m5, S5, c5 = board_proyecto("PVT_9", "F_status")
+m5.move("PVTI_1", "Doing")
+check("move: proyecto con metadatos llama item-edit",
+	#c5 == 1 and c5[1].argv[1] == "project" and c5[1].argv[2] == "item-edit"
+		and c5[1].argv[4] == "PVTI_1" and c5[1].argv[6] == "PVT_9",
+	c5[1] and c5[1].argv[1])
+
+local m6, S6, c6 = board_proyecto("PVT_9", "F_status")
+S6.board = nil
+m6.move("PVTI_1", "Doing")
+check("move: sin tablero no rompe ni llama gh", #c6 == 0 and S6.error == nil)
+
+local m7, S7, c7 = board_proyecto("", "")
+S7.board = { source = "issues", columns = { { name = "Open", cards = { { id = "7", number = 7 } } } } }
+m7.move("7", "closed")
+check("move: issue cerrado usa issue close",
+	#c7 == 1 and c7[1].argv[1] == "issue" and c7[1].argv[2] == "close" and c7[1].argv[3] == "7")
+S7.board = { source = "issues", columns = { { name = "Closed", cards = { { id = "8", number = 8 } } } } }
+m7.move("8", "open")
+check("move: issue reabierto usa issue reopen",
+	#c7 == 2 and c7[2].argv[1] == "issue" and c7[2].argv[2] == "reopen" and c7[2].argv[3] == "8")
+
 print("")
 print(tostring(passed) .. " ok, " .. tostring(failed) .. " fallidos")
 if failed > 0 then
