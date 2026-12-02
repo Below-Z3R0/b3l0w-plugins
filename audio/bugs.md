@@ -1,0 +1,40 @@
+# Bugs — b3l0w/audio
+
+> Inventario vivo del rework. Una fila por hallazgo, con severidad, `archivo:línea`, evidencia y
+> estado. El commit que arregla actualiza la fila (o se cita por subject).
+
+## F1 — Design system (revisión 2026-12-01)
+
+El revisor de integridad corrió en contexto cero sobre `75abdee..7a2eb37` y se cortó por cuota del
+proveedor (HTTP 429) a las 16 llamadas. Alcanzó a ejecutar mutaciones sobre una copia del árbol;
+los resultados que siguen son evidencia real de sus corridas, no una revisión completa. Las
+mutaciones MUT12+ no se ejecutaron.
+
+| ID | Sev | Hallazgo | Evidencia | Estado |
+|---|---|---|---|---|
+| F1-01 | MEDIO | `tests/pure_spec.luau` no fija el valor de `CARD_BASE`; cambiar 64 → 200 deja los specs en 89+101 checks, 0 fallos | mutación `M.CARD_BASE = 200` en copia: antes 89/101 con 0 fallos, ahora `./tests/run.sh pure` → 95 checks, 15 fallos (`la card base cozy mide 120 -> 256`) | ARREGLADO (`test(audio): cubren las mutaciones del design system`) |
+| F1-02 | — | **Descartado: falso positivo del revisor.** El spec sí distingue el rol; su mutación quedó mal aplicada. Verificado por el padre: `rol("outline")` dentro de `dim()` hace fallar `design_spec` con 1 fallo (`#B7B0B9` en vez de `#123456`) | mutación correcta en copia; `./tests/run.sh pure` → 101 checks, 1 fallo | descartado |
+| F1-03 | MEDIO | `tests/design_spec.luau` no prueba los fallbacks de `prefs` cuando `getConfig` devuelve nil; cambiar el fallback de `showLabel` false → true pasa | mutación del fallback `showLabel` false → true con `getConfig` en nil; antes 101 checks/0 fallos, ahora `design_spec` → 131 checks, 1 fallo (`sin config showLabel cae al default del manifest -> true`) | ARREGLADO (`test(audio): cubren las mutaciones del design system`) |
+| F1-04 | ALTO | `tests/design_spec.luau` no valida props de `ui.*`: un `label` con `width`/`tooltip` y un `row` con `minWidth` pasan sin fallo; el front nuevo puede heredar un árbol inválido sin que el spec lo vea | MUT11 (`label.width`/`tooltip` + `row.minWidth` en `ui.header`) en copia; antes sin `FAIL`, ahora `design_spec` → 131 checks, 1 fallo (`row.minWidth=10, label.width=40, label.tooltip=x`) | ARREGLADO (`test(audio): cubren las mutaciones del design system`) |
+
+## Cómo se cierran
+
+- F1-01: aserción con el número literal (`cardHeight({}) == 120`, avanzado `== 512`), no con
+  `M.CARD_BASE`.
+- F1-02: stub de `getColor` que devuelve valores distintos para `outline` y `outline_variant`;
+  `theme.dim()` tiene que devolver el segundo.
+- F1-03: stub de `getConfig` que devuelve nil y aserciones de los 11 defaults del manifest.
+- F1-04: stub de `ui` que captura `{__name, props, children}`; recorrer el árbol de `header`,
+  `card`, `chip`, `tabs` y `closeAction` y afirmar que ningún label lleva `width`, `tooltip`,
+  `padding*`, y que ningún flex lleva `minWidth`/`maxWidth`; `closeAction` devuelve nil con
+  `shell.show_close_buttons = false`.
+
+La prueba de que el test sirve es la mutación: se aplica en una copia, el spec tiene que fallar, se
+restaura. Sin esa reversión, el test no prueba nada.
+
+## Revisión F1 — 2026-12-01
+
+Revisor en contexto cero; commit `7a2eb37`. Leyó el encargo, los 9 módulos, los specs y el código
+viejo; corrió `luau-compile`, los tres runners y mutaciones en `~/.hermes/profiles/coding/cache/scratch/mut`.
+Hallazgos F1-01..F1-04. Se cortó por 429 antes de escribir este archivo; la evidencia se recuperó de
+su transcript y se reproduce en el encargo `f1-fix-tests.md`.
