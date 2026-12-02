@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Runner de los specs puros del plugin: sin sesión gráfica y sin host real.
+# Runner de los specs del plugin: sin sesión gráfica y sin host real.
 #
-#   ./tests/run.sh pure     # caso por defecto: design, panel_size y store
+#   ./tests/run.sh            # all: design, panel_size, store y service
+#   ./tests/run.sh pure       # design, panel_size, store + chequeo de settings
+#   ./tests/run.sh service    # probe, actions y dispatch del service
 #
 # `luau` no resuelve los `require` relativos desde un archivo temporal, así que
 # el runner INLINEA los módulos (en orden de dependencia) en un archivo único y
@@ -13,12 +15,26 @@
 set -uo pipefail
 
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-caso="${1:-pure}"
+caso="${1:-all}"
 
-if [ "$caso" != "pure" ]; then
-	echo "caso desconocido: $caso (pure)"
+case "$caso" in
+all)
+	specs="design_spec panel_size_spec store_spec service_spec"
+	con_ajustes=1
+	;;
+pure)
+	specs="design_spec panel_size_spec store_spec"
+	con_ajustes=1
+	;;
+service)
+	specs="service_spec"
+	con_ajustes=0
+	;;
+*)
+	echo "caso desconocido: $caso (all|pure|service)"
 	exit 2
-fi
+	;;
+esac
 
 # Los bundles viven fuera del repo: el árbol de trabajo queda limpio aunque
 # el runner se corte.
@@ -43,6 +59,12 @@ MODULES = [
     "lib/panel_size.luau",
     "lib/store.luau",
     "lib/ui.luau",
+    "lib/fmt.luau",
+    "lib/tail.luau",
+    "lib/sun.luau",
+    "lib/service/probe.luau",
+    "lib/service/actions.luau",
+    "lib/service/handle.luau",
 ]
 
 PUBLIC = {
@@ -54,6 +76,12 @@ PUBLIC = {
     "lib/panel_size.luau": "size",
     "lib/store.luau": "store",
     "lib/ui.luau": "kit",
+    "lib/fmt.luau": "fmt",
+    "lib/tail.luau": "tail",
+    "lib/sun.luau": "sun",
+    "lib/service/probe.luau": "probe",
+    "lib/service/actions.luau": "actions",
+    "lib/service/handle.luau": "dispatch",
 }
 
 # Global y sin anclar a `^local`: el require puede estar en cualquier punto
@@ -144,7 +172,7 @@ contar() {
 	printf '%s\n' "$1" | awk -F': ' -v clave="$2" '$0 ~ "^" clave ": " && !visto {print $2; visto=1}'
 }
 
-for spec in design_spec panel_size_spec store_spec; do
+for spec in $specs; do
 	archivo="$tmp/$spec.luau"
 	bundle "$spec" >"$archivo"
 
@@ -172,11 +200,12 @@ for spec in design_spec panel_size_spec store_spec; do
 	fi
 done
 
-# ── el chequeo de settings ───────────────────────────────────────────────
-#
-# Toda clave leída con `noctalia.getConfig("x")` en lib/prefs.luau tiene que
-# existir como `key = "x"` en plugin.toml.
-ajustes="$(python3 - "$raiz" <<'PY'
+if [ "$con_ajustes" -eq 1 ]; then
+	# ── el chequeo de settings ───────────────────────────────────────────
+	#
+	# Toda clave leída con `noctalia.getConfig("x")` en lib/prefs.luau tiene que
+	# existir como `key = "x"` en plugin.toml.
+	ajustes="$(python3 - "$raiz" <<'PY'
 import os
 import re
 import sys
@@ -207,6 +236,7 @@ checks="$(contar "$ajustes" checks)"
 fallos_spec="$(contar "$ajustes" fallas)"
 total=$((total + ${checks:-0}))
 fallas=$((fallas + ${fallos_spec:-0}))
+fi
 
 echo
 echo "checks: $total, $fallas fallas"
