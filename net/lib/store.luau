@@ -49,4 +49,32 @@ function M.copy(value: any): any
 	return out
 end
 
+-- ── el snapshot versionado ─────────────────────────────────────────────
+--
+-- El shape del archivo no cambia: `{version, ...datos}`. Lo único que agrega
+-- esta capa es la versión explícita, para que un snapshot de otra versión se
+-- ignore en vez de romper el panel.
+
+-- Guarda el snapshot con su versión.
+function M.saveSnapshot(file: string, version: number, data: any): boolean
+	local payload = M.copy(data)
+	if type(payload) ~= "table" then
+		payload = {}
+	end
+	payload.version = version
+	return M.save(file, payload)
+end
+
+-- Lee el snapshot sólo si es de la versión que se pide.
+function M.loadSnapshot(file: string, version: number): any
+	local data = M.load(file)
+	if type(data) ~= "table" then
+		return nil
+	end
+	if data.version ~= version then
+		return nil
+	end
+	return data
+end
+
 return M
