@@ -1,13 +1,9 @@
 --!nocheck
--- Spec pendiente: los casos que el service NO cumple.
+-- Spec de regresiones del bloque back: watchdog, decodes y ping.
 --
--- NO está enganchado a la suite: los tres modos del runner (`all`, `pure` y
--- `service`) no lo incluyen. Corre a pedido para ver los huecos:
---
---   cd net && ./tests/run.sh service pending_spec
---
--- Las fallas que imprime son el hallazgo: cada caso afirma el contrato y hoy
--- el service no lo cumple. La evidencia y la severidad están en `net/tests.md`.
+-- Enganchado en `all` y `service`: cada caso afirma el contrato que dejó el
+-- review-loop (57adabc). Antes vivían acá los tres huecos del tester; ahora
+-- son regresiones que no pueden volver.
 
 local checks = 0
 local failures = 0
@@ -156,15 +152,11 @@ local function runs_with(needle: string): { string }
 	return out
 end
 
--- ── P1 (S4): un poll trabado deja el service busy para siempre ───────────
+-- ── P1 (S4): un poll trabado libera el busy a los 30 s ───────────────────
 --
 -- Contrato: un `run` cuyo callback nunca llega no puede dejar el poller
--- trabado. El patrón de la familia (tailnet) es generación + STUCK_MS = 20 s:
--- pasado ese tiempo el service libera el busy y vuelve a pollar.
---
--- Hoy `service.luau` no tiene ni generación ni STUCK_MS: `runBusy` pone
--- `S.busy = true` y sólo `finish()` lo baja, y `finish()` llega sólo por el
--- callback del proceso.
+-- trabado. La generación descarta el callback tardío y `STUCK_SECONDS = 30`
+-- libera el busy y drena la cola.
 
 do
 	local service = new_service({})
@@ -176,13 +168,22 @@ do
 	request({ action = "netcheck", nonce = "s4b" })
 	eq(#host.runs, 1, "P1: el request encolado no corre mientras el service está busy")
 
-	-- Pasan los 20 s del STUCK_MS y el timer del host llama a `update`.
-	clock = clock + 25
+	-- A los 29 s el trabajo sigue en vuelo: el watchdog todavía no dispara.
+	clock = clock + 29
 	service.update()
+	eq(host.published[keys.status].busy, true, "P1: a los 29 s el trabajo sigue en vuelo")
 
-	eq(host.published[keys.status].busy, false, "P1: a los 20 s el service libera el busy")
-	ok(#host.runs > 1, "P1: a los 20 s el service vuelve a pollar")
-	eq(#runs_with("tailscale netcheck"), 1, "P1: el request encolado se ejecuta después de recuperar")
+	-- Al segundo 30 el watchdog libera el trabajo viejo y drena la cola.
+	clock = clock + 1
+	service.update()
+	ok(#host.runs > 1, "P1: a los 30 s el watchdog abre un proceso nuevo")
+	eq(#runs_with("tailscale netcheck"), 1, "P1: el request encolado corre después de recuperar")
+	eq(host.published[keys.status].busy, true, "P1: el trabajo encolado queda en vuelo")
+
+	-- El callback tardío del proceso viejo no puede cerrar el trabajo nuevo
+	-- (puede terminar su propia secuencia; el próximo poll pisa el dato).
+	host.runs[1].cb({ exitCode = 0, stdout = "", stderr = "" })
+	eq(host.published[keys.status].busy, true, "P1: el callback viejo no cierra el trabajo nuevo")
 end
 
 -- ── P2 (S6): destinos de ping que no son direcciones ─────────────────────
