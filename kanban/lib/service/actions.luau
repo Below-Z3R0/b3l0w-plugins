@@ -64,7 +64,7 @@ end
 -- Sólo `http`/`https`: `xdg-open` abre lo que le pasen, y una URL con
 -- `file://` o un esquema raro no es un enlace del panel.
 local function open_url(deps, url: string): ()
-	if not state_cfgBool(deps, "open_links", true) then
+	if not deps.state.cfgBool("open_links", true) then
 		return
 	end
 	if not deps.host.commandExists("xdg-open") then
@@ -92,12 +92,6 @@ local function mark_read(deps, id: string, all: boolean): ()
 		end
 		deps.feeds.refreshNotifications()
 	end)
-end
-
--- El ajuste `open_links` se lee por el state: es el mismo `getConfig` que
--- usan el resto del service.
-local function state_cfgBool(deps, key: string, fallback: boolean): boolean
-	return deps.state.cfgBool(key, fallback)
 end
 
 function M.make(deps): any

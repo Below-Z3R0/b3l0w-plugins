@@ -56,8 +56,7 @@ function M.pick_default_repo(repos: { any }): (string, string)
 				local count = tonumber((type(repo.issues) == "table" and repo.issues.totalCount) or 0) or 0
 				if count > openCount then
 					withOpen = name
-					withCount = count
-					withOpen = name
+					openCount = count
 				end
 			end
 		end
