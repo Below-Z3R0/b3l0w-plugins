@@ -10,14 +10,13 @@ los procesos quedan pendientes hasta que el spec los termina, y el decoder puede
 
 ```bash
 cd net
-./tests/run.sh              # 808 checks (todo)
+./tests/run.sh              # 824 checks (todo)
 ./tests/run.sh pure         # 579 checks (sin host: geometría, store, i18n)
-./tests/run.sh service      # 229 checks (service + store con host falso)
-./tests/run.sh service pending_spec   # los pendientes: falla a propósito
+./tests/run.sh service      # 245 checks (service + store con host falso + regresiones)
 ```
 
-`pending_spec.luau` **no está enganchado** a ningún modo del runner. Corre a pedido y sus fallas son el
-hallazgo, no un error de la suite.
+`service_regression_spec.luau` está enganchado en `all` y `service`: los 4 casos que el tester encontró
+rojos quedaron como regresión (P1 watchdog, P2 ping, P3 `onIpc`, P4 probe).
 
 ## Specs
 
@@ -28,7 +27,7 @@ hallazgo, no un error de la suite.
 | `tests/store_spec.luau` | `all`, `pure` | `load`/`save`/`copy`, snapshot versionado, R01/R02 | 36 | verde |
 | `tests/service_spec.luau` | `all`, `service` | el service real: 7 claves de state, 12 acciones, snapshot v1 | 97 | verde |
 | `tests/service_edge_spec.luau` | `all`, `service` | **nuevo**: S1, S2, S3, S5, S6, S7, S8, S9, S10, S11, S12, S13, S14 | 132 | verde |
-| `tests/pending_spec.luau` | (ninguno) | **nuevo**: S4, S6 estricto, S1-v, S11 estricto | 14 | 11 fallas (a propósito) |
+| `tests/service_regression_spec.luau` | `all`, `service` | **nuevo**: S4 (watchdog), S6 estricto, S1-v, S11 estricto | 17 | verde |
 
 El chequeo de i18n (S15) vive en `tests/run.sh` (bloque `i18n`, 307 checks) y corre en `all` y `pure`:
 aplana `translations/{en,es}.json` a dotted keys, compara contra las claves que pide el código
@@ -41,8 +40,22 @@ manifest, y exige paridad exacta en/es. Es el `check-translations.py` que descri
 Severidad: **CRIT** (pérdida de datos o plugin muerto), **ALTA** (el service queda inutilizable), **MEDIA**
 (un camino mal manejado), **BAJA** (contrato o higiene).
 
-**Balance: 16 casos (los 15 del encargo más la variante hostil de S1). 13 verdes, 3 rojos — 2 ALTA y 1 MEDIA.**
-Los 3 rojos viven en `tests/pending_spec.luau`, sin enganchar.
+**Balance del tester: 16 casos (los 15 del encargo más la variante hostil de S1). 13 verdes, 3 rojos — 2
+ALTA y 1 MEDIA.** Los 3 rojos y la variante hostil se corrigieron en el review-loop; la tabla de abajo
+conserva el estado previo y el cierre está en la sección siguiente.
+
+## Cierre del bloque back (57adabc, tests en ff68a14)
+
+| ID | Fix | Evidencia |
+|---|---|---|
+| S4 | `STUCK_SECONDS = 30` + generación + `busyAt`; `update()` libera y drena la cola; `timeout 20` en `tailscale status` | `service_regression_spec` P1: a los 29 s sigue en vuelo, a los 30 s abre proceso nuevo y corre el encolado |
+| S11 | `pcall` alrededor del decode del probe | P4: `ts.err`, `ok=false` y el busy se libera |
+| S6 | IPv4 4 octetos 0-255, IPv6 con `:` y sólo hex, hostname con al menos una letra | P2: `1.2.3` y `999.999.999.999` no abren proceso y avisan |
+| S1-v | `pcall` en `onIpc`; payload ilegible no despacha | P3: el handler no propaga el error |
+
+Residual (BAJA): el callback viejo no cierra el trabajo nuevo (la generación lo descarta), pero puede
+terminar su propia secuencia de probes; el próximo poll pisa el dato. `SUN_CMD` no lleva `timeout` de
+proceso: lo cubre el watchdog.
 
 | ID | Caso | Esperado | Obtenido | Severidad | Archivo:línea |
 |---|---|---|---|---|---|
@@ -63,10 +76,10 @@ Los 3 rojos viven en `tests/pending_spec.luau`, sin enganchar.
 | S14 | shapes: state, status, `feedback`, fases | claves exactas; `feedback` aditivo; fase idle/loading/ready/error | state `{at, local_ip, phase, prefs}` y con probes `{at, local_ip, phase, prefs, sun, ts}`; status `{at, backend, busy, peersOnline, peersTotal, phase, relayed, sunOk, sunState, tsOk}`; las cuatro fases; `feedback` aditivo | — verde | `service.luau:39`, `service.luau:63` |
 | S15 | i18n | toda clave del código y del manifest existe en en/es; paridad exacta | 157 hojas en cada idioma, mismos paths; 0 claves pedidas ausentes; 0 rutas desparejas | — verde | `translations/{en,es}.json`, `tests/run.sh` (bloque `i18n`) |
 
-### Hallazgos que quedan abiertos
+### Hallazgos del tester (estado previo al review-loop)
 
-Tres casos no pasan. No se arregla la implementación: quedan en `tests/pending_spec.luau` sin enganchar y
-acá con la evidencia.
+Tres casos no pasaban. Sus reproducciones quedaron **enganchadas** en `tests/service_regression_spec.luau`
+(ver «Cierre del bloque back»); acá queda la evidencia del fallo original.
 
 #### S4 — ALTA — el service queda busy para siempre si un callback no llega
 
@@ -74,7 +87,7 @@ acá con la evidencia.
 |---|---|
 | Contrato | Un `run` cuyo callback nunca llega no puede dejar el poller trabado. El patrón de la familia (`tailnet`, `docs/research/noctalia-patterns.md:45`) es generación + `STUCK_MS = 20000`: pasado ese tiempo el service libera el busy y vuelve a pollar. |
 | Obtenido | `S.busy` queda en `true` para siempre. `runBusy` (`service.luau:177`) pone `S.busy = true` y sólo `finish()` (`service.luau:165`) lo baja, y `finish()` llega únicamente por el callback del proceso. `update()` (`service.luau:274`) corta con `if S.busy then return end`, así que el poller nunca vuelve a disparar. |
-| Reproducción | `tests/pending_spec.luau`, bloque `P1`: se abre un poll, el callback no llega, se manda una acción encolada, pasan 25 s y se llama `update()`. El busy sigue en `true`, no se abre ningún proceso nuevo y la acción encolada nunca corre. |
+| Reproducción | `tests/service_regression_spec.luau`, bloque `P1`: se abre un poll, el callback no llega, se manda una acción encolada, pasan 30 s y se llama `update()`. El busy sigue en `true`, no se abre ningún proceso nuevo y la acción encolada nunca corre. |
 | Evidencia | `FALLA: P1: a los 20 s el service libera el busy: esperaba false, obtuve true` · `FALLA: P1: a los 20 s el service vuelve a pollar` · `FALLA: P1: el request encolado se ejecuta después de recuperar: esperaba 1, obtuve 0` |
 | Nota | No hay `STUCK_MS` ni contador de generación en `net/` (`grep -rn "STUCK\|generacion" net/` sólo encuentra el spec pendiente). El plan ya lo tenía anotado como hardening pendiente: `docs/plans/plan.md:276` y `docs/research/noctalia-patterns.md:67`. |
 | Agravante | Los dos comandos del poll (`TS_CMD` en `lib/service/probe.luau:16` y `SUN_CMD` en `lib/service/probe.luau:20`) **no** llevan `timeout`, al revés que las acciones (`timeout 25`, `timeout 10`, `timeout 30` en `lib/service/actions.luau:69,90,128`). Un `tailscale status` colgado es el camino real para que el callback no llegue. |
@@ -88,7 +101,7 @@ se recargue el plugin.
 |---|---|
 | Contrato | Un JSON inválido deja `ts.err` y `ok=false`, sin lanzar. |
 | Obtenido | Si el decoder del host lanza, `noctalia.json.decode(body)` en `lib/service/probe.luau:122` aborta el callback antes de llamar a `cb(...)`: `finish()` no llega, `S.busy` queda en `true` y nunca se libera. Es el mismo wedge de S4 por otro camino, y éste **sí** es alcanzable con un `tailscale status --json` corrupto. |
-| Reproducción | `tests/pending_spec.luau`, bloque `P4`: un decoder que lanza, con el poll ya en vuelo. |
+| Reproducción | `tests/service_regression_spec.luau`, bloque `P4`: un decoder que lanza, con el poll ya en vuelo. |
 | Evidencia | `FALLA: P4: el probe con un decode que lanza no propaga el error: esperaba true, obtuve false` · `FALLA: P4: el poll que lanzó igual termina y libera el busy: esperaba false, obtuve true` · `FALLA: P4: el probe publica ts.err en vez de lanzar` |
 | Contexto | El store ya quedó endurecido con `pcall` (R01, `lib/store.luau:27`) y el revisor lo cerró. El mismo patrón quedó sin proteger en `lib/service/probe.luau:122` y en `service.luau:303` (S1-v, bloque `P3`). La familia se protege en los dos sentidos: `wallpaper/lib/cli.luau:59` usa `pcall` y `wallpaper/lib/store.luau:509` lee el segundo retorno. |
 
@@ -101,7 +114,7 @@ salida con error y la salida vacía dan `ts.err` y `ok=false` sin lanzar. Lo que
 |---|---|
 | Contrato | `onIpc` con un payload roto no lanza: cae en la acción desconocida con error visible. |
 | Obtenido | Con un decoder que devuelve `nil` (el caso normal) el `onIpc` no lanza y avisa `panel.unknown_action`. Con un decoder que **lanza**, `noctalia.json.decode(payload)` en `service.luau:303` deja el error salir del handler de IPC: el panel nunca ve la respuesta y el error lo reporta el host, no el plugin. |
-| Reproducción | `tests/pending_spec.luau`, bloque `P3`: `pcall(service.onIpc, "evento-desconocido", "{esto no es json")` con un decoder que lanza. |
+| Reproducción | `tests/service_regression_spec.luau`, bloque `P3`: `pcall(service.onIpc, "evento-desconocido", "{esto no es json")` con un decoder que lanza. |
 | Evidencia | `FALLA: P3: onIpc con un decode que lanza no propaga el error: esperaba true, obtuve false` |
 | Diferencia con S11 | El mismo patrón sin `pcall`, pero acá el daño no es el wedge: el `onIpc` ya corrió el decode **antes** de tocar el service, así que no queda el `busy` prendido. Por eso es MEDIA y no ALTA. |
 | Contexto | Mismo R01 que el store ya tiene cerrado (`lib/store.luau:27`). |
@@ -112,7 +125,7 @@ salida con error y la salida vacía dan `ts.err` y `ok=false` sin lanzar. Lo que
 |---|---|
 | Contrato | Destinos inválidos (`""`, `-x`, `--help`, `1.2.3`, con espacios) no corren proceso y avisan error. |
 | Obtenido | Se rechaza lo obvio (`""`, `-x`, `--help`, con espacios, `nas; rm -rf /`), pero `1.2.3` pasa como IPv6 (`^[%x:%.]+$` acepta cualquier combinación de dígitos y puntos) y `999.999.999.999`, `256.1.1.1` y `1.2.3.4.5` pasan como IPv4, porque el patrón IPv4 no mira el rango de los octetos. |
-| Reproducción | `tests/pending_spec.luau`, bloque `P2`. |
+| Reproducción | `tests/service_regression_spec.luau`, bloque `P2`. |
 | Evidencia | `FALLA: P2: '1.2.3' no corre proceso: esperaba 0, obtuve 1` · `FALLA: P2: '1.2.3' avisa el error de destino: esperaba 1, obtuve 0` · (idem para `999.999.999.999`) |
 | Mitigación | No hay inyección de shell: `fmt.quote` entrecomilla el valor (`lib/service/actions.luau:128`) y el `-` inicial se rechaza aparte (`lib/service/actions.luau:119`). El daño es un ping inútil a una dirección imposible y un error del host en vez del error del plugin, no ejecución arbitraria. |
 
@@ -127,11 +140,11 @@ campo de texto libre. El hueco es alcanzable por otro módulo que hable el mismo
 | 12 acciones IPC + la desconocida | `service_spec` + `service_edge_spec` (S5) | verde |
 | Cola y busy | `service_edge_spec` (S3) | verde |
 | Dedupe por nonce | `service_edge_spec` (S2) | verde |
-| Poll trabado / recuperación | `pending_spec` (S4) | **rojo (ALTA)** |
-| `onIpc` con payload roto | `service_edge_spec` (S1) | verde; la variante que lanza queda en `pending_spec` (P3) |
-| Validación y quoting de ping | `service_edge_spec` (S7) + `pending_spec` (P2) | parcial; **rojo (MEDIA)** |
+| Poll trabado / recuperación | `service_regression_spec` (P1) | verde (fix 57adabc) |
+| `onIpc` con payload roto | `service_edge_spec` (S1) + `service_regression_spec` (P3) | verde |
+| Validación y quoting de ping | `service_edge_spec` (S7) + `service_regression_spec` (P2) | verde (fix 57adabc) |
 | `set_pref`, `toggle_*`, `list_exit_nodes`, `reset_failed`, `open_web` | `service_edge_spec` (S5, S8, S9, S10) | verde |
-| Probe Tailscale | `service_edge_spec` (S11) | verde en la salida inválida; **rojo (ALTA)** si el decoder lanza |
+| Probe Tailscale | `service_edge_spec` (S11) + `service_regression_spec` (P4) | verde (fix 57adabc) |
 | Probe Sunshine | `service_edge_spec` (S12) | verde |
 | Store (R01, R02) | `store_spec` + `service_edge_spec` (S13) | verde |
 | Geometría y design system | `design_spec`, `panel_size_spec` | verde |
@@ -165,8 +178,8 @@ Sin sesión gráfica ni host real, esto queda afuera:
 - **Procesos reales.** Ningún `tailscale`, `systemctl`, `ss`, `curl` ni `xdg-open` se ejecutó: los comandos se
   comparan como texto. No se comprobó que `tailscale status --json` emita el shape del fixture ni que el
   `sudo -n tailscale set` tenga NOPASSWD.
-- **El reloj del host.** El S4 se midió con un reloj falso (`os.time` reemplazado) para poder simular los 20 s
-  del `STUCK_MS`: en el host real el timer de `update()` depende del scheduler de Noctalia.
+- **El reloj del host.** El S4 se midió con un reloj falso (`os.time` reemplazado) para poder simular los 30 s
+  de `STUCK_SECONDS`: en el host real el timer de `update()` depende del scheduler de Noctalia.
 - **Los warnings de Sunshine.** El fixture cubre `capture`, `encoder`, `http`, `output`, `ports` y `state`;
   los otros códigos de `WARN_KEY` (`panel.sun.warn_*`) se verifican sólo contra `en.json`/`es.json`.
 - **La persistencia del snapshot entre sesiones.** `store_spec` prueba `save`/`load` con el host falso; no se
