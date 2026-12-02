@@ -65,6 +65,62 @@ local sin_repo = {}
 feeds.merge_search(sin_repo, {}, { { number = 5, title = "x" } }, "created", "pr")
 check("merge_search: fila sin repository usa repo vacío", sin_repo[1].repository == "", sin_repo[1].repository)
 
+-- ── servicio: secuencia e intento (B2 / B5) ──────────────────────────
+
+local NOW = 1000
+
+-- Estado mínimo: el módulo sólo usa S, feedT, metaT, now, cfg* y publish*.
+local function nuevo_svc()
+	local calls = {}
+	local feed = {}
+	local S = { feedSeq = 0, lastNotifAt = 0, lastFeedAt = 0, view = { repo = "" } }
+	local st = {
+		S = S,
+		now = function() return NOW end,
+		feedT = function() return feed end,
+		metaT = function() return { viewer = { login = "" } } end,
+		cfgInt = function(_key: string, def: number) return def end,
+		cfgString = function(_key: string, def: string) return def end,
+		publishFeed = function() end,
+		publishStatus = function() end,
+	}
+	local cli = {
+		jsonBin = function(_bin: string, _args: any, cb: any)
+			calls[#calls + 1] = cb
+		end,
+	}
+	return feeds.make({ state = st, cli = cli }), S, feed, calls
+end
+
+-- B5: una respuesta vieja no pisa el dataset nuevo.
+local svc5, S5, feed5, calls5 = nuevo_svc()
+svc5.refreshAll()
+local corte1 = #calls5
+svc5.refreshAll()
+check("B5: dos refreshAll avanzan la secuencia", S5.feedSeq == 2, S5.feedSeq)
+check("B5: cada refreshAll encola sus callbacks", corte1 > 0 and #calls5 > corte1,
+	tostring(corte1) .. "/" .. tostring(#calls5))
+
+calls5[1](nil, "error viejo")
+check("B5: el error viejo no se publica", feed5.notificationsError == nil, feed5.notificationsError)
+
+calls5[1]({ { id = "viejo", unread = true } }, nil)
+check("B5: la respuesta vieja no pisa el dataset", feed5.notifications == nil, feed5.notifications)
+
+calls5[corte1 + 1]({ { id = "nuevo", unread = true } }, nil)
+check("B5: la respuesta nueva sí publica",
+	feed5.notifications ~= nil and feed5.notifications[1].id == "nuevo"
+		and feed5.unread == 1,
+	feed5.notifications and feed5.notifications[1].id)
+
+-- B2: el intento se marca al empezar, también cuando falla.
+local svc2, S2, feed2, calls2 = nuevo_svc()
+svc2.refreshNotifications()
+check("B2: refresh_notifications marca el intento al empezar", S2.lastNotifAt == NOW, S2.lastNotifAt)
+calls2[1](nil, "sin scope notifications")
+check("B2: el error se publica", feed2.notificationsError == "sin scope notifications")
+check("B2: el error no retrocede la marca de intento", S2.lastNotifAt == NOW, S2.lastNotifAt)
+
 print("")
 print(tostring(passed) .. " ok, " .. tostring(failed) .. " fallidos")
 if failed > 0 then

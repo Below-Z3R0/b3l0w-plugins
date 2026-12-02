@@ -37,11 +37,16 @@ end
 
 -- ── instancia ─────────────────────────────────────────────────────────
 
-local function refresh_notifications(deps): ()
+local function refresh_notifications(deps, seq): ()
 	local state = deps.state
 	local S = state.S
 	local feed = state.feedT()
+	-- Marca de intento al empezar: un error persistente no debe reintentar cada tick.
+	S.lastNotifAt = state.now()
 	deps.cli.jsonBin("gh", gh.notifications(25), function(rows: any, err: string?)
+		if seq ~= S.feedSeq then
+			return
+		end
 		if err then
 			feed.notificationsError = err
 			state.publishFeed()
@@ -75,7 +80,7 @@ local function refresh_notifications(deps): ()
 	end)
 end
 
-local function refresh_activity(deps): ()
+local function refresh_activity(deps, seq): ()
 	local state = deps.state
 	local S = state.S
 	local feed = state.feedT()
@@ -87,6 +92,9 @@ local function refresh_activity(deps): ()
 	local issues = {}
 	local seenIssue = {}
 	deps.cli.jsonBin("gh", gh.searchPrs("created", 20), function(rows: any, err: string?)
+		if seq ~= S.feedSeq then
+			return
+		end
 		if err then
 			feed.activityError = err
 			state.publishFeed()
@@ -97,6 +105,9 @@ local function refresh_activity(deps): ()
 		state.publishFeed()
 	end)
 	deps.cli.jsonBin("gh", gh.searchPrs("review", 20), function(rows: any, err: string?)
+		if seq ~= S.feedSeq then
+			return
+		end
 		if err then
 			return
 		end
@@ -105,6 +116,9 @@ local function refresh_activity(deps): ()
 		state.publishFeed()
 	end)
 	deps.cli.jsonBin("gh", gh.searchIssues("created", 20), function(rows: any, err: string?)
+		if seq ~= S.feedSeq then
+			return
+		end
 		if err then
 			feed.activityError = err
 			state.publishFeed()
@@ -115,6 +129,9 @@ local function refresh_activity(deps): ()
 		state.publishFeed()
 	end)
 	deps.cli.jsonBin("gh", gh.searchIssues("assigned", 20), function(rows: any, err: string?)
+		if seq ~= S.feedSeq then
+			return
+		end
 		if err then
 			return
 		end
@@ -124,6 +141,9 @@ local function refresh_activity(deps): ()
 	end)
 	if S.view.repo ~= "" then
 		deps.cli.jsonBin("gh", gh.runs(S.view.repo, 5), function(rows: any, err: string?)
+			if seq ~= S.feedSeq then
+				return
+			end
 			if err then
 				return
 			end
@@ -147,9 +167,10 @@ local function refresh_activity(deps): ()
 	end
 end
 
-local function refresh_following(deps): ()
+local function refresh_following(deps, seq): ()
 	local state = deps.state
 	local feed = state.feedT()
+	local S = state.S
 	feed.followingError = ""
 	local login = tostring((state.metaT().viewer or {}).login or "")
 	if login == "" then
@@ -157,6 +178,9 @@ local function refresh_following(deps): ()
 	end
 	local limit = state.cfgInt("following_events_per_user", 15, 1, 30)
 	deps.cli.jsonBin("gh", gh.events(login, limit), function(rows: any, err: string?)
+		if seq ~= S.feedSeq then
+			return
+		end
 		if err then
 			feed.followingError = err
 			state.publishFeed()
@@ -193,6 +217,9 @@ local function refresh_following(deps): ()
 	end)
 	local starLimit = state.cfgInt("starred_repository_limit", 30, 10, 100)
 	deps.cli.jsonBin("gh", gh.starredReleases(starLimit), function(payload: any, err: string?)
+		if seq ~= S.feedSeq then
+			return
+		end
 		if err then
 			return
 		end
@@ -220,10 +247,14 @@ local function refresh_following(deps): ()
 	end)
 end
 
-local function refresh_overview(deps): ()
+local function refresh_overview(deps, seq): ()
 	local state = deps.state
 	local feed = state.feedT()
+	local S = state.S
 	deps.cli.jsonBin("gh", gh.contributions(), function(payload: any, err: string?)
+		if seq ~= S.feedSeq then
+			return
+		end
 		if err then
 			return
 		end
@@ -259,22 +290,20 @@ local function refresh_feeds(deps): ()
 	state.publishFeed()
 	-- Cada dataset publica por su cuenta: la UI muestra notificaciones mientras
 	-- el calendario todavía está en vuelo.
-	refresh_notifications(deps)
-	refresh_activity(deps)
-	refresh_following(deps)
-	refresh_overview(deps)
-	if seq ~= S.feedSeq then
-		deps.host.log("[b3l0w-kanban] feed descartado por secuencia")
-	end
+	refresh_notifications(deps, seq)
+	refresh_activity(deps, seq)
+	refresh_following(deps, seq)
+	refresh_overview(deps, seq)
 end
 
 function M.make(deps): any
+	local S = deps.state.S
 	return {
 		refreshAll = function(): ()
 			refresh_feeds(deps)
 		end,
 		refreshNotifications = function(): ()
-			refresh_notifications(deps)
+			refresh_notifications(deps, S.feedSeq)
 		end,
 	}
 end
