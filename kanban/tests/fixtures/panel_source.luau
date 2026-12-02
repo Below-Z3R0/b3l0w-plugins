@@ -1547,7 +1547,7 @@ local function activity_rows(scope: string): { any }
 	end
 	local rows = {}
 	for _, item in ipairs(source) do
-		if wanted == "all" or tostring(item.scope or "") == wanted then
+		if wanted == "all" or tostring(item.scope or "") == wanted or (type(item.scopes) == "table" and item.scopes[wanted] == true) then
 			rows[#rows + 1] = item
 		end
 	end

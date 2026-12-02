@@ -32,7 +32,8 @@ el widget sólo dibujan. El service es el único que lanza procesos.
 - Repo por defecto elegido por issues abiertas, no por orden de `gh repo list`.
 - Overview con perfil, heatmap de contribuciones y métricas.
 - Notificaciones con no leídas, filtros y marcar una/todas.
-- Actividad: PRs propios y en revisión, issues propios y asignados, runs de Actions.
+- Actividad: PRs propios y en revisión, issues propios y asignados, runs de Actions;
+  un PR que entra por dos búsquedas aparece en ambas pestañas.
 - Following: eventos públicos del viewer y releases de repos con estrella.
 - Repositorios: lista o grilla, privado/actualizado, seleccionar repo.
 - Widget de barra: tarjetas y no leídas, glifo y color por estado de auth.
@@ -60,36 +61,37 @@ service.
 
 | Archivo | Líneas | Qué expone |
 |---|---:|---|
-| `service.luau` | 154 | ciclo de vida: arma `deps`, crea los 6 módulos, registra el watcher de requests y define `update/onEnable/onConfigChanged/onIpc/onSuspend/onResume/onOutputsChanged/onExit` |
+| `service.luau` | 157 | ciclo de vida: arma `deps`, crea los 6 módulos, registra el watcher de requests y define `update/onEnable/onConfigChanged/onIpc/onSuspend/onResume/onOutputsChanged/onExit` |
 | `panel.luau` | 2328 | pantalla completa (tablero + dashboards); `M.open`, `M.render`, `M.configChanged` hacia el entry |
 | `panel_compact.luau` | 29 | entry del panel compacto |
 | `float.luau` | 29 | entry del panel flotante |
 | `widget.luau` | 86 | widget de barra; `onClick`, `onRightClick` |
 | `plugin.toml` | 917 | manifiesto: settings, entries, traducciones y `plugin_api = 56` |
 | `lib/keys.luau` | 21 | ids de entrada y las 6 claves de `noctalia.state` |
-| `lib/cli.luau` | 210 | `json`, `text`, `jsonBin`, `textBin`, `available`, `pump`, `quote` (runAsync + cola de reintento) |
+| `lib/cli.luau` | 231 | `json`, `text`, `jsonBin`, `textBin`, `available`, `pump`, `quote` (runAsync + cola de reintento) |
 | `lib/github.luau` | 180 | argv de `gh` (`issueList`, `projectFields`, `notifications`, `searchPrs`, …) y `asList`/`list`; no ejecuta |
 | `lib/layout.luau` | 162 | helpers de props (`text`, `celdaProps`, `scrollExtra`, `merge`) y modo de panel |
 | `lib/theme.luau` | 166 | roles de color |
 | `lib/anim.luau` | 61 | `stagger`, `ease_out` |
 | `lib/store.luau` | 52 | `load`, `save`, `copy` (JSON en `pluginDataDir`) |
 | `lib/prefs.luau` | 43 | lectores de settings de familia del panel |
-| `lib/service/state.luau` | 220 | `make({host, gh, store, keys})` → `S`, `now`, `trace`, `cfg*`, `feedT/metaT`, `publish*`, `saveBoard/saveView`, `finish`, `restore` |
-| `lib/service/board.luau` | 402 | `make(deps)` → `refresh`, `move`, `find`; puras `labelList`, `loginList`, `sort_cards`, `issues_board`, `project_board` |
+| `lib/service/state.luau` | 230 | `make({host, gh, store, keys})` → `S`, `now`, `trace`, `cfg*`, `feedT/metaT`, `publish*`, `saveBoard/saveView`, `finish`, `restore` |
+| `lib/service/board.luau` | 416 | `make(deps)` → `refresh`, `move`, `find`; puras `labelList`, `loginList`, `sort_cards`, `issues_board`, `project_board` |
 | `lib/service/meta.luau` | 218 | `make(deps)` → `refresh(reload)`, `checkAuth`, `loadProjects`; puras `classify_issue_error`, `pick_default_repo` |
-| `lib/service/feeds.luau` | 282 | `make(deps)` → `refreshAll`, `refreshNotifications`; pura `merge_search` |
+| `lib/service/feeds.luau` | 319 | `make(deps)` → `refreshAll`, `refreshNotifications`; pura `merge_search` |
 | `lib/service/actions.luau` | 111 | `make(deps)` → `create`, `openUrl`, `markRead` |
 | `lib/service/requests.luau` | 89 | `make(deps)` → `handle(req)`: despacho de las 11 acciones |
-| `tests/run.sh` | 93 | compila todo, inlinea los módulos y corre los 5 specs; imprime el total |
-| `tests/panel_spec.luau` | 299 | 18 checks de plomería del panel contra el fuente real |
+| `tests/run.sh` | 95 | compila todo, inlinea los módulos y corre los 6 specs; imprime el total |
+| `tests/panel_spec.luau` | 319 | 21 checks de plomería del panel contra el fuente real |
 | `tests/build_panel_fixture.py` | 44 | embebe `panel.luau` en `tests/fixtures/panel_source.luau` |
 | `tests/fixtures/panel_source.luau` | generado | fuente del panel dentro de una función (no editar a mano) |
-| `tests/service_board_spec.luau` | 145 | 30 checks de `issues_board`, `project_board`, `sort_cards`, `labelList`, `loginList` |
+| `tests/service_board_spec.luau` | 171 | 33 checks de `issues_board`, `project_board` (incluye campo status custom), `sort_cards`, `labelList`, `loginList` |
 | `tests/service_meta_spec.luau` | 66 | 13 checks de `pick_default_repo` y `classify_issue_error` |
-| `tests/service_feeds_spec.luau` | 72 | 11 checks de `merge_search` |
-| `tests/service_requests_spec.luau` | 140 | 15 checks de nonce, `set_repo`, `view`, acción desconocida y `open_url` |
-| `README.md` | 128 | este archivo |
-| `tests.md` | 40 | matriz de la fase y total de checks |
+| `tests/service_feeds_spec.luau` | 134 | 22 checks de `merge_search` con `scopes`, secuencia `feedSeq` y marca de intento de notificaciones |
+| `tests/service_requests_spec.luau` | 184 | 20 checks de nonce, `set_repo`, `view`, acción desconocida, `open_url` y `restore` contra el cache |
+| `tests/cli_spec.luau` | 75 | 11 checks de la cola de reintento: descarte tras `MAX_ATTEMPTS` avisa al llamador y cola llena también |
+| `README.md` | 133 | este archivo |
+| `tests.md` | 41 | matriz de la fase y total de checks |
 | `translations/es.json` | 549 | textos en español |
 | `translations/en.json` | 549 | textos en inglés |
 
@@ -126,3 +128,6 @@ Los `types/` no se versionan en este worktree; `luau-compile` no typechequea.
 10. **Watchdog de auth y `cli.pump()` en `update()`.** `runAsync` devuelve
     `false` cuando el pool está lleno; sin relanzar, ese callback no llega nunca
     y el estado se queda en el inicial.
+11. **`board_repo`/`board_source`/`board_project_number` rigen al reiniciar.** El
+    `view.json` guardado por el selector pisa al setting: `onConfigChanged` sólo
+    aplica el owner cuando no hay uno guardado y no toca los demás campos.
