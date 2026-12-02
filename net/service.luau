@@ -21,12 +21,19 @@ local handle_make = require("./lib/service/handle.luau")
 local DEFAULT_REFRESH = 20
 local MIN_REFRESH = 5
 local FOLLOWUP_SECONDS = 6
+-- Un trabajo que no termina en STUCK_SECONDS se considera trabado: el
+-- watchdog lo libera para que el service no quede con el busy prendido.
+local STUCK_SECONDS = 30
 
 local S = {
 	phase = "idle", at = 0, ts = nil, sun = nil, prefs = {}, local_ip = "",
-	busy = false, busyWhat = nil, queue = {}, lastNonce = "",
+	busy = false, busyWhat = nil, busyAt = 0, queue = {}, lastNonce = "",
 	tsAt = 0, sunAt = 0, followupAt = nil, feedback = nil, suspended = false,
 }
+
+-- Generación del trabajo en vuelo: un callback tardío de un proceso viejo no
+-- puede cerrar el trabajo nuevo.
+local GEN = 0
 
 local function now(): number return os.time() end
 
@@ -162,9 +169,13 @@ end
 
 -- ── despacho ─────────────────────────────────────────────────────────
 
+-- Cierra el trabajo en vuelo y drena la cola. La generación sube siempre: un
+-- callback tardío de un proceso viejo no puede cerrar el trabajo nuevo.
 local function finish()
+	GEN = GEN + 1
 	S.busy = false
 	S.busyWhat = nil
+	S.busyAt = 0
 	publish()
 	local nextTask = table.remove(S.queue, 1)
 	if nextTask ~= nil then
@@ -174,6 +185,8 @@ end
 
 -- Un trabajo pedido con el service ocupado se encola, nunca se descarta: un
 -- `if busy then return end` deja el botón muerto sin ningún error visible.
+-- Cada trabajo lleva su generación: el callback de un proceso perdido no
+-- cierra el trabajo siguiente.
 local function runBusy(what: string, work: (any) -> ())
 	if S.busy then
 		table.insert(S.queue, function()
@@ -181,10 +194,18 @@ local function runBusy(what: string, work: (any) -> ())
 		end)
 		return
 	end
+	GEN = GEN + 1
+	local gen = GEN
 	S.busy = true
 	S.busyWhat = what
+	S.busyAt = now()
 	publish()
-	work(finish)
+	work(function()
+		if gen ~= GEN then
+			return
+		end
+		finish()
+	end)
 end
 
 local actions = actions_make.make({
@@ -271,6 +292,13 @@ function update()
 		probeSun(function() end)
 	end
 
+	-- Watchdog: un trabajo que no terminó en STUCK_SECONDS se libera y la
+	-- cola se drena. Sin esto, un callback perdido deja el service trabado.
+	if S.busy and t - S.busyAt >= STUCK_SECONDS then
+		noctalia.log("[b3l0w-net] watchdog: trabajo trabado, se libera")
+		finish()
+	end
+
 	if S.busy then
 		return
 	end
@@ -300,7 +328,13 @@ function onIpc(event, payload)
 	if type(payload) == "table" then
 		req = payload
 	elseif type(payload) == "string" and payload ~= "" then
-		local decoded = noctalia.json.decode(payload)
+		-- El decoder del host puede lanzar: sin pcall el error sale del
+		-- handler de IPC y la acción nunca se despacha.
+		local ok, decoded = pcall(noctalia.json.decode, payload)
+		if not ok then
+			noctalia.log("[b3l0w-net] onIpc: payload ilegible, no se despacha")
+			return
+		end
 		if type(decoded) == "table" then
 			req = decoded
 		end

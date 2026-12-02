@@ -13,7 +13,9 @@ local MARK_IP4 = "@@IP4"
 local MARK_LOG = "@@LOG"
 
 -- Un solo proceso para las dos consultas: el JSON y la IPv4 que pide el pedido.
-local TS_CMD = "tailscale status --json 2>/dev/null\nprintf '" .. MARK_IP4 .. "\\n'\ntailscale ip -4 2>/dev/null | head -n1"
+-- El `timeout` es lo que impide que un daemon muerto cuelgue el poll: sin
+-- tope el comando no vuelve nunca y el service queda trabado.
+local TS_CMD = "timeout 20 tailscale status --json 2>/dev/null\nprintf '" .. MARK_IP4 .. "\\n'\ntailscale ip -4 2>/dev/null | head -n1"
 
 -- Un solo proceso para todo Sunshine. El log se filtra con grep: leer el archivo
 -- entero en Luau se come el presupuesto del callback.
@@ -119,11 +121,13 @@ function M.make(deps: Deps): Probe
 
 		run(TS_CMD, function(code, stdout, stderr)
 			local body, ip4 = split_at(stdout, MARK_IP4)
-			local decoded = noctalia.json.decode(body)
-			if type(decoded) ~= "table" then
+			-- El decoder del host puede lanzar: sin pcall el error sale del
+			-- callback y el poll nunca termina (el service queda trabado).
+			local ok, decoded = pcall(noctalia.json.decode, body)
+			if not ok or type(decoded) ~= "table" then
 				local detail = clamp_detail(if fmt.trim(stderr) ~= "" then stderr else stdout)
 				if detail == "" then
-					detail = "exit " .. tostring(code)
+					detail = if ok then "exit " .. tostring(code) else tostring(decoded)
 				end
 				cb(empty_ts(tr("service.error.ts_exit", { detail = detail })))
 				return
