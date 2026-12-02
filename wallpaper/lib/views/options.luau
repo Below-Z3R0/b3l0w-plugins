@@ -560,6 +560,10 @@ local function settings_card(ctx: any): any
 			ctx.send({ action = "set_theme", enabled = not (store.sync_colors ~= false) })
 			ctx.render()
 		end),
+		switch_row(ctx, ctx.tr("settings.compat_warning.label"), ctx.tr("settings.compat_warning.description"), store.show_compat_warning ~= false, function()
+			ctx.send({ action = "set_compat_warning", enabled = not (store.show_compat_warning ~= false) })
+			ctx.render()
+		end),
 		form_row(ctx, ctx.tr("settings.local_sort.label"), ui.select({
 			options = sort_labels,
 			selectedIndex = index_of(sorts, store.local_sort),

@@ -127,6 +127,7 @@ same(store.defaults().view.grid, vacio.view.grid, "defaults: la grilla coincide 
 eq(vacio.view.mode, "carousel", "migrate vacío: carrusel")
 eq(vacio.cycle.minutes, 15, "migrate vacío: 15 minutos")
 eq(vacio.sync_colors, true, "migrate vacío: paleta sincronizada")
+eq(vacio.show_compat_warning, true, "migrate vacío: aviso de compatibilidad encendido")
 eq(vacio.debug, nil, "migrate vacío: debug nil")
 eq(vacio.view.carousel.slots, 3, "migrate vacío: slots al mínimo cuando el archivo no los trae")
 eq(vacio.view.grid.slots, 5, "migrate vacío: la grilla normaliza slots a 5")
@@ -144,6 +145,7 @@ local basura = {
 	last = { id = "w1", output = 7 },
 	source = "images",
 	sync_colors = false,
+	show_compat_warning = false,
 	debug = true,
 	local_sort = "date",
 	color = "#123456",
@@ -178,6 +180,11 @@ eq(m.last.id, "w1", "migrate: último id")
 eq(m.last.output, nil, "migrate: salida no-string descartada")
 eq(m.source, "images", "migrate: fuente local conservada")
 eq(m.sync_colors, false, "migrate: paleta apagada por el usuario")
+eq(m.show_compat_warning, false, "migrate: aviso de compatibilidad apagado por el usuario")
+eq(store.migrate({ show_compat_warning = "no" }).show_compat_warning, true, "migrate: aviso no-booleano vuelve al default")
+-- copyState conserva el toggle (las mutaciones no lo pierden).
+local con_favorito = store.toggle_favorite(m, "w9")
+eq(con_favorito.show_compat_warning, false, "copyState: el toggle sobrevive a una mutación")
 eq(m.debug, true, "migrate: debug encendido")
 eq(m.local_sort, "date", "migrate: orden por fecha")
 eq(m.color, "#123456", "migrate: último color sólido")
