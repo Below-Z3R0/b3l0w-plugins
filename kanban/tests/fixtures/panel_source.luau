@@ -10,30 +10,31 @@ return function(noctalia, ui, panel, require, barWidget)
 -- heredadas del plugin original (overview, notificaciones, actividad, following,
 -- repositorios).
 --
--- El panel NO lanza procesos: publica pedidos en REQUEST_KEY y dibuja desde
+-- El panel NO lanza procesos: publica pedidos en keys.request y dibuja desde
 -- `noctalia.state`. Único `runAsync` local: nada (todo va al service).
 
 local anim = require("./lib/anim.luau")
 local prefs = require("./lib/prefs.luau")
+local layout = require("./lib/layout.luau")
 local theme = require("./lib/theme.luau")
+
+local M: any = {}
 
 local T = noctalia.tr
 
-local STATUS_KEY = "b3l0w_kanban_status"
-local BOARD_KEY = "b3l0w_kanban_board"
-local META_KEY = "b3l0w_kanban_meta"
-local REQUEST_KEY = "b3l0w_kanban_request"
-local SCREEN_KEY = "b3l0w_kanban_screen"
-local FEED_KEY = "b3l0w_kanban_feed"
+local keys = require("./lib/keys.luau")
 
 -- ── geometría ────────────────────────────────────────────────────────
 
+-- El MODO lo pasa el entry (`panel_compact.luau` / `float.luau`), no el
+-- setting: el setting `panel_mode` elige qué entry abre el WIDGET, pero si
+-- el usuario abre el otro entry desde el launcher, el código calculaba los
+-- anchos sobre el panel equivocado (880 en uno de 1300) y todo se pasaba
+-- del borde.
+local MODE = "compact"
+
 local function panelMode(): string
-	local mode = prefs.panel_mode()
-	if mode == "float" then
-		return "float"
-	end
-	return "compact"
+	return MODE
 end
 
 local function panelWidth(): number
@@ -45,11 +46,19 @@ local function panelHeight(): number
 end
 
 -- Cabecera + pestañas + fila de filtros + paddings. El resto es tablero.
-local CHROME_H = 156
+-- El cromo (cabecera + pestañas + pie) por partes: cambia con la vista.
+-- Si la estimación se queda corta, la última fila queda tapada contra el pie.
+local function chromeH(): number
+	return layout.chrome({
+		52, -- cabecera: título + filtros
+		36, -- pestañas de vista
+		34, -- pie de paginación
+	})
+end
 local GAP = 8
 
 local function bodyHeight(): number
-	return math.max(220, panelHeight() - CHROME_H)
+	return math.max(220, panelHeight() - chromeH())
 end
 
 local function innerWidth(): number
@@ -116,7 +125,10 @@ end
 local function cardFill(): string
 	local mode = cfg("appearance_card_background", "tinted")
 	if mode == "transparent" then
-		return "transparent"
+		-- "transparent" no es un color válido para `fill`: el host lo
+		-- rechaza con "unknown color". La forma correcta de "sin fondo"
+		-- es un color con opacidad 0.
+		return "surface_container/0"
 	elseif mode == "solid" then
 		return "surface/0.72"
 	end
@@ -315,16 +327,28 @@ local function snap(field: string, key: string): any
 	return if type(value) == "table" then value else {}
 end
 
+
+-- La animación necesita un tick: sin él `S.anim.t` queda en 0 y las filas
+-- se quedan con la opacidad del primer frame. Este hook lo publica el
+-- entry (que es el que el host llama).
+function onFrameTick(delta: any): ()
+	if S.anim.t >= 1 or not prefs.animations() then
+		return
+	end
+	S.anim.t = math.min(1, S.anim.t + (tonumber(delta) or 16) / (S.anim.ms or 220))
+	render()
+end
+
 local function status(): any
-	return snap("status", STATUS_KEY)
+	return snap("status", keys.status)
 end
 
 local function meta(): any
-	return snap("meta", META_KEY)
+	return snap("meta", keys.meta)
 end
 
 local function feed(): any
-	return snap("feed", FEED_KEY)
+	return snap("feed", keys.feed)
 end
 
 local function listOf(value: any): { any }
@@ -334,7 +358,7 @@ end
 local function send(payload: any): ()
 	S.requests += 1
 	payload.nonce = tostring(math.floor(os.clock() * 1000)) .. ":" .. tostring(S.requests)
-	noctalia.state.set(REQUEST_KEY, payload)
+	noctalia.state.set(keys.request, payload)
 end
 
 -- ── piezas ───────────────────────────────────────────────────────────
@@ -347,7 +371,7 @@ local function chip(text: string, color: string, fill: string?): any
 		paddingV = 2,
 		align = "center",
 	}, {
-		ui.label({ text = text, fontSize = 10, color = color, maxLines = 1 }),
+		ui.label({ text = layout.ellipsis(text, 50), fontSize = 10, color = color, maxLines = 1 }),
 	})
 end
 
@@ -375,7 +399,7 @@ local function labelChips(labels: { any }, maxChips: number): any
 			align = "center",
 		}, {
 			dot(color, 5),
-			ui.label({ text = tostring(label.name or ""), fontSize = 9, color = "on_surface_variant", maxLines = 1, maxWidth = 88 }),
+			ui.label({ text = tostring(label.name or ""), fontSize = 9, color = "on_surface_variant", maxLines = 1 }),
 		})
 	end
 	if #labels > maxChips then
@@ -478,7 +502,7 @@ end
 
 local function all_cards(): { any }
 	local out = {}
-	for _, column in ipairs(listOf(snap("board", BOARD_KEY).columns)) do
+	for _, column in ipairs(listOf(snap("board", keys.board).columns)) do
 		for _, card in ipairs(listOf(column.cards)) do
 			out[#out + 1] = card
 		end
@@ -492,7 +516,7 @@ local function all_labels(): { string }
 	end
 	local seen = {}
 	local out = {}
-	for _, column in ipairs(listOf(snap("board", BOARD_KEY).columns)) do
+	for _, column in ipairs(listOf(snap("board", keys.board).columns)) do
 		for _, card in ipairs(listOf(column.cards)) do
 			for _, label in ipairs(card_labels(card)) do
 				local name = tostring(label.name or "")
@@ -522,7 +546,7 @@ end
 
 local function column_names(): { string }
 	local out = {}
-	for _, column in ipairs(listOf(snap("board", BOARD_KEY).columns)) do
+	for _, column in ipairs(listOf(snap("board", keys.board).columns)) do
 		out[#out + 1] = column_name(column)
 	end
 	return out
@@ -545,7 +569,7 @@ local function board_card(card: any, column: any, names: { string }, width: numb
 	local days = days_since(tostring(card.updatedAt or ""))
 	local stale = days >= staleDays()
 	local border, borderWidth = cardBorder(active, false)
-	local alpha = if S.anim.t < 1 then anim.stagger(index, anim.ease_out(S.anim.t), 0.05) else 1
+	local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.05) else 1
 	local assignees = card_assignees(card)
 	local assigneeText = ""
 	if cfgBool("board_show_assignees", true) and #assignees > 0 then
@@ -554,7 +578,7 @@ local function board_card(card: any, column: any, names: { string }, width: numb
 	local current = column_index(column)
 	local meta_row = {
 		ui.label({ text = "#" .. tostring(card.number or 0), fontSize = 10, color = "on_surface_variant", maxLines = 1 }),
-		ui.box({ flexGrow = 1 }),
+		ui.spacer({ flexGrow = 1 }),
 	}
 	-- El chip de estancamiento existe sólo cuando la tarjeta lo está: si no,
 	-- una tarjeta de hoy mostraba "0d idle" al lado de "hace 7h".
@@ -570,7 +594,6 @@ local function board_card(card: any, column: any, names: { string }, width: numb
 			fontSize = if prefs.density() == "compact" then 11 else 12,
 			fontWeight = "semibold",
 			maxLines = 2,
-			maxWidth = width - 18,
 			color = primaryText(active),
 		}),
 	}
@@ -583,7 +606,6 @@ local function board_card(card: any, column: any, names: { string }, width: numb
 			fontSize = 9,
 			color = "primary",
 			maxLines = 1,
-			maxWidth = width - 18,
 		})
 	end
 	children[#children + 1] = ui.row({ gap = 5, align = "center" }, {
@@ -611,7 +633,7 @@ local function board_card(card: any, column: any, names: { string }, width: numb
 			end,
 		}),
 	})
-	return ui.column({
+	return ui.column({ align = "stretch", 
 		key = key,
 		width = width,
 		gap = 5,
@@ -631,6 +653,90 @@ local function board_card(card: any, column: any, names: { string }, width: numb
 	}, children)
 end
 
+-- ── el alto del board (lo pone el contenido) ──────────────────────────
+--
+-- La API de plugins NO mide: no hay `measure` en el host, así que el alto
+-- de una tarjeta hay que ESTIMARLO (el mismo criterio que b3l0w-audio y
+-- b3l0w-audit). El estimate va A FAVOR: si queda corto, la última
+-- tarjeta queda tapada; si sobra, hay un hueco vacío abajo (un fallo
+-- mucho menos grave).
+--
+-- Lo que mide una tarjeta del tablero:
+--   - el padding de la card: 8 arriba + 8 abajo
+--   - la fila del meta (#123 + la fecha)
+--   - el título: una o DOS líneas (maxLines = 2)
+--   - la fila de labels (si tiene)
+--   - la línea de assignees (si tiene)
+--   - la fila de acciones (el select + el botón)
+--   - un gap entre cada par de filas
+local CARD_PAD_H = 16
+local CARD_META_H = 18
+local CARD_TITLE_LINE_H = 17
+local CARD_ACTIONS_H = 26
+local CARD_LABELS_H = 15
+local CARD_ASSIGNEE_H = 13
+local CARD_GAP = 5
+
+-- El gap del scroll de una columna y el gap entre la cabecera de la columna
+-- y su scroll.
+local COL_SCROLL_GAP = 6
+local COLUMN_HEADER_H = 34
+
+-- Cuántas líneas ocupa el título. El texto semibold mide ~0,55 del tamaño
+-- de fuente por carácter: con eso sale el número de líneas que se parte.
+local function titleLines(title: string, textWidth: number, fontSize: number): number
+	local perLine = math.max(8, math.floor(textWidth / (fontSize * 0.55)))
+	return math.min(2, math.max(1, math.ceil(#title / perLine)))
+end
+
+-- Lo que mide una tarjeta, según lo que lleva.
+local function cardHeight(card: any, textWidth: number): number
+	local fontSize = if prefs.density() == "compact" then 11 else 12
+	local lines = titleLines(tostring(card.title or ""), textWidth, fontSize)
+	local alto = CARD_PAD_H + CARD_META_H + (lines * CARD_TITLE_LINE_H) + CARD_ACTIONS_H
+	local gaps = 2 * CARD_GAP -- meta → título → acciones
+	if #card_labels(card) > 0 and cfgBool("board_show_labels", true) then
+		alto = alto + CARD_LABELS_H
+		gaps = gaps + CARD_GAP
+	end
+	if cfgBool("board_show_assignees", true) and #card_assignees(card) > 0 then
+		alto = alto + CARD_ASSIGNEE_H
+		gaps = gaps + CARD_GAP
+	end
+	return alto + gaps
+end
+
+-- El alto del CONTENIDO de una columna: las tarjetas que entran × su alto,
+-- más los gaps del scroll. Con esto el scroll es exactamente lo que miden
+-- las tarjetas: si entran todas, no hay scroll inútil.
+local function columnContentHeight(cards: { any }, limit: number, textWidth: number): number
+	local alto = 0
+	local count = 0
+	for index, card in ipairs(cards) do
+		if index > limit then
+			break
+		end
+		alto = alto + cardHeight(card, textWidth)
+		count = count + 1
+	end
+	if count == 0 then
+		return 39 -- la columna vacía: un label con padding
+	end
+	alto = alto + (count - 1) * COL_SCROLL_GAP
+	if #cards > limit then
+		alto = alto + COL_SCROLL_GAP + 15 -- la línea de "+N sin mostrar"
+	end
+	return alto
+end
+
+-- El alto ÚTIL del board: el panel menos el cromo y la cabecera de la
+-- columna. Es el TOPE del viewport de cada columna: el host recorta el
+-- panel al max_height del manifest, así que un viewport más alto dejaría
+-- las últimas tarjetas inalcanzables.
+local function boardViewport(): number
+	return math.max(120, bodyHeight() - COLUMN_HEADER_H - COL_SCROLL_GAP)
+end
+
 local function board_column(column: any, names: { string }, width: number): any
 	local cards = filtered_cards(column.cards)
 	local limit = cardLimit()
@@ -642,9 +748,8 @@ local function board_column(column: any, names: { string }, width: number): any
 				fontSize = 11,
 				fontWeight = "semibold",
 				maxLines = 1,
-				maxWidth = width - 52,
 			}),
-			ui.box({ flexGrow = 1 }),
+			ui.spacer({ flexGrow = 1 }),
 			ui.label({
 				text = tostring(#cards),
 				fontSize = 10,
@@ -672,18 +777,21 @@ local function board_column(column: any, names: { string }, width: number): any
 			color = "on_surface_variant",
 		})
 	end
-	children[#children + 1] = ui.scroll({
+	children[#children + 1] = ui.scroll(layout.merge({
 		key = "col-" .. tostring(column.id),
 		width = width,
-		height = bodyHeight() - 40,
+		
 		gap = 6,
 		paddingH = 1,
-	}, rows)
-	return ui.column({ key = "column-" .. tostring(column.id), width = width, gap = 6 }, children)
+	}, layout.scrollExtra(math.min(
+		columnContentHeight(cards, limit, width - 22),
+		boardViewport()
+	))), rows)
+	return ui.column({ align = "stretch",  key = "column-" .. tostring(column.id), width = width, gap = 6 }, children)
 end
 
 local function board_rows(): any
-	local columns = listOf(snap("board", BOARD_KEY).columns)
+	local columns = listOf(snap("board", keys.board).columns)
 	if #columns == 0 then
 		return empty_state(true)
 	end
@@ -693,7 +801,10 @@ local function board_rows(): any
 	for _, column in ipairs(columns) do
 		nodes[#nodes + 1] = board_column(column, names, width)
 	end
-	return ui.row({ gap = GAP, align = "start", height = bodyHeight() }, nodes)
+	-- Sin `height`: la fila toma el alto de la columna más alta. Con un
+	-- alto fijo la fila medía lo mismo aunque las columnas tuvieran dos
+	-- tarjetas, y el panel quedaba con un bloque de espacio vacío abajo.
+	return ui.row({ gap = GAP, align = "start" }, nodes)
 end
 
 -- ── barra de filtros ─────────────────────────────────────────────────
@@ -775,11 +886,11 @@ local function filter_bar(): any
 				render()
 			end,
 		}),
-		ui.box({ flexGrow = 1 }),
+		ui.spacer({ flexGrow = 1 }),
 		ui.label({
 			text = T("panel.visible", {
 				shown = tostring(#filtered_cards(all_cards())),
-				total = tostring(tonumber(snap("board", BOARD_KEY).total) or 0),
+				total = tostring(tonumber(snap("board", keys.board).total) or 0),
 			}),
 			fontSize = 10,
 			color = "on_surface_variant",
@@ -819,6 +930,7 @@ local function scroll_list(rows: { any }): any
 		return empty_state(true)
 	end
 	return ui.scroll({
+			width = layout.row(innerWidth()),
 		key = "dash-scroll",
 		flexGrow = 1,
 		gap = dashSpacing(),
@@ -836,11 +948,10 @@ local function error_banner(message: any): any
 		return nil
 	end
 	return ui.label({
-		text = text,
+		text = layout.ellipsis(text, 50),
 		fontSize = 10,
 		color = theme.warn(),
 		maxLines = 2,
-		maxWidth = innerWidth() - 20,
 	})
 end
 
@@ -848,7 +959,7 @@ local function repo_row(repo: any, index: number): any
 	local key = "repo-" .. tostring(repo.nameWithOwner or index)
 	local full = tostring(repo.nameWithOwner or "")
 	local current = full == tostring(status().repo or "")
-	local alpha = if S.anim.t < 1 then anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
+	local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
 	return ui.row({
 		key = key,
 		gap = 8,
@@ -868,8 +979,8 @@ local function repo_row(repo: any, index: number): any
 		onHover = card_hover(key),
 	}, {
 		ui.glyph({ name = "folder-code", size = 16, color = iconColor(false) }),
-		ui.column({ flexGrow = 1, gap = 1, minWidth = 0 }, {
-			ui.label({ text = full, fontSize = 12, fontWeight = "semibold", maxLines = 1, maxWidth = innerWidth() - 180 }),
+		ui.column({ align = "stretch",  flexGrow = 1, gap = 1, minWidth = 0 }, {
+			ui.label({ text = full, fontSize = 12, fontWeight = "semibold", maxLines = 1 }),
 			ui.label({ text = display_time(tostring(repo.updatedAt or "")), fontSize = 10, color = "on_surface_variant" }),
 		}),
 		ui.label({ text = T("panel.private"), fontSize = 9, color = "on_surface_variant", visible = repo.isPrivate == true }),
@@ -881,7 +992,7 @@ local function project_row(project: any, index: number): any
 	local key = "project-" .. tostring(project.number or index)
 	local number = tonumber(project.number) or 0
 	local current = number == tonumber(status().project or 0)
-	local alpha = if S.anim.t < 1 then anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
+	local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
 	return ui.row({
 		key = key,
 		gap = 8,
@@ -902,7 +1013,7 @@ local function project_row(project: any, index: number): any
 		onHover = card_hover(key),
 	}, {
 		ui.glyph({ name = "layout-kanban", size = 16, color = iconColor(false) }),
-		ui.column({ flexGrow = 1, gap = 1, minWidth = 0 }, {
+		ui.column({ align = "stretch",  flexGrow = 1, gap = 1, minWidth = 0 }, {
 			ui.label({ text = tostring(project.title or ""), fontSize = 12, fontWeight = "semibold", maxLines = 1 }),
 			ui.label({
 				text = T("panel.project_meta", { number = tostring(number), items = tostring(project.items or 0) }),
@@ -912,6 +1023,28 @@ local function project_row(project: any, index: number): any
 		}),
 		ui.glyph({ name = if current then "check" else "chevron-right", size = 14, color = "on_surface_variant" }),
 	})
+end
+
+-- El alto de UNA fila de repositorio: el padding (9 arriba + 9 abajo) y
+-- las dos líneas de texto (nombre + fecha) con el glifo al lado.
+local REPO_ROW_H = 42
+
+-- El alto del scroll de repos: lo que miden las filas, con el tope del
+-- espacio útil (el host recorta el panel al max_height del manifest, así
+-- que un scroll más alto deja las últimas filas inalcanzables).
+local function reposViewportHeight(repos: { any }, projects: { any }): number
+	local content = #repos * REPO_ROW_H
+	if #repos > 1 then
+		content = content + (#repos - 1) * 4 -- el gap del scroll
+	end
+	-- Encima de la lista están la cabecera, el selector de fuente y la
+	-- lista de proyectos: eso se come el alto disponible.
+	local arriba = 34 + 1 + 34 + 20
+	if #projects > 0 then
+		arriba = arriba + 20 + #projects * REPO_ROW_H
+	end
+	local disponible = bodyHeight() - arriba
+	return math.max(60, math.min(content, disponible))
 end
 
 local function repos_view(): any
@@ -934,7 +1067,7 @@ local function repos_view(): any
 				end,
 			}),
 			ui.label({ text = T("panel.pick_repo"), fontSize = 15, fontWeight = "semibold" }),
-			ui.box({ flexGrow = 1 }),
+			ui.spacer({ flexGrow = 1 }),
 			ui.button({
 				glyph = "refresh",
 				controlSize = "sm",
@@ -978,7 +1111,7 @@ local function repos_view(): any
 			prows[#prows + 1] = project_row(project, index)
 		end
 		children[#children + 1] = ui.label({ text = T("panel.projects"), fontSize = 11, fontWeight = "semibold", color = "on_surface_variant" })
-		children[#children + 1] = ui.column({ gap = 4 }, prows)
+		children[#children + 1] = ui.column({ align = "stretch",  gap = 4 }, prows)
 	end
 	if tostring(data.projectsError or "") ~= "" then
 		children[#children + 1] = ui.row({ gap = 6, align = "center", padding = 6, radius = 8, fill = "warning/0.15" }, {
@@ -988,7 +1121,6 @@ local function repos_view(): any
 				fontSize = 10,
 				color = "on_surface_variant",
 				maxLines = 2,
-				maxWidth = innerWidth() - 60,
 			}),
 		})
 	end
@@ -998,17 +1130,21 @@ local function repos_view(): any
 		children[#children + 1] = reposError
 	end
 	children[#children + 1] = ui.scroll({
+		width = layout.row(innerWidth()),
 		key = "repo-scroll",
-		height = bodyHeight() - 210,
+		height = reposViewportHeight(repos, projects),
 		gap = 4,
 		align = "stretch",
 	}, rows)
-	return ui.column({ gap = 8, align = "stretch", height = bodyHeight() }, children)
+	-- Sin `height` en la columna: el alto lo pone el contenido (la lista de
+	-- repos). Con un alto fijo la vista medía lo mismo con dos repos que
+	-- con cuarenta.
+	return ui.column({ gap = 8, align = "stretch" }, children)
 end
 
 local function create_view(): any
 	local form = S.form
-	return ui.column({ gap = 10, padding = 4 }, {
+	return ui.column({ align = "stretch",  gap = 10, padding = 4 }, {
 		ui.row({ gap = 8, align = "center" }, {
 			ui.button({
 				glyph = "arrow-left",
@@ -1020,7 +1156,7 @@ local function create_view(): any
 				end,
 			}),
 			ui.label({ text = T("panel.create_title"), fontSize = 15, fontWeight = "semibold" }),
-			ui.box({ flexGrow = 1 }),
+			ui.spacer({ flexGrow = 1 }),
 			ui.label({
 				text = T("panel.create_repo", { repo = tostring(status().repo or "") }),
 				fontSize = 10,
@@ -1076,7 +1212,7 @@ local function create_view(): any
 					render()
 				end,
 			}),
-			ui.label({ text = T("panel.create_hint"), fontSize = 10, color = "on_surface_variant", maxLines = 2, maxWidth = innerWidth() - 200 }),
+			ui.label({ text = T("panel.create_hint"), fontSize = 10, color = "on_surface_variant", maxLines = 2 }),
 		}),
 	})
 end
@@ -1158,7 +1294,7 @@ local function heatmap_view(): any
 			children[#children + 1] = ui.label({ text = if week_month ~= monthLabel then week_month else "", fontSize = 8, color = "on_surface_variant" })
 			monthLabel = week_month
 		end
-		children[#children + 1] = ui.column({ key = "week-" .. tostring(index), gap = gap }, cells)
+		children[#children + 1] = ui.column({ align = "stretch",  key = "week-" .. tostring(index), gap = gap }, cells)
 		columns[#columns + 1] = ui.column({ gap = 2, align = "start" }, children)
 	end
 	local legend = { ui.label({ text = T("heatmap.less"), fontSize = 9, color = "on_surface_variant" }) }
@@ -1178,7 +1314,7 @@ local function heatmap_view(): any
 	if cfgBool("heatmap_show_legend", true) then
 		footer[#footer + 1] = ui.row({ gap = 3, align = "center" }, legend)
 	end
-	return ui.column({ gap = 6, padding = dashPad(), radius = dashRadius(), fill = "surface/0.20" }, {
+	return ui.column({ align = "stretch",  gap = 6, padding = dashPad(), radius = dashRadius(), fill = "surface/0.20" }, {
 		ui.row({ gap = gap, align = "end" }, columns),
 		ui.row({ gap = 6, align = "center" }, footer),
 	})
@@ -1202,7 +1338,7 @@ end
 local function stats_row(items: { any }): any
 	local mode = cfg("overview_stats_layout", "columns4")
 	if mode == "grid" then
-		return ui.column({ gap = dashSpacing() }, {
+		return ui.column({ align = "stretch",  gap = dashSpacing() }, {
 			ui.row({ gap = dashSpacing() }, { items[1], items[2] }),
 			ui.row({ gap = dashSpacing() }, { items[3], items[4] }),
 		})
@@ -1253,7 +1389,7 @@ local function overview_view(): any
 		}, {
 			avatarNode,
 		}),
-		ui.column({ width = 220, gap = 2 }, {
+		ui.column({ align = "stretch",  width = 220, gap = 2 }, {
 			ui.label({ text = tostring(viewer.name or viewer.login or T("panel.not_signed")), fontSize = font(16), fontWeight = "bold" }),
 			ui.label({ text = if tostring(viewer.login or "") ~= "" then "@" .. tostring(viewer.login) else "", fontSize = font(11), color = "primary" }),
 			ui.label({
@@ -1264,7 +1400,7 @@ local function overview_view(): any
 				visible = showSecondary() and tostring(viewer.bio or "") ~= "",
 			}),
 		}),
-		ui.column({ flexGrow = 1 }, {
+		ui.column({ align = "stretch",  flexGrow = 1 }, {
 			stats_row({
 				metric(T("profile.followers"), viewer.followers, "users"),
 				metric(T("profile.following"), viewer.following, "user-plus"),
@@ -1305,7 +1441,7 @@ local function notifications_view(): any
 		local matches = readFilter == "all" or (readFilter == "unread" and unread) or (readFilter == "read" and not unread)
 		if matches then
 			local key = "notif-" .. tostring(item.id)
-			local alpha = if S.anim.t < 1 then anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
+			local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
 			local opacity = if unread then 1 else cfgInt("notification_read_opacity", 100, 40, 100) / 100
 			rows[#rows + 1] = ui.row({
 				key = key,
@@ -1330,8 +1466,8 @@ local function notifications_view(): any
 					visible = unread and cfgBool("notification_unread_dot", true),
 				}),
 				ui.glyph({ name = "bell", size = font(15), color = iconColor(false) }),
-				ui.column({ flexGrow = 1, gap = 1, minWidth = 0 }, {
-					ui.label({ text = tostring(item.title or ""), fontSize = font(12), fontWeight = "semibold", maxLines = 2, maxWidth = innerWidth() - 260 }),
+				ui.column({ align = "stretch",  flexGrow = 1, gap = 1, minWidth = 0 }, {
+					ui.label({ text = layout.ellipsis(item.title, 52), fontSize = font(12), fontWeight = "semibold", maxLines = 2 }),
 					ui.label({
 						text = tostring(item.repository or "") .. "  ·  " .. T("notification.reason." .. reason_group(tostring(item.reason or ""))),
 						fontSize = font(10),
@@ -1377,7 +1513,7 @@ local function notifications_view(): any
 			end,
 		})
 	end
-	strip[#strip + 1] = ui.box({ flexGrow = 1 })
+	strip[#strip + 1] = ui.spacer({ flexGrow = 1 })
 	strip[#strip + 1] = ui.button({
 		text = T("panel.mark_all_read"),
 		controlSize = "sm",
@@ -1390,10 +1526,10 @@ local function notifications_view(): any
 	local children = { ui.row({ gap = 4, align = "center" }, strip) }
 	local error = tostring(data.notificationsError or "")
 	if error ~= "" then
-		children[#children + 1] = ui.label({ text = error, fontSize = 10, color = theme.warn(), maxLines = 2, maxWidth = innerWidth() - 20 })
+		children[#children + 1] = ui.label({ text = error, fontSize = 10, color = theme.warn(), maxLines = 2 })
 	end
 	children[#children + 1] = scroll_list(rows)
-	return ui.column({ flexGrow = 1, gap = 6 }, children)
+	return ui.column({ align = "stretch",  flexGrow = 1, gap = 6 }, children)
 end
 
 -- ── dashboard: actividad ─────────────────────────────────────────────
@@ -1440,7 +1576,7 @@ local function activity_view(): any
 			end,
 		})
 	end
-	strip[#strip + 1] = ui.box({ flexGrow = 1 })
+	strip[#strip + 1] = ui.spacer({ flexGrow = 1 })
 	if S.activityTab ~= "actions" then
 		for _, filter in ipairs({
 			{ id = "all", label = T("filter.all") },
@@ -1465,7 +1601,7 @@ local function activity_view(): any
 	local items = activity_rows("")
 	for index, item in ipairs(items) do
 		local key = "activity-" .. tostring(item.id or item.number or index)
-		local alpha = if S.anim.t < 1 then anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
+		local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
 		local title = tostring(item.title or item.name or "")
 		if tostring(item.repository or "") ~= "" and cfgBool("activity_repository_emphasis", true) then
 			title = tostring(item.repository) .. " · " .. title
@@ -1477,8 +1613,8 @@ local function activity_view(): any
 				color = iconColor(false),
 				visible = cfgBool("activity_show_type_icons", true),
 			}),
-			ui.column({ flexGrow = 1, gap = 1, minWidth = 0 }, {
-				ui.label({ text = title, fontSize = font(12), fontWeight = "semibold", maxLines = 1, maxWidth = innerWidth() - 220 }),
+			ui.column({ align = "stretch",  flexGrow = 1, gap = 1, minWidth = 0 }, {
+				ui.label({ text = layout.ellipsis(title, 40), fontSize = font(12), fontWeight = "semibold", maxLines = 1 }),
 				ui.label({
 					text = tostring(item.branch or item.repository or ""),
 					fontSize = font(10),
@@ -1519,7 +1655,7 @@ local function activity_view(): any
 		children[#children + 1] = feedError
 	end
 	children[#children + 1] = scroll_list(rows)
-	return ui.column({ flexGrow = 1, gap = 6 }, children)
+	return ui.column({ align = "stretch",  flexGrow = 1, gap = 6 }, children)
 end
 
 -- ── dashboard: following ─────────────────────────────────────────────
@@ -1583,7 +1719,7 @@ local function following_view(): any
 			end,
 		})
 	end
-	strip[#strip + 1] = ui.box({ flexGrow = 1 })
+	strip[#strip + 1] = ui.spacer({ flexGrow = 1 })
 	strip[#strip + 1] = ui.label({ text = T("panel.feed_limited"), fontSize = 9, color = "on_surface_variant" })
 	local ignoredUsers = cfg("following_ignored_users", {})
 	local ignoredRepos = cfg("following_ignored_repositories", {})
@@ -1608,7 +1744,7 @@ local function following_view(): any
 		end
 		if keep and #rows < limit then
 			local key = "event-" .. tostring(item.id or index)
-			local alpha = if S.anim.t < 1 then anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
+			local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
 			rows[#rows + 1] = ui.row({
 				key = key,
 				gap = 8,
@@ -1624,7 +1760,7 @@ local function following_view(): any
 				end,
 				onHover = card_hover(key),
 			}, {
-				ui.column({ width = 120, gap = 1 }, {
+				ui.column({ align = "stretch",  width = 120, gap = 1 }, {
 					ui.label({ text = tostring(item.actor or ""), fontSize = font(11), fontWeight = "semibold", maxLines = 1 }),
 					ui.label({ text = tostring(item.type or ""), fontSize = font(9), color = "on_surface_variant", maxLines = 1 }),
 				}),
@@ -1632,7 +1768,6 @@ local function following_view(): any
 					text = event_text(item),
 					fontSize = font(11),
 					maxLines = cfgInt("following_content_lines", 2, 1, 5),
-					maxWidth = innerWidth() - 260,
 					flexGrow = 1,
 					visible = showSecondary(),
 				}),
@@ -1658,7 +1793,7 @@ local function following_view(): any
 				onHover = card_hover(key),
 			}, {
 				ui.glyph({ name = "tag", size = font(14), color = iconColor(false) }),
-				ui.column({ gap = 1, flexGrow = 1, minWidth = 0 }, {
+				ui.column({ align = "stretch",  gap = 1, flexGrow = 1, minWidth = 0 }, {
 					ui.label({ text = tostring(release.repo or ""), fontSize = font(11), fontWeight = "semibold", maxLines = 1 }),
 					ui.label({ text = tostring(release.name or ""), fontSize = font(10), color = "on_surface_variant", maxLines = 1, visible = showSecondary() }),
 				}),
@@ -1683,7 +1818,7 @@ local function following_view(): any
 		})
 	end
 	children[#children + 1] = scroll_list(rows)
-	return ui.column({ flexGrow = 1, gap = 6 }, children)
+	return ui.column({ align = "stretch",  flexGrow = 1, gap = 6 }, children)
 end
 
 -- ── dashboard: repositorios ──────────────────────────────────────────
@@ -1703,7 +1838,7 @@ local function repositories_view(): any
 			if repo ~= nil then
 				local key = "repo-card-" .. tostring(repo.nameWithOwner or index + offset)
 				local details = {}
-				chunk[#chunk + 1] = ui.column({
+				chunk[#chunk + 1] = ui.column({ align = "stretch", 
 					key = key,
 					width = width - 8,
 					gap = 2,
@@ -1754,7 +1889,7 @@ local function repositories_view(): any
 		children[#children + 1] = reposError
 	end
 	children[#children + 1] = scroll_list(rows)
-	return ui.column({ flexGrow = 1, gap = 6 }, children)
+	return ui.column({ align = "stretch",  flexGrow = 1, gap = 6 }, children)
 end
 
 -- ── cabecera y pestañas ──────────────────────────────────────────────
@@ -1813,7 +1948,7 @@ local function header(): any
 			"on_surface_variant",
 			"surface_container/0.55"
 		),
-		ui.box({ flexGrow = 1 }),
+		ui.spacer({ flexGrow = 1 }),
 		ui.label({
 			text = T("panel.refreshing"),
 			fontSize = 9,
@@ -1915,7 +2050,7 @@ local function status_view(fallback: string?): any
 	end
 	return ui.column({ flexGrow = 1, gap = 12, align = "center", justify = "center", padding = 24 }, {
 		ui.glyph({ name = glyph, size = 34, color = "on_surface_variant" }),
-		ui.label({ text = message, fontSize = 12, color = "on_surface_variant", textAlign = "center", maxLines = 4, maxWidth = innerWidth() - 80 }),
+		ui.label({ text = message, fontSize = 12, color = "on_surface_variant", textAlign = "center", maxLines = 4 }),
 		ui.row({ gap = 6 }, {
 			ui.button({
 				text = T("panel.refresh"),
@@ -1956,7 +2091,7 @@ local function body(): any
 	elseif S.screen == "create" then
 		return create_view()
 	end
-	local board = snap("board", BOARD_KEY)
+	local board = snap("board", keys.board)
 	local st = status()
 	-- Con tarjetas en cache el tablero se sigue mostrando: el error de auth va
 	-- como banner arriba, no reemplaza el contenido (el original hacía lo mismo
@@ -1965,14 +2100,40 @@ local function body(): any
 		return status_view()
 	end
 	if S.tab == "board" then
-		if tostring(board.note or "") == "no_repo" then
+		local note = tostring(board.note or "")
+		if note == "no_repo" then
 			return status_view(T("status.no_repo"))
 		end
-		if tostring(board.note or "") == "no_project" then
+		if note == "no_project" then
 			return status_view(T("status.no_project"))
+		end
+		-- El service clasifica el motivo por el que el tablero no se puede
+		-- mostrar. Cada caso tiene su texto: sin esto el panel pintaba
+		-- columnas vacías y el usuario leía "faltan tarjetas" cuando en
+		-- realidad el repo no tiene issues (o no puede tenerlos).
+		if note == "issues_disabled" then
+			return status_view(T("status.issues_disabled"))
+		end
+		if note == "invalid_repo" then
+			return status_view(T("status.invalid_repo"))
+		end
+		if note == "no_issues" then
+			return status_view(T("status.no_issues"))
+		end
+		if note == "no_project_items" then
+			return status_view(T("status.no_project_items"))
+		end
+		-- Con un error explícito se muestra el error, no "cargando": un repo
+		-- sin issues habilitados (o sin permisos) falla la consulta y el
+		-- panel se quedaba girando para siempre.
+		if tostring(st.error or "") ~= "" then
+			return status_view(tostring(st.error))
 		end
 		if #listOf(board.columns) == 0 and (tonumber(st.cards) or 0) == 0 and st.busy == true then
 			return status_view()
+		end
+		if #listOf(board.columns) == 0 and (tonumber(st.cards) or 0) == 0 then
+			return status_view(T("status.empty_board"))
 		end
 		return board_rows()
 	end
@@ -2009,7 +2170,7 @@ end
 function render(): ()
 	S.renderStamp += 1
 	local st = status()
-	local board = snap("board", BOARD_KEY)
+	local board = snap("board", keys.board)
 	local trace = tostring(#listOf(board.columns)) .. " cols/" .. tostring(board.total or 0) .. " cards/"
 		.. S.tab .. "/" .. S.screen .. "/" .. tostring(S.search) .. "/" .. tostring(st.auth)
 		.. " repo=" .. tostring(st.repo or "")
@@ -2023,7 +2184,7 @@ function render(): ()
 	if error ~= "" and st.auth == "auth_error" then
 		children[#children + 1] = ui.row({ gap = 6, align = "center", padding = 6, radius = 8, fill = "warning/0.15" }, {
 			ui.glyph({ name = "alert-triangle", size = 13, color = theme.warn() }),
-			ui.label({ text = T("status.auth_banner", { error = error }), fontSize = 10, color = "on_surface_variant", maxLines = 2, maxWidth = innerWidth() - 60 }),
+			ui.label({ text = T("status.auth_banner", { error = error }), fontSize = 10, color = "on_surface_variant", maxLines = 2 }),
 		})
 	end
 	if S.tab == "board" and S.screen == "board" then
@@ -2031,15 +2192,15 @@ function render(): ()
 	end
 	local main = body()
 	children[#children + 1] = main
-	panel.render(ui.column({
-		width = panelWidth(),
+	panel.render(ui.column({ align = "stretch", 
+		width = layout.width(panelWidth()),
 		height = panelHeight(),
 		gap = 4,
 		padding = 6,
 	}, children))
 end
 
-function onFrameTick(delta: any): ()
+function M.frameTick(delta: any): ()
 	if S.anim.t >= 1 or not prefs.animations() then
 		return
 	end
@@ -2047,13 +2208,13 @@ function onFrameTick(delta: any): ()
 	render()
 end
 
-function onOpen(_context: any): ()
+function M.open(_context: any, mode: string?): ()
 	lastTrace = ""
-	SNAP.status = noctalia.state.get(STATUS_KEY)
-	SNAP.board = noctalia.state.get(BOARD_KEY)
-	SNAP.meta = noctalia.state.get(META_KEY)
-	SNAP.feed = noctalia.state.get(FEED_KEY)
-	local orden = noctalia.state.get(SCREEN_KEY)
+	SNAP.status = noctalia.state.get(keys.status)
+	SNAP.board = noctalia.state.get(keys.board)
+	SNAP.meta = noctalia.state.get(keys.meta)
+	SNAP.feed = noctalia.state.get(keys.feed)
+	local orden = noctalia.state.get(keys.screen)
 	local ordered = false
 	if type(orden) == "table" then
 		for _, tab in ipairs(TABS) do
@@ -2079,12 +2240,12 @@ function onOpen(_context: any): ()
 	render()
 	-- Un panel recién abierto con el estado viejo muestra un tablero vacío:
 	-- pedir refresco sólo si el service no está ocupado.
-	if status().busy ~= true and (tonumber(snap("board", BOARD_KEY).at) or 0) == 0 then
+	if status().busy ~= true and (tonumber(snap("board", keys.board).at) or 0) == 0 then
 		send({ action = "refresh" })
 	end
 end
 
-function onClose(): ()
+function M.close(): ()
 	S.hovered = nil
 	S.screen = "board"
 	panel.setNeedsFrameTick(false)
@@ -2124,28 +2285,28 @@ end
 
 -- ── suscripciones ────────────────────────────────────────────────────
 
-noctalia.state.watch(STATUS_KEY, function(value: any)
+noctalia.state.watch(keys.status, function(value: any)
 	SNAP.status = if type(value) == "table" then value else {}
 	render()
 end)
 
-noctalia.state.watch(BOARD_KEY, function(value: any)
+noctalia.state.watch(keys.board, function(value: any)
 	SNAP.board = if type(value) == "table" then value else {}
 	S.cacheStamp = -1
 	render()
 end)
 
-noctalia.state.watch(META_KEY, function(value: any)
+noctalia.state.watch(keys.meta, function(value: any)
 	SNAP.meta = if type(value) == "table" then value else {}
 	render()
 end)
 
-noctalia.state.watch(FEED_KEY, function(value: any)
+noctalia.state.watch(keys.feed, function(value: any)
 	SNAP.feed = if type(value) == "table" then value else {}
 	render()
 end)
 
-noctalia.state.watch(SCREEN_KEY, function(value: any)
+noctalia.state.watch(keys.screen, function(value: any)
 	if type(value) ~= "table" then
 		return
 	end
@@ -2161,5 +2322,12 @@ end)
 
 render()
 
-return { S = S, activity_rows = activity_rows, card_matches = card_matches, filter_bar = filter_bar }
+-- El host llama a `onConfigChanged` cuando cambia un ajuste: los entries
+-- finos lo reenvían acá (si no, `app.configChanged` sería nil).
+function M.configChanged(): ()
+	render()
+end
+
+
+return { M = M, S = S, activity_rows = activity_rows, card_matches = card_matches, filter_bar = filter_bar }
 end
