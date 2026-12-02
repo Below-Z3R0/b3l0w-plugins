@@ -4,10 +4,11 @@
 -- derecho pasa de tema (el manifest libera los dos botones con "none").
 
 local prefs = require("./lib/prefs.luau")
+local keys = require("./lib/keys.luau")
 
-local PLAYER_KEY = "b3l0w_ytmusic_player"
+local PLAYER_KEY = keys.state.player
 local PLUGIN = "b3l0w/ytmusic"
-local REQUEST_KEY = "b3l0w_ytmusic_request"
+local REQUEST_KEY = keys.state.request
 
 local SNAP = { player = nil :: any }
 local counter = 0

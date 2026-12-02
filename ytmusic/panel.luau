@@ -12,6 +12,7 @@ local theme = require("./lib/theme.luau")
 local sidebar = require("./lib/sidebar.luau")
 local playerbar = require("./lib/playerbar.luau")
 local columns = require("./lib/columns.luau")
+local keys = require("./lib/keys.luau")
 -- Una celda de ancho fijo. El `width` de un label lo descarta el host, así
 -- que la columna va dentro de un flex con `width` (el host lo traduce a
 -- minWidth = maxWidth): con labels sueltos cada fila arrancaba en una x
@@ -23,14 +24,14 @@ end
 
 local T = noctalia.tr
 
-local HOME_KEY = "b3l0w_ytmusic_home"
-local CHARTS_KEY = "b3l0w_ytmusic_charts"
-local SEARCH_KEY = "b3l0w_ytmusic_search"
-local QUEUE_KEY = "b3l0w_ytmusic_queue"
-local PLAYER_KEY = "b3l0w_ytmusic_player"
-local STATUS_KEY = "b3l0w_ytmusic_status"
-local REQUEST_KEY = "b3l0w_ytmusic_request"
-local SCREEN_KEY = "b3l0w_ytmusic_screen"
+local HOME_KEY = keys.state.home
+local CHARTS_KEY = keys.state.charts
+local SEARCH_KEY = keys.state.search
+local QUEUE_KEY = keys.state.queue
+local PLAYER_KEY = keys.state.player
+local STATUS_KEY = keys.state.status
+local REQUEST_KEY = keys.state.request
+local SCREEN_KEY = keys.state.screen
 
 local FEED_KEY: { [string]: string } = { home = HOME_KEY, charts = CHARTS_KEY, search = SEARCH_KEY }
 
@@ -710,9 +711,9 @@ local function settingsView(): any
 		})
 	end
 
-	table.insert(rows, setting(T("panel.setting.quality"), T("panel.setting.quality.value")))
-	table.insert(rows, setting(T("panel.setting.region"), T("panel.setting.region.value")))
-	table.insert(rows, setting(T("panel.setting.covers"), if prefs.covers() then T("panel.setting.covers.on") else T("panel.setting.covers.off")))
+	table.insert(rows, setting(T("panel.setting.quality.label"), T("panel.setting.quality.value")))
+	table.insert(rows, setting(T("panel.setting.region.label"), T("panel.setting.region.value")))
+	table.insert(rows, setting(T("panel.setting.covers.label"), if prefs.covers() then T("panel.setting.covers.on") else T("panel.setting.covers.off")))
 	table.insert(rows, setting(T("panel.setting.animations"), tostring(prefs.animations())))
 	table.insert(rows, setting(T("panel.setting.mode"), if panelModeFull() then "Full" else "Compact"))
 

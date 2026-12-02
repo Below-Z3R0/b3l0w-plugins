@@ -9,7 +9,7 @@ local M = {}
 
 function M.show_label(): boolean
 	local value = noctalia.getConfig("show_label")
-	return value ~= false
+	return value == true
 end
 
 -- "compact" (attached, chico) | "float" (floating, grande)
