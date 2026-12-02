@@ -50,9 +50,10 @@ y `lib/service/actions/{device,profile,bluetooth}.luau`, con el dominio puro en 
 | B11 | ALTO | Con default bluez el estado publicaba `bt=0 codecs=0` y el selector de códec quedaba muerto: `decorate` sólo marcaba bluetooth si la tarjeta traía `device.api == "bluez5"` (y las filas de respaldo nunca) | log `out=1 ... cards=1 bt=0/false codecs=0 pin=bluez_output...` | CERRADO: `normalize.decorate` detecta por tarjeta (`bluetooth`/`address`) o por prefijo del nodo (`bluez_output`/`bluez_input`/`bluez_card`) y el códec real se lee con `wpctl inspect <id>` del nodo |
 | F2a-02 | BAJO | `lib/domain/pactl.luau` en 374 líneas | `wc -l` | ACEPTADO (sin cambios en F2b) |
 
-Pendiente del padre: la medición de CPU en el host (10 refrescos, 0 `exceeded its CPU budget`) y la
-captura. El arnés local sólo prueba estructura: `luau-compile`, los tres runners y un smoke de
-`service` + `normalize` con host simulado (24 acciones despachadas, 0 excepciones).
+Medición del padre (2026-12-02): rama `a460c16` materializada en el source; el service arrancó
+(`pactl subscribe: true`), **0** `exceeded its CPU budget` desde la materialización, 33 snapshots
+`[b3l0w-audio] out=...` y el panel viejo abrió con el estado nuevo (`activePanelId
+b3l0w/audio:panel`, captura revisada). B01/B02/B11 cerrados en el host.
 
 ## Revisión F1 — 2026-12-01
 
