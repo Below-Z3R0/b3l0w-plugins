@@ -162,7 +162,9 @@ armar_front screen_spec.luau \
 	lib/views/repo_picker.luau mod_views_repo_picker \
 	lib/views/create.luau mod_views_create \
 	lib/views/state.luau mod_views_state \
-	lib/screen.luau mod_screen
+	lib/screen.luau mod_screen \
+	panel_compact.luau mod_entry_compact \
+	float.luau mod_entry_float
 
 echo "== specs =="
 total_ok=0

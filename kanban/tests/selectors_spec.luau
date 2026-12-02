@@ -52,7 +52,6 @@ local FEED = {
 check("actividad/prs: sin filtro devuelve las 3 filas", numbers(selectors.activity_rows(FEED, "prs", "all", "all")) == "1,2,3", numbers(selectors.activity_rows(FEED, "prs", "all", "all")))
 check("actividad/prs: 'creados por mí' filtra por scope, no por state",
 	numbers(selectors.activity_rows(FEED, "prs", "created", "all")) == "1,3", numbers(selectors.activity_rows(FEED, "prs", "created", "all")))
-check("actividad/prs: elegir 'creados' no vacía la pestaña", #selectors.activity_rows(FEED, "prs", "created", "all") > 0)
 check("actividad/prs: 'revisión pedida' devuelve sólo el PR en revisión",
 	numbers(selectors.activity_rows(FEED, "prs", "review", "all")) == "2", numbers(selectors.activity_rows(FEED, "prs", "review", "all")))
 check("actividad/issues: 'asignados a mí' devuelve el issue asignado",
@@ -120,7 +119,8 @@ check("ignored no distingue mayúsculas", selectors.ignored({ "Bot" }, "bot") an
 check("event_text traduce el tipo", selectors.event_text({ type = "WatchEvent", repo = "a/b" }, tr) == "events.starred · a/b", selectors.event_text({ type = "WatchEvent", repo = "a/b" }, tr))
 check("event_text cae al tipo crudo", selectors.event_text({ type = "GollumEvent", repo = "a/b" }, tr) == "GollumEvent · a/b")
 check("reason_group agrupa por motivo", selectors.reason_group("review_requested") == "attention" and selectors.reason_group("otro") == "updates")
-check("view_stats cuenta los datasets", string.find(selectors.view_stats(FEED, { repos = {}, viewer = {} }), "|", 1, true) == nil and string.find(selectors.view_stats(FEED, {}), "notif=", 1, true) == 1)
+check("view_stats empieza con notif=", string.sub(selectors.view_stats(FEED, {}), 1, 6) == "notif=")
+check("view_stats cuenta prs e issues", string.find(selectors.view_stats(FEED, { repos = {}, viewer = {} }), " prs=3", 1, true) ~= nil and string.find(selectors.view_stats(FEED, {}), " issues=1", 1, true) ~= nil)
 
 print("")
 print(tostring(passed) .. " ok, " .. tostring(failed) .. " fallidos")

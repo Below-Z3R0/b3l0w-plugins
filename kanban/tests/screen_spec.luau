@@ -1,4 +1,5 @@
--- Pantalla completa contra un host stub: raíz sin medidas, 6 tabs, modo y labels.
+-- Pantalla completa contra un host stub: raíz sin medidas, 6 tabs, modo,
+-- labels, pantallas repos/create, teclado, wrappers y una sola animación.
 
 local screen = mod_screen
 
@@ -14,17 +15,36 @@ local function check(label: string, ok: boolean, detail: any)
 	end
 end
 
-local function columns()
+local function zones()
 	local out = {}
 	walk(captured.tree, function(node)
-		if type(node.props.key) == "string" and string.sub(node.props.key, 1, 7) == "column-" then
+		if type(node.props.key) == "string" and string.sub(node.props.key, 1, 5) == "zone-" then
 			out[#out + 1] = node
 		end
 	end)
 	return out
 end
 
-values["b3l0w_kanban_status"] = { repo = "Below-Z3R0/b3l0w", login = "Below-Z3R0", source = "issues", unread = 0, cards = 3 }
+local function clickKey(key: string): boolean
+	local node = find_key(captured.tree, key)
+	if node == nil or node.props.onClick == nil then
+		return false
+	end
+	node.props.onClick()
+	return true
+end
+
+local function countKeys(prefix: string): number
+	local total = 0
+	walk(captured.tree, function(node)
+		if type(node.props.key) == "string" and string.sub(node.props.key, 1, #prefix) == prefix then
+			total += 1
+		end
+	end)
+	return total
+end
+
+values["b3l0w_kanban_status"] = { repo = "Below-Z3R0/b3l0w", login = "Below-Z3R0", source = "issues", unread = 2, cards = 1, auth = "ok" }
 values["b3l0w_kanban_board"] = {
 	columns = {
 		{
@@ -44,7 +64,7 @@ values["b3l0w_kanban_feed"] = {
 screen.open(nil, "compact")
 
 check("raíz: es una column", captured.tree.__name == "column", captured.tree.__name)
-check("raíz: padding 6 y gap 4", captured.tree.props.padding == 6 and captured.tree.props.gap == 4)
+check("raíz: sin padding y gap 8", captured.tree.props.padding == nil and captured.tree.props.gap == 8, captured.tree.props.gap)
 check("raíz: sin width", captured.tree.props.width == nil, captured.tree.props.width)
 check("raíz: sin height", captured.tree.props.height == nil, captured.tree.props.height)
 check("raíz: sin fill", captured.tree.props.fill == nil, captured.tree.props.fill)
@@ -52,33 +72,33 @@ check("raíz: sin fill", captured.tree.props.fill == nil, captured.tree.props.fi
 local textos = collect_texts(captured.tree)
 check("tablero: cabecera", string.find(textos, "panel.title", 1, true) ~= nil and find_key(captured.tree, "kanban-search") ~= nil)
 check("tablero: tarjeta y columna", string.find(textos, "uno", 1, true) ~= nil and string.find(textos, "board.open", 1, true) ~= nil)
-check("tablero: 2 columnas", #columns() == 2, #columns())
-check("tablero: columnas de compacto", columns()[1].props.width == 426, columns()[1].props.width)
+check("tablero: 2 columnas", #zones() == 2, #zones())
+check("tablero: columnas de compacto", zones()[1].props.width == 426, zones()[1].props.width)
+check("tablero: alto fijo del cuerpo", zones()[1].props.height ~= nil and zones()[1].props.height < 640, zones()[1].props.height)
+check("tablero: scroll por columna", find_key(captured.tree, "col-open").props.height ~= nil)
+check("tablero: dropZone acepta card", zones()[1].props.accepts[1] == "card")
+check("tablero: la tarjeta arrastra", find_key(captured.tree, "drag-1").props.dragType == "card" and find_key(captured.tree, "drag-1").props.payload == "1")
+check("tablero: select de respaldo", find_key(captured.tree, "move-1") ~= nil)
+check("footer: conteo y estado gh", string.find(collect_texts(captured.tree), "footer.cards", 1, true) ~= nil and string.find(collect_texts(captured.tree), "footer.gh_ok", 1, true) ~= nil)
 
 screen.open(nil, "float")
-check("flotante: columnas de 1300", columns()[1].props.width == 636, columns()[1].props.width)
+check("flotante: columnas de 1300", zones()[1].props.width == 636, zones()[1].props.width)
+check("flotante: tabs con texto", find_text(captured.tree, "panel.board") ~= nil)
 screen.open(nil, nil)
-check("open sin modo conserva el flotante", columns()[1].props.width == 636, columns()[1].props.width)
+check("open sin modo conserva el flotante", zones()[1].props.width == 636, zones()[1].props.width)
 screen.open(nil, "compact")
-check("compacto vuelve a 880", columns()[1].props.width == 426, columns()[1].props.width)
+check("compacto vuelve a 880", zones()[1].props.width == 426, zones()[1].props.width)
+check("compacto: tabs sólo glifo", find_text(captured.tree, "panel.board") == nil)
 
-local function click(text: string): boolean
-	local node = find_text(captured.tree, text)
-	if node == nil or node.props.onClick == nil then
-		return false
-	end
-	node.props.onClick()
-	return true
-end
-
-check("overview: se abre", click("panel.overview") and string.find(collect_texts(captured.tree), "panel.contributions", 1, true) ~= nil)
+check("overview: se abre", clickKey("tab-overview") and string.find(collect_texts(captured.tree), "panel.contributions", 1, true) ~= nil)
 check("overview: heatmap sin datos avisa", string.find(collect_texts(captured.tree), "status.preparing_calendar", 1, true) ~= nil)
-check("notificaciones: se abre", click("panel.notifications") and string.find(collect_texts(captured.tree), "panel.mark_all_read", 1, true) ~= nil)
+check("notificaciones: se abre", clickKey("tab-notifications") and find_key(captured.tree, "mark-all") ~= nil)
 check("notificaciones: fila visible", string.find(collect_texts(captured.tree), "hola", 1, true) ~= nil)
-check("actividad: se abre", click("panel.activity") and string.find(collect_texts(captured.tree), "panel.pull_requests", 1, true) ~= nil)
-check("following: se abre", click("panel.feed") and string.find(collect_texts(captured.tree), "panel.feed_limited", 1, true) ~= nil)
-check("repositorios: se abre", click("panel.repositories") and string.find(collect_texts(captured.tree), "panel.repos_hint", 1, true) ~= nil)
-check("tablero: vuelve", click("panel.board") and find_key(captured.tree, "kanban-search") ~= nil)
+check("notificaciones: segmented ghost, no primary", find_key(captured.tree, "notif-filter-unread").props.variant == "ghost" and find_key(captured.tree, "notif-filter-unread").props.selected == true)
+check("actividad: se abre", clickKey("tab-activity") and string.find(collect_texts(captured.tree), "panel.pull_requests", 1, true) ~= nil)
+check("feed: se abre", clickKey("tab-following") and find_key(captured.tree, "feed-filter-all") ~= nil)
+check("repositorios: se abre", clickKey("tab-repositories") and string.find(collect_texts(captured.tree), "panel.repos_hint", 1, true) ~= nil)
+check("tablero: vuelve", clickKey("tab-board") and find_key(captured.tree, "kanban-search") ~= nil)
 
 local labelSelect = find_key(captured.tree, "kanban-label")
 check("filtros: select de label presente", labelSelect ~= nil)
@@ -93,14 +113,104 @@ values["b3l0w_kanban_board"] = {
 fire("b3l0w_kanban_board", values["b3l0w_kanban_board"])
 check("tablero: un label que ya no existe se resetea a 'all'", find_key(captured.tree, "kanban-label").props.selectedIndex == 0, find_key(captured.tree, "kanban-label").props.selectedIndex)
 
-check("traza: el panel loguea el conteo de datasets", #LOG > 0 and string.find(LOG[#LOG], "| notif=", 1, true) ~= nil, LOG[#LOG])
-check("núcleo sin render global", render == nil)
-check("núcleo sin onFrameTick global", onFrameTick == nil)
+-- ── F1: listas largas paginadas, sin empujar el pie ─────────────────
+local many = {}
+for index = 1, 30 do
+	many[index] = { id = tostring(index), title = "n" .. index, unread = true, reason = "mention" }
+end
+values["b3l0w_kanban_feed"].notifications = many
+fire("b3l0w_kanban_feed", values["b3l0w_kanban_feed"])
+clickKey("tab-notifications")
+check("F1: 30 notificaciones se paginan", find_key(captured.tree, "list-next") ~= nil and countKeys("notif-") < 30, countKeys("notif-"))
+clickKey("tab-board")
+local manyCards = {}
+for index = 1, 30 do
+	manyCards[index] = { id = 100 + index, number = index, title = "card " .. index }
+end
+values["b3l0w_kanban_board"] = {
+	columns = { { id = "open", name = "Open", state = "open", cards = manyCards } },
+	total = 30,
+}
+fire("b3l0w_kanban_board", values["b3l0w_kanban_board"])
+check("F1: la columna corta por alto y avisa", string.find(collect_texts(captured.tree), "board.more", 1, true) ~= nil and countKeys("card-") < 30, countKeys("card-"))
 
-local antes = renders.n
-screen.close()
+-- ── pantallas repos y create (F5) ───────────────────────────────────
+check("repos: el botón de repo abre el picker", clickKey("header-repo") and find_key(captured.tree, "repo-scroll") ~= nil)
+check("repos: búsqueda y fuentes", find_key(captured.tree, "repo-search") ~= nil and string.find(collect_texts(captured.tree), "panel.source_issues", 1, true) ~= nil)
+check("repos: estado vacío visible", string.find(collect_texts(captured.tree), "status.no_repo", 1, true) ~= nil)
+check("repos: volver al tablero", clickKey("tab-board") and find_key(captured.tree, "kanban-search") ~= nil)
+check("create: el toolbar abre el formulario", clickKey("kanban-create") and find_key(captured.tree, "create-title") ~= nil)
+check("create: submit deshabilitado sin título", find_key(captured.tree, "create-submit").props.enabled == false)
+find_key(captured.tree, "create-title").props.onChange("nuevo")
+check("create: submit habilitado con título", find_key(captured.tree, "create-submit").props.enabled == true)
+clickKey("create-submit")
+check("create: publica la acción", type(values["b3l0w_kanban_request"]) == "table" and values["b3l0w_kanban_request"].action == "create")
+clickKey("tab-board")
+
+-- ── teclado y paginación de columnas ────────────────────────────────
+screen.key("Right", true)
+check("teclado: Right cambia de tab", string.find(collect_texts(captured.tree), "panel.contributions", 1, true) ~= nil)
+screen.key("Left", true)
+check("teclado: Left vuelve al tablero", find_key(captured.tree, "kanban-search") ~= nil)
+
+local columns5 = {}
+for index = 1, 5 do
+	columns5[index] = { id = "c" .. index, name = "Col" .. index, state = "open", cards = {} }
+end
+values["b3l0w_kanban_board"] = { columns = columns5, total = 0 }
+fire("b3l0w_kanban_board", values["b3l0w_kanban_board"])
+check("paginación: entran 3 de 5", #zones() == 3, #zones())
+check("paginación: pager visible", find_key(captured.tree, "pager-next") ~= nil)
+clickKey("pager-next")
+check("paginación: página 2 muestra las últimas", zones()[1].props.key == "zone-c4" and #zones() == 2, zones()[1].props.key)
+screen.key("Prior", true)
+check("paginación: Prior vuelve a la página 1", zones()[1].props.key == "zone-c1", zones()[1].props.key)
+
+-- ── animaciones: una sola fuente (F2) ──────────────────────────────
+CONFIG.appearance_animations = false
+CONFIG.animations = true
+check("F2: appearance_animations manda", mod_prefs.animations() == false)
+CONFIG.appearance_animations = nil
+CONFIG.animations = false
+check("F2: cae al ajuste viejo animations", mod_prefs.animations() == false)
+CONFIG.appearance_animations = true
+CONFIG.animations = false
+check("F2: appearance_animations=true gana", mod_prefs.animations() == true)
+
+CONFIG.appearance_animations = false
+CONFIG.animations = false
+values["b3l0w_kanban_feed"].prs = {
+	{ number = 9, title = "pr", state = "open", scope = "created", url = "https://x" },
+}
+fire("b3l0w_kanban_feed", values["b3l0w_kanban_feed"])
+screen.open(nil, "compact")
+clickKey("tab-activity")
+clickKey("activity-tab-prs")
+local activityRow = nil
+walk(captured.tree, function(node)
+	if type(node.props.key) == "string" and string.sub(node.props.key, 1, 9) == "activity-" and string.sub(node.props.key, 1, 13) ~= "activity-tab-" and string.sub(node.props.key, 1, 16) ~= "activity-filter-" then
+		activityRow = node
+	end
+end)
+check("F2: con animations=false la fila no queda translúcida", activityRow ~= nil and activityRow.props.opacity == 1, activityRow ~= nil and activityRow.props.opacity or "sin fila")
+
+-- ── wrappers (F5) ───────────────────────────────────────────────────
+check("wrappers: onOpen", type(onOpen) == "function")
+check("wrappers: onClose", type(onClose) == "function")
+check("wrappers: onConfigChanged", type(onConfigChanged) == "function")
+check("wrappers: onFrameTick", type(onFrameTick) == "function")
+check("wrappers: onKey", type(onKey) == "function")
+onOpen(nil)
+check("wrappers: el flotante monta 4 columnas", #zones() == 4, #zones())
+onKey("Right", true)
+check("wrappers: onKey llega al núcleo", string.find(collect_texts(captured.tree), "panel.contributions", 1, true) ~= nil)
+local antesClose = renders.n
+onClose()
 fire("b3l0w_kanban_status", { repo = "x" })
-check("panel cerrado: los watchers no renderizan", renders.n == antes, renders.n - antes)
+check("wrappers: onClose frena los watchers", renders.n == antesClose, renders.n - antesClose)
+
+check("traza: el panel loguea el conteo de datasets", #LOG > 0 and string.find(LOG[#LOG], "| notif=", 1, true) ~= nil, LOG[#LOG])
+check("núcleo sin callbacks globales", mod_screen.onOpen == nil and mod_screen.onClose == nil and mod_screen.render == nil)
 
 print("")
 print(tostring(passed) .. " ok, " .. tostring(failed) .. " fallidos")
