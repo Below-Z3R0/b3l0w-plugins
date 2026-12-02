@@ -7,7 +7,7 @@ cd kanban && bash tests/run.sh
 ```
 
 El runner compila todos los `.luau` (sin `tests/`), regenera el fixture del panel
-y corre los cinco specs. Imprime el detalle de cada check y una línea final
+y corre los seis specs. Imprime el detalle de cada check y una línea final
 `TOTAL: <ok> ok, <fallidos> fallidos`; sale con 1 si alguno falla.
 
 El `luau` de esta máquina no resuelve `require`: el runner inlinea `lib/github.luau`
@@ -18,13 +18,14 @@ los specs no tienen `require` propio.
 
 | Spec | Módulo / superficie | Checks | Qué cubre |
 |---|---|---:|---|
-| `tests/service_board_spec.luau` | `lib/service/board.luau` | 30 | `issues_board` (open/closed, labels, assignees, orden por `updatedAt`), `project_board` (columnas por Status, `No status`, options, fallback de campo y `board_status_field`), `sort_cards`, `labelList`, `loginList` |
+| `tests/service_board_spec.luau` | `lib/service/board.luau` | 33 | `issues_board` (open/closed, labels, assignees, orden por `updatedAt`), `project_board` (columnas por Status, `No status`, options, fallback de campo, `board_status_field` y ubicación de la tarjeta con campo custom), `sort_cards`, `labelList`, `loginList` |
 | `tests/service_meta_spec.luau` | `lib/service/meta.luau` | 13 | `pick_default_repo` (más abiertas, habilitadas sin abiertas, sin issues, lista vacía) y `classify_issue_error` (disabled/invalid/error) |
-| `tests/service_feeds_spec.luau` | `lib/service/feeds.luau` | 11 | `merge_search` deduplica por kind+repo+número, conserva `scope` y el kind separa PRs de issues |
-| `tests/service_requests_spec.luau` | `state` + `actions` + `requests` | 15 | nonce repetido no re-despacha, `set_repo` publica tablero vacío y guarda `view.json`, `view` publica `screen`, acción desconocida avisa sin romper, `open_url` respeta `open_links` y el allowlist `http(s)` |
-| `tests/panel_spec.luau` | `panel.luau` | 18 | plomería del panel contra el fuente real: filtros de actividad por `scope`, filtros de tarjetas, buscador, label fantasma tras cambiar de repo y traza |
+| `tests/service_feeds_spec.luau` | `lib/service/feeds.luau` | 22 | `merge_search` deduplica por kind+repo+número, acumula `scopes` y el kind separa PRs de issues; dos `refreshAll` descartan la respuesta vieja y notificaciones marca el intento al empezar |
+| `tests/service_requests_spec.luau` | `state` + `actions` + `requests` | 20 | nonce repetido no re-despacha, `set_repo` publica tablero vacío y guarda `view.json`, `view` publica `screen`, acción desconocida avisa sin romper, `open_url` respeta `open_links` y el allowlist `http(s)`; `restore` sólo publica el cache que coincide con el view |
+| `tests/cli_spec.luau` | `lib/cli.luau` | 11 | `pump` avisa al descartar tras `MAX_ATTEMPTS` y `launch` avisa cuando la cola está llena |
+| `tests/panel_spec.luau` | `panel.luau` | 21 | plomería del panel contra el fuente real: filtros de actividad por `scope`/`scopes`, filtros de tarjetas, buscador, label fantasma tras cambiar de repo y traza |
 
-**Total: 87 checks** (30 + 13 + 11 + 15 + 18). Estado esperado: `87 ok, 0 fallidos`.
+**Total: 120 checks** (33 + 13 + 22 + 20 + 11 + 21). Estado esperado: `120 ok, 0 fallidos`.
 
 ## Fixture del panel
 
