@@ -5,6 +5,7 @@
 #   ./tests/run.sh pure            # design, panel_size, store + chequeos estáticos
 #   ./tests/run.sh service         # probe, actions, dispatch, bordes y regresiones
 #   ./tests/run.sh service <spec>  # además corre un spec suelto (reproducción)
+#   ./tests/run.sh screen          # render: state + screen + vistas + wrappers
 #
 # `luau` no resuelve los `require` relativos desde un archivo temporal, así que
 # el runner INLINEA los módulos (en orden de dependencia) en un archivo único y
@@ -21,7 +22,7 @@ suelto="${2:-}"
 
 case "$caso" in
 all)
-	specs="design_spec panel_size_spec store_spec service_spec service_edge_spec service_regression_spec"
+	specs="design_spec panel_size_spec store_spec service_spec service_edge_spec service_regression_spec screen_spec"
 	con_ajustes=1
 	;;
 pure)
@@ -32,8 +33,12 @@ service)
 	specs="service_spec service_edge_spec service_regression_spec"
 	con_ajustes=0
 	;;
+screen)
+	specs="screen_spec"
+	con_ajustes=1
+	;;
 *)
-	echo "caso desconocido: $caso (all|pure|service)"
+	echo "caso desconocido: $caso (all|pure|service|screen)"
 	exit 2
 	;;
 esac
@@ -76,6 +81,18 @@ MODULES = [
     "service.luau",
 ]
 
+# El bundle de la pantalla suma lo que el resto de los specs no toca: state,
+# screen, las dos vistas y los wrappers de entry.
+if spec == "screen_spec":
+    MODULES = MODULES + [
+        "lib/state.luau",
+        "lib/screen.luau",
+        "lib/views/tailscale.luau",
+        "lib/views/sunshine.luau",
+        "panel.luau",
+        "float.luau",
+    ]
+
 # El service es un entry, no un módulo: no devuelve nada y su cuerpo tiene
 # ciclo de vida. Se inlinea como fábrica para que cada llamada arme una
 # instancia nueva (estado, cola y busy propios).
@@ -83,6 +100,16 @@ FACTORY = {
     "service.luau": (
         "net_service",
         ["update", "onEnable", "onConfigChanged", "onIpc", "onSuspend", "onResume"],
+    ),
+    # Los wrappers de entry publican globales en el host: acá son la fábrica
+    # de cada entry para que el spec llame `onOpen` sin pisarse entre sí.
+    "panel.luau": (
+        "net_panel",
+        ["onOpen", "onClose", "onKey", "onFrameTick", "onConfigChanged"],
+    ),
+    "float.luau": (
+        "net_float",
+        ["onOpen", "onClose", "onKey", "onFrameTick", "onConfigChanged"],
     ),
 }
 
@@ -101,6 +128,10 @@ PUBLIC = {
     "lib/service/probe.luau": "probe",
     "lib/service/actions.luau": "actions",
     "lib/service/handle.luau": "dispatch",
+    "lib/state.luau": "state",
+    "lib/screen.luau": "screen",
+    "lib/views/tailscale.luau": "tailscale_view",
+    "lib/views/sunshine.luau": "sunshine_view",
 }
 
 # Global y sin anclar a `^local`: el require puede estar en cualquier punto
