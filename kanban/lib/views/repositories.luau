@@ -22,7 +22,7 @@ function M.build(C: any): any
 				local repo = repos[index + offset]
 				if repo ~= nil then
 					local key = "repo-card-" .. tostring(repo.nameWithOwner or index + offset)
-					local border, borderWidth = tokens.cardBorder(S.hovered == key, false)
+					local border = tokens.cardBorder(S.hovered == key, false)
 					chunk[#chunk + 1] = ui.column({
 						align = "stretch",
 						key = key,
@@ -32,7 +32,7 @@ function M.build(C: any): any
 						radius = tokens.radiusFor(),
 						fill = tokens.hoverFill(S.hovered == key, false),
 						border = border,
-						borderWidth = borderWidth,
+						borderWidth = 1,
 						onClick = function()
 							send({ action = "open", url = "https://github.com/" .. tostring(repo.nameWithOwner or "") })
 						end,

@@ -42,7 +42,7 @@ function M.build(C: any): any
 			end
 		end
 		children[#children + 1] = ui.label({ text = format.display_time(tostring(item.updatedAt or item.createdAt or ""), tokens.timeFormat()), fontSize = tokens.fontScale(tokens.font.tiny), color = "on_surface_variant" })
-		local border, borderWidth = tokens.cardBorder(S.hovered == key, false)
+		local border = tokens.cardBorder(S.hovered == key, false)
 		return ui.row({
 			key = key,
 			gap = tokens.space.lg,
@@ -50,7 +50,7 @@ function M.build(C: any): any
 			radius = tokens.radiusFor(),
 			fill = tokens.hoverFill(S.hovered == key, false),
 			border = border,
-			borderWidth = borderWidth,
+			borderWidth = 1,
 			opacity = alpha,
 			align = "center",
 			onClick = function()

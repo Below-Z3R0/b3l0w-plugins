@@ -18,7 +18,7 @@ function M.build(C: any): any
 	local T, S, render, send = C.tr, C.S, C.render, C.send
 
 	local function rowShell(key: string, children: { any }, alpha: number?, onClick: any): any
-		local border, borderWidth = tokens.cardBorder(S.hovered == key, false)
+		local border = tokens.cardBorder(S.hovered == key, false)
 		return ui.row({
 			key = key,
 			gap = tokens.space.lg,
@@ -26,7 +26,7 @@ function M.build(C: any): any
 			radius = tokens.radiusFor(),
 			fill = tokens.hoverFill(S.hovered == key, false),
 			border = border,
-			borderWidth = borderWidth,
+			borderWidth = 1,
 			opacity = alpha,
 			align = "center",
 			onClick = onClick,
