@@ -127,9 +127,23 @@ function M.project_board(fields: any, items: any, opts: any): any
 	for _, item in ipairs(gh.list(items, "items")) do
 		if type(item) == "table" then
 			local content = type(item.content) == "table" and item.content or {}
-			local name = tostring(item.status or item.Status or content.status or "")
+			-- gh serializa cada fieldValue con camelCase(nombre del campo): `Estado` → `estado`.
+			local name = ""
+			if status_field ~= nil then
+				local label = tostring(status_field.name or "")
+				local clave = if label ~= "" then label:sub(1, 1):lower() .. label:sub(2) else ""
+				local value = if clave ~= "" then item[clave] else nil
+				if type(value) == "string" and value ~= "" then
+					name = value
+				end
+			end
 			if name == "" then
-				name = tostring(item["status"] or "")
+				for _, value in ipairs({ item.status, item.Status, content.status, content.state }) do
+					if type(value) == "string" and value ~= "" then
+						name = value
+						break
+					end
+				end
 			end
 			if name == "" then
 				name = "No status"
