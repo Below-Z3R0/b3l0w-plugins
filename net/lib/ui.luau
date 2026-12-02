@@ -103,14 +103,21 @@ function M.chip(text: string, color: string?): any
 end
 
 -- Una tarjeta: superficie translúcida derivada del rol, nunca un bloque sólido.
+-- Acepta `padding` (los cuatro lados) sin `paddingH/V`, y `height`/`key`/`opacity`
+-- porque las cards de esta pantalla llevan alto presupuestado y clave de scroll.
 function M.card(children: { any }, opts: any?): any
 	local p = type(opts) == "table" and opts or {}
+	local flat = p.padding ~= nil
 	return ui.column({
+		key = p.key,
 		gap = p.gap or tokens.layout.cardGap,
-		paddingH = p.paddingH or tokens.layout.cardPaddingH,
-		paddingV = p.paddingV or tokens.layout.cardPaddingV,
+		padding = p.padding,
+		paddingH = p.paddingH or (if flat then nil else tokens.layout.cardPaddingH),
+		paddingV = p.paddingV or (if flat then nil else tokens.layout.cardPaddingV),
 		align = "stretch",
 		width = p.width,
+		height = p.height,
+		opacity = p.opacity,
 		fill = p.fill or theme.alpha("surface_container", 0.5),
 		radius = p.radius or tokens.radius.lg,
 		border = p.border,
