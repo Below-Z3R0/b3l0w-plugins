@@ -88,7 +88,10 @@ function onEnable(): ()
 end
 
 function onConfigChanged(): ()
-	S.view.owner = if state.cfgString("board_project_owner", "") ~= "" then state.cfgString("board_project_owner", "") else S.view.owner
+	-- El view guardado pisa al setting: el owner de Ajustes sólo rige si no hay uno guardado.
+	if S.view.owner == "" then
+		S.view.owner = state.cfgString("board_project_owner", "")
+	end
 	host.log("[b3l0w-kanban] settings recargados")
 	state.publishStatus()
 end
