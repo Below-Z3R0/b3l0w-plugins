@@ -52,6 +52,7 @@ function M.build(C: any): any
 				selected = S.feedFilter == id,
 				onClick = function()
 					S.feedFilter = id
+					S.page = 1
 					S.followLimit = 0
 					render()
 				end,
@@ -62,11 +63,7 @@ function M.build(C: any): any
 		local ignoredRepos = tokens.cfg("following_ignored_repositories", {})
 		local hideBots = tokens.bool("following_hide_bots", false)
 		local includePre = tokens.bool("following_include_prereleases", true)
-		local rows = {}
-		local maxHeight = tokens.int("following_card_max_height", 260, tokens.follow.MAX_H_MIN, tokens.follow.MAX_H_MAX)
-		local rowHeight = tokens.pad() * 2 + tokens.font.label + tokens.font.small + tokens.int("following_event_spacing", 5, 2, 12)
-		local capacity = math.max(tokens.follow.ROW_MIN, math.floor(maxHeight / math.max(1, rowHeight)))
-		local limit = math.max(capacity, S.followLimit)
+		local allRows = {}
 		local textW = math.max(200, inner - tokens.pad() * 2 - tokens.width.actor - tokens.space.lg * 2 - tokens.width.time)
 		for index, item in ipairs(selectors.list(data.events)) do
 			local kind = EVENT_KIND[tostring(item.type or "")] or "other"
@@ -80,10 +77,10 @@ function M.build(C: any): any
 			if selectors.ignored(ignoredUsers, tostring(item.actor or "")) or selectors.ignored(ignoredRepos, tostring(item.repo or "")) then
 				keep = false
 			end
-			if keep and #rows < limit then
+			if keep then
 				local key = "event-" .. tostring(item.id or index)
 				local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
-				rows[#rows + 1] = rowShell(key, {
+				allRows[#allRows + 1] = rowShell(key, {
 					ui.column({ align = "stretch", width = tokens.width.actor, gap = 1 }, {
 						ui.label({ text = tostring(item.actor or ""), fontSize = tokens.font.body, fontWeight = "semibold", maxLines = 1 }),
 						ui.label({ text = tostring(item.type or ""), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1 }),
@@ -105,9 +102,9 @@ function M.build(C: any): any
 			end
 		end
 		for _, release in ipairs(selectors.list(data.releases)) do
-			if S.feedFilter ~= "users" and (includePre or not release.prerelease) and #rows < limit + 4 then
+			if S.feedFilter ~= "users" and (includePre or not release.prerelease) then
 				local key = "release-" .. tostring(release.url or release.name)
-				rows[#rows + 1] = rowShell(key, {
+				allRows[#allRows + 1] = rowShell(key, {
 					ui.glyph({ name = "tag", size = tokens.icon.sm, color = tokens.iconColor(false) }),
 					ui.column({ align = "stretch", width = textW, gap = 1 }, {
 						ui.label({ text = tostring(release.repo or ""), fontSize = tokens.font.body, fontWeight = "semibold", maxLines = 1 }),
@@ -121,6 +118,15 @@ function M.build(C: any): any
 				end)
 			end
 		end
+		local rowH = tokens.pad() * 2 + tokens.font.body * 2 + tokens.space.md
+		local perPage = math.max(1, math.floor((C.bodyH() - 32 - tokens.space.md - 34) / rowH))
+		local from, to, pages, page = C.ui.pageBounds(#allRows, perPage, S)
+		local rows = {}
+		for index = from, to do
+			if allRows[index] ~= nil then
+				rows[#rows + 1] = allRows[index]
+			end
+		end
 		local children = { ui.row({ height = 32, gap = tokens.space.sm, align = "center" }, strip) }
 		local feedError = C.ui.errorBanner(data.followingError)
 		local errorH = 0
@@ -128,21 +134,13 @@ function M.build(C: any): any
 			children[#children + 1] = feedError
 			errorH = 28 + tokens.space.md
 		end
-		local moreH = 0
-		if #rows >= limit then
-			children[#children + 1] = ui.button({
-				key = "feed-more",
-				text = T("panel.show_more"),
-				controlSize = tokens.control.sm,
-				variant = "ghost",
-				onClick = function()
-					S.followLimit = limit + 5
-					render()
-				end,
-			})
-			moreH = 32 + tokens.space.md
+		local pager = C.ui.pager(from, to, #allRows, pages, page, S, render)
+		local pagerH = 0
+		if pager ~= nil then
+			children[#children + 1] = pager
+			pagerH = 26 + tokens.space.md
 		end
-		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, C.bodyH() - 32 - tokens.space.md - errorH - moreH)
+		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, C.bodyH() - 32 - tokens.space.md - errorH - pagerH)
 		children[#children + 1] = C.ui.scrollList(rows, inner, scrollH)
 		return ui.column({ align = "stretch", height = C.bodyH(), gap = tokens.space.md }, children)
 	end

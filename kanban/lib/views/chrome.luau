@@ -86,6 +86,7 @@ function M.build(C: any): any
 				tooltip = T("panel.pick_repo"),
 				onClick = function()
 					S.screen = "repos"
+					S.page = 1
 					render()
 				end,
 			}),

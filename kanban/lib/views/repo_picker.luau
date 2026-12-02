@@ -92,19 +92,19 @@ function M.build(C: any): any
 			end
 		end
 		local projects = selectors.list(data.projects)
-		local rows = {}
+		local allRows = {}
 		if #projects > 0 then
-			rows[#rows + 1] = ui.label({ text = T("panel.projects"), fontSize = tokens.font.small, fontWeight = "semibold", color = "on_surface_variant" })
+			allRows[#allRows + 1] = ui.label({ text = T("panel.projects"), fontSize = tokens.font.small, fontWeight = "semibold", color = "on_surface_variant" })
 			for index, project in ipairs(projects) do
-				rows[#rows + 1] = projectRow(project, index, inner, textW)
+				allRows[#allRows + 1] = projectRow(project, index, inner, textW)
 			end
 		end
-		rows[#rows + 1] = ui.label({ text = T("panel.repos"), fontSize = tokens.font.small, fontWeight = "semibold", color = "on_surface_variant" })
+		allRows[#allRows + 1] = ui.label({ text = T("panel.repos"), fontSize = tokens.font.small, fontWeight = "semibold", color = "on_surface_variant" })
 		if #repos == 0 then
-			rows[#rows + 1] = ui.label({ text = T("status.no_repo"), fontSize = tokens.font.small, color = "on_surface_variant" })
+			allRows[#allRows + 1] = ui.label({ text = T("status.no_repo"), fontSize = tokens.font.small, color = "on_surface_variant" })
 		end
 		for index, repo in ipairs(repos) do
-			rows[#rows + 1] = repoRow(repo, index, inner, textW)
+			allRows[#allRows + 1] = repoRow(repo, index, inner, textW)
 		end
 		local children = {
 			ui.row({ height = 32, gap = tokens.space.lg, align = "center" }, {
@@ -186,7 +186,22 @@ function M.build(C: any): any
 			children[#children + 1] = reposError
 			errorH = errorH + 28 + tokens.space.md
 		end
-		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, C.bodyH() - 32 - 32 - 30 - tokens.space.md * 3 - errorH)
+		local baseH = C.bodyH() - 32 - 32 - 30 - tokens.space.md * 3 - errorH
+		local perPage = math.max(1, math.floor((baseH - 34) / 52))
+		local from, to, pages, page = C.ui.pageBounds(#allRows, perPage, S)
+		local rows = {}
+		for index = from, to do
+			if allRows[index] ~= nil then
+				rows[#rows + 1] = allRows[index]
+			end
+		end
+		local pager = C.ui.pager(from, to, #allRows, pages, page, S, render)
+		local pagerH = 0
+		if pager ~= nil then
+			children[#children + 1] = pager
+			pagerH = 26 + tokens.space.md
+		end
+		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, baseH - pagerH)
 		children[#children + 1] = ui.scroll({
 			width = inner,
 			key = "repo-scroll",
