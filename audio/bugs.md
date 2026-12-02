@@ -61,3 +61,16 @@ Revisor en contexto cero; commit `7a2eb37`. Leyó el encargo, los 9 módulos, lo
 viejo; corrió `luau-compile`, los tres runners y mutaciones en `~/.hermes/profiles/coding/cache/scratch/mut`.
 Hallazgos F1-01..F1-04. Se cortó por 429 antes de escribir este archivo; la evidencia se recuperó de
 su transcript y se reproduce en el encargo `f1-fix-tests.md`.
+
+## F3 — Front modular (2026-12-02)
+
+MiniMax cortó por cuota (HTTP 429) a las 110 llamadas, con el front ya escrito y sin el runner del
+panel; el padre terminó el arnés. Runners al cierre: panel **88/0**, domain **90/0**, pure **131/0**.
+
+| ID | Sev | Hallazgo | Evidencia | Estado |
+|---|---|---|---|---|
+| F3-01 | ALTO | El slider de canal usaba el porcentaje crudo (0..150) contra un slider 0..1.5 y mandaba el payload sin escalar: el control quedaba saturado y el service recibía un valor fuera de rango | `lib/views/device.luau` `channelRow`; el spec prueba `set_channel_volume` con 50 | CERRADO: valor `/100`, formato `*100`, payload en porcentaje |
+| F3-02 | ALTO | `device.profileBar` existía pero ninguna vista lo insertaba: los tres perfiles (música/telefonía/Hi-Res) no se veían | `lib/views/outputs.luau`; el spec busca `profile-hires` | CERRADO: la barra vive en Salidas, donde están los sinks |
+| F3-03 | MEDIO | El runner nuevo transformaba `panel.` también dentro de las claves de traducción (`"panel.filters"` → `"STUB.panel.filters"`) y el spec interpolaba `80%` como patrón de `gsub` | `tests/run.sh` transform; `tests/panel_spec.luau` | CERRADO: sólo se reescriben las llamadas `panel.render/close/setNeedsFrameTick`; el reemplazo del spec va por función |
+| F3-04 | BAJO | `lib/screen.luau` 421 líneas y `lib/views/device.luau` 520, sobre los topes blandos 350/250 | `wc -l` | ACEPTADO: la pantalla es cohesiva y la card comparte controles; revisar en F4 |
+| F3-05 | ALTO | El panel nuevo todavía no se probó en el host: el CLI no reproduce `require` con `.luau` ni la API 56 | — | PENDIENTE F4 (materialización + captura en `wayland-0`) |

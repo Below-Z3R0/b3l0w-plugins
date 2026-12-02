@@ -10,8 +10,8 @@
 #      del script que lo llama: dentro de `lib/*.luau`, `noctalia` sería nil.
 #      Por eso las copias de `lib/` usan `STUB.` (el módulo `.panel-mod/stub`)
 #      en lugar de `noctalia.`.
-#   3. El panel es un módulo (lo requieren los entries finos) pero el test lo
-#      carga como SCRIPT: `return M` se convierte en `PANEL_APP = M`.
+#   3. El panel es un módulo (`lib/screen.luau`); el runner lo carga con
+#      `require` sobre el árbol copiado e inyecta `STUB.ui` y `STUB.panel`.
 #
 # El fuente del plugin NO se toca: todo esto vive en copias que el runner
 # genera y borra al terminar.
@@ -308,68 +308,108 @@ PREAMBLE
 	exit 0
 fi
 
-temporal="$raiz/.panel-spec.luau"
+# ── panel ────────────────────────────────────────────────────────────────────
+# El panel es un MÓDULO (`lib/screen.luau`). El CLI de Luau no resuelve
+# `require("./x.luau")` ni deja que un módulo vea las globales del host: el
+# runner copia el árbol `lib/`, quita la extensión de los require y reemplaza
+# `noctalia`/`ui`/`panel` por un stub del host.
+
+raiz="$(cd "$(dirname "$0")/.." && pwd)"
 modulos="$raiz/.panel-mod"
-entrada="$raiz/.panel-entry.luau"
-trap 'rm -rf "$temporal" "$modulos" "$entrada"' EXIT
+trap 'rm -rf "$modulos"' EXIT
+rm -rf "$modulos"
+mkdir -p "$modulos/lib/views"
+cp "$raiz"/lib/*.luau "$modulos/lib/"
+cp "$raiz"/lib/views/*.luau "$modulos/lib/views/"
 
-# Las copias de `lib/` con STUB en lugar de noctalia.
-mkdir -p "$modulos"
-for f in "$raiz"/lib/*.luau; do
-	base="$(basename "$f" .luau)"
-	sed -e 's|noctalia\.|STUB.|g' "$f" > "$modulos/$base.luau"
-done
-
-# El estado del fixture, en su propio módulo: el stub no puede ver la global
-# TEST del script (los módulos requireados viven en su propio ámbito).
 cat > "$modulos/fixture.luau" <<'FIXTURE'
 --!nocheck
+-- Fixture del panel: dos salidas cableadas, una bluetooth con códecs, una
+-- entrada, un stream, módulos de filtro y una lista bluetooth.
 return {
 	state = {
 		phase = "ready",
 		allMuted = false,
 		defaultSinkName = "alsa_output.pci-0000_00_1f.3.analog-stereo",
 		defaultSourceName = nil,
-		streamCount = 0,
+		streamCount = 1,
 		pinned = nil,
 		err = nil,
 		feedback = nil,
 		feedbackError = false,
+		at = 0,
 		sinks = {
 			{
-				id = 55,
-				index = 55,
+				id = 55, index = 55,
 				name = "alsa_output.pci-0000_00_1f.3.analog-stereo",
 				description = "Built-in Audio Analog Stereo",
-				kind = "sink",
-				active = true,
-				muted = false,
-				volume = 90,
+				kind = "sink", active = true, muted = false, volume = 90,
 				bluetooth = false,
 				cardName = "alsa_card.pci-0000_00_1f.3",
-				-- El sample rate REAL que publica el backend (no el pedido) y
-				-- la latencia real del dispositivo. Sin estos campos el panel
-				-- no dibuja la línea "{rate} Hz" y el check que la verifica
-				-- falla: el dato tiene que estar en el fixture.
+				cardDescription = "Built-in Audio",
+				formFactor = "speaker",
+				activePort = "analog-output-speaker",
 				rate = 48000,
 				latency = { actual = 120, requested = 120 },
+				balance = 0,
+				channels = {
+					{ name = "front-left", percent = 90 },
+					{ name = "front-right", percent = 90 },
+				},
 				profiles = {
 					{ name = "Analog Stereo Output", description = "Analog Stereo Output", active = true, available = true },
 					{ name = "pro-output-2", description = "Pro Output 2", active = false, available = true },
 				},
 				codecs = {},
 			},
+			{
+				id = 57, index = 57,
+				name = "alsa_output.pci-0000_00_1f.3.hdmi-stereo",
+				description = "HDMI Audio",
+				kind = "sink", active = false, muted = false, volume = 50,
+				bluetooth = false,
+				cardName = "alsa_card.pci-0000_00_1f.3",
+				cardDescription = "Built-in Audio",
+				rate = 48000,
+				latency = { actual = 120, requested = 120 },
+				balance = 0,
+				channels = {},
+				profiles = {
+					{ name = "HDMI", description = "HDMI", active = true, available = true },
+				},
+				codecs = {},
+			},
+			{
+				id = 60, index = 60,
+				name = "bluez_output.27_CB_CF_69_29_1E.1",
+				description = "HP H23C Earbuds",
+				kind = "sink", active = false, muted = false, volume = 70,
+				bluetooth = true,
+				address = "27:CB:CF:69:29:1E",
+				cardName = "bluez_card.27_CB_CF_69_29_1E",
+				cardDescription = "HP H23C Earbuds",
+				rate = 48000,
+				latency = { actual = 100, requested = 100 },
+				codec = "sbc",
+				battery = 80,
+				balance = 0,
+				channels = {},
+				profiles = {
+					{ name = "a2dp-sink-sbc", description = "SBC", active = true, available = true },
+					{ name = "a2dp-sink-aac", description = "AAC", active = false, available = true },
+				},
+				codecs = {
+					{ name = "a2dp-sink-sbc", codec = "sbc", active = true, available = true },
+					{ name = "a2dp-sink-aac", codec = "aac", active = false, available = true },
+				},
+			},
 		},
 		sources = {
 			{
-				id = 56,
-				index = 56,
+				id = 56, index = 56,
 				name = "alsa_input.pci-0000_00_1f.3.analog-stereo",
 				description = "Built-in Audio Analog Stereo",
-				kind = "source",
-				active = true,
-				muted = false,
-				volume = 100,
+				kind = "source", active = true, muted = false, volume = 100,
 				bluetooth = false,
 				cardName = "",
 				profiles = {},
@@ -379,7 +419,7 @@ return {
 		streams = {
 			{ id = 10592, sink = 55, app = "Firefox", media = "", volume = 80, muted = false },
 		},
-		btConnected = false,
+		btConnected = true,
 		btList = {
 			{ mac = "31:92:D9:51:AF:84", name = "Cubitt Headphones", connected = true, paired = true, trusted = true, icon = "audio-headset", battery = 80 },
 			{ mac = "27:CB:CF:69:29:1E", name = "HP H23C Earbuds", connected = false, paired = true, trusted = true, icon = "audio-headset" },
@@ -397,12 +437,28 @@ return {
 		rateRequested = 48000,
 	},
 	requests = {},
-	density = "cozy",
+	config = {
+		density = "cozy",
+		show_advanced = false,
+		show_battery = true,
+		animations = false,
+		panel_mode = "compact",
+		show_label = false,
+		show_percentage = true,
+		refresh_seconds = 5,
+		volume_step = 5,
+		notify_on_switch = true,
+		default_profile = "music",
+	},
+	settings = { ["shell.show_close_buttons"] = true },
+	tree = nil,
+	handler = nil,
+	closed = false,
+	now = 0,
+	frameTicks = nil,
 }
 FIXTURE
 
-# El stub traduce de verdad: se genera una tabla Luau con translations/en.json
-# para que el spec vea el texto final ("48000 Hz") y no la clave.
 python3 - "$raiz/translations/en.json" "$modulos/tr.luau" <<'TRGEN'
 import json, sys
 
@@ -425,132 +481,146 @@ with open(sys.argv[2], "w", encoding="utf-8") as fh:
     fh.write("}\n")
 TRGEN
 
-cat >"$modulos/stub.luau" <<'STUB'
+cat > "$modulos/lib/stub.luau" <<'STUB'
 --!nocheck
--- El host de Noctalia como módulo.
---
--- Dos trampas del sandbox de Luau CLI, que el host no tiene:
---   1. Un módulo `require`d no ve las globales del script que lo llama: por
---      eso las copias de `lib/` usan `STUB.` en lugar de `noctalia.`.
---   2. `require` precarga el módulo (Luau lo analiza antes de ejecutar el
---      script), así que al construirse el global TEST todavía no existe: el
---      estado se lee en CADA llamada, no al construir.
-local FIXTURE = require("./fixture")
-local TR = require("./tr")
+-- El host de Noctalia como módulo. Los módulos no ven las globales del
+-- script en el sandbox de Luau, así que el runner reemplaza `ui`/`panel`/
+-- `noctalia` por este stub.
+local FIXTURE = require("../fixture")
+local TR = require("../tr")
 
-local M = {
-	state = {
-		get = function(key)
-			if key == "b3l0w_audio_state" then
-				return FIXTURE.state
-			end
-			return nil
-		end,
-		watch = function() end,
-		set = function(key, value)
-			if key == "b3l0w_audio_request" then
-				table.insert(FIXTURE.requests, value)
-			end
-		end,
-	},
-	getConfig = function(key)
-		if key == "density" then
-			return FIXTURE.density or "cozy"
+local function node(name, props, children)
+	local out = { __name = name, props = type(props) == "table" and props or {}, children = {} }
+	if type(children) == "table" then
+		for _, child in ipairs(children) do
+			table.insert(out.children, child)
 		end
-		if key == "show_battery" then
-			return true
+	end
+	return out
+end
+
+local function mk(name)
+	return function(props, children)
+		if props ~= nil and type(props) ~= "table" then
+			error("ui." .. name .. ": props no-table")
 		end
-		if key == "animations" then
-			return false
-		end
-		if key == "panel_mode" then
-			return "compact"
+		return node(name, props, children)
+	end
+end
+
+local ui = setmetatable({}, { __index = function(_, name) return mk(name) end })
+
+local panel = {
+	render = function(tree)
+		FIXTURE.tree = tree
+	end,
+	close = function()
+		FIXTURE.closed = true
+	end,
+	setNeedsFrameTick = function(value)
+		FIXTURE.frameTicks = value
+	end,
+}
+
+local M = {}
+M.ui = ui
+M.panel = panel
+
+M.state = {
+	get = function(key)
+		if key == "b3l0w_audio_state" then
+			return FIXTURE.state
 		end
 		return nil
 	end,
-	tr = function(key, subst)
-		-- El host traduce de verdad (translations/en.json) e interpola los
-		-- {placeholders}: el spec depende de eso para ver el texto final
-		-- (por ejemplo "48000 Hz") y no la clave.
-		local text = TR[tostring(key)]
-		if text == nil then
-			text = tostring(key)
-		end
-		if type(subst) == "table" then
-			for name, value in pairs(subst) do
-				-- El PATRÓN lleva el `%` como escape: en los patterns de
-				-- Lua `%` saca el carácter siguiente de la clase de
-				-- caracteres, así que `"%{rate}"` busca la llave literal
-				-- `{rate}`. Sin el `%` (`"{rate}"`) el `{` abre una clase
-				-- inválida y el gsub revienta con "invalid use of '%' in
-				-- replacement string".
-				--
-				-- El REEMPLAZO va como función: si fuera una cadena, un
-				-- `%` del valor se interpretaría como una referencia ("%1"
-				-- es el grupo 1).
-				text = string.gsub(text, "%{" .. tostring(name) .. "}", function()
-					return tostring(value)
-				end)
-			end
-		end
-		return text
+	watch = function(key, handler)
+		FIXTURE.watchKey = key
+		FIXTURE.handler = handler
 	end,
-	log = function() end,
-	notifyError = function() end,
-	openSettings = function() end,
-	runAsync = function() end,
-	runStream = function() end,
-	outputs = function()
-		return { { name = "eDP-1" }, { name = "HDMI-A-1" } }
-	end,
-	focusedOutputName = function()
-		return "eDP-1"
+	set = function(key, value)
+		if key == "b3l0w_audio_request" then
+			table.insert(FIXTURE.requests, value)
+		end
 	end,
 }
+
+M.getConfig = function(key)
+	return FIXTURE.config[key]
+end
+
+M.getSetting = function(key)
+	return FIXTURE.settings[key]
+end
+
+M.getColor = function(_role)
+	return nil
+end
+
+M.isDarkMode = function()
+	return false
+end
+
+M.nowMs = function()
+	FIXTURE.now = (FIXTURE.now or 0) + 1
+	return FIXTURE.now
+end
+
+M.tr = function(key, subst)
+	local text = TR[tostring(key)]
+	if text == nil then
+		text = tostring(key)
+	end
+	if type(subst) == "table" then
+		for name, value in pairs(subst) do
+			text = string.gsub(text, "%{" .. tostring(name) .. "}", function()
+				return tostring(value)
+			end)
+		end
+	end
+	return text
+end
+
+M.log = function() end
+M.notifyError = function() end
+M.openSettings = function() end
+M.setUpdateInterval = function() end
+M.runAsync = function() end
+M.runStream = function() end
+M.outputs = function()
+	return { { name = "eDP-1" } }
+end
+M.focusedOutputName = function()
+	return "eDP-1"
+end
+
 return M
 STUB
 
-# Cada módulo de la copia requiere el stub.
-for f in "$modulos"/*.luau; do
-	case "$(basename "$f")" in
-		stub.luau | fixture.luau | tr.luau) ;;
-		*) sed -i '1i local STUB = require("./stub")' "$f" ;;
-	esac
-done
+python3 - "$modulos" <<'PY'
+import pathlib, re, sys
 
-# El panel como script: `return M` -> `PANEL_APP = M`, y sus require apuntan
-# a las copias sin extensión.
-sed -e 's|noctalia\.|STUB.|g' \
-	-e 's|require("\./lib/\([a-z_]*\)\.luau")|require("./.panel-mod/\1")|g' \
-	-e 's|^return M$|PANEL_APP = M|' \
-	"$raiz/panel.luau" > "$entrada"
-sed -i '1i local STUB = require("./.panel-mod/stub")' "$entrada"
-# Sonda temporal: dónde se pierde la lista.
+root = pathlib.Path(sys.argv[1])
+for path in sorted((root / "lib").rglob("*.luau")):
+    if path.name == "stub.luau":
+        continue
+    src = path.read_text(encoding="utf-8")
+    src = re.sub(r'\.luau"\)', '")', src)
+    src = src.replace("noctalia.", "STUB.")
+    src = re.sub(r'(?<![\w.])ui\.', 'STUB.ui.', src)
+    src = src.replace("panel.render(", "STUB.panel.render(")
+    src = src.replace("panel.close()", "STUB.panel.close()")
+    src = src.replace("panel.setNeedsFrameTick(", "STUB.panel.setNeedsFrameTick(")
+    rel = "../stub" if path.parent.name == "views" else "./stub"
+    path.write_text(f'local STUB = require("{rel}")\n' + src, encoding="utf-8")
+PY
 
-{
-	cat "$raiz/tests/host_stub.luau"
-	echo 'TEST.sources = {'
-	echo '	["panel.luau"] = [==['
-	cat "$raiz/panel.luau"
-	echo ']==],'
-	echo '	["service.luau"] = [==['
-	cat "$raiz/service.luau"
-	echo ']==],'
-	echo '}'
-	cat "$entrada"
-	# El spec (script) no alcanza el ámbito del módulo `.panel-mod/fixture`,
-	# así que las requests que el panel manda al service se le pasan por una
-	# global. Se inyecta ACÁ (en el archivo temporal), nunca en el fuente.
-	echo 'local FIXTURE_REQUESTS = require("./.panel-mod/fixture").requests'
-	cat "$raiz/tests/panel_spec.luau"
-} >"$temporal"
+cp "$raiz/tests/panel_spec.luau" "$modulos/panel_spec.luau"
 
-if ! luau-compile --binary "$temporal" >/dev/null 2>"$temporal.err"; then
-	echo "no compila:"
-	cat "$temporal.err"
-	rm -f "$temporal.err"
+if ! luau-compile --binary "$modulos/panel_spec.luau" >/dev/null 2>"$modulos/spec.err"; then
+	echo "panel_spec no compila:"
+	cat "$modulos/spec.err"
 	exit 1
 fi
-rm -f "$temporal.err"
+rm -f "$modulos/spec.err"
 
-luau "$temporal"
+luau "$modulos/panel_spec.luau"
