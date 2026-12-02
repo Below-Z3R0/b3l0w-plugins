@@ -30,6 +30,206 @@ if [ "$caso" = "domain" ]; then
 	exit 0
 fi
 
+# ── caso `pure`: el design system, sin host y sin pantalla ────────────
+#
+# Las libs puras (keys, tokens, panel_size, state, store, prefs, theme,
+# layout, ui) hablan con el host a través de `noctalia`: acá se sustituye
+# por un stub mínimo. Los defaults del manifest y la tabla de acciones del
+# service se generan del repo, así el spec contrasta el código con la
+# realidad y no con números escritos a mano.
+if [ "$caso" = "pure" ]; then
+	cd "$raiz"
+	temporal="$raiz/.pure-spec.luau"
+	modulos="$raiz/.pure-mod"
+	trap 'rm -rf "$raiz/.pure-mod" "$raiz/.pure-preamble.luau" "$raiz"/.pure-*.luau' EXIT
+	mkdir -p "$modulos"
+
+	# Las copias de `lib/` con STUB en lugar de noctalia y con los requires
+	# sin extensión (Luau CLI no resuelve "./x.luau").
+	for f in "$raiz"/lib/*.luau; do
+		base="$(basename "$f" .luau)"
+		sed -e 's|noctalia\.|STUB.|g' \
+			-e 's|require("\./\([a-z_]*\)\.luau")|require("./\1")|g' \
+			"$f" > "$modulos/$base.luau"
+	done
+
+	# El host mínimo: sólo lo que tocan las libs puras.
+	cat >"$modulos/stub.luau" <<'STUB'
+--!nocheck
+-- El host de Noctalia reducido a lo que usan las libs puras.
+local M = {}
+
+-- El reloj: el spec lo fija para probar dos nonces en el mismo ms.
+M.nowMsValue = 1700000000000
+
+-- Lo que se publica y lo que se mira.
+M.sent = {}
+M.watchers = {}
+
+-- Los ajustes que el spec quiere cambiar en caliente.
+M.config = {}
+
+function M.nowMs()
+	return M.nowMsValue
+end
+
+function M.getConfig(key)
+	if M.config[key] ~= nil then
+		return M.config[key]
+	end
+	local defaults = {
+		show_label = false,
+		show_percentage = true,
+		panel_mode = "compact",
+		animations = true,
+		density = "cozy",
+		refresh_seconds = 5,
+		volume_step = 5,
+		notify_on_switch = true,
+		show_battery = true,
+		default_profile = "music",
+		show_advanced = false,
+		layout_mode = "auto",
+	}
+	return defaults[key]
+end
+
+function M.getColor(role)
+	-- Sólo existe el rol vivo: `outline` se retiró en la API 43.
+	if role == "outline_variant" then
+		return "#123456"
+	end
+	return nil
+end
+
+function M.isDarkMode()
+	return false
+end
+
+function M.getSetting(key)
+	return nil
+end
+
+M.state = {
+	set = function(key, value)
+		table.insert(M.sent, { key = key, value = value })
+	end,
+	get = function(key)
+		return nil
+	end,
+	watch = function(key, handler)
+		table.insert(M.watchers, { key = key, handler = handler })
+	end,
+}
+
+return M
+STUB
+
+	# Cada módulo de la copia requiere el stub.
+	for f in "$modulos"/*.luau; do
+		case "$(basename "$f")" in
+			stub.luau) ;;
+			*) sed -i '1i local STUB = require("./stub")' "$f" ;;
+		esac
+	done
+
+	# Los defaults del manifest y las acciones del service.
+	python3 - "$raiz" "$modulos" <<'PYGEN'
+import re, sys
+
+raiz, modulos = sys.argv[1], sys.argv[2]
+
+toml = open(f"{raiz}/plugin.toml", encoding="utf-8").read()
+settings = {}
+for bloque in re.findall(r"\[\[setting\]\](.*?)(?=\n\[\[|\Z)", toml, re.S):
+    m = re.search(r'^\s*key\s*=\s*"([^"]+)"', bloque, re.M)
+    if not m:
+        continue
+    d = re.search(r"^\s*default\s*=\s*(.+?)\s*$", bloque, re.M)
+    raw = d.group(1).strip() if d else "nil"
+    if raw in ("true", "false"):
+        value = raw
+    elif re.fullmatch(r"-?\d+", raw):
+        value = raw
+    elif raw.startswith('"') and raw.endswith('"'):
+        value = raw
+    else:
+        value = "nil"
+    settings[m.group(1)] = value
+
+# El nombre del getter de cada ajuste.
+getters = {
+    "show_label": "showLabel",
+    "show_percentage": "showPercentage",
+    "panel_mode": "panelMode",
+    "animations": "animations",
+    "density": "density",
+    "refresh_seconds": "refreshSeconds",
+    "volume_step": "volumeStep",
+    "notify_on_switch": "notifyOnSwitch",
+    "show_battery": "showBattery",
+    "default_profile": "defaultProfile",
+    "show_advanced": "showAdvanced",
+}
+
+with open(f"{modulos}/manifest.luau", "w", encoding="utf-8") as fh:
+    fh.write("--!nocheck\n-- GENERADO por tests/run.sh: defaults de plugin.toml.\n")
+    fh.write("return {\n")
+    for key in sorted(settings):
+        fh.write("	[\"%s\"] = %s,\n" % (key, settings[key]))
+    for key, getter in getters.items():
+        if key in settings and getter != key:
+            fh.write("	[\"%s\"] = %s,\n" % (getter, settings[key]))
+    fh.write("}\n")
+
+# La tabla ACTIONS del service: la lista real de acciones.
+service = open(f"{raiz}/service.luau", encoding="utf-8").read()
+block = re.search(r"local ACTIONS = \{(.*?)\n\}\n", service, re.S)
+actions = re.findall(r'\["([a-z_]+)"\]\s*=', block.group(1)) if block else []
+with open(f"{modulos}/actions.luau", "w", encoding="utf-8") as fh:
+    fh.write("--!nocheck\n-- GENERADO por tests/run.sh: la tabla ACTIONS del service.\n")
+    fh.write("return {\n")
+    for action in actions:
+        fh.write("	\"%s\",\n" % action)
+    fh.write("}\n")
+PYGEN
+
+	# Los specs puros: las librerías entran por globals (como PANEL_APP y TEST
+	# en el caso del panel). Cada spec es un dominio: la geometría y el estado
+	# en uno, la superficie (theme, layout, ui, prefs) en otro.
+	cat >"$raiz/.pure-preamble.luau" <<'PREAMBLE'
+KEYS = require("./.pure-mod/keys")
+TOKENS = require("./.pure-mod/tokens")
+PANEL_SIZE = require("./.pure-mod/panel_size")
+STATE = require("./.pure-mod/state")
+STORE = require("./.pure-mod/store")
+PREFS = require("./.pure-mod/prefs")
+THEME = require("./.pure-mod/theme")
+LAYOUT = require("./.pure-mod/layout")
+UI = require("./.pure-mod/ui")
+STUB = require("./.pure-mod/stub")
+MANIFEST = require("./.pure-mod/manifest")
+SERVICE_ACTIONS = require("./.pure-mod/actions")
+PREAMBLE
+
+	for spec in pure_spec design_spec; do
+		temporal="$raiz/.pure-$spec.luau"
+		cat "$raiz/.pure-preamble.luau" "$raiz/tests/$spec.luau" >"$temporal"
+
+		if ! luau-compile --binary "$temporal" >/dev/null 2>"$temporal.err"; then
+			echo "$spec no compila:"
+			cat "$temporal.err"
+			rm -f "$temporal.err"
+			exit 1
+		fi
+		rm -f "$temporal.err"
+
+		luau "$temporal"
+		rm -f "$temporal"
+	done
+	exit 0
+fi
+
 temporal="$raiz/.panel-spec.luau"
 modulos="$raiz/.panel-mod"
 entrada="$raiz/.panel-entry.luau"
