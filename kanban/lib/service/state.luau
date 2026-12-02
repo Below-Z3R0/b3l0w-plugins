@@ -188,8 +188,18 @@ function M.make(deps)
 		end
 		local cached = deps.store.load("board.json")
 		if type(cached) == "table" and type(cached.columns) == "table" then
-			S.board = cached
-			publishBoard()
+			-- El cache sólo sirve si es del mismo view: si no, pinta otro repo/proyecto.
+			local matches = tostring(cached.source or "") == S.view.source
+			if matches and S.view.source == "issues" then
+				matches = tostring(cached.repo or "") == S.view.repo
+			elseif matches then
+				matches = tonumber(cached.project) == S.view.project
+					and (S.view.owner == "" or tostring(cached.owner or "") == S.view.owner)
+			end
+			if matches then
+				S.board = cached
+				publishBoard()
+			end
 		end
 	end
 
