@@ -21,7 +21,7 @@ function M.build(C: any): any
 				local key = "notif-" .. tostring(item.id)
 				local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
 				local opacity = if unread then 1 else tokens.int("notification_read_opacity", 100, 40, 100) / 100
-				local border, borderWidth = tokens.cardBorder(S.hovered == key, unread)
+				local border = tokens.cardBorder(S.hovered == key, unread)
 				rows[#rows + 1] = ui.row({
 					key = key,
 					gap = tokens.space.lg,
@@ -29,7 +29,7 @@ function M.build(C: any): any
 					radius = tokens.radiusFor(),
 					fill = tokens.hoverFill(S.hovered == key, unread),
 					border = border,
-					borderWidth = borderWidth,
+					borderWidth = if unread and tokens.bool("notification_unread_border", true) then 2 else 1,
 					opacity = alpha * opacity,
 					align = "center",
 					onClick = function()
