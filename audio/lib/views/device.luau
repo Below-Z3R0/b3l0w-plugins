@@ -427,7 +427,7 @@ function M.masterCard(ctx: any, kind: string, row: any, width: number?): any
 					fontSize = tokens.font.body,
 					fontWeight = "medium",
 					color = theme.text(),
-					maxLines = 1,
+					maxLines = 2,
 					flexGrow = 1,
 				}),
 			}),

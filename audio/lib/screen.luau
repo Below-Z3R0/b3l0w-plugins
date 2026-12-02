@@ -102,6 +102,16 @@ local function defaultRow(data: any, kind: string): any
 	return nil
 end
 
+-- El nombre legible de la fila por defecto (la descripción, no el nombre de
+-- PipeWire): el header y las master cards muestran esto.
+local function defaultLabel(data: any, kind: string): string?
+	local row = defaultRow(data, kind)
+	if row == nil then
+		return nil
+	end
+	return row.description or row.name
+end
+
 -- La opacidad de una fila durante el desvanecido de la animación.
 local function fade(index: number): number
 	if S.anim.t >= 1 then
@@ -157,8 +167,8 @@ local function header(ctx: any): any
 		subtitle = T("panel.loading")
 	else
 		subtitle = T("panel.defaults", {
-			output = tostring(data.defaultSinkName or T("panel.no_output")),
-			input = tostring(data.defaultSourceName or T("panel.no_input")),
+			output = tostring(defaultLabel(data, "sink") or T("panel.no_output")),
+			input = tostring(defaultLabel(data, "source") or T("panel.no_input")),
 		})
 	end
 
@@ -286,10 +296,13 @@ local function tabsRow(ctx: any): any
 	for _, def in ipairs(TABS) do
 		table.insert(buttons, tabButton(ctx, def))
 	end
+	-- Las acciones globales viven en la sidebar del flotante; en el compacto
+	-- van al lado de los tabs. Duplicarlas en los dos lados era ruido.
+	local actions = if S.mode == "float" then {} else globalActions(ctx, false)
 	return ui.row({ gap = tokens.space.sm, align = "center" }, {
 		ui.row({ gap = tokens.space.xs, align = "center" }, buttons),
 		ui.spacer({ flexGrow = 1 }),
-		ui.row({ gap = tokens.space.xs, align = "center" }, globalActions(ctx, S.mode == "float")),
+		ui.row({ gap = tokens.space.xs, align = "center" }, actions),
 	})
 end
 
