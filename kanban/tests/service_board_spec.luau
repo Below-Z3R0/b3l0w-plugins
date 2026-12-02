@@ -117,13 +117,39 @@ local estado = board.project_board(
 	{
 		fields = {
 			{ name = "Status", id = "F_status" },
-			{ name = "Estado", id = "F_estado", options = { { name = "Hecho", id = "e1" } } },
+			{
+				name = "Estado", id = "F_estado",
+				options = {
+					{ name = "Backlog", id = "e1" },
+					{ name = "In progress", id = "e2" },
+					{ name = "Done", id = "e3" },
+				},
+			},
 		},
 	},
-	{ items = {} },
+	{
+		items = {
+			{ id = "PVTI_9", estado = "In progress", updatedAt = "2026-01-01", content = { number = 20, title = "x" } },
+		},
+	},
 	{ repo = "o/r", project = 1, owner = "o", at = 0, statusField = "Estado" }
 )
 check("project_board: respeta board_status_field", estado.fieldId == "F_estado", estado.fieldId)
+check("project_board: la tarjeta del campo custom cae en su columna",
+	estado.columns[2].name == "In progress" and #estado.columns[2].cards == 1
+		and estado.columns[2].cards[1].number == 20,
+	estado.columns[2].name)
+check("project_board: el campo custom no manda todo a No status",
+	#estado.columns[#estado.columns].cards == 0, estado.columns[#estado.columns].name)
+
+local sin_clave = board.project_board(
+	{ fields = { { name = "Estado", id = "F_estado", options = { { name = "Hecho", id = "h1" } } } } },
+	{ items = { { id = "PVTI_10", content = { number = 21, title = "y" } } } },
+	{ repo = "o/r", project = 1, owner = "o", at = 0, statusField = "Estado" }
+)
+check("project_board: sin la clave camelCase cae en los fallbacks",
+	#sin_clave.columns[#sin_clave.columns].cards == 1 and sin_clave.columns[#sin_clave.columns].name == "No status",
+	sin_clave.columns[#sin_clave.columns].name)
 
 -- ── sort_cards / listas ──────────────────────────────────────────────
 
