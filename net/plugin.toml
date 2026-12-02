@@ -18,7 +18,7 @@
 id = "b3l0w/net"
 name = "b3l0w Net"
 version = "1.0.0"
-plugin_api = 43
+plugin_api = 56
 description_key = "plugin.description"
 author = "b3l0w"
 license = "MIT"
