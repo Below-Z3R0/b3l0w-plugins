@@ -158,6 +158,8 @@ PY
 	inlina size "$raiz/lib/panel_size.luau"
 	inlina engine "$raiz/lib/engine.luau"
 	inlina properties "$raiz/lib/views/properties.luau"
+	# Compatibilidad (partial/unsupported): carrusel y grilla la consultan.
+	inlina compat "$raiz/lib/compat.luau"
 	inlina carousel "$raiz/lib/views/carousel.luau"
 	inlina grid "$raiz/lib/views/grid.luau"
 	inlina wallhaven "$raiz/lib/views/wallhaven.luau"

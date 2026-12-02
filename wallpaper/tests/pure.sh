@@ -24,7 +24,7 @@ trap 'rm -f "$raiz"/.pure-*.luau "$raiz"/.pure-*.err' EXIT
 # formas de escribir lo mismo.
 modulo() {
 	sed -E \
-		-e 's#^local (keys|engine|tokens|theme|prefs|size|gpuprobe|cli) = require\("[^"]+"\)#-- \1 inline#' \
+		-e 's#^local (keys|engine|tokens|theme|prefs|size|gpuprobe|cli|compat) = require\("[^"]+"\)#-- \1 inline#' \
 		-e 's|^export type |type |' \
 		"$1"
 }
@@ -73,6 +73,10 @@ preludio() {
 	printf 'local cli = (function()\n'
 	modulo "$raiz/lib/cli.luau"
 	printf '\nend)()\n'
+	# Compatibilidad de escenas convertidas: puro, sin host.
+	printf 'local compat = (function()\n'
+	modulo "$raiz/lib/compat.luau"
+	printf '\nend)()\n'
 	# playback va después de cli: sus llamadas al host se stubbean en el spec.
 	printf 'local playback = (function()\n'
 	modulo "$raiz/lib/playback.luau"
@@ -120,7 +124,7 @@ correr() {
 
 casos=("$@")
 if [ ${#casos[@]} -eq 0 ]; then
-	casos=(store panel_size engine grid cli ui tema prefs sources thumbs cycle probe playback outputs edge_store edge_panel_size edge_grid edge_cli edge_ui edge_theme edge_prefs)
+	casos=(store panel_size engine grid cli ui tema prefs sources thumbs cycle probe playback outputs compat edge_store edge_panel_size edge_grid edge_cli edge_ui edge_theme edge_prefs)
 fi
 
 fallos=()
@@ -142,6 +146,7 @@ for caso in "${casos[@]}"; do
 		probe) correr probe probe_spec.luau || estado=$? ;;
 		playback) correr playback playback_spec.luau || estado=$? ;;
 		outputs) correr outputs outputs_spec.luau || estado=$? ;;
+		compat) correr compat compat_spec.luau || estado=$? ;;
 		edge_store) correr edge_store edge_store.luau || estado=$? ;;
 		edge_panel_size) correr edge_panel_size edge_panel_size.luau || estado=$? ;;
 		edge_cli) correr edge_cli edge_cli.luau || estado=$? ;;
@@ -149,7 +154,7 @@ for caso in "${casos[@]}"; do
 		edge_theme) correr edge_theme edge_theme.luau || estado=$? ;;
 		edge_prefs) correr edge_prefs edge_prefs.luau || estado=$? ;;
 		*)
-			echo "caso desconocido: $caso (store|panel_size|grid|cli|ui|tema|prefs|sources|cycle|probe|playback|outputs|edge_*)"
+			echo "caso desconocido: $caso (store|panel_size|engine|grid|cli|ui|tema|prefs|sources|thumbs|cycle|probe|playback|outputs|compat|edge_*)"
 			exit 2
 			;;
 	esac
