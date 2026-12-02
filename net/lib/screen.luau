@@ -230,7 +230,13 @@ render = function()
 	end
 	local C = context()
 	local body = if S.tab == "sunshine" then sunshine.build(C).body() else tailscale.build(C).body()
-	panel.render(layout.page({ flexGrow = 1 }, { header(), tabsRow(), body, footer() }))
+	panel.render(layout.page({
+		-- La raíz pide el ancho útil del surface: sin él mide por contenido y
+		-- la fila de chips recorta el panel contra el borde de la pantalla.
+		width = G.inner(S.mode),
+		height = G.height(S.mode),
+		flexGrow = 1,
+	}, { header(), tabsRow(), body, footer() }))
 end
 local function tabFrom(value)
 	if type(value) ~= "string" then

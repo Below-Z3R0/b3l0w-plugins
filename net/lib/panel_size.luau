@@ -51,10 +51,11 @@ function M.contentWidth(mode: string): number
 	return M.inner(mode) - 2 * tokens.layout.panelPadding
 end
 
--- El alto del cuerpo: el panel menos la cabecera, las pestañas y el pie.
+-- El alto del cuerpo: el panel menos el cromo, el padding de la raíz y los
+-- tres gaps de la página (header/tabs/cuerpo/footer).
 function M.bodyHeight(mode: string): number
 	local cromo = tokens.layout.headerH + tokens.layout.tabsH + tokens.layout.footerH
-	return M.height(mode) - cromo
+	return M.height(mode) - cromo - 2 * tokens.layout.panelPadding - 3 * tokens.layout.gap
 end
 
 -- El alto de la card de netcheck: 0 si no se dibuja.

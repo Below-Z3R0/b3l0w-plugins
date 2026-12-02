@@ -43,8 +43,8 @@ eq(size.inner("compact"), 560 - 24, "panel_size: inner descuenta el recorte del 
 eq(size.inner("float"), 1180 - 24, "panel_size: inner del flotante")
 eq(size.contentWidth("compact"), 560 - 24 - 12, "panel_size: contentWidth descuenta el padding")
 eq(size.contentWidth("float"), 1180 - 24 - 12, "panel_size: contentWidth del flotante")
-eq(size.bodyHeight("compact"), 720 - 114, "panel_size: bodyHeight descuenta el cromo")
-eq(size.bodyHeight("float"), 880 - 114, "panel_size: bodyHeight del flotante")
+eq(size.bodyHeight("compact"), 720 - 114 - 12 - 12, "panel_size: bodyHeight descuenta cromo, padding y gaps")
+eq(size.bodyHeight("float"), 880 - 114 - 12 - 12, "panel_size: bodyHeight del flotante")
 
 -- ── los altos de las piezas ─────────────────────────────────────────────
 
@@ -78,22 +78,22 @@ eq(size.peerHeight(nil), 90, "panel_size: sin densidad, la cómoda")
 
 -- ── el viewport de la lista ─────────────────────────────────────────────
 
--- body compacto = 606; arriba = 96+34+26+190+6*6 = 382; libre = 224.
+-- body compacto = 582; arriba = 96+34+26+190+6*6 = 382; libre = 200.
 eq(size.peersViewport("compact", 0, 0, false, "cozy"), 120, "panel_size: viewport mínimo")
 eq(size.peersViewport("compact", 2, 0, false, "cozy"), 186, "panel_size: viewport con pocas filas")
-eq(size.peersViewport("compact", 5, 0, false, "cozy"), 224, "panel_size: viewport con muchas filas")
+eq(size.peersViewport("compact", 5, 0, false, "cozy"), 200, "panel_size: viewport con muchas filas")
 eq(size.peersViewport("compact", 2, 124, false, "cozy"), 120, "panel_size: el netcheck se come el viewport")
-eq(size.peersViewport("compact", 2, 0, true, "cozy"), 166, "panel_size: el banner se come el viewport")
+eq(size.peersViewport("compact", 2, 0, true, "cozy"), 142, "panel_size: el banner se come el viewport")
 eq(size.peersViewport("compact", 2, 124, true, "cozy"), 120, "panel_size: netcheck y banner juntos")
-eq(size.peersViewport("float", 5, 0, false, "cozy"), 384, "panel_size: el flotante tiene más cuerpo")
+eq(size.peersViewport("float", 5, 0, false, "cozy"), 360, "panel_size: el flotante tiene más cuerpo")
 
 -- ── el paginado ─────────────────────────────────────────────────────────
 
--- body compacto = 606; 606-96-34-26-30-4*6 = 396; /96 = 4 filas.
-eq(size.peerPageSize("compact", 0, false, "cozy"), 4, "panel_size: página sin netcheck ni banner")
+-- body compacto = 582; 582-96-34-26-30-4*6 = 372; /96 = 3 filas.
+eq(size.peerPageSize("compact", 0, false, "cozy"), 3, "panel_size: página sin netcheck ni banner")
 eq(size.peerPageSize("compact", 124, false, "cozy"), 2, "panel_size: el netcheck saca filas de la página")
 eq(size.peerPageSize("compact", 0, true, "cozy"), 3, "panel_size: el banner saca filas de la página")
-eq(size.peerPageSize("compact", 124, true, "cozy"), 2, "panel_size: netcheck y banner juntos")
+eq(size.peerPageSize("compact", 124, true, "cozy"), 1, "panel_size: netcheck y banner juntos")
 eq(size.peerPageSize("float", 0, false, "cozy"), 5, "panel_size: el flotante pagina más filas")
 eq(size.peerPageSize("compact", 0, false, "comfortable"), 3, "panel_size: la densidad cambia la página")
 
