@@ -31,6 +31,13 @@ mutaciones MUT12+ no se ejecutaron.
 La prueba de que el test sirve es la mutación: se aplica en una copia, el spec tiene que fallar, se
 restaura. Sin esa reversión, el test no prueba nada.
 
+## F2a — Dominio en `lib/domain` (2026-12-01)
+
+| ID | Sev | Hallazgo | Evidencia | Estado |
+|---|---|---|---|---|
+| F2a-01 | CRÍTICO | La fachada y los módulos de dominio usaban `require("./domain/text")` sin extensión. El CLI de Luau lo resuelve; el host de Noctalia no: `plugin b3l0w/audio:service: call to 'chunk' failed: require path must be relative and end in .luau` | materialización del commit `7210172` en el source; log 21:01:16. Confirmado que con `.luau` el service arranca (`pactl subscribe: true`, `out=1 in=1 cards=1`) | abierto — lo cierra F2b |
+| F2a-02 | BAJO | `lib/domain/pactl.luau` quedó en 374 líneas, sobre el tope blando de 320 del encargo: 15 funciones y 358 líneas de cuerpo | `wc -l`; dividir más sería sobre-fragmentación de un dominio cohesivo | ACEPTADO |
+
 ## Revisión F1 — 2026-12-01
 
 Revisor en contexto cero; commit `7a2eb37`. Leyó el encargo, los 9 módulos, los specs y el código
