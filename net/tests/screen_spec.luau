@@ -1,6 +1,6 @@
 --!nocheck
 -- Spec de la pantalla: compacta y flotante, dos pestañas, textos clave, raíz
--- sin width/fill, compuerta de cierre, contexto de pestaña, teclas y wrappers.
+-- con el ancho/alto del modo, compuerta de cierre, contexto de pestaña, teclas y wrappers.
 --
 -- El runner inlina el stub del host y los módulos (state, screen, vistas y los
 -- dos wrappers) antes de este archivo: `captured`, `renders` y `fire` son los
@@ -137,7 +137,8 @@ mount("compact", nil)
 ok(captured.tree ~= nil, "compacto: renderizó")
 eq(captured.tree.__name, "column", "compacto: la raíz es una column")
 eq(captured.tree.props.flexGrow, 1, "compacto: la raíz crece")
-eq(captured.tree.props.width, nil, "compacto: la raíz no lleva width")
+eq(captured.tree.props.width, 536, "compacto: la raíz pide el ancho útil (536)")
+eq(captured.tree.props.height, 720, "compacto: la raíz pide el alto del modo (720)")
 eq(captured.tree.props.fill, nil, "compacto: la raíz no lleva fill")
 ok(not labelWithWidth(captured.tree), "compacto: ningún label lleva width")
 eq(#captured.tree.children, 4, "compacto: header, tabs, cuerpo y footer")
@@ -200,6 +201,8 @@ eq(screen.geometry().mode, "float", "wrapper float: modo flotante")
 eq(screen.geometry().width, 1180, "wrapper float: ancho 1180")
 eq(screen.geometry().entry, "b3l0w/net:float", "wrapper float: entry de float")
 ok(captured.tree ~= nil, "wrapper float: renderizó")
+eq(captured.tree.props.width, 1156, "flotante: la raíz pide el ancho útil (1156)")
+eq(captured.tree.props.height, 880, "flotante: la raíz pide el alto del modo (880)")
 
 panel_entry.onOpen(nil)
 eq(screen.geometry().mode, "compact", "wrapper panel: modo compacto")

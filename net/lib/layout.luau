@@ -164,7 +164,8 @@ end
 -- ── composición de alto nivel (API 56) ─────────────────────────────────
 
 -- La raíz de una pantalla: columna estirada, con el padding del panel.
--- No lleva `width` ni `fill`: el host es dueño de la superficie.
+-- Lleva el width/alto del modo: sin width la raíz mide por contenido y el
+-- host recorta la fila más ancha (pestañas + chips).
 function M.page(props: any, children: { any }): any
 	return ui.column(M.merge({
 		gap = tokens.layout.gap,
