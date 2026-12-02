@@ -114,7 +114,6 @@ placement = "attached"
 # `top_right` y no `auto`: con `auto` el anclaje queda mal medido (el panel
 # aparece angosto o pegado a un borde incorrecto).
 position = "top_right"
-open_near_click = true
 capture_keys = ["Left", "Right", "Prior", "Next"]
 
 [[panel]]
