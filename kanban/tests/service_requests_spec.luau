@@ -133,6 +133,50 @@ check("open_url abre https con xdg-open",
 	#COMMANDS == antes + 1 and COMMANDS[#COMMANDS][1] == "xdg-open"
 		and COMMANDS[#COMMANDS][2] == "https://example.com/x", #COMMANDS)
 
+-- ── restore: el cache debe corresponder al view (B3) ─────────────────
+
+local function restore_con(saved_view: any, cached: any)
+	local publicado = nil
+	local host2 = {
+		getConfig = function() return nil end,
+		log = function() end,
+		publish = function(key: string, value: any)
+			if key == keys.board then publicado = value end
+		end,
+	}
+	local store2 = {
+		load = function(nombre: string)
+			if nombre == "view.json" then return saved_view end
+			if nombre == "board.json" then return cached end
+			return nil
+		end,
+		save = function() end,
+	}
+	local st2 = state.make({ host = host2, gh = gh, store = store2, keys = keys })
+	st2.restore()
+	return st2, publicado
+end
+
+local cache_issues = { source = "issues", repo = "o/A", columns = { { id = "open", cards = {} } }, total = 0 }
+
+local st3, pub3 = restore_con({ source = "issues", repo = "o/B" }, cache_issues)
+check("restore: descarta el cache de otro repo",
+	st3.S.board == nil and pub3 == nil, st3.S.board)
+
+local st4, pub4 = restore_con({ source = "issues", repo = "o/A" }, cache_issues)
+check("restore: publica el cache del mismo repo",
+	type(pub4) == "table" and pub4.repo == "o/A" and st4.S.board ~= nil)
+
+local cache_proj = { source = "project", project = 7, owner = "o", columns = { {} }, total = 0 }
+local st5, pub5 = restore_con({ source = "project", project = 7, owner = "otro" }, cache_proj)
+check("restore: descarta el cache de proyecto con otro owner", pub5 == nil, pub5 and pub5.owner)
+
+local st6, pub6 = restore_con({ source = "project", project = 7, owner = "o" }, cache_proj)
+check("restore: publica el cache del mismo proyecto", type(pub6) == "table")
+
+local st7, pub7 = restore_con({ source = "issues", repo = "o/A" }, cache_proj)
+check("restore: descarta un cache de proyecto en view de issues", pub7 == nil)
+
 print("")
 print(tostring(passed) .. " ok, " .. tostring(failed) .. " fallidos")
 if failed > 0 then
