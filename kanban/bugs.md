@@ -21,7 +21,7 @@ tabla de paridad (`docs/plans/paridad.md`) y los 10 riesgos del encargo. No se m
 - **`onIpc` y `screen` (riesgo 4).** El decode va en `pcall` y un payload no-tabla termina en `{}` (`service.luau:99-111`). El panel consume `keys.screen` leyendo sólo `tab`/`url` (`panel.luau:2306-2318`): el formato del nonce (`requests.luau:73`, `actions.luau:55`) no le importa a nadie, así que no hay desajuste de formato ni doble navegación. El doble despacho watcher+IPC queda cubierto por `S.lastNonce` para pedidos con nonce (el caso sin nonce no lo produce el panel: `panel.luau:355-358` siempre lo agrega).
 - **`project_board` no crashea (riesgo 6).** `gh.list(nil, "items")` y `asList` normalizan a `{}` (`github.luau:164-178`); sin campo con opciones devuelve `columns = {}`, todos los items en `No status` y `fieldId = ""`, y mover falla con error visible (`board.luau:353-357`), no con excepción. Tarjetas sin `fieldValues` no rompen porque el código nunca lee `fieldValues`.
 - **`issues_board` filtra bien (riesgo 7).** `labels` no-tabla y `assignees` nil caen en `asList`/`labelList`/`loginList`; `state` ausente se normaliza a `open`; `gh issue list` no devuelve PRs, así que la ausencia de filtro por `pull_request` no ensucia el tablero. `pick_default_repo` (riesgo 8) está sano: `gh.repos` sí pide `issues` (`github.luau:68`), el empate conserva el primero, `repos = []` devuelve `("", "sin issues habilitadas")` y un repo con 0 abiertas nunca gana por `count > openCount`.
-- **Arnés al día.** `bash tests/run.sh` corrido sobre este HEAD: 87 ok, 0 fallidos, 5 specs + panel; árbol limpio. La cobertura es la que falla (B7), no la ejecución.
+- **Arnés al día.** `bash tests/run.sh` corrido sobre el HEAD final: **197 ok, 0 fallidos**, 8 specs. La cobertura de B7 la cerró el tester; ver `tests.md`.
 
 ## Fixes (fase 1b)
 
@@ -34,3 +34,11 @@ tabla de paridad (`docs/plans/paridad.md`) y los 10 riesgos del encargo. No se m
 | B5 | `8836233` | `refresh_*` reciben `seq` y cada callback corta si `seq ~= S.feedSeq`; se borró el `log` final de `refresh_feeds`, que era falso. |
 | B6 | `6beea20` | `onConfigChanged` sólo aplica `board_project_owner` si `S.view.owner == ""`: el view guardado pisa al setting. |
 | B8 | `6ba987c` | `pump` llama `item.cb(nil, ...)` al descartar por `MAX_ATTEMPTS` y `launch` avisa cuando la cola está llena; los wrappers de `cli` propagan ese `err` al llamador. |
+| B7 | `03e7310` | Tester: 197 checks, las 11 acciones IPC, los bordes de board/feeds/state/cli y el service completo por `onIpc`; matriz en `tests.md`. |
+
+## Pendientes BAJOS (no bloquean la fase)
+
+- T1: el allowlist de `open_url` es case-sensitive (`HTTP://` se rechaza). Falla del lado
+  seguro; se corrige si el rework de UI toca `actions.luau`.
+- T2: un `onIpc` con event vacío termina en `notifyError("acción desconocida: ")`.
+  Ruido, sin crash; se corrige junto con el manejo de errores de la Fase 2/3.
