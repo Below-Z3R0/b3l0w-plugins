@@ -90,7 +90,8 @@ service.
 | `tests/service_feeds_spec.luau` | 134 | 22 checks de `merge_search` con `scopes`, secuencia `feedSeq` y marca de intento de notificaciones |
 | `tests/service_requests_spec.luau` | 184 | 20 checks de nonce, `set_repo`, `view`, acción desconocida, `open_url` y `restore` contra el cache |
 | `tests/cli_spec.luau` | 75 | 11 checks de la cola de reintento: descarte tras `MAX_ATTEMPTS` avisa al llamador y cola llena también |
-| `README.md` | 133 | este archivo |
+| `bugs.md` | 36 | hallazgos del review de la fase 1b y su cierre (IDs, commit, test) |
+| `README.md` | 134 | este archivo |
 | `tests.md` | 41 | matriz de la fase y total de checks |
 | `translations/es.json` | 549 | textos en español |
 | `translations/en.json` | 549 | textos en inglés |
