@@ -12,7 +12,7 @@ M.FLOAT_W = 1300
 M.FLOAT_H = 860
 M.PAD = 20
 M.BODY_MIN_H = 220
-M.REPO_ROW_H = tokens.row.repo
+M.REPO_ROW_H = 48
 M.REPO_STACK = 34 + 1 + 34 + 20
 
 function M.width(mode: string?): number
@@ -31,16 +31,22 @@ function M.chromeH(parts: { number }?): number
 	return total
 end
 
+-- El host ya inseta la superficie: se descuenta el padding vertical una vez.
 function M.bodyHeight(mode: string?, chrome: number?): number
-	return math.max(M.BODY_MIN_H, M.height(mode) - (chrome or M.chromeH()))
+	return math.max(M.BODY_MIN_H, M.height(mode) - M.PAD - (chrome or M.chromeH()))
 end
 
 function M.innerWidth(mode: string?): number
 	return M.width(mode) - M.PAD
 end
 
-function M.columnWidth(inner: number, count: number, gap: number): number
-	return math.max(tokens.board.COL_MIN, math.floor((inner - gap * (count - 1)) / count))
+function M.columnMin(mode: string?): number
+	return if mode == "float" then tokens.board.COL_MIN_FLOAT else tokens.board.COL_MIN
+end
+
+function M.columnWidth(inner: number, count: number, gap: number, minW: number?): number
+	local min = minW or tokens.board.COL_MIN
+	return math.max(min, math.floor((inner - gap * (count - 1)) / count))
 end
 
 -- Columnas que entran con un ancho mínimo; el llamador aplica su propio tope.
@@ -62,9 +68,10 @@ end
 -- `show` = { labels = bool, assignees = bool }; nil = mostrar ambos.
 function M.cardHeight(card: any, textWidth: number, density: string?, show: any): number
 	local compact = density == "compact"
+	local pad = if compact then 8 else if density == "comfortable" then 12 else 10
 	local fontSize = if compact then 11 else 12
 	local lines = M.titleLines(tostring(card.title or ""), textWidth, fontSize)
-	local alto = tokens.card.PAD_H + tokens.card.META_H + lines * tokens.card.TITLE_LINE_H + tokens.card.ACTIONS_H
+	local alto = pad * 2 + tokens.card.META_H + lines * tokens.card.TITLE_LINE_H + tokens.card.ACTIONS_H
 	local gaps = 2 * tokens.card.GAP
 	local labels = type(card.labels) == "table" and card.labels or {}
 	local assignees = type(card.assignees) == "table" and card.assignees or {}
@@ -102,7 +109,7 @@ end
 function M.reposViewportHeight(bodyH: number, repos: { any }, projects: { any }): number
 	local content = #repos * M.REPO_ROW_H
 	if #repos > 1 then
-		content = content + (#repos - 1) * 4
+		content = content + (#repos - 1) * tokens.space.xs
 	end
 	local arriba = M.REPO_STACK
 	if #projects > 0 then

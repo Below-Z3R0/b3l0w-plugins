@@ -4,9 +4,11 @@
 -- `getSize()`. Un script no puede preguntar "¿cuánto mide esta card?".
 -- Por eso el layout automático se PIDE al host, no se calcula:
 --
+-- = fixed-height panel =
+--
 --   - `align = "stretch"` encadenado: los hijos heredan el ancho del padre.
---   - `height = "content"` + `max_height` en el manifest: el host mide el
---     árbol renderizado y ajusta la superficie (sin hueco muerto abajo).
+--   - el manifest declara alto numérico (640/860): la superficie NO sigue al
+--     contenido, así que el cuerpo se calcula con `panel_size.bodyHeight`.
 --   - los `ui.scroll` llevan un `height` numérico (el viewport): con
 --     `flexGrow = 1` el viewport crece con el contenido y la rueda nunca
 --     scrollea.
@@ -116,13 +118,10 @@ end
 function M.scrollExtra(base: number, alturaFija: boolean?): any
 	-- El viewport del scroll, en dos modos:
 	--
-	-- - Panel "content" (alto automático): el scroll lleva SÓLO `height`, que
-	--   ES el viewport. El "automático" del panel no lo da el scroll: lo da el
-	--   manifest (`height = "content"` + `max_height`), que hace que la
-	--   superficie siga al árbol renderizado.
-	-- - Panel de alto FIJO (el flotante): el scroll crece con su columna
-	--   (`flexGrow` y SIN `height`) para llenar el espacio. Con un alto
-	--   declarado a mano quedaría un bloque vacío abajo del contenido.
+	-- - Panel de alto fijo: el scroll lleva SÓLO `height` numérico, el alto
+	--   del cuerpo menos el cromo. Es el modo de kanban (640/860).
+	-- - Un contenedor con alto conocido puede usar `flexGrow = 1` y sin
+	--   `height` para llenar el espacio sobrante.
 	--
 	-- NO combinar `height` con `flexGrow`: el host reparte el eje principal
 	-- del padre y el scroll termina con un viewport más chico que su

@@ -1,14 +1,28 @@
 --!nonstrict
--- Tablero: columnas por estado, tarjetas con labels/assignees y move por select.
+-- Tablero: columnas paginadas, tarjetas con drag-and-drop y select de respaldo.
 
 local M = {}
 
+local DRAG_TYPE = "card"
+
 function M.build(C: any): any
-	local theme, tokens, layout, selectors = C.theme, C.tokens, C.layout, C.selectors
+	local theme, tokens, selectors = C.theme, C.tokens, C.selectors
 	local size, format, anim = C.panelSize, C.format, C.anim
 	local T, S, render, send = C.tr, C.S, C.render, C.send
 
-	local function card(cardData: any, column: any, names: { string }, width: number, index: number): any
+	local function drop(columnName: string): any
+		return function(payload: any, value: any): ()
+			local target = tostring(value or "")
+			if target == "" or target == columnName then
+				return
+			end
+			-- El service publica el tablero nuevo; si falla, publica el error y el
+			-- snapshot sigue siendo el último bueno (no hay mutación optimista).
+			send({ action = "move", id = tostring(payload or ""), target = target })
+		end
+	end
+
+	local function card(cardData: any, columnData: any, names: { string }, width: number, index: number): any
 		local key = "card-" .. tostring(cardData.id)
 		local active = S.hovered == key
 		local days = format.days_since(tostring(cardData.updatedAt or ""))
@@ -17,22 +31,21 @@ function M.build(C: any): any
 		local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.05) else 1
 		local assignees = selectors.card_assignees(cardData)
 		local assigneeText = ""
-		if tokens.bool("board_show_assignees", true) and #assignees > 0 then
+		if tokens.showAssignees() and #assignees > 0 then
 			assigneeText = "@" .. table.concat(assignees, " @")
 		end
-		local current = selectors.column_index(C.board(), column, T)
-		local metaRow = {
-			ui.label({ text = "#" .. tostring(cardData.number or 0), fontSize = tokens.font.tiny, color = "on_surface_variant", maxLines = 1 }),
+		local current = selectors.column_index(C.board(), columnData, T)
+		local meta = {
+			ui.label({ text = "#" .. tostring(cardData.number or 0), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1 }),
 			ui.spacer({ flexGrow = 1 }),
 		}
-		-- El chip de estancamiento sólo existe cuando la tarjeta lo está.
 		if stale then
-			metaRow[#metaRow + 1] = C.ui.chip(T("board.stale", { count = tostring(days) }), "#e0b070", "warning/0.18")
+			meta[#meta + 1] = C.ui.chip(T("board.stale", { count = tostring(days) }), theme.warn(), "tertiary/0.18")
 		else
-			metaRow[#metaRow + 1] = ui.label({ text = format.display_time(tostring(cardData.updatedAt or ""), tokens.timeFormat()), fontSize = tokens.font.tiny, color = "on_surface_variant", maxLines = 1 })
+			meta[#meta + 1] = ui.label({ text = format.display_time(tostring(cardData.updatedAt or ""), tokens.timeFormat()), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1 })
 		end
-		local children = {
-			ui.row({ gap = 5, align = "center" }, metaRow),
+		local body = {
+			ui.row({ gap = tokens.space.sm, align = "center" }, meta),
 			ui.label({
 				text = tostring(cardData.title or ""),
 				fontSize = if C.prefs.density() == "compact" then tokens.font.body else tokens.font.label,
@@ -41,125 +54,202 @@ function M.build(C: any): any
 				color = tokens.primaryText(active),
 			}),
 		}
-		if #selectors.card_labels(cardData) > 0 and tokens.bool("board_show_labels", true) then
-			children[#children + 1] = C.ui.labelChips(selectors.card_labels(cardData), 3)
+		local labels = selectors.card_labels(cardData)
+		if #labels > 0 and tokens.showLabels() then
+			body[#body + 1] = C.ui.labelChips(labels, 3)
 		end
 		if assigneeText ~= "" then
-			children[#children + 1] = ui.label({
-				text = assigneeText,
-				fontSize = tokens.font.tiny,
+			body[#body + 1] = ui.label({
+				text = format.ellipsis(assigneeText, 34),
+				fontSize = tokens.font.small,
 				color = "primary",
 				maxLines = 1,
 			})
 		end
-		children[#children + 1] = ui.row({ gap = 5, align = "center" }, {
-			ui.select({
-				key = "move-" .. tostring(cardData.id),
-				options = names,
-				selectedIndex = current,
-				controlSize = tokens.control.sm,
-				width = math.max(tokens.board.SELECT_MIN, width - tokens.board.CARD_RESERVED),
-				onChange = function(index: any)
-					local target = names[(tonumber(index) or 0) + 1]
-					if target == nil or target == selectors.column_name(column, T) then
-						return
-					end
-					send({ action = "move", id = tostring(cardData.id), target = target })
-				end,
-			}),
-			ui.button({
-				glyph = "external-link",
-				controlSize = tokens.control.sm,
-				variant = "ghost",
-				tooltip = T("panel.open_browser"),
-				onClick = function()
-					send({ action = "open", url = tostring(cardData.url or "") })
-				end,
-			}),
-		})
+		local ghost = ui.dragSource({
+			key = "drag-" .. tostring(cardData.id),
+			dragType = DRAG_TYPE,
+			payload = tostring(cardData.id),
+			previewAncestor = 0,
+			liftFromLayout = false,
+			grabCursor = true,
+			width = width - tokens.pad() * 2,
+			gap = tokens.card.GAP,
+			align = "stretch",
+			onClick = function()
+				send({ action = "open", url = tostring(cardData.url or "") })
+			end,
+		}, body)
 		return ui.column({
 			align = "stretch",
 			key = key,
 			width = width,
-			gap = 5,
-			padding = 8,
-			radius = if C.prefs.density() == "compact" then tokens.radius.md else tokens.radius.lg,
+			gap = tokens.card.GAP,
+			padding = tokens.pad(),
+			radius = tokens.radiusFor(),
 			fill = tokens.hoverFill(active, false),
 			border = border,
 			borderWidth = borderWidth,
 			opacity = alpha,
 			onHover = C.ui.cardHover(key, S, render),
-		}, children)
-	end
-
-	local function column(columnData: any, names: { string }, width: number): any
-		local cards = selectors.filtered_cards(columnData.cards, C.ctx())
-		local limit = tokens.cardLimit()
-		local children = {
-			ui.row({ gap = 6, align = "center", paddingH = 6, paddingV = 5, radius = tokens.radius.md, fill = "surface_container/0.55" }, {
-				C.ui.dot(columnData.state == "closed" and theme.ok() or theme.info(), 7),
-				ui.label({
-					text = selectors.column_name(columnData, T),
-					fontSize = tokens.font.small,
-					fontWeight = "semibold",
-					maxLines = 1,
+		}, {
+			ghost,
+			ui.row({ gap = tokens.space.xs, align = "center" }, {
+				ui.select({
+					key = "move-" .. tostring(cardData.id),
+					options = names,
+					selectedIndex = current,
+					controlSize = tokens.control.sm,
+					width = math.max(tokens.board.SELECT_MIN, width - tokens.pad() * 2 - tokens.board.CARD_RESERVED),
+					onChange = function(index: any)
+						local target = names[(tonumber(index) or 0) + 1]
+						if target == nil or target == selectors.column_name(columnData, T) then
+							return
+						end
+						send({ action = "move", id = tostring(cardData.id), target = target })
+					end,
 				}),
-				ui.spacer({ flexGrow = 1 }),
-				ui.label({
-					text = tostring(#cards),
-					fontSize = tokens.font.tiny,
-					color = "on_surface_variant",
-					visible = tokens.showCounts(),
+				ui.button({
+					glyph = "external-link",
+					controlSize = tokens.control.sm,
+					variant = "ghost",
+					tooltip = T("panel.open_browser"),
+					onClick = function()
+						send({ action = "open", url = tostring(cardData.url or "") })
+					end,
 				}),
 			}),
-		}
+		})
+	end
+
+	local function column(columnData: any, names: { string }, width: number, bodyH: number): any
+		local cards = selectors.filtered_cards(columnData.cards, C.ctx())
+		local limit = tokens.cardLimit()
+		local name = selectors.column_name(columnData, T)
+		local more = #cards > limit
+		local footerH = if more then tokens.board.COLUMN_FOOTER_H else 0
+		local scrollH = math.max(
+			tokens.board.MIN_VIEWPORT_H,
+			bodyH - tokens.board.COLUMN_HEADER_H - tokens.board.SCROLL_GAP * (if more then 2 else 1) - footerH
+		)
+		local header = ui.row({
+			height = tokens.board.COLUMN_HEADER_H,
+			gap = tokens.space.sm,
+			align = "center",
+			paddingH = tokens.space.sm,
+			radius = tokens.radius.sm,
+			fill = "surface_container/0.55",
+		}, {
+			C.ui.dot(columnData.state == "closed" and theme.ok() or theme.info(), 7),
+			ui.label({ text = name, fontSize = tokens.font.small, fontWeight = "semibold", maxLines = 1 }),
+			ui.spacer({ flexGrow = 1 }),
+			ui.label({
+				text = tostring(#cards),
+				fontSize = tokens.font.small,
+				color = "on_surface_variant",
+				visible = tokens.showCounts(),
+			}),
+		})
 		local rows = {}
 		for index, cardData in ipairs(cards) do
 			if index > limit then
 				break
 			end
-			rows[#rows + 1] = card(cardData, columnData, names, width - tokens.board.CARD_INSET, index)
+			rows[#rows + 1] = card(cardData, columnData, names, width - tokens.space.lg, index)
 		end
 		if #rows == 0 then
-			rows[1] = ui.column({ padding = tokens.space.xl, align = "center" }, {
+			rows[1] = ui.column({ height = tokens.board.EMPTY_H, align = "center", justify = "center" }, {
 				ui.label({ text = T("board.column_empty"), fontSize = tokens.font.small, color = "on_surface_variant" }),
 			})
 		end
-		if #cards > limit then
-			rows[#rows + 1] = ui.label({
+		local children = {
+			header,
+			ui.scroll({
+				key = "col-" .. tostring(columnData.id),
+				width = width - tokens.space.lg,
+				height = scrollH,
+				gap = tokens.board.SCROLL_GAP,
+				align = "stretch",
+			}, rows),
+		}
+		if more then
+			children[#children + 1] = ui.label({
 				text = T("board.more", { count = tostring(#cards - limit) }),
-				fontSize = tokens.font.tiny,
+				fontSize = tokens.font.small,
 				color = "on_surface_variant",
+				maxLines = 1,
+				height = footerH,
 			})
 		end
-		local density = C.prefs.density()
-		local show = { labels = tokens.bool("board_show_labels", true), assignees = tokens.bool("board_show_assignees", true) }
-		local contentH = size.columnContentHeight(cards, limit, width - tokens.card.TEXT_INSET, density, show)
-		local bodyH = size.bodyHeight(S.mode)
-		local viewport = size.boardViewport(bodyH, tokens.board.COLUMN_HEADER_H, tokens.board.SCROLL_GAP)
-		children[#children + 1] = ui.scroll(layout.merge({
-			key = "col-" .. tostring(columnData.id),
+		return ui.dropZone({
+			key = "zone-" .. tostring(columnData.id),
+			accepts = { DRAG_TYPE },
+			value = name,
+			onDrop = drop(name),
+			direction = "column",
 			width = width,
-			gap = 6,
-			paddingH = 1,
-		}, layout.scrollExtra(math.min(contentH, viewport))), rows)
-		return ui.column({ align = "stretch", key = "column-" .. tostring(columnData.id), width = width, gap = 6 }, children)
+			height = bodyH,
+			gap = tokens.board.SCROLL_GAP,
+			padding = tokens.space.xs,
+			radius = tokens.radius.md,
+			fill = "surface_container/0.22",
+			border = "outline_variant/0.45",
+			borderWidth = 1,
+		}, children)
 	end
 
 	local function renderBoard(): any
 		local board = C.board()
 		local columns = selectors.list(board.columns)
+		local bodyH = C.bodyH()
+		local st = C.status()
+		local children = {}
+		local error = tostring(st.error or "")
+		if error ~= "" then
+			local row = {
+				ui.glyph({ name = "alert-triangle", size = tokens.icon.xs, color = theme.warn() }),
+				ui.label({ text = format.ellipsis(error, 70), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 2 }),
+				ui.spacer({ flexGrow = 1 }),
+			}
+			row[#row + 1] = ui.button({
+				text = T("panel.refresh"),
+				controlSize = tokens.control.sm,
+				variant = "outline",
+				onClick = function() send({ action = "refresh" }) end,
+			})
+			children[#children + 1] = ui.row({
+				height = tokens.panel.BANNER_H,
+				gap = tokens.space.sm,
+				align = "center",
+				paddingH = tokens.space.md,
+				radius = tokens.radius.sm,
+				fill = "tertiary/0.18",
+			}, row)
+			bodyH = bodyH - tokens.panel.BANNER_H - tokens.space.md
+		end
 		if #columns == 0 then
-			return C.ui.emptyState(true)
+			children[#children + 1] = C.ui.emptyState(true, bodyH)
+			return ui.column({ align = "stretch", gap = tokens.space.md }, children)
+		end
+		local inner = size.innerWidth(S.mode)
+		local fit = size.columnsFit(inner, tokens.board.GAP, size.columnMin(S.mode), tokens.board.COL_MAX)
+		local pages = math.max(1, math.ceil(#columns / fit))
+		local page = math.clamp(tonumber(S.page) or 1, 1, pages)
+		S.page = page
+		local from = (page - 1) * fit + 1
+		local to = math.min(#columns, page * fit)
+		local shown = {}
+		for index = from, to do
+			shown[#shown + 1] = columns[index]
 		end
 		local names = selectors.column_names(board, T)
-		local width = size.columnWidth(size.innerWidth(S.mode), #columns, tokens.board.GAP)
+		local width = math.floor((inner - tokens.board.GAP * (#shown - 1)) / #shown)
 		local nodes = {}
-		for _, columnData in ipairs(columns) do
-			nodes[#nodes + 1] = column(columnData, names, width)
+		for _, columnData in ipairs(shown) do
+			nodes[#nodes + 1] = column(columnData, names, width, bodyH)
 		end
-		-- Sin height: la fila toma el alto de la columna más alta.
-		return ui.row({ gap = tokens.board.GAP, align = "start" }, nodes)
+		children[#children + 1] = ui.row({ height = bodyH, gap = tokens.board.GAP, align = "start" }, nodes)
+		return ui.column({ align = "stretch", gap = tokens.space.md }, children)
 	end
 
 	return { render = renderBoard }

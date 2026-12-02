@@ -1,5 +1,5 @@
 --!nonstrict
--- Dashboard: following (eventos públicos del viewer y releases).
+-- Dashboard: Feed (actividad pública y releases de repos con estrella).
 
 local M = {}
 
@@ -36,6 +36,7 @@ function M.build(C: any): any
 
 	local function renderFollowing(): any
 		local data = C.feed()
+		local inner = C.panelSize.innerWidth(S.mode)
 		local strip = {}
 		for _, filter in ipairs({
 			{ id = "all", label = T("filter.all") },
@@ -44,9 +45,10 @@ function M.build(C: any): any
 		}) do
 			local id = filter.id
 			strip[#strip + 1] = ui.button({
+				key = "feed-filter-" .. id,
 				text = filter.label,
 				controlSize = tokens.control.sm,
-				variant = if S.feedFilter == id then "primary" else "ghost",
+				variant = "ghost",
 				selected = S.feedFilter == id,
 				onClick = function()
 					S.feedFilter = id
@@ -56,16 +58,16 @@ function M.build(C: any): any
 			})
 		end
 		strip[#strip + 1] = ui.spacer({ flexGrow = 1 })
-		strip[#strip + 1] = ui.label({ text = T("panel.feed_limited"), fontSize = tokens.font.tiny, color = "on_surface_variant" })
 		local ignoredUsers = tokens.cfg("following_ignored_users", {})
 		local ignoredRepos = tokens.cfg("following_ignored_repositories", {})
 		local hideBots = tokens.bool("following_hide_bots", false)
 		local includePre = tokens.bool("following_include_prereleases", true)
 		local rows = {}
 		local maxHeight = tokens.int("following_card_max_height", 260, tokens.follow.MAX_H_MIN, tokens.follow.MAX_H_MAX)
-		local rowHeight = tokens.pad() * 2 + tokens.fontScale(tokens.font.label) + tokens.fontScale(tokens.font.tiny) + tokens.int("following_event_spacing", 5, 2, 12)
+		local rowHeight = tokens.pad() * 2 + tokens.font.label + tokens.font.small + tokens.int("following_event_spacing", 5, 2, 12)
 		local capacity = math.max(tokens.follow.ROW_MIN, math.floor(maxHeight / math.max(1, rowHeight)))
 		local limit = math.max(capacity, S.followLimit)
+		local textW = math.max(200, inner - tokens.pad() * 2 - tokens.width.actor - tokens.space.lg * 2 - tokens.width.time)
 		for index, item in ipairs(selectors.list(data.events)) do
 			local kind = EVENT_KIND[tostring(item.type or "")] or "other"
 			local keep = tokens.bool("following_show_" .. kind, true) and S.feedFilter ~= "repositories"
@@ -81,47 +83,55 @@ function M.build(C: any): any
 			if keep and #rows < limit then
 				local key = "event-" .. tostring(item.id or index)
 				local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
-				local row = rowShell(key, {
+				rows[#rows + 1] = rowShell(key, {
 					ui.column({ align = "stretch", width = tokens.width.actor, gap = 1 }, {
-						ui.label({ text = tostring(item.actor or ""), fontSize = tokens.fontScale(tokens.font.body), fontWeight = "semibold", maxLines = 1 }),
-						ui.label({ text = tostring(item.type or ""), fontSize = tokens.fontScale(tokens.font.tiny), color = "on_surface_variant", maxLines = 1 }),
+						ui.label({ text = tostring(item.actor or ""), fontSize = tokens.font.body, fontWeight = "semibold", maxLines = 1 }),
+						ui.label({ text = tostring(item.type or ""), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1 }),
 					}),
-					ui.label({
-						text = selectors.event_text(item, T),
-						fontSize = tokens.fontScale(tokens.font.body),
-						maxLines = tokens.int("following_content_lines", 2, 1, 5),
-						visible = tokens.showSecondary(),
+					ui.column({ align = "stretch", width = textW, gap = 1 }, {
+						ui.label({
+							text = format.ellipsis(selectors.event_text(item, T), 88),
+							fontSize = tokens.font.body,
+							maxLines = tokens.int("following_content_lines", 2, 1, 5),
+							visible = tokens.showSecondary(),
+						}),
 					}),
-					ui.label({ text = format.display_time(tostring(item.createdAt or ""), tokens.timeFormat()), fontSize = tokens.fontScale(tokens.font.tiny), color = "on_surface_variant" }),
+					ui.column({ width = tokens.width.time, align = "end" }, {
+						ui.label({ text = format.display_time(tostring(item.createdAt or ""), tokens.timeFormat()), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1 }),
+					}),
 				}, alpha, function()
 					send({ action = "open", url = "https://github.com/" .. tostring(item.repo or "") })
 				end)
-				rows[#rows + 1] = row
 			end
 		end
 		for _, release in ipairs(selectors.list(data.releases)) do
 			if S.feedFilter ~= "users" and (includePre or not release.prerelease) and #rows < limit + 4 then
 				local key = "release-" .. tostring(release.url or release.name)
-				local row = rowShell(key, {
-					ui.glyph({ name = "tag", size = tokens.fontScale(tokens.icon.sm), color = tokens.iconColor(false) }),
-					ui.column({ align = "stretch", gap = 1, flexGrow = 1 }, {
-						ui.label({ text = tostring(release.repo or ""), fontSize = tokens.fontScale(tokens.font.body), fontWeight = "semibold", maxLines = 1 }),
-						ui.label({ text = tostring(release.name or ""), fontSize = tokens.fontScale(tokens.font.tiny), color = "on_surface_variant", maxLines = 1, visible = tokens.showSecondary() }),
+				rows[#rows + 1] = rowShell(key, {
+					ui.glyph({ name = "tag", size = tokens.icon.sm, color = tokens.iconColor(false) }),
+					ui.column({ align = "stretch", width = textW, gap = 1 }, {
+						ui.label({ text = tostring(release.repo or ""), fontSize = tokens.font.body, fontWeight = "semibold", maxLines = 1 }),
+						ui.label({ text = tostring(release.name or ""), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1, visible = tokens.showSecondary() }),
 					}),
-					ui.label({ text = format.display_time(tostring(release.publishedAt or ""), tokens.timeFormat()), fontSize = tokens.fontScale(tokens.font.tiny), color = "on_surface_variant" }),
+					ui.column({ width = tokens.width.time, align = "end" }, {
+						ui.label({ text = format.display_time(tostring(release.publishedAt or ""), tokens.timeFormat()), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1 }),
+					}),
 				}, nil, function()
 					send({ action = "open", url = tostring(release.url or "") })
 				end)
-				rows[#rows + 1] = row
 			end
 		end
-		local children = { ui.row({ gap = tokens.space.sm, align = "center" }, strip) }
+		local children = { ui.row({ height = 32, gap = tokens.space.sm, align = "center" }, strip) }
 		local feedError = C.ui.errorBanner(data.followingError)
+		local errorH = 0
 		if feedError ~= nil then
 			children[#children + 1] = feedError
+			errorH = 28 + tokens.space.md
 		end
+		local moreH = 0
 		if #rows >= limit then
 			children[#children + 1] = ui.button({
+				key = "feed-more",
 				text = T("panel.show_more"),
 				controlSize = tokens.control.sm,
 				variant = "ghost",
@@ -130,9 +140,11 @@ function M.build(C: any): any
 					render()
 				end,
 			})
+			moreH = 32 + tokens.space.md
 		end
-		children[#children + 1] = C.ui.scrollList(rows, C.panelSize.innerWidth(S.mode))
-		return ui.column({ align = "stretch", flexGrow = 1, gap = 6 }, children)
+		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, C.bodyH() - 32 - tokens.space.md - errorH - moreH)
+		children[#children + 1] = C.ui.scrollList(rows, inner, scrollH)
+		return ui.column({ align = "stretch", height = C.bodyH(), gap = tokens.space.md }, children)
 	end
 
 	return { render = renderFollowing }

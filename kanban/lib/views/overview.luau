@@ -3,15 +3,18 @@
 
 local M = {}
 
-local HEAT_COLORS = {
-	noctalia = { "surface_container/0.55", "primary/0.25", "primary/0.45", "primary/0.70", "primary" },
-	github = { "#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39" },
-}
-
 function M.build(C: any): any
 	local tokens, selectors = C.tokens, C.selectors
 	local size = C.panelSize
 	local T, S, send = C.tr, C.S, C.send
+
+	local function palette(name: string): { string }
+		local value = tokens.heat[name]
+		if type(value) == "table" and value[1] ~= nil then
+			return value
+		end
+		return tokens.heat.noctalia
+	end
 
 	local function heatColor(level: number): string
 		local mode = tokens.cfg("heatmap_color_mode", "noctalia")
@@ -20,10 +23,9 @@ function M.build(C: any): any
 			if string.match(custom, "^#%x%x%x%x%x%x$") then
 				return custom
 			end
-			return HEAT_COLORS.noctalia[level + 1]
+			return tokens.heat.noctalia[level + 1]
 		end
-		local palette = HEAT_COLORS[mode] or HEAT_COLORS.noctalia
-		return palette[level + 1]
+		return palette(mode)[level + 1]
 	end
 
 	local function heatLevel(count: number, maxCount: number, levels: number): number
@@ -86,16 +88,16 @@ function M.build(C: any): any
 			children[#children + 1] = ui.column({ align = "stretch", key = "week-" .. tostring(index), gap = gap }, cells)
 			columns[#columns + 1] = ui.column({ gap = 2, align = "start" }, children)
 		end
-		local legend = { ui.label({ text = T("heatmap.less"), fontSize = tokens.font.tiny, color = "on_surface_variant" }) }
+		local legend = { ui.label({ text = T("heatmap.less"), fontSize = tokens.font.micro, color = "on_surface_variant" }) }
 		for level = 1, levels do
 			legend[#legend + 1] = ui.box({ width = tokens.heat.LEGEND_CELL, height = tokens.heat.LEGEND_CELL, radius = radius, fill = heatColor(level - 1), opacity = if level == 1 then 0.40 else 1 })
 		end
-		legend[#legend + 1] = ui.label({ text = T("heatmap.more"), fontSize = tokens.font.tiny, color = "on_surface_variant" })
+		legend[#legend + 1] = ui.label({ text = T("heatmap.more"), fontSize = tokens.font.micro, color = "on_surface_variant" })
 		local footer = {}
 		if tokens.bool("heatmap_show_total", true) then
 			footer[#footer + 1] = ui.label({
 				text = T("heatmap.total", { count = tostring(tonumber(calendar.total) or 0) }),
-				fontSize = tokens.font.tiny,
+				fontSize = tokens.font.micro,
 				color = "on_surface_variant",
 			})
 		end
@@ -103,9 +105,9 @@ function M.build(C: any): any
 			footer[#footer + 1] = ui.spacer({ flexGrow = 1 })
 			footer[#footer + 1] = ui.row({ gap = tokens.space.xs, align = "center" }, legend)
 		end
-		return ui.column({ align = "stretch", gap = 6, padding = tokens.pad(), radius = tokens.radiusFor(), fill = "surface/0.20" }, {
+		return ui.column({ align = "stretch", gap = tokens.space.sm, padding = tokens.pad(), radius = tokens.radiusFor(), fill = "surface/0.20" }, {
 			ui.row({ gap = gap, align = "end" }, columns),
-			ui.row({ gap = 6, align = "center" }, footer),
+			ui.row({ gap = tokens.space.sm, align = "center" }, footer),
 		})
 	end
 
@@ -126,9 +128,13 @@ function M.build(C: any): any
 				fit = "cover",
 			})
 		end
+		local inner = size.innerWidth(S.mode)
+		local pad = tokens.pad()
+		local profileW = tokens.width.profile
+		local metricW = math.floor((inner - pad * 2 - avatarSize - profileW - pad * 2 - tokens.space.md * 3) / 4)
 		local profile = ui.row({
-			gap = tokens.pad(),
-			padding = tokens.pad(),
+			gap = pad,
+			padding = pad,
 			radius = tokens.radiusFor(),
 			fill = tokens.cardFill(),
 			align = "center",
@@ -148,27 +154,25 @@ function M.build(C: any): any
 			}, {
 				avatarNode,
 			}),
-			ui.column({ align = "stretch", width = tokens.width.profile, gap = 2 }, {
-				ui.label({ text = tostring(viewer.name or viewer.login or T("panel.not_signed")), fontSize = tokens.fontScale(tokens.font.metric), fontWeight = "bold" }),
-				ui.label({ text = if tostring(viewer.login or "") ~= "" then "@" .. tostring(viewer.login) else "", fontSize = tokens.fontScale(tokens.font.body), color = "primary" }),
+			ui.column({ align = "stretch", width = profileW, gap = 2 }, {
+				ui.label({ text = tostring(viewer.name or viewer.login or T("panel.not_signed")), fontSize = tokens.fontScale(tokens.font.title), fontWeight = "bold", maxLines = 1 }),
+				ui.label({ text = if tostring(viewer.login or "") ~= "" then "@" .. tostring(viewer.login) else "", fontSize = tokens.fontScale(tokens.font.body), color = "primary", maxLines = 1 }),
 				ui.label({
 					text = tostring(viewer.bio or ""),
-					fontSize = tokens.fontScale(tokens.font.tiny),
+					fontSize = tokens.fontScale(tokens.font.micro),
 					color = "on_surface_variant",
 					maxLines = tokens.secondaryLines(),
 					visible = tokens.showSecondary() and tostring(viewer.bio or "") ~= "",
 				}),
 			}),
-			ui.column({ align = "stretch", flexGrow = 1 }, {
-				C.ui.statsRow({
-					C.ui.metric(T("profile.followers"), viewer.followers, "users"),
-					C.ui.metric(T("profile.following"), viewer.following, "user-plus"),
-					C.ui.metric(T("profile.repositories"), viewer.public_repos, "folder-code"),
-					C.ui.metric(T("profile.contributions"), total, "chart-dots"),
-				}),
+			ui.row({ gap = tokens.space.md, align = "center" }, {
+				C.ui.metric(T("profile.followers"), viewer.followers, "users", metricW),
+				C.ui.metric(T("profile.following"), viewer.following, "user-plus", metricW),
+				C.ui.metric(T("profile.repositories"), viewer.public_repos, "folder-code", metricW),
+				C.ui.metric(T("profile.contributions"), total, "chart-dots", metricW),
 			}),
 		})
-		return ui.column({ flexGrow = 1, gap = tokens.space.lg, align = "stretch" }, {
+		return ui.column({ height = C.bodyH(), gap = tokens.space.lg, align = "stretch" }, {
 			profile,
 			ui.label({ text = T("panel.contributions"), fontSize = tokens.fontScale(tokens.font.label), fontWeight = "semibold" }),
 			heatmap(),

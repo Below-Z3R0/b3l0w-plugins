@@ -15,18 +15,20 @@ function M.build(C: any): any
 		if tostring(item.repository or "") ~= "" and tokens.bool("activity_repository_emphasis", true) then
 			title = tostring(item.repository) .. " · " .. title
 		end
+		local inner = C.panelSize.innerWidth(S.mode)
+		local titleW = math.max(180, inner - tokens.pad() * 2 - tokens.icon.md - tokens.space.lg * 4 - 76 - 76 - tokens.width.time)
 		local children = {
 			ui.glyph({
 				name = if S.activityTab == "actions" then "player-play" else (S.activityTab == "issues" and "circle-dot" or "git-pull-request"),
-				size = tokens.fontScale(tokens.icon.md),
+				size = tokens.icon.md,
 				color = tokens.iconColor(false),
 				visible = tokens.bool("activity_show_type_icons", true),
 			}),
-			ui.column({ align = "stretch", flexGrow = 1, gap = 1 }, {
-				ui.label({ text = format.ellipsis(title, 40), fontSize = tokens.fontScale(tokens.font.label), fontWeight = "semibold", maxLines = 1 }),
+			ui.column({ align = "stretch", width = titleW, gap = 1 }, {
+				ui.label({ text = format.ellipsis(title, 52), fontSize = tokens.font.label, fontWeight = "semibold", maxLines = 1 }),
 				ui.label({
 					text = tostring(item.branch or item.repository or ""),
-					fontSize = tokens.fontScale(tokens.font.tiny),
+					fontSize = tokens.font.small,
 					color = "on_surface_variant",
 					maxLines = 1,
 					visible = tokens.showSecondary(),
@@ -41,7 +43,7 @@ function M.build(C: any): any
 				children[#children + 1] = C.ui.chip(tostring(item.scope or ""), "primary", "primary/0.12")
 			end
 		end
-		children[#children + 1] = ui.label({ text = format.display_time(tostring(item.updatedAt or item.createdAt or ""), tokens.timeFormat()), fontSize = tokens.fontScale(tokens.font.tiny), color = "on_surface_variant" })
+		children[#children + 1] = ui.label({ text = format.display_time(tostring(item.updatedAt or item.createdAt or ""), tokens.timeFormat()), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1 })
 		local border = tokens.cardBorder(S.hovered == key, false)
 		return ui.row({
 			key = key,
@@ -70,13 +72,14 @@ function M.build(C: any): any
 		}) do
 			local id = tab.id
 			strip[#strip + 1] = ui.button({
+				key = "activity-tab-" .. id,
 				text = tab.label,
 				controlSize = tokens.control.sm,
-				variant = if S.activityTab == id then "primary" else "ghost",
+				variant = "ghost",
 				selected = S.activityTab == id,
 				onClick = function()
 					S.activityTab = id
-					S.anim.t = if tokens.animations() then 0 else 1
+					S.anim.t = if C.prefs.animations() then 0 else 1
 					render()
 				end,
 			})
@@ -91,9 +94,10 @@ function M.build(C: any): any
 			}) do
 				local id = filter.id
 				strip[#strip + 1] = ui.button({
+					key = "activity-filter-" .. id,
 					text = filter.label,
 					controlSize = tokens.control.sm,
-					variant = if S.activityState == id then "secondary" else "ghost",
+					variant = "ghost",
 					selected = S.activityState == id,
 					onClick = function()
 						S.activityState = id
@@ -108,13 +112,17 @@ function M.build(C: any): any
 		for index, item in ipairs(items) do
 			rows[#rows + 1] = row(index, item)
 		end
-		local children = { ui.row({ gap = tokens.space.sm, align = "center" }, strip) }
+		local inner = C.panelSize.innerWidth(S.mode)
+		local children = { ui.row({ height = 32, gap = tokens.space.sm, align = "center" }, strip) }
 		local feedError = C.ui.errorBanner(data.activityError)
+		local errorH = 0
 		if feedError ~= nil then
 			children[#children + 1] = feedError
+			errorH = 28 + tokens.space.md
 		end
-		children[#children + 1] = C.ui.scrollList(rows, C.panelSize.innerWidth(S.mode))
-		return ui.column({ align = "stretch", flexGrow = 1, gap = 6 }, children)
+		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, C.bodyH() - 32 - tokens.space.md - errorH)
+		children[#children + 1] = C.ui.scrollList(rows, inner, scrollH)
+		return ui.column({ align = "stretch", height = C.bodyH(), gap = tokens.space.md }, children)
 	end
 
 	return { render = renderActivity }
