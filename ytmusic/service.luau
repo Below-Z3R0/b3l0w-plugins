@@ -7,15 +7,16 @@
 -- 25 ms y el host deshabilita el plugin a los tres timeouts.
 
 local cli = require("./lib/cli.luau")
+local keys = require("./lib/keys.luau")
 
-local HOME_KEY = "b3l0w_ytmusic_home"
-local CHARTS_KEY = "b3l0w_ytmusic_charts"
-local SEARCH_KEY = "b3l0w_ytmusic_search"
-local QUEUE_KEY = "b3l0w_ytmusic_queue"
-local PLAYER_KEY = "b3l0w_ytmusic_player"
-local STATUS_KEY = "b3l0w_ytmusic_status"
-local REQUEST_KEY = "b3l0w_ytmusic_request"
-local SCREEN_KEY = "b3l0w_ytmusic_screen"
+local HOME_KEY = keys.state.home
+local CHARTS_KEY = keys.state.charts
+local SEARCH_KEY = keys.state.search
+local QUEUE_KEY = keys.state.queue
+local PLAYER_KEY = keys.state.player
+local STATUS_KEY = keys.state.status
+local REQUEST_KEY = keys.state.request
+local SCREEN_KEY = keys.state.screen
 
 local FEED_KEY = { home = HOME_KEY, charts = CHARTS_KEY, search = SEARCH_KEY }
 local THUMB_LIMIT = 24

@@ -9,9 +9,10 @@
 
 local theme = require("./lib/theme.luau")
 local prefs = require("./lib/prefs.luau")
+local keys = require("./lib/keys.luau")
 
-local PLAYER_KEY = "b3l0w_ytmusic_player"
-local REQUEST_KEY = "b3l0w_ytmusic_request"
+local PLAYER_KEY = keys.state.player
+local REQUEST_KEY = keys.state.request
 local PLUGIN = "b3l0w/ytmusic"
 
 local SNAP = { player = nil :: any }

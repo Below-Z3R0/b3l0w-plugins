@@ -1,0 +1,103 @@
+--!strict
+-- Geometría del panel: pura. No lee el store ni toca la UI.
+--
+-- Los anchos y los altos salen del manifest (plugin.toml): 740/1160/380 de
+-- ancho y 680/840/460 de max_height. El cromo (lo que no es contenido) se
+-- calcula por partes: si la estimación queda corta, la última fila queda
+-- tapada; si sobra, queda un hueco vacío abajo, que es el fallo menos grave.
+--
+-- El panel "full" no tiene tamaño propio (width/height = "fill"): su
+-- geometría sale del área de trabajo. Ahí el sidebar (200) es ANCHO y lo
+-- descuenta contentWidth; la playerbar (96) es ALTO y lo descuenta
+-- bodyHeight. La columna del sidebar no se resta del alto: el cuerpo ocupa
+-- la pantalla entera al lado del sidebar.
+
+local tokens = require("./tokens.luau")
+
+local M = {}
+
+-- Del manifest: [[panel]] width de cada entry.
+M.WIDTH = { compact = 740, float = 1160, mini = 380 }
+
+-- Del manifest: [[panel]] max_height de cada entry.
+M.MAX_HEIGHT = { compact = 680, float = 840, mini = 460 }
+
+-- "full" no declara tamaño: lo da el área de trabajo.
+M.FILL = 0
+
+-- Un número finito, o el default si viene roto (NaN, ±inf, nil).
+local function finite(value: any, fallback: number): number
+	local n = tonumber(value)
+	if n == nil or n ~= n or n == math.huge or n == -math.huge then
+		return fallback
+	end
+	return n
+end
+
+-- El ancho de la superficie del panel.
+function M.width(mode: string): number
+	return M.WIDTH[mode] or M.FILL
+end
+
+-- El alto máximo del panel (0 = sin tope, lo decide el área de trabajo).
+function M.maxHeight(mode: string): number
+	return M.MAX_HEIGHT[mode] or M.FILL
+end
+
+-- El alto del cromo: lo que ocupa la superficie sin contenido.
+function M.chrome(mode: string): number
+	local layout = tokens.layout
+	if mode == "mini" then
+		return layout.panelPadding + layout.header
+	end
+	-- cabecera + pestañas + controles + padding + los gaps entre los cuatro
+	return layout.header + layout.tabs + layout.controls + layout.panelPadding + layout.gap * 3
+end
+
+-- El alto útil del cuerpo: el área de trabajo menos el cromo.
+function M.bodyHeight(mode: string, workH: number): number
+	local layout = tokens.layout
+	local available = finite(workH, 0)
+	local ceiling = M.maxHeight(mode)
+	if ceiling > 0 and available > ceiling then
+		available = ceiling
+	end
+	if mode == "full" then
+		-- Pantalla completa: la playerbar va abajo y el padding a los bordes.
+		return math.max(0, available - layout.playerbar - layout.panelPadding * 2)
+	end
+	return math.max(0, available - M.chrome(mode))
+end
+
+-- El alto de una fila según la densidad.
+function M.rowHeight(density: string): number
+	return tokens.row[density] or tokens.row.cozy
+end
+
+-- El alto de la lista: es el alto del cuerpo.
+function M.listHeight(mode: string, workH: number): number
+	return M.bodyHeight(mode, workH)
+end
+
+-- Cuántas filas entran en la lista.
+function M.pageSize(mode: string, density: string, workH: number): number
+	local layout = tokens.layout
+	local height = M.listHeight(mode, workH)
+	local step = M.rowHeight(density) + layout.gap
+	if step <= 0 then
+		return 3
+	end
+	return math.max(3, math.floor((height + layout.gap) / step))
+end
+
+-- El ancho útil del contenido. En "full" lo da el área de trabajo menos la
+-- columna del sidebar.
+function M.contentWidth(mode: string, workW: number?): number
+	local layout = tokens.layout
+	if mode == "full" then
+		return math.max(0, finite(workW, 0) - layout.sidebar - layout.gap)
+	end
+	return math.max(0, M.width(mode) - layout.panelPadding * 2)
+end
+
+return M
