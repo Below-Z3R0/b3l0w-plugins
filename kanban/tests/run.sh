@@ -54,6 +54,7 @@ armar service_requests_spec.luau \
 	lib/service/state.luau state \
 	lib/service/actions.luau actions \
 	lib/service/requests.luau requests
+armar cli_spec.luau lib/cli.luau cli
 
 echo "== fixture del panel =="
 python3 tests/build_panel_fixture.py
@@ -86,6 +87,7 @@ correr board luau "$build/service_board_spec.luau"
 correr meta luau "$build/service_meta_spec.luau"
 correr feeds luau "$build/service_feeds_spec.luau"
 correr requests luau "$build/service_requests_spec.luau"
+correr cli luau "$build/cli_spec.luau"
 correr panel luau tests/panel_spec.luau
 
 echo ""
