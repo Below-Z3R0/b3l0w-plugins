@@ -35,8 +35,24 @@ restaura. Sin esa reversión, el test no prueba nada.
 
 | ID | Sev | Hallazgo | Evidencia | Estado |
 |---|---|---|---|---|
-| F2a-01 | CRÍTICO | La fachada y los módulos de dominio usaban `require("./domain/text")` sin extensión. El CLI de Luau lo resuelve; el host de Noctalia no: `plugin b3l0w/audio:service: call to 'chunk' failed: require path must be relative and end in .luau` | materialización del commit `7210172` en el source; log 21:01:16. Confirmado que con `.luau` el service arranca (`pactl subscribe: true`, `out=1 in=1 cards=1`) | abierto — lo cierra F2b |
+| F2a-01 | CRÍTICO | La fachada y los módulos de dominio usaban `require("./domain/text")` sin extensión. El CLI de Luau lo resuelve; el host de Noctalia no: `plugin b3l0w/audio:service: call to 'chunk' failed: require path must be relative and end in .luau` | materialización del commit `7210172` en el source; log 21:01:16. Confirmado que con `.luau` el service arranca (`pactl subscribe: true`, `out=1 in=1 cards=1`) | CERRADO (`fix(audio): dominio con requires del host`; el runner `domain` genera una copia sin extensión y sigue en 90/0) |
 | F2a-02 | BAJO | `lib/domain/pactl.luau` quedó en 374 líneas, sobre el tope blando de 320 del encargo: 15 funciones y 358 líneas de cuerpo | `wc -l`; dividir más sería sobre-fragmentación de un dominio cohesivo | ACEPTADO |
+
+## F2b — Service modular y CPU budget (2026-12-01)
+
+El service se partió en orquestador (`service.luau`, 350 líneas) + `lib/service/{collect,refresh,persist}.luau`
+y `lib/service/actions/{device,profile,bluetooth}.luau`, con el dominio puro en `lib/domain/*`.
+
+| ID | Sev | Hallazgo | Evidencia | Estado |
+|---|---|---|---|---|
+| B01 | CRÍTICO | El service excedía el presupuesto de 25 ms: `collect_command` metía `wpctl status`, cinco JSON de `pactl`, `pw-metadata` y `bluetoothctl` en UN shell y el parseo entero corría en un callback; publicaba `phase=error` de forma intermitente (16 excesos en el log) | `lib/audio.luau:46`, `service.luau:185/311` (viejo); 19-31 ms por vuelta | CERRADO: un `proc.run` por comando con el parseo de su sección en el callback (`lib/service/collect.luau`), caché de `wpctl status` y `cards` por texto, `wpctl inspect <id>` en vez del volcado completo en cada refresco |
+| B02 | ALTO | `now_ms()` usaba el reloj de CPU del intérprete para un debounce de pared: el vencimiento de `pactl subscribe` no seguía al reloj | `service.luau:87-89` (viejo) | CERRADO: `lib/service/refresh.luau` usa `noctalia.nowMs()`; el service lo envuelve en `pcall` con fallback 0 |
+| B11 | ALTO | Con default bluez el estado publicaba `bt=0 codecs=0` y el selector de códec quedaba muerto: `decorate` sólo marcaba bluetooth si la tarjeta traía `device.api == "bluez5"` (y las filas de respaldo nunca) | log `out=1 ... cards=1 bt=0/false codecs=0 pin=bluez_output...` | CERRADO: `normalize.decorate` detecta por tarjeta (`bluetooth`/`address`) o por prefijo del nodo (`bluez_output`/`bluez_input`/`bluez_card`) y el códec real se lee con `wpctl inspect <id>` del nodo |
+| F2a-02 | BAJO | `lib/domain/pactl.luau` en 374 líneas | `wc -l` | ACEPTADO (sin cambios en F2b) |
+
+Pendiente del padre: la medición de CPU en el host (10 refrescos, 0 `exceeded its CPU budget`) y la
+captura. El arnés local sólo prueba estructura: `luau-compile`, los tres runners y un smoke de
+`service` + `normalize` con host simulado (24 acciones despachadas, 0 excepciones).
 
 ## Revisión F1 — 2026-12-01
 
