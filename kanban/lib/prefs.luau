@@ -27,7 +27,10 @@ function M.panel_id(plugin: string): string
 end
 
 function M.animations(): boolean
-	local value = noctalia.getConfig("animations")
+	local value = noctalia.getConfig("appearance_animations")
+	if value == nil then
+		value = noctalia.getConfig("animations")
+	end
 	return value ~= false
 end
 
