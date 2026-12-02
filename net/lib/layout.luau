@@ -14,6 +14,8 @@
 -- Este módulo NO inventa tamaños: decide si un control pide su ancho o lo
 -- hereda del padre.
 
+local tokens = require("./tokens.luau")
+
 local M: any = {}
 
 -- ── modo ─────────────────────────────────────────────────────────────
@@ -157,6 +159,41 @@ function M.row(declarado: number): number?
 		return nil
 	end
 	return declarado
+end
+
+-- ── composición de alto nivel (API 56) ─────────────────────────────────
+
+-- La raíz de una pantalla: columna estirada, con el padding del panel.
+-- No lleva `width` ni `fill`: el host es dueño de la superficie.
+function M.page(props: any, children: { any }): any
+	return ui.column(M.merge({
+		gap = tokens.layout.gap,
+		padding = tokens.layout.panelPadding,
+		align = "stretch",
+		flexGrow = 1,
+	}, props), children)
+end
+
+-- Una columna de ancho exacto: el flex hijo reserva, el label no.
+function M.fixed(width: number, props: any, children: { any }): any
+	return ui.column(M.merge({ width = width, align = "stretch", gap = 0 }, props), children)
+end
+
+-- Una fila horizontal. Se llama `hrow` y no `row` porque `M.row` ya devuelve
+-- el ancho declarado de una fila (API vieja, la sigue usando el panel).
+function M.hrow(props: any, children: { any }): any
+	return ui.row(M.merge({ gap = tokens.space.sm, align = "center" }, props), children)
+end
+
+-- Un scroll: `ui.scroll` recibe (props, children); este helper recibe
+-- (children, opts).
+function M.scroll(children: { any }, opts: any?): any
+	return ui.scroll(M.merge({ align = "stretch", gap = tokens.space.xs }, opts), children)
+end
+
+-- Un separador que empuja lo que viene después.
+function M.spacer(): any
+	return ui.spacer({ flexGrow = 1 })
 end
 
 return M
