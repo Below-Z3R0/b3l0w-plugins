@@ -1,7 +1,7 @@
 --!strict
 -- `bluetoothctl` y `busctl`: equipos conocidos, info, conexión y batería.
 
-local textlib = require("./text")
+local textlib = require("./text.luau")
 
 local M = {}
 

@@ -1,7 +1,7 @@
 --!strict
 -- `wpctl`: status (sinks, sources, devices) y el detalle de settings/filtros de WirePlumber.
 
-local textlib = require("./text")
+local textlib = require("./text.luau")
 
 local M = {}
 
@@ -100,6 +100,35 @@ function M.parse_wp_settings(text: any): { any }
 					current.default = texto
 				end
 			end
+		end
+	end
+	return out
+end
+
+-- ── wpctl inspect ───────────────────────────────────────────────────
+
+-- `wpctl inspect <id>` imprime las propiedades del nodo, una por línea:
+--   id 57, type PipeWire:Interface:Node
+--     * api.bluez5.codec = "sbc_xq"
+--     * node.name = "bluez_output.31_92_D9_51_AF_84.1"
+--
+-- Es el reemplazo de `pw-dump` para el códec real: un `pw-dump` completo
+-- volcaba TODOS los objetos en cada refresco (el costo que reventaba el
+-- presupuesto de CPU), mientras que acá se pide un nodo puntual.
+function M.parse_inspect(text: any): any
+	local out: any = { name = "", codec = "", api = "" }
+	for line in string.gmatch(tostring(text or ""), "[^\r\n]+") do
+		local codec = string.match(line, 'api%.bluez5%.codec%s*=%s*"([^"]*)"')
+		if codec ~= nil then
+			out.codec = codec
+		end
+		local name = string.match(line, 'node%.name%s*=%s*"([^"]*)"')
+		if name ~= nil then
+			out.name = name
+		end
+		local api = string.match(line, 'device%.api%s*=%s*"([^"]*)"')
+		if api ~= nil then
+			out.api = api
 		end
 	end
 	return out

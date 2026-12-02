@@ -26,7 +26,31 @@ caso="${1:-spec}"
 
 if [ "$caso" = "domain" ]; then
 	cd "$raiz"
-	luau tests/audio_spec.luau
+
+	# El host de Noctalia exige `require("./x.luau")` (con extensión) y el CLI
+	# de Luau NO la resuelve: pide `require("./x")`. El fuente del plugin se
+	# conserva con la forma del host; el spec corre contra una copia sin
+	# extensión, igual que el caso `pure`.
+	modulos="$raiz/.domain-mod"
+	temporal="$raiz/.domain-spec.luau"
+	trap 'rm -rf "$modulos" "$temporal"' EXIT
+
+	mkdir -p "$modulos/domain"
+	cp "$raiz/lib/audio.luau" "$modulos/audio.luau"
+	for f in "$raiz"/lib/domain/*.luau; do
+		cp "$f" "$modulos/domain/$(basename "$f")"
+	done
+	for f in "$modulos/audio.luau" "$modulos"/domain/*.luau; do
+		sed -i -e 's|require("\./\([a-z_]*\)\.luau")|require("./\1")|g' \
+			-e 's|require("\./domain/\([a-z_]*\)\.luau")|require("./domain/\1")|g' "$f"
+	done
+
+	# El spec vive en `tests/`: desde la raíz sus requires cambian de base.
+	sed -e 's|require("../lib/audio")|require("./.domain-mod/audio")|' \
+		-e 's|require("./fixtures/data")|require("./tests/fixtures/data")|' \
+		"$raiz/tests/audio_spec.luau" >"$temporal"
+
+	luau "$temporal"
 	exit 0
 fi
 

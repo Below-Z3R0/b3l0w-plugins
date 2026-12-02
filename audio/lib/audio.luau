@@ -14,11 +14,11 @@
 -- Fachada de compatibilidad: la lógica vive en `lib/domain/*` y acá sólo se
 -- re-exporta, así `service.luau` y los specs siguen hablando con `audio.*`.
 
-local textlib = require("./domain/text")
-local wpctl = require("./domain/wpctl")
-local pactl = require("./domain/pactl")
-local bluetooth = require("./domain/bluetooth")
-local metadata = require("./domain/metadata")
+local textlib = require("./domain/text.luau")
+local wpctl = require("./domain/wpctl.luau")
+local pactl = require("./domain/pactl.luau")
+local bluetooth = require("./domain/bluetooth.luau")
+local metadata = require("./domain/metadata.luau")
 
 local M = {}
 
@@ -30,6 +30,7 @@ M.split_sections = textlib.split_sections
 M.parse_wpctl = wpctl.parse_wpctl
 M.parse_wp_settings = wpctl.parse_wp_settings
 M.parse_wp_filters = wpctl.parse_wp_filters
+M.parse_inspect = wpctl.parse_inspect
 
 -- pactl: volumen, filas, streams, tarjetas y códecs
 M.volume_percent = pactl.volume_percent

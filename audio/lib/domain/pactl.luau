@@ -1,7 +1,7 @@
 --!strict
 -- `pactl`: volumen, filas de sinks/sources, streams, tarjetas y códecs de bluetooth.
 
-local textlib = require("./text")
+local textlib = require("./text.luau")
 
 local M = {}
 
