@@ -124,14 +124,31 @@ function M.build(C: any): any
 
 	local function column(columnData: any, names: { string }, width: number, bodyH: number): any
 		local cards = selectors.filtered_cards(columnData.cards, C.ctx())
-		local limit = tokens.cardLimit()
 		local name = selectors.column_name(columnData, T)
-		local more = #cards > limit
-		local footerH = if more then tokens.board.COLUMN_FOOTER_H else 0
 		local scrollH = math.max(
 			tokens.board.MIN_VIEWPORT_H,
-			bodyH - tokens.board.COLUMN_HEADER_H - tokens.board.SCROLL_GAP * (if more then 2 else 1) - footerH
+			bodyH - tokens.board.COLUMN_HEADER_H - tokens.board.SCROLL_GAP * 2 - tokens.board.COLUMN_FOOTER_H
 		)
+		-- El host no recorta el scroll: se muestran sólo las tarjetas que entran y
+		-- el resto queda en "+N sin mostrar".
+		local show = { labels = tokens.showLabels(), assignees = tokens.showAssignees() }
+		local density = C.prefs.density()
+		local acc = 0
+		local fit = 0
+		for index, cardData in ipairs(cards) do
+			local alto = size.cardHeight(cardData, width - tokens.card.TEXT_INSET, density, show)
+			if index > 1 then
+				acc += tokens.board.SCROLL_GAP
+			end
+			if index > tokens.cardLimit() or acc + alto > scrollH then
+				break
+			end
+			acc += alto
+			fit = index
+		end
+		local limit = math.max(1, fit)
+		local more = #cards > limit
+		local footerH = if more then tokens.board.COLUMN_FOOTER_H else 0
 		local header = ui.row({
 			height = tokens.board.COLUMN_HEADER_H,
 			gap = tokens.space.sm,

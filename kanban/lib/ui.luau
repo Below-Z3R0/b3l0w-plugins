@@ -105,6 +105,54 @@ function M.scrollList(rows: { any }, width: number, height: number): any
 	}, rows)
 end
 
+-- El host no recorta un scroll con más filas que su `height`: la lista empuja
+-- el pie fuera del panel. Por eso las listas se paginan al viewport.
+function M.pageBounds(total: number, perPage: number, S: any): (number, number, number, number)
+	local size = math.max(1, perPage)
+	local pages = math.max(1, math.ceil(total / size))
+	local page = math.clamp(tonumber(S.page) or 1, 1, pages)
+	S.page = page
+	return (page - 1) * size + 1, math.min(total, page * size), pages, page
+end
+
+function M.pager(from: number, to: number, total: number, pages: number, page: number, S: any, render: any): any
+	if pages <= 1 then
+		return nil
+	end
+	return ui.row({ height = 26, gap = tokens.space.sm, align = "center" }, {
+		ui.button({
+			key = "list-prev",
+			glyph = "chevron-left",
+			controlSize = tokens.control.sm,
+			variant = "ghost",
+			enabled = page > 1,
+			tooltip = T("board.pager_prev"),
+			onClick = function()
+				S.page = math.max(1, page - 1)
+				render()
+			end,
+		}),
+		ui.label({
+			text = T("board.pager", { from = tostring(from), to = tostring(to), total = tostring(total) }),
+			fontSize = tokens.font.small,
+			color = "on_surface_variant",
+			maxLines = 1,
+		}),
+		ui.button({
+			key = "list-next",
+			glyph = "chevron-right",
+			controlSize = tokens.control.sm,
+			variant = "ghost",
+			enabled = page < pages,
+			tooltip = T("board.pager_next"),
+			onClick = function()
+				S.page = math.min(pages, page + 1)
+				render()
+			end,
+		}),
+	})
+end
+
 -- Devuelve nil cuando no hay error: el llamador lo inserta condicionalmente.
 function M.errorBanner(message: any): any
 	local text = tostring(message or "")

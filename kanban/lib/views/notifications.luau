@@ -1,5 +1,5 @@
 --!nonstrict
--- Dashboard: notificaciones con segmented, marcado y scroll propio.
+-- Dashboard: notificaciones con segmented, marcado y lista paginada.
 
 local M = {}
 
@@ -14,17 +14,26 @@ function M.build(C: any): any
 		local readFilter = S.notifFilter ~= "" and S.notifFilter or tostring(tokens.cfg("notification_default_filter", "unread"))
 		local inner = C.panelSize.innerWidth(S.mode)
 		local titleW = math.max(180, inner - tokens.pad() * 2 - tokens.avatar.dot - tokens.icon.md - tokens.space.lg * 4 - tokens.width.time - 28)
-		local rows = {}
+		local filtered = {}
 		local unreadTotal = 0
 		for _, item in ipairs(items) do
-			if item.unread == true then
+			local unread = item.unread == true
+			if unread then
 				unreadTotal += 1
 			end
-		end
-		for index, item in ipairs(items) do
-			local unread = item.unread == true
 			local matches = readFilter == "all" or (readFilter == "unread" and unread) or (readFilter == "read" and not unread)
 			if matches then
+				filtered[#filtered + 1] = item
+			end
+		end
+		local rowH = tokens.pad() * 2 + tokens.font.label * 2 + tokens.font.small + tokens.space.sm
+		local perPage = math.max(1, math.floor((C.bodyH() - 32 - tokens.space.md - 34) / rowH))
+		local from, to, pages, page = C.ui.pageBounds(#filtered, perPage, S)
+		local rows = {}
+		for index = from, to do
+			local item = filtered[index]
+			if item ~= nil then
+				local unread = item.unread == true
 				local key = "notif-" .. tostring(item.id)
 				local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
 				local opacity = if unread then 1 else tokens.int("notification_read_opacity", 100, 40, 100) / 100
@@ -118,7 +127,13 @@ function M.build(C: any): any
 			children[#children + 1] = banner
 			errorH = 28 + tokens.space.md
 		end
-		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, C.bodyH() - 32 - tokens.space.md - errorH)
+		local pager = C.ui.pager(from, to, #filtered, pages, page, S, render)
+		local pagerH = 0
+		if pager ~= nil then
+			children[#children + 1] = pager
+			pagerH = 26 + tokens.space.md
+		end
+		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, C.bodyH() - 32 - tokens.space.md - errorH - pagerH)
 		children[#children + 1] = C.ui.scrollList(rows, inner, scrollH)
 		return ui.column({ align = "stretch", height = C.bodyH(), gap = tokens.space.md }, children)
 	end

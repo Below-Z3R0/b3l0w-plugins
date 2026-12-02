@@ -85,9 +85,12 @@ function M.build(C: any): any
 		local grid = tokens.cfg("repositories_layout", "list") == "grid"
 		local perRow = if grid then 2 else 1
 		local cardW = math.floor((inner - tokens.board.GAP * (perRow - 1)) / perRow)
+		local rowsPerPage = math.max(1, math.floor((C.bodyH() - 20 - tokens.space.md - 34) / 114))
+		local perPage = rowsPerPage * perRow
+		local from, to, pages, page = C.ui.pageBounds(#repos, perPage, S)
 		local rows = {}
-		local index = 1
-		while index <= #repos do
+		local index = from
+		while index <= to do
 			local chunk = {}
 			for offset = 0, perRow - 1 do
 				local repo = repos[index + offset]
@@ -107,7 +110,13 @@ function M.build(C: any): any
 			children[#children + 1] = reposError
 			errorH = 28 + tokens.space.md
 		end
-		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, C.bodyH() - 20 - tokens.space.md - errorH)
+		local pager = C.ui.pager(from, to, #repos, pages, page, S, render)
+		local pagerH = 0
+		if pager ~= nil then
+			children[#children + 1] = pager
+			pagerH = 26 + tokens.space.md
+		end
+		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, C.bodyH() - 20 - tokens.space.md - errorH - pagerH)
 		children[#children + 1] = C.ui.scrollList(rows, inner, scrollH)
 		return ui.column({ align = "stretch", height = C.bodyH(), gap = tokens.space.md }, children)
 	end

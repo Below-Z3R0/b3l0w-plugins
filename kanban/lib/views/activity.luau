@@ -1,5 +1,5 @@
 --!nonstrict
--- Dashboard: actividad (PRs, issues y runs de Actions).
+-- Dashboard: actividad (PRs, issues y runs de Actions), paginada.
 
 local M = {}
 
@@ -79,6 +79,7 @@ function M.build(C: any): any
 				selected = S.activityTab == id,
 				onClick = function()
 					S.activityTab = id
+					S.page = 1
 					S.anim.t = if C.prefs.animations() then 0 else 1
 					render()
 				end,
@@ -101,6 +102,7 @@ function M.build(C: any): any
 					selected = S.activityState == id,
 					onClick = function()
 						S.activityState = id
+						S.page = 1
 						render()
 					end,
 				})
@@ -108,9 +110,15 @@ function M.build(C: any): any
 		end
 		local defaultScope = tokens.cfg(if S.activityTab == "issues" then "issue_default_filter" else "pr_default_filter", "all")
 		local items = selectors.activity_rows(data, S.activityTab, S.activityState, tostring(defaultScope))
+		local rowH = tokens.pad() * 2 + tokens.font.label + tokens.font.small + 2 + tokens.space.md
+		local perPage = math.max(1, math.floor((C.bodyH() - 32 - tokens.space.md - 34) / rowH))
+		local from, to, pages, page = C.ui.pageBounds(#items, perPage, S)
 		local rows = {}
-		for index, item in ipairs(items) do
-			rows[#rows + 1] = row(index, item)
+		for index = from, to do
+			local item = items[index]
+			if item ~= nil then
+				rows[#rows + 1] = row(index, item)
+			end
 		end
 		local inner = C.panelSize.innerWidth(S.mode)
 		local children = { ui.row({ height = 32, gap = tokens.space.sm, align = "center" }, strip) }
@@ -120,7 +128,13 @@ function M.build(C: any): any
 			children[#children + 1] = feedError
 			errorH = 28 + tokens.space.md
 		end
-		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, C.bodyH() - 32 - tokens.space.md - errorH)
+		local pager = C.ui.pager(from, to, #items, pages, page, S, render)
+		local pagerH = 0
+		if pager ~= nil then
+			children[#children + 1] = pager
+			pagerH = 26 + tokens.space.md
+		end
+		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, C.bodyH() - 32 - tokens.space.md - errorH - pagerH)
 		children[#children + 1] = C.ui.scrollList(rows, inner, scrollH)
 		return ui.column({ align = "stretch", height = C.bodyH(), gap = tokens.space.md }, children)
 	end
