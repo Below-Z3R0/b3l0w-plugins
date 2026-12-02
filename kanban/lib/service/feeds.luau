@@ -12,15 +12,20 @@ local M = {}
 
 -- Deduplica por repositorio+número: las búsquedas de `gh` se solapan (una
 -- PR puede salir en "created" y en "review") y sin esto la misma tarjeta
--- aparecía dos veces.
-function M.merge_search(target: { any }, seen: { [string]: boolean }, rows: any, scope: string, kind: string)
+-- aparecía dos veces. La fila conserva todos los scopes por los que entró.
+function M.merge_search(target: { any }, seen: { [string]: any }, rows: any, scope: string, kind: string)
 	for _, row in ipairs(gh.asList(rows)) do
 		if type(row) == "table" then
 			local repo = type(row.repository) == "table" and tostring(row.repository.nameWithOwner or "") or ""
 			local key = kind .. ":" .. repo .. "#" .. tostring(row.number or "")
-			if not seen[key] then
-				seen[key] = true
-				target[#target + 1] = {
+			local existing = seen[key]
+			if type(existing) == "table" then
+				if type(existing.scopes) ~= "table" then
+					existing.scopes = {}
+				end
+				existing.scopes[scope] = true
+			else
+				local entry = {
 					number = tonumber(row.number) or 0,
 					title = tostring(row.title or ""),
 					state = string.lower(tostring(row.state or "")),
@@ -29,7 +34,10 @@ function M.merge_search(target: { any }, seen: { [string]: boolean }, rows: any,
 					repository = repo,
 					kind = kind,
 					scope = scope,
+					scopes = { [scope] = true },
 				}
+				seen[key] = entry
+				target[#target + 1] = entry
 			end
 		end
 	end

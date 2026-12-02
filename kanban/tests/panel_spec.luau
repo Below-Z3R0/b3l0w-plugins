@@ -292,6 +292,26 @@ S.label = "feat"
 P.filter_bar()
 check("tablero: un label que sí existe se conserva", S.label == "feat", S.label)
 
+-- ── actividad: un PR que entró por dos búsquedas (B4) ────────────────
+
+publish_feed({
+	prs = {
+		{ number = 7, scope = "created", scopes = { created = true, review = true }, state = "open" },
+	},
+	issues = {},
+	runs = {},
+})
+S.activityTab = "prs"
+S.activityState = "review"
+check("actividad/prs: 'revisión pedida' incluye el PR de scopes",
+	numbers(P.activity_rows("")) == "7", numbers(P.activity_rows("")))
+S.activityState = "created"
+check("actividad/prs: 'creados por mí' incluye el mismo PR",
+	numbers(P.activity_rows("")) == "7", numbers(P.activity_rows("")))
+S.activityState = "all"
+check("actividad/prs: una fila con scopes no se duplica",
+	numbers(P.activity_rows("")) == "7", numbers(P.activity_rows("")))
+
 print("")
 print(tostring(passed) .. " ok, " .. tostring(failed) .. " fallidos")
 if failed > 0 then
