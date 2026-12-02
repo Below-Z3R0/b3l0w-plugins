@@ -96,26 +96,43 @@ eq(panel_size.viewport("float", panel_size.chrome("float"), 10000), limit_float,
 check(limit_float > limit_compact, "el flotante entra más contenido que el compacto")
 
 -- ── 5. panel_size: el alto de la card ────────────────────────────────
+--
+-- Los esperados van LITERALES, nunca `panel_size.CARD_BASE` ni
+-- `tokens.row.cozy`: un esperado armado con el valor que se quiere probar
+-- mueve los dos lados de la igualdad y la aserción no distingue nada
+-- (`CARD_BASE = 200` pasaba los 89 checks anteriores).
+--
+-- Tabla del contrato: base = CARD_BASE (64) + la fila de la densidad, y cada
+-- bloque suma filas de esa misma densidad.
+--   cozy        64 + 56 = 120 (fila 56)
+--   compact     64 + 48 = 112 (fila 48)
+--   comfortable 64 + 64 = 128 (fila 64)
 
-local base = panel_size.cardHeight({ density = "cozy" })
-eq(base, panel_size.CARD_BASE + tokens.row.cozy, "la card base es la base más una fila")
-eq(panel_size.cardHeight({ density = "cozy", profiles = 2 }), base + 2 * tokens.row.cozy, "dos perfiles suman dos filas")
-eq(panel_size.cardHeight({ density = "cozy", codecs = 1 }), base + tokens.row.cozy, "un códec suma una fila")
-eq(panel_size.cardHeight({ density = "cozy", channels = 3 }), base + 3 * tokens.row.cozy, "tres canales suman tres filas")
-eq(panel_size.cardHeight({ density = "cozy", balance = true }), base + tokens.row.cozy, "el balance suma una fila")
-eq(panel_size.cardHeight({ density = "cozy", advanced = true }), base + 2 * tokens.row.cozy, "el bloque avanzado suma dos filas")
+eq(panel_size.cardHeight({ density = "cozy" }), 120, "la card base cozy mide 120")
+eq(panel_size.cardHeight({ density = "compact" }), 112, "la card base compacta mide 112")
+eq(panel_size.cardHeight({ density = "comfortable" }), 128, "la card base cómoda mide 128")
+eq(panel_size.cardHeight({ density = "raro" }), 120, "una densidad desconocida mide la base cozy")
+eq(panel_size.cardHeight({}), 120, "sin opciones la card mide la base cozy")
+
+eq(panel_size.cardHeight({ density = "cozy", profiles = 2 }), 232, "dos perfiles suman dos filas: 232")
+eq(panel_size.cardHeight({ density = "cozy", codecs = 1 }), 176, "un códec suma una fila: 176")
+eq(panel_size.cardHeight({ density = "cozy", channels = 3 }), 288, "tres canales suman tres filas: 288")
+eq(panel_size.cardHeight({ density = "cozy", balance = true }), 176, "el balance suma una fila: 176")
+eq(panel_size.cardHeight({ density = "cozy", advanced = true }), 232, "el bloque avanzado suma dos filas: 232")
 
 local todo = panel_size.cardHeight({ density = "cozy", profiles = 1, codecs = 1, channels = 2, balance = true, advanced = true })
-eq(todo, base + (1 + 1 + 2 + 1 + 2) * tokens.row.cozy, "la card completa suma todas las partes")
+eq(todo, 512, "la card cozy completa mide 512")
 
 local card_compact = panel_size.cardHeight({ density = "compact", profiles = 1, codecs = 1, channels = 2, balance = true, advanced = true })
 local card_comfortable = panel_size.cardHeight({ density = "comfortable", profiles = 1, codecs = 1, channels = 2, balance = true, advanced = true })
+eq(card_compact, 448, "la card compacta completa mide 448")
+eq(card_comfortable, 576, "la card cómoda completa mide 576")
 check(card_compact < todo, "la densidad compacta achica la card", card_compact)
 check(card_comfortable > todo, "la densidad cómoda agranda la card", card_comfortable)
 
 -- Un conteo roto no rompe la geometría.
-eq(panel_size.cardHeight({ density = "cozy", profiles = 0 / 0 }), base, "perfiles NaN: la card no cambia")
-eq(panel_size.cardHeight({ density = "cozy", profiles = math.huge }), base, "perfiles infinitos: la card no cambia")
+eq(panel_size.cardHeight({ density = "cozy", profiles = 0 / 0 }), 120, "perfiles NaN: la card no cambia")
+eq(panel_size.cardHeight({ density = "cozy", profiles = math.huge }), 120, "perfiles infinitos: la card no cambia")
 
 -- ── 6. keys: la identidad y las 24 acciones ──────────────────────────
 

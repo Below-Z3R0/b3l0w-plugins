@@ -51,6 +51,13 @@ if [ "$caso" = "pure" ]; then
 		sed -e 's|noctalia\.|STUB.|g' \
 			-e 's|require("\./\([a-z_]*\)\.luau")|require("./\1")|g' \
 			"$f" > "$modulos/$base.luau"
+		# `lib/ui.luau` dibuja con la global `ui` del host. En Luau CLI un
+		# módulo requireado no ve las globales del script, así que el shim
+		# del árbol entra como local, desde el MISMO stub que el módulo ya
+		# importa: no se inventa un segundo host.
+		if [ "$base" = "ui" ]; then
+			sed -i '1i local ui = STUB.ui' "$modulos/$base.luau"
+		fi
 	done
 
 	# El host mínimo: sólo lo que tocan las libs puras.
@@ -69,11 +76,22 @@ M.watchers = {}
 -- Los ajustes que el spec quiere cambiar en caliente.
 M.config = {}
 
+-- El spec lo prende para probar el FALLBACK de los getters: `getConfig`
+-- devuelve nil, como cuando el usuario nunca tocó el ajuste (el default del
+-- stub devolvería el valor del manifest y el nil nunca se ejercitaría).
+M.missing = false
+
+-- Lo que devuelve `getSetting`: los ajustes de la SHELL, no del plugin.
+M.settings = {}
+
 function M.nowMs()
 	return M.nowMsValue
 end
 
 function M.getConfig(key)
+	if M.missing then
+		return nil
+	end
 	if M.config[key] ~= nil then
 		return M.config[key]
 	end
@@ -107,8 +125,44 @@ function M.isDarkMode()
 end
 
 function M.getSetting(key)
-	return nil
+	return M.settings[key]
 end
+
+-- ── el árbol `ui` ────────────────────────────────────────────────────
+--
+-- Los primitives de `lib/ui.luau` dibujan con la global `ui` del host. Acá
+-- cada constructor devuelve un nodo `{ name, props, children }` y lo anota en
+-- `M.uiNodes`, así el spec recorre lo que el primitive DIBUJÓ y no sólo
+-- comprueba que la función exista.
+M.uiNodes = {}
+
+local function node(name, props, children)
+	local n = { name = name, props = type(props) == "table" and props or {}, children = {} }
+	if type(children) == "table" then
+		for _, child in ipairs(children) do
+			table.insert(n.children, child)
+		end
+	end
+	table.insert(M.uiNodes, n)
+	return n
+end
+
+M.ui = {
+	label = function(props) return node("label", props) end,
+	row = function(props, children) return node("row", props, children) end,
+	column = function(props, children) return node("column", props, children) end,
+	scroll = function(props, children) return node("scroll", props, children) end,
+	button = function(props) return node("button", props) end,
+	glyph = function(props) return node("glyph", props) end,
+	icon = function(props) return node("icon", props) end,
+	slider = function(props) return node("slider", props) end,
+	select = function(props) return node("select", props) end,
+	toggle = function(props) return node("toggle", props) end,
+	textInput = function(props) return node("textInput", props) end,
+	separator = function(props) return node("separator", props) end,
+	spacer = function(props) return node("spacer", props) end,
+	ring = function(props) return node("ring", props) end,
+}
 
 M.state = {
 	set = function(key, value)

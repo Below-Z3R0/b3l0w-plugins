@@ -15,6 +15,7 @@ local layout = LAYOUT
 local ui = UI
 local prefs = PREFS
 local manifest = MANIFEST
+local stub = STUB
 
 local passed, failed = 0, 0
 
@@ -92,6 +93,81 @@ for _, nombre in ipairs({ "header", "closeAction", "section", "settingRow", "car
 	check(type(ui[nombre]) == "function", "ui tiene " .. nombre)
 end
 
+-- ── 3b. ui: el ÁRBOL que dibuja cada primitive ───────────────────────
+--
+-- Que la función exista no dice nada del árbol que devuelve. Un `label` con
+-- `width` fijo vuelve a cortar el texto (el host descarta el ancho del label:
+-- el ancho lo reserva un flex padre) y un `row`/`column` con `minWidth` o
+-- `maxWidth` le saca al padre la libertad de repartir. El stub del runner
+-- captura cada nodo en `STUB.uiNodes`; acá se recorren los árboles REALES de
+-- los primitives, no una copia escrita a mano.
+
+local function walk(nodo, fn)
+	fn(nodo)
+	for _, hijo in ipairs(nodo.children) do
+		walk(hijo, fn)
+	end
+end
+
+-- Las props que NUNCA pueden aparecer en el nodo, por tipo.
+local prohibidas = {
+	label = { "width", "tooltip", "padding", "paddingH", "paddingV" },
+	row = { "minWidth", "maxWidth" },
+	column = { "minWidth", "maxWidth" },
+}
+
+local arboles = {
+	header = function()
+		return ui.header("Audio", "Salidas y dispositivos")
+	end,
+	section = function()
+		return ui.section("Salidas", { ui.chip("analog") })
+	end,
+	settingRow = function()
+		return ui.settingRow("Paso del volumen", "En porcentaje", ui.chip("5%"))
+	end,
+	card = function()
+		return ui.card({ ui.chip("Salida") })
+	end,
+	chip = function()
+		return ui.chip("48 kHz")
+	end,
+	banner = function()
+		return ui.banner("Sin salida", "error")
+	end,
+	footer = function()
+		return ui.footer("hace 5 s")
+	end,
+	tabs = function()
+		return ui.tabs({ { value = "out", label = "Salidas" }, { value = "in", label = "Entradas" } }, "out", function() end)
+	end,
+}
+
+for nombre, construir in pairs(arboles) do
+	local raiz = construir()
+	local malas = {}
+	local nodos = 0
+	walk(raiz, function(nodo)
+		nodos += 1
+		for _, prop in ipairs(prohibidas[nodo.name] or {}) do
+			if nodo.props[prop] ~= nil then
+				table.insert(malas, nodo.name .. "." .. prop .. "=" .. tostring(nodo.props[prop]))
+			end
+		end
+	end)
+	check(#malas == 0, nombre .. ": ningún nodo lleva props prohibidas", table.concat(malas, ", "))
+	-- Anti-vacuidad: el walker tiene que estar mirando un árbol con hijos.
+	check(nodos > 1, nombre .. " dibuja un árbol con hijos", nodos)
+end
+
+-- El botón de cerrar lo pone la shell: si el usuario apagó los botones, el
+-- primitive devuelve nil y el llamador no inserta un hueco en la lista.
+stub.settings["shell.show_close_buttons"] = false
+eq(ui.closeAction("Cerrar"), nil, "closeAction no dibuja el botón con la shell sin botones")
+stub.settings["shell.show_close_buttons"] = true
+check(ui.closeAction("Cerrar") ~= nil, "closeAction dibuja el botón con la shell que lo muestra")
+stub.settings["shell.show_close_buttons"] = nil
+
 -- ── 4. prefs: los defaults son los del manifest ─────────────────────
 
 local pref_esperadas = {
@@ -115,6 +191,17 @@ for nombre, valor in pairs(pref_esperadas) do
 		eq(manifest[nombre], valor, "el manifest declara " .. nombre .. " = " .. tostring(valor))
 	end
 end
+
+-- Sin config (`getConfig` devuelve nil) el getter TIENE que caer al default
+-- del manifest: es el caso de un ajuste que el usuario nunca tocó. Con los
+-- defaults del stub prendidos el nil no se ejercita y un fallback equivocado
+-- pasa sin que nadie lo vea.
+stub.missing = true
+eq(stub.getConfig("show_label"), nil, "sin config getConfig devuelve nil")
+for nombre, valor in pairs(pref_esperadas) do
+	eq(prefs[nombre](), valor, "sin config " .. nombre .. " cae al default del manifest")
+end
+stub.missing = false
 
 -- Toda clave que lee prefs existe en el manifest.
 local claves_inventadas = {}
