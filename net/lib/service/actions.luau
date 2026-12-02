@@ -12,6 +12,40 @@ local M = {}
 local MAX_DETAIL = 160
 local FOLLOWUP_SECONDS = 6
 
+-- Un octeto de IPv4: un número de 0 a 255 y de a lo sumo tres dígitos.
+local function octeto_valido(texto: string): boolean
+	if #texto > 3 then
+		return false
+	end
+	local valor = tonumber(texto)
+	return valor ~= nil and valor >= 0 and valor <= 255
+end
+
+-- IPv4: exactamente cuatro octetos válidos.
+local function es_ipv4(ip: string): boolean
+	local a, b, c, d = string.match(ip, "^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+	if a == nil then
+		return false
+	end
+	return octeto_valido(a) and octeto_valido(b) and octeto_valido(c) and octeto_valido(d)
+end
+
+-- IPv6: al menos un ':' y sólo hexadecimal y ':'.
+local function es_ipv6(ip: string): boolean
+	if string.find(ip, ":", 1, true) == nil then
+		return false
+	end
+	return string.match(ip, "^[%x:]+$") ~= nil
+end
+
+-- Hostname: empieza alfanumérico y tiene al menos una letra.
+local function es_hostname(ip: string): boolean
+	if string.match(ip, "^[%w][%w%-%.]*$") == nil then
+		return false
+	end
+	return string.match(ip, "%a") ~= nil
+end
+
 type Deps = {
 	tr: (string, any?) -> string,
 	fmt: any,
@@ -106,10 +140,11 @@ function M.make(deps: Deps)
 		-- Validación estricta: `^[%w%.:%-]+$` aceptaba "-x", "--help" y "--json".
 		-- Con `fmt.quote` no hay inyección de shell, pero sí de FLAGS:
 		-- `tailscale ping -c 3 '--help'` imprime el usage en vez de hacer ping.
-		-- Se acepta sólo IPv4 (4 octetos) o IPv6 (hex y ':') o un hostname.
-		local esIPv4 = string.match(ip, "^(%d+%.%d+%.%d+%.%d+)$") ~= nil
-		local esIPv6 = string.match(ip, "^[%x:%.]+$") ~= nil
-		local esHostname = string.match(ip, "^[%w][%w%-]*$") ~= nil
+		-- Se acepta sólo IPv4 (4 octetos de 0 a 255), IPv6 (hex y ':') o un
+		-- hostname con al menos una letra.
+		local esIPv4 = es_ipv4(ip)
+		local esIPv6 = es_ipv6(ip)
+		local esHostname = es_hostname(ip)
 		if ip == "" or not (esIPv4 or esIPv6 or esHostname) then
 			notify_error(tr("plugin.title"), tr("service.error.ping_target"))
 			cb()
