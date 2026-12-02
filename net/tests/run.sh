@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Runner de los specs del plugin: sin sesión gráfica y sin host real.
 #
-#   ./tests/run.sh            # all: design, panel_size, store y service
-#   ./tests/run.sh pure       # design, panel_size, store + chequeo de settings
-#   ./tests/run.sh service    # probe, actions y dispatch del service
+#   ./tests/run.sh                 # all: design, panel_size, store y service
+#   ./tests/run.sh pure            # design, panel_size, store + chequeos estáticos
+#   ./tests/run.sh service         # probe, actions, dispatch y los bordes del service
+#   ./tests/run.sh service <spec>  # además corre un spec suelto (reproducción)
 #
 # `luau` no resuelve los `require` relativos desde un archivo temporal, así que
 # el runner INLINEA los módulos (en orden de dependencia) en un archivo único y
@@ -16,10 +17,11 @@ set -uo pipefail
 
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 caso="${1:-all}"
+suelto="${2:-}"
 
 case "$caso" in
 all)
-	specs="design_spec panel_size_spec store_spec service_spec"
+	specs="design_spec panel_size_spec store_spec service_spec service_edge_spec"
 	con_ajustes=1
 	;;
 pure)
@@ -27,7 +29,7 @@ pure)
 	con_ajustes=1
 	;;
 service)
-	specs="service_spec"
+	specs="service_spec service_edge_spec"
 	con_ajustes=0
 	;;
 *)
@@ -35,6 +37,12 @@ service)
 	exit 2
 	;;
 esac
+
+# Un spec suelto se corre junto al modo pedido: sirve para reproducir un caso
+# sin tocar la lista verde de ningún modo.
+if [ -n "$suelto" ]; then
+	specs="$specs $suelto"
+fi
 
 # Los bundles viven fuera del repo: el árbol de trabajo queda limpio aunque
 # el runner se corte.
@@ -65,7 +73,18 @@ MODULES = [
     "lib/service/probe.luau",
     "lib/service/actions.luau",
     "lib/service/handle.luau",
+    "service.luau",
 ]
+
+# El service es un entry, no un módulo: no devuelve nada y su cuerpo tiene
+# ciclo de vida. Se inlinea como fábrica para que cada llamada arme una
+# instancia nueva (estado, cola y busy propios).
+FACTORY = {
+    "service.luau": (
+        "net_service",
+        ["update", "onEnable", "onConfigChanged", "onIpc", "onSuspend", "onResume"],
+    ),
+}
 
 PUBLIC = {
     "lib/keys.luau": "keys",
@@ -151,6 +170,24 @@ for path in order:
     # El modo de Luau es por archivo: inlined, el `--!strict` de un módulo
     # no puede quedar a mitad del chunk.
     source = re.sub(r"(?m)^--!(strict|nonstrict|nocheck)\s*$", "-- (modo movido al chunk)", source)
+    factory = FACTORY.get(path)
+    if factory:
+        name, exported = factory
+        # Las funciones del entry son globales en el host: acá pasan a ser
+        # locales de la fábrica para que cada instancia sea independiente.
+        for entry in exported:
+            source = re.sub(
+                r"(?m)^function %s\(" % entry, "local function %s(" % entry, source
+            )
+        print("local %s = (function()" % name)
+        print(source)
+        print(
+            "return { "
+            + ", ".join("%s = %s" % (entry, entry) for entry in exported)
+            + " }"
+        )
+        print("end)")
+        continue
     print("local %s = (function()" % internal(path))
     print(source)
     print("end)()")
@@ -234,6 +271,100 @@ printf '%s
 ' "$ajustes"
 checks="$(contar "$ajustes" checks)"
 fallos_spec="$(contar "$ajustes" fallas)"
+total=$((total + ${checks:-0}))
+fallas=$((fallas + ${fallos_spec:-0}))
+
+# ── el chequeo de i18n ───────────────────────────────────────────────
+#
+# Toda clave de traducción que el código pide tiene que existir en en y en
+# es, y los dos idiomas tienen que tener las mismas rutas. Las
+# traducciones están anidadas: se aplanan a dotted keys para comparar.
+# Las claves compuestas (TABS, WARN_KEY) no aparecen en una llamada
+# literal: su clave se arma en runtime, así que se buscan los literales
+# con forma de clave en todo el código.
+i18n="$(python3 - "$raiz" <<'PY'
+import json
+import os
+import re
+import sys
+import tomllib
+
+raiz = sys.argv[1]
+PREFIJOS = ("plugin.", "settings.", "panel.", "count.", "time.", "service.", "widget.")
+
+
+def aplanar(datos, prefijo=""):
+    plano = {}
+    for clave, valor in datos.items():
+        ruta = prefijo + clave
+        if isinstance(valor, dict):
+            if valor and set(valor.keys()) <= {"one", "other"}:
+                plano[ruta] = "plural"
+            else:
+                plano.update(aplanar(valor, ruta + "."))
+        else:
+            plano[ruta] = type(valor).__name__
+    return plano
+
+
+def claves_pedidas(raiz):
+    pedidas = set()
+    for carpeta, _, archivos in os.walk(raiz):
+        if os.path.basename(carpeta) == "tests":
+            continue
+        for archivo in archivos:
+            if not archivo.endswith(".luau"):
+                continue
+            with open(os.path.join(carpeta, archivo)) as handle:
+                texto = handle.read()
+            pedidas.update(re.findall(r"(?:noctalia\.)?(?:tr|trp|T)\(\s*\"([^\"]+)\"", texto))
+            pedidas.update(re.findall(r"\"([a-z_]+(?:\.[a-z_0-9]+)+)\"", texto))
+    return {clave for clave in pedidas if clave.startswith(PREFIJOS)}
+
+
+with open(os.path.join(raiz, "translations", "en.json")) as handle:
+    en = json.load(handle)
+with open(os.path.join(raiz, "translations", "es.json")) as handle:
+    es = json.load(handle)
+
+plano_en = aplanar(en)
+plano_es = aplanar(es)
+
+with open(os.path.join(raiz, "plugin.toml"), "rb") as handle:
+    manifest = tomllib.load(handle)
+
+del_manifest = set()
+for setting in manifest.get("setting", []):
+    del_manifest.add(setting["label_key"])
+    if "description_key" in setting:
+        del_manifest.add(setting["description_key"])
+    for opcion in setting.get("options", []):
+        del_manifest.add(opcion["label_key"])
+if "description_key" in manifest:
+    del_manifest.add(manifest["description_key"])
+
+del_codigo = claves_pedidas(raiz)
+
+faltan = []
+for clave in sorted(del_codigo | del_manifest):
+    if clave not in plano_en:
+        faltan.append("falta en en.json: " + clave)
+    if clave not in plano_es:
+        faltan.append("falta en es.json: " + clave)
+
+for ruta in sorted(set(plano_en) ^ set(plano_es)):
+    faltan.append("en y es no tienen la misma clave: " + ruta)
+
+print("checks: " + str(len(del_codigo | del_manifest) + len(plano_en)))
+print("fallas: " + str(len(faltan)))
+for falta in faltan:
+    print("FALLA: " + falta)
+PY
+)"
+echo "── i18n ──"
+printf '%s\n' "$i18n"
+checks="$(contar "$i18n" checks)"
+fallos_spec="$(contar "$i18n" fallas)"
 total=$((total + ${checks:-0}))
 fallas=$((fallas + ${fallos_spec:-0}))
 fi
