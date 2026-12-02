@@ -882,10 +882,9 @@ entry = "widget.luau"
 id = "panel"
 entry = "panel_compact.luau"
 width = 880
-height = "content"
-max_height = 640
+# Alto fijo: el tablero y los dashboards necesitan viewport numérico y pie visible.
+height = 640
 placement = "attached"
-position = "top_right"
 open_near_click = true
 dismiss_on_outside_click = true
 # Enter queda fuera a propósito: `capture_keys` con Return se come el Enter
@@ -896,8 +895,7 @@ capture_keys = ["Left", "Right", "g", "Prior", "Next"]
 id = "float"
 entry = "float.luau"
 width = 1300
-height = "content"
-max_height = 860
+height = 860
 # `attached` (layer-shell) y no `floating`: con `floating` el panel abre
 # como toplevel normal y queda DETRÁS de una ventana maximizada. Con
 # layer-shell se pinta en la capa superior, siempre arriba.
