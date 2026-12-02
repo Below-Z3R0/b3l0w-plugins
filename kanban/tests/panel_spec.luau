@@ -67,6 +67,17 @@ local NOCTALIA = {
 }
 
 local LIB = {
+	["./lib/keys.luau"] = {
+		id = "b3l0w/kanban",
+		panel = "b3l0w/kanban:panel",
+		float = "b3l0w/kanban:float",
+		status = "b3l0w_kanban_status",
+		board = "b3l0w_kanban_board",
+		meta = "b3l0w_kanban_meta",
+		request = "b3l0w_kanban_request",
+		screen = "b3l0w_kanban_screen",
+		feed = "b3l0w_kanban_feed",
+	},
 	["./lib/anim.luau"] = {
 		stagger = function() return 1 end,
 		ease_out = function() return 1 end,
@@ -75,6 +86,24 @@ local LIB = {
 		panel_mode = function() return "compact" end,
 		density = function() return "standard" end,
 		animations = function() return false end,
+	},
+	["./lib/layout.luau"] = {
+		mode = function() return "compact" end,
+		is_auto = function() return false end,
+		chrome = function() return 0 end,
+		width = function(n) return n end,
+		ellipsis = function(text) return tostring(text) end,
+		text = function(text, props) return { text = text, props = props } end,
+		colProps = function() return {} end,
+		celdaProps = function() return {} end,
+		scrollExtra = function() return {} end,
+		merge = function(a, b)
+			local out = {}
+			for k, v in pairs(a or {}) do out[k] = v end
+			for k, v in pairs(b or {}) do out[k] = v end
+			return out
+		end,
+		row = function(n) return n end,
 	},
 	["./lib/theme.luau"] = {
 		text = function() return "#ffffff" end,

@@ -7,7 +7,7 @@
 -- heredadas del plugin original (overview, notificaciones, actividad, following,
 -- repositorios).
 --
--- El panel NO lanza procesos: publica pedidos en REQUEST_KEY y dibuja desde
+-- El panel NO lanza procesos: publica pedidos en keys.request y dibuja desde
 -- `noctalia.state`. Único `runAsync` local: nada (todo va al service).
 
 local anim = require("./lib/anim.luau")
@@ -19,12 +19,7 @@ local M: any = {}
 
 local T = noctalia.tr
 
-local STATUS_KEY = "b3l0w_kanban_status"
-local BOARD_KEY = "b3l0w_kanban_board"
-local META_KEY = "b3l0w_kanban_meta"
-local REQUEST_KEY = "b3l0w_kanban_request"
-local SCREEN_KEY = "b3l0w_kanban_screen"
-local FEED_KEY = "b3l0w_kanban_feed"
+local keys = require("./lib/keys.luau")
 
 -- ── geometría ────────────────────────────────────────────────────────
 
@@ -342,15 +337,15 @@ function onFrameTick(delta: any): ()
 end
 
 local function status(): any
-	return snap("status", STATUS_KEY)
+	return snap("status", keys.status)
 end
 
 local function meta(): any
-	return snap("meta", META_KEY)
+	return snap("meta", keys.meta)
 end
 
 local function feed(): any
-	return snap("feed", FEED_KEY)
+	return snap("feed", keys.feed)
 end
 
 local function listOf(value: any): { any }
@@ -360,7 +355,7 @@ end
 local function send(payload: any): ()
 	S.requests += 1
 	payload.nonce = tostring(math.floor(os.clock() * 1000)) .. ":" .. tostring(S.requests)
-	noctalia.state.set(REQUEST_KEY, payload)
+	noctalia.state.set(keys.request, payload)
 end
 
 -- ── piezas ───────────────────────────────────────────────────────────
@@ -504,7 +499,7 @@ end
 
 local function all_cards(): { any }
 	local out = {}
-	for _, column in ipairs(listOf(snap("board", BOARD_KEY).columns)) do
+	for _, column in ipairs(listOf(snap("board", keys.board).columns)) do
 		for _, card in ipairs(listOf(column.cards)) do
 			out[#out + 1] = card
 		end
@@ -518,7 +513,7 @@ local function all_labels(): { string }
 	end
 	local seen = {}
 	local out = {}
-	for _, column in ipairs(listOf(snap("board", BOARD_KEY).columns)) do
+	for _, column in ipairs(listOf(snap("board", keys.board).columns)) do
 		for _, card in ipairs(listOf(column.cards)) do
 			for _, label in ipairs(card_labels(card)) do
 				local name = tostring(label.name or "")
@@ -548,7 +543,7 @@ end
 
 local function column_names(): { string }
 	local out = {}
-	for _, column in ipairs(listOf(snap("board", BOARD_KEY).columns)) do
+	for _, column in ipairs(listOf(snap("board", keys.board).columns)) do
 		out[#out + 1] = column_name(column)
 	end
 	return out
@@ -793,7 +788,7 @@ local function board_column(column: any, names: { string }, width: number): any
 end
 
 local function board_rows(): any
-	local columns = listOf(snap("board", BOARD_KEY).columns)
+	local columns = listOf(snap("board", keys.board).columns)
 	if #columns == 0 then
 		return empty_state(true)
 	end
@@ -892,7 +887,7 @@ local function filter_bar(): any
 		ui.label({
 			text = T("panel.visible", {
 				shown = tostring(#filtered_cards(all_cards())),
-				total = tostring(tonumber(snap("board", BOARD_KEY).total) or 0),
+				total = tostring(tonumber(snap("board", keys.board).total) or 0),
 			}),
 			fontSize = 10,
 			color = "on_surface_variant",
@@ -2093,7 +2088,7 @@ local function body(): any
 	elseif S.screen == "create" then
 		return create_view()
 	end
-	local board = snap("board", BOARD_KEY)
+	local board = snap("board", keys.board)
 	local st = status()
 	-- Con tarjetas en cache el tablero se sigue mostrando: el error de auth va
 	-- como banner arriba, no reemplaza el contenido (el original hacía lo mismo
@@ -2172,7 +2167,7 @@ end
 function render(): ()
 	S.renderStamp += 1
 	local st = status()
-	local board = snap("board", BOARD_KEY)
+	local board = snap("board", keys.board)
 	local trace = tostring(#listOf(board.columns)) .. " cols/" .. tostring(board.total or 0) .. " cards/"
 		.. S.tab .. "/" .. S.screen .. "/" .. tostring(S.search) .. "/" .. tostring(st.auth)
 		.. " repo=" .. tostring(st.repo or "")
@@ -2212,11 +2207,11 @@ end
 
 function M.open(_context: any, mode: string?): ()
 	lastTrace = ""
-	SNAP.status = noctalia.state.get(STATUS_KEY)
-	SNAP.board = noctalia.state.get(BOARD_KEY)
-	SNAP.meta = noctalia.state.get(META_KEY)
-	SNAP.feed = noctalia.state.get(FEED_KEY)
-	local orden = noctalia.state.get(SCREEN_KEY)
+	SNAP.status = noctalia.state.get(keys.status)
+	SNAP.board = noctalia.state.get(keys.board)
+	SNAP.meta = noctalia.state.get(keys.meta)
+	SNAP.feed = noctalia.state.get(keys.feed)
+	local orden = noctalia.state.get(keys.screen)
 	local ordered = false
 	if type(orden) == "table" then
 		for _, tab in ipairs(TABS) do
@@ -2242,7 +2237,7 @@ function M.open(_context: any, mode: string?): ()
 	render()
 	-- Un panel recién abierto con el estado viejo muestra un tablero vacío:
 	-- pedir refresco sólo si el service no está ocupado.
-	if status().busy ~= true and (tonumber(snap("board", BOARD_KEY).at) or 0) == 0 then
+	if status().busy ~= true and (tonumber(snap("board", keys.board).at) or 0) == 0 then
 		send({ action = "refresh" })
 	end
 end
@@ -2287,28 +2282,28 @@ end
 
 -- ── suscripciones ────────────────────────────────────────────────────
 
-noctalia.state.watch(STATUS_KEY, function(value: any)
+noctalia.state.watch(keys.status, function(value: any)
 	SNAP.status = if type(value) == "table" then value else {}
 	render()
 end)
 
-noctalia.state.watch(BOARD_KEY, function(value: any)
+noctalia.state.watch(keys.board, function(value: any)
 	SNAP.board = if type(value) == "table" then value else {}
 	S.cacheStamp = -1
 	render()
 end)
 
-noctalia.state.watch(META_KEY, function(value: any)
+noctalia.state.watch(keys.meta, function(value: any)
 	SNAP.meta = if type(value) == "table" then value else {}
 	render()
 end)
 
-noctalia.state.watch(FEED_KEY, function(value: any)
+noctalia.state.watch(keys.feed, function(value: any)
 	SNAP.feed = if type(value) == "table" then value else {}
 	render()
 end)
 
-noctalia.state.watch(SCREEN_KEY, function(value: any)
+noctalia.state.watch(keys.screen, function(value: any)
 	if type(value) ~= "table" then
 		return
 	end

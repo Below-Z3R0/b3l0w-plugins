@@ -22,7 +22,13 @@ if "]====]" in source:
     raise SystemExit("el panel contiene el delimitador del fixture; elegí otro nivel")
 
 # Lo que el spec necesita alcanzar: los locales que deciden qué datos se dibujan.
-EXPORTS = "return { S = S, activity_rows = activity_rows, card_matches = card_matches, filter_bar = filter_bar }"
+EXPORTS = "return { M = M, S = S, activity_rows = activity_rows, card_matches = card_matches, filter_bar = filter_bar }"
+
+# El panel termina en `return M`: un segundo `return` en el mismo bloque no
+# compila, así que el `return` real del fixture reemplaza al del panel.
+if not source.rstrip().endswith("return M"):
+    raise SystemExit("el panel ya no termina en `return M`; ajustá el fixture")
+source = source.rstrip()[: -len("return M")]
 
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text(

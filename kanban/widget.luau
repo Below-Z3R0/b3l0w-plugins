@@ -4,7 +4,7 @@
 
 local prefs = require("./lib/prefs.luau")
 
-local STATUS_KEY = "b3l0w_kanban_status"
+local keys = require("./lib/keys.luau")
 local PLUGIN = "b3l0w/kanban"
 local T = noctalia.tr
 
@@ -15,7 +15,7 @@ local function statusTable(): { [string]: any }
 	if type(cached) == "table" then
 		return cached
 	end
-	local value = noctalia.state.get(STATUS_KEY)
+	local value = noctalia.state.get(keys.status)
 	return if type(value) == "table" then value else {}
 end
 
@@ -78,7 +78,7 @@ function onRightClick(): ()
 	noctalia.openSettings()
 end
 
-noctalia.state.watch(STATUS_KEY, function(value: any)
+noctalia.state.watch(keys.status, function(value: any)
 	SNAP.status = value
 	paint()
 end)
