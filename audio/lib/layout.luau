@@ -12,7 +12,8 @@
 --     scrollea.
 --
 -- Este módulo NO inventa tamaños: decide si un control pide su ancho o lo
--- hereda del padre.
+-- hereda del padre. Los números de UI (padding, gap, radio) viven en
+-- `tokens`; la geometría de la ventana vive en `panel_size`.
 
 local M: any = {}
 
@@ -103,7 +104,7 @@ function M.celdaProps(texto: any, props: any): any
 end
 
 -- ── el scroll: viewport automático vs. declarado ──────────────────────
---
+
 -- El síntoma "la lista no se ve completa y scrollea aunque haya espacio":
 -- el scroll llevaba un `height` calculado a mano, más chico que el espacio
 -- real. En automático el scroll NO lleva alto: toma el espacio sobrante
@@ -117,7 +118,7 @@ function M.scrollExtra(base: number, alturaFija: boolean?): any
 	-- El viewport del scroll, en dos modos:
 	--
 	-- - Panel "content" (alto automático): el scroll lleva SÓLO `height`, que
-	--   ES el viewport. El "automático" del panel no lo da el scroll: lo da el
+	--   ES el viewport. El "automático" del panel no lo da el scroll: lo da
 	--   manifest (`height = "content"` + `max_height`), que hace que la
 	--   superficie siga al árbol renderizado.
 	-- - Panel de alto FIJO (el flotante): el scroll crece con su columna
@@ -149,14 +150,45 @@ function M.merge(a: any, b: any): any
 	return salida
 end
 
+-- ── primitivas del rework ────────────────────────────────────────────
+
 -- El ancho de un control DENTRO del panel (una fila, una card, un scroll):
 -- en auto lo hereda del padre y el host lo estira; en fixed se pide
 -- explícito. Devuelve nil en auto: la prop `width = nil` la ignora el host.
-function M.row(declarado: number): number?
-	if M.is_auto() then
-		return nil
+--
+-- Con una tabla, `row` es además la primitiva de fila del rework. Las dos
+-- formas conviven: el panel viejo usa la numérica, las vistas nuevas la de
+-- tabla.
+function M.row(props: any, children: any?): any
+	if type(props) == "number" then
+		if M.is_auto() then
+			return nil
+		end
+		return props
 	end
-	return declarado
+	return ui.row(M.merge({ align = "center" }, props), children or {})
+end
+
+-- La raíz de una vista: columna que se estira y hereda el ancho del padre.
+-- El `gap` y el `padding` los pone el llamador desde `tokens`.
+function M.page(props: any, children: { any }): any
+	return ui.column(M.merge({ align = "stretch", flexGrow = 1 }, props), children)
+end
+
+-- Una columna de ancho exacto: el flex hijo reserva el ancho, `ui.label` no.
+function M.fixed(width: number, props: any, children: { any }): any
+	return ui.column(M.merge({ width = width, align = "stretch", gap = 0 }, props), children)
+end
+
+-- Un scroll: `ui.scroll` recibe (props, children), este helper recibe
+-- (children, opts) para que el llamador no se equivoque.
+function M.scroll(children: { any }, opts: any?): any
+	return ui.scroll(M.merge({ align = "stretch" }, opts), children)
+end
+
+-- El hueco que empuja el resto de la fila.
+function M.spacer(): any
+	return ui.spacer({ flexGrow = 1 })
 end
 
 return M
