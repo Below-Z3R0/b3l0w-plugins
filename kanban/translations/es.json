@@ -2,8 +2,12 @@
   "board": {
     "closed": "Cerrados",
     "column_empty": "Vacía",
+    "counter": "{shown} de {total}",
     "more": "+{count} sin mostrar",
     "open": "Abiertos",
+    "pager": "{from}–{to} de {total}",
+    "pager_next": "Columnas siguientes",
+    "pager_prev": "Columnas anteriores",
     "stale": "{count}d quieta"
   },
   "events": {
@@ -25,6 +29,12 @@
     "unassigned": "Sin asignar",
     "unread": "No leídas",
     "users": "Personas"
+  },
+  "footer": {
+    "cards": "{total} tarjetas · {shown} visibles",
+    "gh_checking": "gh…",
+    "gh_no_session": "sin sesión",
+    "gh_ok": "gh ok"
   },
   "heatmap": {
     "less": "Menos",
@@ -52,7 +62,7 @@
     "create_submit": "Crear issue",
     "create_title": "Nuevo issue",
     "empty": "Todavía no hay nada",
-    "feed": "Following",
+    "feed": "Feed",
     "feed_limited": "Sólo actividad reciente",
     "issues": "Issues",
     "mark_all_read": "Marcar todo como leído",

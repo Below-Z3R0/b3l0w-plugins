@@ -1,5 +1,5 @@
 --!nonstrict
--- Dashboard: repositorios en lista o grilla.
+-- Dashboard: repositorios en lista o grilla de dos columnas calculadas.
 
 local M = {}
 
@@ -8,73 +8,108 @@ function M.build(C: any): any
 	local size, format = C.panelSize, C.format
 	local T, S, render, send = C.tr, C.S, C.render, C.send
 
+	local function languageName(repo: any): string
+		local value = repo.primaryLanguage
+		if type(value) == "table" then
+			return tostring(value.name or "")
+		end
+		return tostring(value or "")
+	end
+
+	local function repoCard(repo: any, width: number, index: number): any
+		local key = "repo-card-" .. tostring(repo.nameWithOwner or index)
+		local border, borderWidth = tokens.cardBorder(S.hovered == key, false)
+		local meta = {
+			ui.glyph({ name = "folder-code", size = tokens.icon.md, color = tokens.iconColor(false) }),
+			ui.label({ text = format.ellipsis(repo.nameWithOwner, 34), fontSize = tokens.font.label, fontWeight = "semibold", maxLines = 1 }),
+			ui.spacer({ flexGrow = 1 }),
+			ui.label({ text = T("panel.private"), fontSize = tokens.font.small, color = "on_surface_variant", visible = repo.isPrivate == true }),
+		}
+		local stats = {}
+		local language = languageName(repo)
+		if language ~= "" then
+			stats[#stats + 1] = C.ui.chip(language, "on_surface_variant", "surface_container/0.70")
+		end
+		if tonumber(repo.stargazerCount) ~= nil then
+			stats[#stats + 1] = C.ui.chip("★ " .. tostring(repo.stargazerCount), "on_surface_variant", "surface_container/0.70")
+		end
+		if tonumber(repo.forkCount) ~= nil then
+			stats[#stats + 1] = C.ui.chip("⑂ " .. tostring(repo.forkCount), "on_surface_variant", "surface_container/0.70")
+		end
+		local children = {
+			ui.row({ gap = tokens.space.sm, align = "center" }, meta),
+			ui.label({
+				text = T("panel.updated", { when = format.display_time(tostring(repo.updatedAt or ""), tokens.timeFormat()) }),
+				fontSize = tokens.font.small,
+				color = "on_surface_variant",
+				maxLines = 1,
+			}),
+		}
+		if #stats > 0 then
+			children[#children + 1] = ui.row({ gap = tokens.space.xs, align = "center" }, stats)
+		end
+		children[#children + 1] = ui.row({ gap = tokens.space.sm, align = "center" }, {
+			ui.button({
+				key = "repo-pick-" .. tostring(repo.nameWithOwner or index),
+				text = T("panel.select"),
+				controlSize = tokens.control.sm,
+				variant = if tostring(repo.nameWithOwner or "") == tostring(C.status().repo or "") then "secondary" else "outline",
+				onClick = function()
+					send({ action = "set_repo", repo = tostring(repo.nameWithOwner or "") })
+					S.tab = "board"
+					S.screen = "board"
+					render()
+				end,
+			}),
+		})
+		return ui.column({
+			align = "stretch",
+			key = key,
+			width = width,
+			gap = tokens.space.xs,
+			padding = tokens.pad(),
+			radius = tokens.radiusFor(),
+			fill = tokens.hoverFill(S.hovered == key, false),
+			border = border,
+			borderWidth = borderWidth,
+			onClick = function()
+				send({ action = "open", url = "https://github.com/" .. tostring(repo.nameWithOwner or "") })
+			end,
+			onHover = C.ui.cardHover(key, S, render),
+		}, children)
+	end
+
 	local function renderRepositories(): any
 		local repos = selectors.list(C.meta().repos)
-		local rows = {}
+		local inner = size.innerWidth(S.mode)
 		local grid = tokens.cfg("repositories_layout", "list") == "grid"
-		local reposError = C.ui.errorBanner(C.meta().reposError)
 		local perRow = if grid then 2 else 1
-		local width = math.floor((size.innerWidth(S.mode) - tokens.board.GAP * (perRow - 1)) / perRow)
+		local cardW = math.floor((inner - tokens.board.GAP * (perRow - 1)) / perRow)
+		local rows = {}
 		local index = 1
 		while index <= #repos do
 			local chunk = {}
 			for offset = 0, perRow - 1 do
 				local repo = repos[index + offset]
 				if repo ~= nil then
-					local key = "repo-card-" .. tostring(repo.nameWithOwner or index + offset)
-					local border = tokens.cardBorder(S.hovered == key, false)
-					chunk[#chunk + 1] = ui.column({
-						align = "stretch",
-						key = key,
-						width = width - tokens.space.lg,
-						gap = 2,
-						padding = tokens.pad(),
-						radius = tokens.radiusFor(),
-						fill = tokens.hoverFill(S.hovered == key, false),
-						border = border,
-						borderWidth = 1,
-						onClick = function()
-							send({ action = "open", url = "https://github.com/" .. tostring(repo.nameWithOwner or "") })
-						end,
-						onHover = C.ui.cardHover(key, S, render),
-					}, {
-						ui.row({ gap = tokens.space.md, align = "center" }, {
-							ui.glyph({ name = "folder-code", size = tokens.fontScale(tokens.icon.md), color = tokens.iconColor(false) }),
-							ui.label({ text = tostring(repo.nameWithOwner or ""), fontSize = tokens.fontScale(tokens.font.label), fontWeight = "semibold", maxLines = 1 }),
-							ui.spacer({ flexGrow = 1 }),
-							ui.label({ text = T("panel.private"), fontSize = tokens.fontScale(tokens.font.tiny), color = "on_surface_variant", visible = repo.isPrivate == true }),
-						}),
-						ui.label({
-							text = T("panel.updated", { when = format.display_time(tostring(repo.updatedAt or ""), tokens.timeFormat()) }),
-							fontSize = tokens.fontScale(tokens.font.tiny),
-							color = "on_surface_variant",
-						}),
-						ui.row({ gap = tokens.space.sm, align = "center" }, {
-							ui.button({
-								text = T("panel.select"),
-								controlSize = tokens.control.sm,
-								variant = if tostring(repo.nameWithOwner or "") == tostring(C.status().repo or "") then "secondary" else "outline",
-								onClick = function()
-									send({ action = "set_repo", repo = tostring(repo.nameWithOwner or "") })
-									S.tab = "board"
-									render()
-								end,
-							}),
-						}),
-					})
-				else
-					chunk[#chunk + 1] = ui.box({ width = width - tokens.space.lg, opacity = 0 })
+					chunk[#chunk + 1] = repoCard(repo, cardW, index + offset)
 				end
 			end
-			rows[#rows + 1] = ui.row({ key = "repo-row-" .. tostring(index), gap = tokens.board.GAP, align = "stretch" }, chunk)
+			rows[#rows + 1] = ui.row({ key = "repo-row-" .. tostring(index), gap = tokens.board.GAP, align = "start" }, chunk)
 			index += perRow
 		end
-		local children = { ui.label({ text = T("panel.repos_hint"), fontSize = tokens.fontScale(tokens.font.tiny), color = "on_surface_variant" }) }
+		local children = {
+			ui.label({ text = T("panel.repos_hint"), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1 }),
+		}
+		local errorH = 0
+		local reposError = C.ui.errorBanner(C.meta().reposError)
 		if reposError ~= nil then
 			children[#children + 1] = reposError
+			errorH = 28 + tokens.space.md
 		end
-		children[#children + 1] = C.ui.scrollList(rows, size.innerWidth(S.mode))
-		return ui.column({ align = "stretch", flexGrow = 1, gap = 6 }, children)
+		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, C.bodyH() - 20 - tokens.space.md - errorH)
+		children[#children + 1] = C.ui.scrollList(rows, inner, scrollH)
+		return ui.column({ align = "stretch", height = C.bodyH(), gap = tokens.space.md }, children)
 	end
 
 	return { render = renderRepositories }

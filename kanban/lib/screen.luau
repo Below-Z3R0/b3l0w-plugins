@@ -24,6 +24,7 @@ local S = {
 	tab = "board", screen = "board", search = "", assignee = "all", label = "all",
 	staleOnly = false, notifFilter = "", activityTab = "prs", activityState = "all",
 	feedFilter = "all", page = 1, hovered = nil, requests = 0, renderStamp = 0,
+	repoQuery = "",
 	form = { title = "", body = "", labels = "" },
 	followLimit = 0,
 	anim = { t = 1, from = 0, to = 0, ms = 220 },
@@ -106,9 +107,49 @@ local DASH = {
 	following = following.render,
 }
 
-local function dashView(): any
-	return (DASH[S.tab] or repositories.render)()
+-- ── alto del cuerpo ──────────────────────────────────────────────────
+
+local function showToolbar(): boolean
+	return S.tab == "board" and S.screen == "board"
 end
+
+local function authBanner(): string
+	local st = status()
+	if st.auth == "auth_error" then
+		return tostring(st.error or "")
+	end
+	return ""
+end
+
+local function boardBanner(): boolean
+	if S.tab ~= "board" or S.screen ~= "board" or status().auth == "auth_error" then
+		return false
+	end
+	return tostring(status().error or "") ~= "" and #selectors.list(board().columns) > 0
+end
+
+-- Alto del cuerpo = alto del entry − cromo − inset del host. Un número
+-- explícito es lo que hace scrollear a los dashboards (F1).
+local function bodyHeight(): number
+	local parts = { tokens.panel.HEADER_H, tokens.panel.TABS_H, tokens.panel.FOOTER_H }
+	local kids = 4
+	if showToolbar() then
+		parts[#parts + 1] = tokens.panel.TOOLBAR_H
+		kids += 1
+		if chrome.pagerVisible() then
+			parts[#parts + 1] = tokens.panel.PAGER_H
+			kids += 1
+		end
+	end
+	if authBanner() ~= "" or boardBanner() then
+		parts[#parts + 1] = tokens.panel.BANNER_H
+		kids += 1
+	end
+	parts[#parts + 1] = tokens.panel.ROOT_GAP * (kids - 1)
+	return size.bodyHeight(S.mode, size.chromeH(parts))
+end
+
+C.bodyH = bodyHeight
 
 local NOTE = {
 	no_repo = "status.no_repo",
@@ -136,7 +177,7 @@ local function body(): any
 		if noteKey ~= nil then
 			return stateView.render(T(noteKey))
 		end
-		if tostring(st.error or "") ~= "" then
+		if tostring(st.error or "") ~= "" and #selectors.list(data.columns) == 0 then
 			return stateView.render(tostring(st.error))
 		end
 		if #selectors.list(data.columns) == 0 and (tonumber(st.cards) or 0) == 0 and st.busy == true then
@@ -147,7 +188,7 @@ local function body(): any
 		end
 		return boardView.render()
 	end
-	return dashView()
+	return (DASH[S.tab] or repositories.render)()
 end
 
 local lastTrace = ""
@@ -165,19 +206,41 @@ function render(): ()
 		noctalia.log("[b3l0w-kanban] " .. trace)
 	end
 	local children = { chrome.header(), chrome.tabBar() }
-	local error = tostring(st.error or "")
-	if error ~= "" and st.auth == "auth_error" then
-		children[#children + 1] = ui.row({ gap = tokens.space.md, align = "center", padding = tokens.space.md, radius = tokens.radius.md, fill = "warning/0.15" }, {
-			ui.glyph({ name = "alert-triangle", size = tokens.icon.xs, color = theme.warn() }),
-			ui.label({ text = T("status.auth_banner", { error = error }), fontSize = tokens.font.tiny, color = "on_surface_variant", maxLines = 2 }),
-		})
+	if showToolbar() then
+		children[#children + 1] = chrome.toolbar()
+		if chrome.pagerVisible() then
+			children[#children + 1] = chrome.pager()
+		end
 	end
-	if S.tab == "board" and S.screen == "board" then
-		children[#children + 1] = chrome.filterBar()
+	local auth = authBanner()
+	if auth ~= "" then
+		local row = {
+			ui.glyph({ name = "alert-triangle", size = tokens.icon.xs, color = theme.warn() }),
+			ui.label({ text = T("status.auth_banner", { error = auth }), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 2 }),
+			ui.spacer({ flexGrow = 1 }),
+			ui.button({
+				text = T("panel.pick_repo"),
+				controlSize = tokens.control.sm,
+				variant = "outline",
+				onClick = function()
+					S.screen = "repos"
+					render()
+				end,
+			}),
+		}
+		children[#children + 1] = ui.row({
+			height = tokens.panel.BANNER_H,
+			gap = tokens.space.md,
+			align = "center",
+			paddingH = tokens.space.md,
+			radius = tokens.radius.sm,
+			fill = "tertiary/0.18",
+		}, row)
 	end
 	children[#children + 1] = body()
-	-- D2: la raíz no lleva width/height/fill; el host mide (height = "content").
-	panel.render(ui.column({ align = "stretch", gap = tokens.panel.ROOT_GAP, padding = tokens.panel.ROOT_PAD }, children))
+	children[#children + 1] = chrome.footer()
+	-- D2/D17: la raíz no lleva width/height/fill ni padding; el host ya inseta.
+	panel.render(ui.column({ align = "stretch", gap = tokens.panel.ROOT_GAP }, children))
 end
 
 -- El modo lo fija el entry; un `mode` nil no lo pisa (D1).
@@ -210,6 +273,8 @@ function M.open(_context: any, mode: string?): ()
 		end
 	end
 	S.screen = "board"
+	S.page = 1
+	S.repoQuery = ""
 	S.renderStamp = 0
 	S.anim.t = if prefs.animations() then 0 else 1
 	panel.setNeedsFrameTick(true)
@@ -224,6 +289,7 @@ function M.close(): ()
 	S.open = false
 	S.hovered = nil
 	S.screen = "board"
+	S.repoQuery = ""
 	panel.setNeedsFrameTick(false)
 end
 
@@ -248,7 +314,12 @@ function M.key(chord: string, pressed: boolean): ()
 	elseif chord == "g" then
 		jump(tabs[(index % #tabs) + 1].id, false)
 	elseif chord == "Prior" or chord == "Next" then
-		S.page = if chord == "Next" then S.page + 1 else math.max(1, S.page - 1)
+		if S.screen == "board" and S.tab == "board" then
+			local _, fit, page, pages = chrome.pageInfo()
+			if pages > 1 then
+				S.page = if chord == "Next" then math.min(pages, page + 1) else math.max(1, page - 1)
+			end
+		end
 		render()
 	end
 end

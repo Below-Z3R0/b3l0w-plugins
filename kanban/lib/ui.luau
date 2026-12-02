@@ -1,11 +1,12 @@
 --!nonstrict
--- Primitivas visuales compartidas por las vistas. Reciben tokens/theme por
--- require de hermanos y el estado por parámetro; no leen `S`.
+-- Primitivas visuales compartidas por las vistas. Reciben el estado por
+-- parámetro; no leen `S`.
 
 local tokens = require("./tokens.luau")
 local theme = require("./theme.luau")
 local format = require("./format.luau")
 local layout = require("./layout.luau")
+local prefs = require("./prefs.luau")
 
 local T = noctalia.tr
 local M = {}
@@ -55,13 +56,13 @@ function M.labelChips(labels: { any }, maxChips: number): any
 	return ui.row({ gap = tokens.labelChip.gap, align = "center" }, children)
 end
 
-function M.emptyState(illustration: boolean): any
+function M.emptyState(illustration: boolean, height: number?): any
 	local children = {}
 	if illustration and tokens.bool("appearance_show_empty_illustration", true) then
 		children[#children + 1] = ui.glyph({ name = "inbox", size = tokens.icon.hero, color = "on_surface_variant", opacity = 0.7 })
 	end
 	children[#children + 1] = ui.label({ text = T("panel.empty"), fontSize = tokens.font.label, color = "on_surface_variant" })
-	return ui.column({ flexGrow = 1, gap = tokens.space.lg, align = "center", justify = "center", padding = tokens.space.xxxl }, children)
+	return ui.column({ height = height, gap = tokens.space.lg, align = "center", justify = "center", padding = tokens.space.xxl }, children)
 end
 
 function M.rowCard(children: { any }, active: boolean, unread: boolean, onClick: any, onHover: any): any
@@ -82,7 +83,7 @@ end
 -- Handler de hover para una fila: el estado y el render llegan del núcleo.
 function M.cardHover(key: string, S: any, render: any): any
 	return function(value: any)
-		if not tokens.animations() then
+		if not prefs.animations() then
 			return
 		end
 		S.hovered = if value == "true" then key else nil
@@ -90,14 +91,15 @@ function M.cardHover(key: string, S: any, render: any): any
 	end
 end
 
-function M.scrollList(rows: { any }, width: number): any
+-- Un solo scroll de cuerpo por vista, con alto numérico (panel de alto fijo).
+function M.scrollList(rows: { any }, width: number, height: number): any
 	if #rows == 0 then
-		return M.emptyState(true)
+		return M.emptyState(true, height)
 	end
 	return ui.scroll({
 		width = layout.row(width),
 		key = "dash-scroll",
-		flexGrow = 1,
+		height = height,
 		gap = tokens.spacing(),
 		align = "stretch",
 	}, rows)
@@ -109,38 +111,32 @@ function M.errorBanner(message: any): any
 	if text == "" then
 		return nil
 	end
-	return ui.label({
-		text = format.ellipsis(text, tokens.chip.maxChars),
-		fontSize = tokens.font.tiny,
-		color = theme.warn(),
-		maxLines = 2,
+	return ui.row({
+		gap = tokens.space.md,
+		align = "center",
+		paddingH = tokens.space.md,
+		paddingV = tokens.space.xs,
+		radius = tokens.radius.sm,
+		fill = "tertiary/0.18",
+	}, {
+		ui.glyph({ name = "alert-triangle", size = tokens.icon.xs, color = theme.warn() }),
+		ui.label({ text = format.ellipsis(text, tokens.chip.maxChars), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 2 }),
 	})
 end
 
-function M.metric(label: string, value: any, glyph: string): any
+function M.metric(label: string, value: any, glyph: string, width: number): any
 	return ui.column({
-		flexGrow = 1,
+		width = width,
 		gap = 2,
 		padding = tokens.pad(),
 		radius = tokens.radiusFor(),
 		fill = tokens.cardFill(),
 		align = "center",
 	}, {
-		ui.glyph({ name = glyph, size = tokens.fontScale(17), color = tokens.iconColor(false) }),
+		ui.glyph({ name = glyph, size = tokens.fontScale(tokens.icon.md), color = tokens.iconColor(false) }),
 		ui.label({ text = tostring(value or 0), fontSize = tokens.fontScale(tokens.font.metric), fontWeight = "bold" }),
-		ui.label({ text = label, fontSize = tokens.fontScale(tokens.font.tiny), color = "on_surface_variant" }),
+		ui.label({ text = label, fontSize = tokens.fontScale(tokens.font.micro), color = "on_surface_variant", maxLines = 1 }),
 	})
-end
-
-function M.statsRow(items: { any }): any
-	local mode = tokens.cfg("overview_stats_layout", "columns4")
-	if mode == "grid" then
-		return ui.column({ align = "stretch", gap = tokens.spacing() }, {
-			ui.row({ gap = tokens.spacing() }, { items[1], items[2] }),
-			ui.row({ gap = tokens.spacing() }, { items[3], items[4] }),
-		})
-	end
-	return ui.row({ gap = if mode == "compact" then 3 else tokens.spacing() }, items)
 end
 
 return M

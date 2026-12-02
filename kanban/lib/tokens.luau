@@ -7,41 +7,59 @@ local M = {}
 
 -- ── escala estática ──────────────────────────────────────────────────
 
-M.space = { none = 0, xs = 3, sm = 4, md = 6, lg = 8, xl = 12, xxl = 18, xxxl = 24 }
-M.radius = { xs = 5, sm = 6, md = 8, lg = 10, xl = 12, hero = 17 }
-M.font = { micro = 8, tiny = 9, small = 10, body = 11, label = 12, title = 15, metric = 16 }
-M.icon = { xs = 13, sm = 14, md = 15, lg = 20, xl = 26, hero = 34 }
+M.space = { none = 0, xs = 4, sm = 6, md = 8, lg = 12, xl = 16, xxl = 24 }
+M.radius = { xs = 6, sm = 8, md = 12, lg = 16, pill = 999 }
+M.font = { micro = 10, small = 11, body = 12, label = 13, title = 16, hero = 20, metric = 20 }
+M.icon = { xs = 12, sm = 14, md = 18, lg = 20, xl = 24, hero = 32 }
 M.control = { sm = "sm", md = "md" }
-M.row = { event = 42, repo = 42, card = 44 }
 M.chip = { padH = 6, padV = 2, maxChars = 50 }
-M.labelChip = { padH = 4, padV = 1, gap = 3, dot = 5, font = 9 }
-M.avatar = { base = 54, dot = 7, radius = 4 }
+M.labelChip = { padH = 5, padV = 2, gap = 4, dot = 6, font = 10 }
+M.avatar = { base = 54, dot = 8, radius = 4 }
 M.card = {
-	PAD_H = 16,
-	META_H = 18,
-	TITLE_LINE_H = 17,
-	ACTIONS_H = 26,
-	LABELS_H = 15,
-	ASSIGNEE_H = 13,
-	GAP = 5,
-	TEXT_INSET = 22,
+	META_H = 16,
+	TITLE_LINE_H = 16,
+	ACTIONS_H = 28,
+	LABELS_H = 16,
+	ASSIGNEE_H = 14,
+	GAP = 6,
+	TEXT_INSET = 20,
 }
 M.board = {
 	GAP = 8,
-	SCROLL_GAP = 6,
-	COLUMN_HEADER_H = 34,
-	COL_MIN = 150,
-	EMPTY_H = 39,
-	MORE_LINE_H = 15,
-	MIN_VIEWPORT_H = 120,
+	SCROLL_GAP = 8,
+	COLUMN_HEADER_H = 36,
+	COLUMN_FOOTER_H = 16,
+	COL_MIN = 240,
+	COL_MIN_FLOAT = 260,
+	COL_MAX = 4,
+	EMPTY_H = 52,
+	MORE_LINE_H = 16,
+	MIN_VIEWPORT_H = 160,
 	SELECT_MIN = 96,
-	CARD_RESERVED = 52,
-	CARD_INSET = 6,
+	CARD_RESERVED = 48,
 }
-M.width = { search = 210, filter = 150, actor = 120, profile = 220 }
-M.form = { INSET = 40, BODY_H = 150 }
-M.panel = { CHROME = { 52, 36, 34 }, ROOT_GAP = 4, ROOT_PAD = 6 }
-M.heat = { PAD = 40, CELL_MIN = 8, LEGEND_CELL = 9, MIN_FIT = 8 }
+M.width = { search_min = 140, filter = 120, stale = 110, counter = 84, actor = 120, time = 64, profile = 220 }
+M.form = { INSET = 0, BODY_H = 180 }
+M.panel = {
+	HEADER_H = 44,
+	TABS_H = 32,
+	TOOLBAR_H = 40,
+	PAGER_H = 26,
+	FOOTER_H = 26,
+	BANNER_H = 44,
+	ROOT_GAP = 8,
+	ROOT_PAD = 0,
+	CHROME = { 44, 32, 26 },
+}
+M.heat = {
+	PAD = 40,
+	CELL_MIN = 8,
+	LEGEND_CELL = 10,
+	MIN_FIT = 8,
+	-- Paleta "GitHub" del heatmap: el único hex del plugin, elegido por el usuario.
+	github = { "#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39" },
+}
+M.heat.noctalia = { "surface_container/0.55", "primary/0.25", "primary/0.45", "primary/0.70", "primary" }
 M.follow = { ACTOR_W = 120, MAX_H_MIN = 140, MAX_H_MAX = 500, ROW_MIN = 3 }
 
 -- ── lectores de configuración ────────────────────────────────────────
@@ -71,34 +89,57 @@ function M.fontScale(size: number): number
 	return math.floor(size * M.int("appearance_font_scale", 100, 80, 130) / 100 + 0.5)
 end
 
+-- Una sola densidad: `density` manda; `appearance_density` queda de fallback.
 function M.density(): string
-	local value = M.cfg("appearance_density", "standard")
+	local value = M.cfg("density", "")
+	if value == "" then
+		value = M.cfg("appearance_density", "cozy")
+	end
+	if value == "standard" then
+		value = "cozy"
+	end
 	if value == "compact" or value == "comfortable" then
 		return value
 	end
-	return "standard"
+	return "cozy"
 end
 
 function M.pad(): number
 	local density = M.density()
 	if density == "compact" then
-		return 7
+		return 8
 	elseif density == "comfortable" then
-		return 13
+		return 12
 	end
 	return 10
 end
 
+function M.rowHeight(): number
+	local density = M.density()
+	if density == "compact" then
+		return 48
+	elseif density == "comfortable" then
+		return 64
+	end
+	return 56
+end
+
 function M.radiusFor(): number
-	return M.int("appearance_card_radius", 9, 0, 24)
+	return M.int("appearance_card_radius", 10, 0, 24)
 end
 
 function M.spacing(): number
 	return M.int("appearance_card_spacing", 8, 4, 20)
 end
 
+-- La misma fuente que el núcleo: `appearance_animations` con fallback a
+-- `animations` (el ajuste viejo sigue funcionando).
 function M.animations(): boolean
-	return M.bool("appearance_animations", true)
+	local value = noctalia.getConfig("appearance_animations")
+	if value == nil then
+		value = noctalia.getConfig("animations")
+	end
+	return value ~= false
 end
 
 function M.timeFormat(): string
@@ -148,11 +189,10 @@ end
 
 function M.cardBorder(active: boolean, unread: boolean): (string, number)
 	local mode = M.cfg("appearance_card_border", "subtle")
-	local hover = M.cfg("appearance_hover_effect", "background")
 	if unread and M.bool("notification_unread_border", true) then
 		return "primary", 2
 	end
-	if active and hover == "border" then
+	if active then
 		return "primary", 2
 	end
 	if mode == "none" then
@@ -164,8 +204,8 @@ function M.cardBorder(active: boolean, unread: boolean): (string, number)
 end
 
 function M.hoverFill(active: boolean, unread: boolean): string
-	if active and M.cfg("appearance_hover_effect", "background") == "background" then
-		return "tertiary/0.72"
+	if active then
+		return "surface_container_high"
 	end
 	if unread then
 		return "primary/0.10"
@@ -173,26 +213,19 @@ function M.hoverFill(active: boolean, unread: boolean): string
 	return M.cardFill()
 end
 
-function M.primaryText(active: boolean): string
-	if active and M.cfg("appearance_hover_effect", "background") == "background" then
-		return "on_tertiary"
-	end
+function M.primaryText(_active: boolean): string
 	return "on_surface"
 end
 
-function M.secondaryText(active: boolean): string
-	if active and M.cfg("appearance_hover_effect", "background") == "background" then
-		return "on_tertiary"
-	end
+function M.secondaryText(_active: boolean): string
 	return "on_surface_variant"
 end
 
 function M.iconColor(active: boolean): string
-	if active and M.cfg("appearance_hover_effect", "background") == "background" then
-		return "on_tertiary"
-	end
 	local style = M.cfg("appearance_icon_style", "theme")
-	if style == "muted" then
+	if active then
+		return "primary"
+	elseif style == "muted" then
 		return "on_surface_variant"
 	elseif style == "color" then
 		return "tertiary"
@@ -214,8 +247,7 @@ end
 
 -- Líneas de texto secundario: "full" = 4, cualquier otro = 1.
 function M.secondaryLines(): number
-	local mode = M.cfg("appearance_secondary_text", "truncate")
-	if mode == "full" then
+	if M.cfg("appearance_secondary_text", "truncate") == "full" then
 		return 4
 	end
 	return 1
