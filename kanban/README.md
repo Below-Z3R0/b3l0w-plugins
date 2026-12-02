@@ -62,9 +62,24 @@ service.
 | Archivo | Líneas | Qué expone |
 |---|---:|---|
 | `service.luau` | 157 | ciclo de vida: arma `deps`, crea los 6 módulos, registra el watcher de requests y define `update/onEnable/onConfigChanged/onIpc/onSuspend/onResume/onOutputsChanged/onExit` |
-| `panel.luau` | 2328 | pantalla completa (tablero + dashboards); `M.open`, `M.render`, `M.configChanged` hacia el entry |
-| `panel_compact.luau` | 29 | entry del panel compacto |
-| `float.luau` | 29 | entry del panel flotante |
+| `lib/screen.luau` | 300 | estado `S`/`SNAP`, `send`, `render`, `open/close/key/frameTick/configChanged`; compone cromo + vista activa |
+| `lib/views/chrome.luau` | 231 | `build(C)` → `header`, `tabBar`, `filterBar`, `tabs`, `enabledTabs` |
+| `lib/views/board.luau` | 168 | tablero: columnas, tarjetas, select por tarjeta, labels/assignees/stale |
+| `lib/views/overview.luau` | 181 | perfil, métricas y heatmap de contribuciones |
+| `lib/views/notifications.luau` | 116 | notificaciones con filtro leídas/no leídas y marcado |
+| `lib/views/activity.luau` | 123 | PRs, issues y runs de Actions |
+| `lib/views/following.luau` | 141 | eventos públicos y releases |
+| `lib/views/repositories.luau` | 83 | repositorios en lista o grilla |
+| `lib/views/repo_picker.luau` | 177 | selector de repo, proyecto y fuente |
+| `lib/views/create.luau` | 89 | formulario de issue |
+| `lib/views/state.luau` | 48 | estados de carga/error/auth |
+| `lib/tokens.luau` | 228 | escala (`space`, `radius`, `font`, `icon`, `card`, `board`) y lectores de `appearance_*` |
+| `lib/format.luau` | 82 | `parse_iso`, `days_since`, `display_time`, `ellipsis` |
+| `lib/panel_size.luau` | 118 | `width/height`, `chromeH`, `bodyHeight`, `innerWidth`, `columnWidth`, altos de tarjeta/columna/repos y `heatmapFit` |
+| `lib/selectors.luau` | 239 | filtros de tarjetas y actividad (`scope`/`scopes`), labels, columnas, eventos y `view_stats` |
+| `lib/ui.luau` | 146 | `chip`, `dot`, `labelChips`, `emptyState`, `rowCard`, `cardHover`, `scrollList`, `errorBanner`, `metric`, `statsRow` |
+| `panel_compact.luau` | 9 | entry del panel compacto: `screen.open(context, "compact")` |
+| `float.luau` | 9 | entry del panel flotante: `screen.open(context, "float")` |
 | `widget.luau` | 86 | widget de barra; `onClick`, `onRightClick` |
 | `plugin.toml` | 917 | manifiesto: settings, entries, traducciones y `plugin_api = 56` |
 | `lib/keys.luau` | 21 | ids de entrada y las 6 claves de `noctalia.state` |
@@ -81,18 +96,22 @@ service.
 | `lib/service/feeds.luau` | 319 | `make(deps)` → `refreshAll`, `refreshNotifications`; pura `merge_search` |
 | `lib/service/actions.luau` | 111 | `make(deps)` → `create`, `openUrl`, `markRead` |
 | `lib/service/requests.luau` | 89 | `make(deps)` → `handle(req)`: despacho de las 11 acciones |
-| `tests/run.sh` | 95 | compila todo, inlinea los módulos y corre los 6 specs; imprime el total |
-| `tests/panel_spec.luau` | 319 | 21 checks de plomería del panel contra el fuente real |
-| `tests/build_panel_fixture.py` | 44 | embebe `panel.luau` en `tests/fixtures/panel_source.luau` |
-| `tests/fixtures/panel_source.luau` | generado | fuente del panel dentro de una función (no editar a mano) |
-| `tests/service_board_spec.luau` | 171 | 33 checks de `issues_board`, `project_board` (incluye campo status custom), `sort_cards`, `labelList`, `loginList` |
+| `tests/run.sh` | 205 | compila todo, inlinea los módulos y corre los 11 specs; imprime el total |
+| `tests/host_stub.luau` | 114 | host mínimo (`ui`, `panel`, `noctalia`) y helpers `captured`, `renders`, `values`, `fire`, `walk` |
+| `tests/panel_size_spec.luau` | 54 | 25 checks de geometría, altos estimados y topes |
+| `tests/format_spec.luau` | 41 | 12 checks de ISO, relativo/local y elipsis |
+| `tests/selectors_spec.luau` | 129 | 30 checks: los 21 del panel migrados (actividad `scope`/`scopes`, filtros, labels, columnas) |
+| `tests/screen_spec.luau` | 109 | 27 checks: raíz sin medidas, 6 tabs, modo persistente, label fantasma, traza y watcher cerrado |
+| `tests/service_board_spec.luau` | 280 | 44 checks de `issues_board`, `project_board` (incluye campo status custom), `sort_cards`, `labelList`, `loginList` |
 | `tests/service_meta_spec.luau` | 66 | 13 checks de `pick_default_repo` y `classify_issue_error` |
-| `tests/service_feeds_spec.luau` | 134 | 22 checks de `merge_search` con `scopes`, secuencia `feedSeq` y marca de intento de notificaciones |
+| `tests/service_feeds_spec.luau` | 180 | 26 checks de `merge_search` con `scopes`, secuencia `feedSeq` y marca de intento de notificaciones |
 | `tests/service_requests_spec.luau` | 184 | 20 checks de nonce, `set_repo`, `view`, acción desconocida, `open_url` y `restore` contra el cache |
-| `tests/cli_spec.luau` | 75 | 11 checks de la cola de reintento: descarte tras `MAX_ATTEMPTS` avisa al llamador y cola llena también |
+| `tests/service_state_spec.luau` | 170 | 23 checks de `cfg*`, `publish*`, `finish` y `restore` |
+| `tests/service_service_spec.luau` | 199 | 27 checks por `onIpc`: `view`, nonce y las 11 acciones |
+| `tests/cli_spec.luau` | 155 | 23 checks de la cola de reintento, `quote` y `json`/`text` |
 | `bugs.md` | 36 | hallazgos del review de la fase 1b y su cierre (IDs, commit, test) |
-| `README.md` | 134 | este archivo |
-| `tests.md` | 41 | matriz de la fase y total de checks |
+| `README.md` | 166 | este archivo |
+| `tests.md` | 92 | matriz de la fase y total de checks |
 | `translations/es.json` | 549 | textos en español |
 | `translations/en.json` | 549 | textos en inglés |
 
@@ -132,3 +151,16 @@ Los `types/` no se versionan en este worktree; `luau-compile` no typechequea.
 11. **`board_repo`/`board_source`/`board_project_number` rigen al reiniciar.** El
     `view.json` guardado por el selector pisa al setting: `onConfigChanged` sólo
     aplica el owner cuando no hay uno guardado y no toca los demás campos.
+12. **El modo lo fija el entry (D1).** `screen.open(context, mode)` sólo acepta
+    `compact`/`float`; un `mode` nil conserva el anterior. Antes `MODE` era una
+    constante que nadie asignaba y el flotante dibujaba con medidas de 880.
+13. **La raíz no declara medidas (D2/D3/D4).** El manifest usa `height = "content"`:
+    el host mide el árbol. Por eso la raíz va sin `width`/`height`/`fill`, no hay
+    `minWidth`/`maxWidth` en flex ni `width` en labels, y el ancho se reparte con
+    `ui.spacer` (nunca con `flexGrow` en un texto).
+14. **El núcleo no define globales (D14).** `lib/screen.luau` no publica
+    `onOpen/onClose/onKey/onFrameTick`: los entries de 9 líneas los exponen y el
+    panel no dibuja hasta `open`, así un panel cerrado no gasta renders.
+15. **Actividad consulta `scope` y `scopes` (B4).** Un PR que entró por dos
+    búsquedas se lista una vez y aparece en ambas pestañas; el test lo cubre en
+    `selectors_spec` y no se puede perder al mover el filtro de archivo.
