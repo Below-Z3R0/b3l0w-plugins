@@ -1,10 +1,17 @@
 --!nonstrict
--- Pestaña Tailscale: identidad del nodo, preferencias, netcheck, banner de
--- relay y pares con ping.
+-- Vista Tailscale: identidad del nodo, métricas, preferencias, netcheck,
+-- banner de relay y la lista de pares con ping.
 --
 -- Sin `require`: todo llega por el contexto `C` que arma `lib/screen.luau`
 -- (T, trp, theme, tokens, kit, layout, prefs, G, fmt, tail, state, keys, S,
--- send, anim, copy). La composición es la del panel viejo: una columna.
+-- send, anim, copy, diagnostic, url, render, width, height). La composición es
+-- la del panel viejo: una columna.
+--
+-- `C.width` es el ancho de la columna donde se dibuja (524 en el compacto,
+-- 566 en la columna del flotante) y `C.height` es el alto que le quedó.
+--
+-- El alto de cada bloque sale de `C.G` y el de la lista de pares es lo que
+-- sobra: el pie nunca se corta porque el viewport es el leftover real.
 
 local M = {}
 
@@ -20,10 +27,8 @@ local function counts(C)
 	return tbl(ts(C).counts)
 end
 
--- El ancho de una card: el útil del modo, numérico (el host no hereda anchos
--- en una column con padding).
-local function width(C)
-	return C.G.contentWidth(C.S.mode)
+local function prefsData(C)
+	return tbl(C.state.get(C.keys.state).prefs)
 end
 
 local function age(C, stamp)
@@ -66,54 +71,101 @@ local function chip(C, text, color)
 	return C.kit.chip(C.layout.ellipsis(text, 50), color)
 end
 
--- ── self ─────────────────────────────────────────────────────────────────
+-- ── estados ───────────────────────────────────────────────────────────
 
--- La salud del nodo local: sólo aparece si hay algo que informar.
-local function healthLabel(C)
-	local self_node = tbl(ts(C).self)
-	local health = tbl(self_node.health)
+-- ¿Hay algo que leer? Sin snapshot todavía la pantalla muestra un
+-- esqueleto: un empty "no hay pares" sería mentira.
+local function hasData(C)
+	return ts(C).backend ~= nil
+end
+
+-- El esqueleto de carga: un placeholder por bloque, del alto del bloque.
+local function skeleton(C)
+	return ui.column({ gap = C.G.GAP, align = "stretch", height = C.height }, {
+		C.kit.skeleton(2, C.width),
+		C.kit.skeleton(3, C.width),
+	})
+end
+
+-- ── métricas ──────────────────────────────────────────────────────────
+
+-- Pares online y pares por relay: los dos números que se miran primero.
+-- El ancho lo calcula `panel_size`: nada de `flexGrow`, que no reparte.
+local function metricsRow(C)
+	local c = counts(C)
+	local online = tonumber(c.online) or 0
+	local total = tonumber(c.total) or 0
+	local width = C.G.metricWidth(C.width, 2)
+	return ui.row({ gap = C.tokens.space.sm, align = "start", height = C.G.METRIC_H }, {
+		C.kit.metric(C.T("panel.ts.metric_peers"), online .. "/" .. total, { width = width }),
+		C.kit.metric(C.T("panel.ts.metric_relay"), tostring(relayed(C)), {
+			width = width,
+			color = if relayed(C) > 0 then C.theme.warn() else C.theme.text(),
+		}),
+	})
+end
+
+-- ── self ───────────────────────────────────────────────────────────────
+
+-- La salud del nodo local: se agrega a la línea de datos, no como una fila
+-- más (el card tiene un alto fijo y una fila más lo desborda).
+local function healthText(C)
+	local health = tbl(tbl(ts(C).self).health)
 	if #health == 0 then
-		return nil
+		return ""
 	end
 	local parts = {}
 	for _, entry in ipairs(health) do
 		table.insert(parts, tostring(entry))
 	end
-	return ui.label({
-		text = C.T("panel.ts.health") .. ": " .. table.concat(parts, ", "),
-		fontSize = 10,
-		color = C.theme.warn(),
-		maxLines = 2,
-	})
+	return C.T("panel.ts.health") .. ": " .. table.concat(parts, ", ")
 end
 
+-- El nodo local en DOS filas: identidad arriba, datos en una línea abajo.
+-- A 1180 la fila única dejaba 700 px muertos; a 566 la línea de datos
+-- entra entera y no queda aire.
 local function selfCard(C)
 	local data = ts(C)
 	local self_node = tbl(data.self)
 	local online = data.ok == true and self_node.online == true
 	local ip4 = tostring(self_node.ip4 or "")
 	local dns = tostring(self_node.dns or "")
-	local direct = self_node.direct == true
 	local relay = tostring(self_node.relay or "")
 	local connText = C.T("panel.ts.conn_unknown")
-	if direct then
+	if self_node.direct == true then
 		connText = C.T("panel.ts.conn_direct")
 	elseif relay ~= "" then
 		connText = C.T("panel.ts.conn_relay", { relay = relay })
 	end
 
-	local children = {
-		ui.row({ gap = 8, align = "center" }, {
-			ui.glyph({ name = if online then "wifi" else "wifi-off", size = 14, color = if online then C.theme.ok() else C.theme.danger() }),
+	-- Los datos van en DOS líneas: en una sola, el camino de conexión (lo
+	-- último) quedaba fuera del elipsis y no se veía.
+	local line1 = {
+		C.T("panel.ts.magic") .. ": " .. (if dns ~= "" then dns else "—"),
+		C.T("panel.ts.ip") .. ": " .. (if ip4 ~= "" then ip4 else "—"),
+	}
+	local line2 = {
+		C.T("panel.ts.ipv6") .. ": " .. tostring(self_node.ipv6 or "—"),
+		connText,
+	}
+	local health = healthText(C)
+
+	return C.kit.card({
+		ui.row({ gap = C.tokens.space.sm, align = "center" }, {
+			ui.glyph({
+				name = if online then "wifi" else "wifi-off",
+				size = C.tokens.icon.sm,
+				color = if online then C.theme.ok() else C.theme.danger(),
+			}),
 			ui.label({
 				text = tostring(self_node.hostname or "—"),
-				fontSize = 13,
+				fontSize = C.tokens.font.label,
 				fontWeight = "semibold",
 				maxLines = 1,
-				flexGrow = 1,
 			}),
 			chip(C, tostring(data.backend or "—"), if data.running == true then C.theme.ok() else C.theme.warn()),
 			chip(C, if online then C.T("panel.ts.online") else C.T("panel.ts.offline"), if online then C.theme.ok() else C.theme.danger()),
+			ui.spacer({ flexGrow = 1 }),
 			ui.button({
 				glyph = "copy",
 				controlSize = "sm",
@@ -136,52 +188,44 @@ local function selfCard(C)
 			}),
 		}),
 		ui.label({
-			text = C.T("panel.ts.magic") .. ": " .. (if dns ~= "" then dns else "—"),
-			fontSize = 10,
+			text = C.layout.ellipsis(table.concat(line1, "  ·  "), C.G.SELF_LINE),
+			fontSize = C.tokens.font.micro,
 			color = C.theme.muted(),
 			maxLines = 1,
 		}),
 		ui.label({
-			text = C.T("panel.ts.ip") .. ": " .. (if ip4 ~= "" then ip4 else "—")
-				.. "   ·   " .. C.T("panel.ts.ipv6") .. ": " .. tostring(self_node.ip6 or "—"),
-			fontSize = 10,
-			color = C.theme.dim(),
+			text = C.layout.ellipsis(table.concat(line2, "  ·  "), C.G.SELF_LINE),
+			fontSize = C.tokens.font.micro,
+			color = C.theme.muted(),
 			maxLines = 1,
 		}),
-		ui.label({
-			text = connText,
-			fontSize = 10,
-			color = if direct then C.theme.ok() else C.theme.warn(),
-			maxLines = 1,
-		}),
-	}
-	local health = healthLabel(C)
-	if health ~= nil then
-		table.insert(children, health)
-	end
-
-	return C.kit.card(children, {
+	}, {
 		key = "self-card",
-		width = width(C),
-		height = C.G.selfHeight(),
-		gap = 4,
+		width = C.width,
+		height = C.G.selfHeight(health ~= ""),
+		gap = C.tokens.space.xs,
 		fill = C.theme.surface(),
 		opacity = alpha(C, 1),
 	})
 end
 
--- ── preferencias ─────────────────────────────────────────────────────────
+-- ── preferencias ───────────────────────────────────────────────────────
 
 -- Selector de exit node: los peers online de la tailnet. `tailscale set
 -- --exit-node` necesita el ID del nodo, no su nombre.
 local function exitNodePicker(C)
 	if C.S.exitPicker ~= true then
-		return nil
+		return nil, 0
 	end
 	local peers = tbl(ts(C).peers)
 	local items = {}
+	local shown = 0
 	for _, peer in ipairs(peers) do
+		if shown >= 3 then
+			break
+		end
 		if peer.online == true and peer.id ~= nil and peer.id ~= "" then
+			shown += 1
 			table.insert(items, ui.button({
 				label = peer.name,
 				controlSize = "sm",
@@ -195,25 +239,29 @@ local function exitNodePicker(C)
 		end
 	end
 	if #items == 0 then
-		table.insert(items, ui.label({ text = C.T("panel.ts.exit_none"), fontSize = 11, color = C.theme.dim() }))
+		table.insert(items, ui.label({ text = C.T("panel.ts.exit_none"), fontSize = C.tokens.font.micro, color = C.theme.dim() }))
 	end
-	return ui.column({ gap = 4, align = "stretch" }, items)
+	return ui.column({ gap = C.tokens.space.xs, align = "stretch" }, items), #items
 end
 
 -- Las preferencias que se cambian desde la interfaz de tailscale y quedaban
 -- invisibles: MagicDNS, rutas, shields-up, exit node y rutas anunciadas.
-local function prefsCard(C)
-	local data = ts(C)
-	local prefsData = tbl(C.state.get(C.keys.state).prefs)
-	if next(prefsData) == nil then
-		return nil
+--
+-- Son FILAS DE AJUSTE, no una card con la etiqueta pegada a la izquierda y
+-- el toggle pegado a la derecha: a 566 la etiqueta tiene un ancho acotado y
+-- el valor va al lado.
+local function prefsSection(C)
+	local data = prefsData(C)
+	if next(data) == nil then
+		return nil, 0, 0
 	end
 
 	local busy = C.state.get(C.keys.status).busy == true
-	local dnsOn = prefsData["accept-dns"] == true
-	local routesOn = prefsData["accept-routes"] == true
-	local shields = prefsData["shields-up"] == true
-	local exitNode = tostring(prefsData["exit-node"] or "")
+	local dnsOn = data["accept-dns"] == true
+	local routesOn = data["accept-routes"] == true
+	local shields = data["shields-up"] == true
+	local exitNode = tostring(data["exit-node"] or "")
+	local advertised = C.tail.advertised_routes(data)
 
 	local function toggle(key, value)
 		return ui.button({
@@ -227,19 +275,31 @@ local function prefsCard(C)
 		})
 	end
 
+	-- La etiqueta tiene un ancho fijo (un flex con `width` reserva; un label
+	-- no) y el valor va al lado: el control queda pegado al valor, sin el
+	-- aire de 900 px que dejaba el patrón de etiqueta a la izquierda y
+	-- control a la derecha.
 	local function prefRow(label, value, control)
-		return ui.row({ gap = 8, align = "center" }, {
-			ui.label({ text = label, fontSize = 11, color = C.theme.muted(), maxLines = 1 }),
-			ui.spacer({ flexGrow = 1 }),
-			ui.label({ text = value, fontSize = 10, color = C.theme.dim(), maxLines = 1 }),
+		return ui.row({ gap = C.tokens.space.sm, align = "center", height = C.G.PREFS_ROW_H }, {
+			ui.row({ width = C.tokens.layout.prefsLabelW, align = "center" }, {
+				ui.label({
+					text = label,
+					fontSize = C.tokens.font.small,
+					color = C.theme.muted(),
+					maxLines = 1,
+				}),
+			}),
+			ui.row({ width = C.tokens.layout.prefsValueW, align = "center" }, {
+				ui.label({ text = value, fontSize = C.tokens.font.micro, color = C.theme.dim(), maxLines = 1 }),
+			}),
 			control,
 		})
 	end
 
 	local children = {
-		ui.row({ gap = 8, align = "center" }, {
-			ui.glyph({ name = "settings", size = 14, color = C.theme.dim() }),
-			ui.label({ text = C.T("panel.ts.prefs"), fontSize = 12, fontWeight = "semibold" }),
+		ui.row({ gap = C.tokens.space.xs, align = "center", height = C.G.PREFS_HEAD_H }, {
+			ui.glyph({ name = "settings", size = C.tokens.icon.sm, color = C.theme.dim() }),
+			ui.label({ text = C.T("panel.ts.prefs"), fontSize = C.tokens.font.small, fontWeight = "semibold" }),
 		}),
 		prefRow(C.T("panel.ts.pref_dns"), (if dnsOn then C.T("panel.ts.pref_on") else C.T("panel.ts.pref_off")),
 			toggle("accept-dns", dnsOn)),
@@ -268,50 +328,84 @@ local function prefsCard(C)
 			})),
 	}
 
-	local advertised = C.tail.advertised_routes(prefsData)
+	local rows = 4
 	if advertised ~= "" then
-		table.insert(children, ui.row({ gap = 8, align = "center" }, {
-			ui.label({ text = C.T("panel.ts.pref_advertise"), fontSize = 11, color = C.theme.muted(), maxLines = 1 }),
-			ui.spacer({ flexGrow = 1 }),
-			ui.label({ text = advertised, fontSize = 10, color = C.theme.dim(), maxLines = 1 }),
-		}))
+		rows += 1
+		table.insert(children, prefRow(C.T("panel.ts.pref_advertise"), advertised, ui.label({ text = "", fontSize = C.tokens.font.micro })))
 	end
 
-	local picker = exitNodePicker(C)
+	local picker, pickerRows = exitNodePicker(C)
 	if picker ~= nil then
 		table.insert(children, picker)
 	end
 
 	return C.kit.card(children, {
 		key = "ts-prefs",
-		width = width(C),
-		gap = 6,
+		width = C.width,
+		gap = C.tokens.space.xs,
 		fill = C.theme.surface(),
-		border = C.theme.chip(),
-		borderWidth = 1,
-	})
+	}), rows, pickerRows
 end
 
--- ── netcheck y relay ─────────────────────────────────────────────────────
+-- ── netcheck ───────────────────────────────────────────────────────────
 
+-- El netcheck como resumen de dos líneas en el compacto y con la lista de
+-- DERP en el flotante: en 720 el reporte entero empujaba la lista de pares
+-- y el pie se salía del panel.
 local function netcheckCard(C)
 	local nc = netcheck(C)
 	local kind = netcheckKind(C)
 	if kind == "running" then
 		return C.kit.card({
-			ui.row({ gap = 8, align = "center" }, {
-				ui.glyph({ name = "activity", size = 14, color = C.theme.warn() }),
-				ui.label({ text = C.T("panel.ts.netcheck_running"), fontSize = 11, color = C.theme.warn(), flexGrow = 1 }),
+			ui.row({ gap = C.tokens.space.sm, align = "center" }, {
+				ui.glyph({ name = "activity", size = C.tokens.icon.sm, color = C.theme.warn() }),
+				ui.label({
+					text = C.T("panel.ts.netcheck_running"),
+					fontSize = C.tokens.font.small,
+					color = C.theme.warn(),
+					maxLines = 1,
+				}),
+				ui.spacer({ flexGrow = 1 }),
 			}),
-		}, { key = "nc-card", width = width(C), height = C.G.netcheckHeight(kind), paddingH = 10 })
+		}, { key = "nc-card", width = C.width, height = C.G.NC_RUN_H, paddingH = C.tokens.layout.cardPaddingH })
 	end
 	if kind == "error" then
 		return C.kit.card({
-			ui.row({ gap = 8, align = "center" }, {
-				ui.glyph({ name = "alert-triangle", size = 14, color = C.theme.danger() }),
-				ui.label({ text = tostring(nc.err), fontSize = 10, color = C.theme.danger(), flexGrow = 1, maxLines = 2 }),
+			ui.row({ gap = C.tokens.space.sm, align = "center" }, {
+				ui.glyph({ name = "alert-triangle", size = C.tokens.icon.sm, color = C.theme.danger() }),
+				ui.label({
+					text = C.layout.ellipsis(tostring(nc.err), C.G.SELF_LINE),
+					fontSize = C.tokens.font.micro,
+					color = C.theme.danger(),
+					maxLines = 1,
+				}),
+				ui.spacer({ flexGrow = 1 }),
 			}),
-		}, { key = "nc-card", width = width(C), height = C.G.netcheckHeight(kind), paddingH = 10, fill = C.theme.chip() })
+		}, { key = "nc-card", width = C.width, height = C.G.NC_ERR_H, paddingH = C.tokens.layout.cardPaddingH, fill = C.theme.chip() })
+	end
+	if kind == "none" then
+		-- Todavía no se midió: el botón para correrlo, con la pista.
+		return C.kit.card({
+			ui.row({ gap = C.tokens.space.sm, align = "center" }, {
+				ui.button({
+					text = C.T("panel.ts.netcheck"),
+					glyph = "radar",
+					controlSize = "sm",
+					variant = "outline",
+					tooltip = C.T("panel.ts.netcheck_tip"),
+					enabled = C.state.get(C.keys.status).busy ~= true,
+					onClick = function()
+						C.send({ action = "netcheck" })
+					end,
+				}),
+				ui.label({
+					text = C.T("panel.ts.netcheck_idle"),
+					fontSize = C.tokens.font.micro,
+					color = C.theme.dim(),
+					maxLines = 1,
+				}),
+			}),
+		}, { key = "nc-card", width = C.width, height = C.G.NC_NONE_H, paddingH = C.tokens.layout.cardPaddingH })
 	end
 
 	local udpOk = tostring(nc.udp) == "true"
@@ -322,28 +416,49 @@ local function netcheckCard(C)
 		table.insert(derps, tostring(entry.code) .. " " .. tostring(math.floor(tonumber(entry.ms) or 0)) .. "ms")
 	end
 
-	return C.kit.card({
-		ui.row({ gap = 8, align = "center" }, {
-			ui.label({ text = C.T("panel.ts.netcheck_title"), fontSize = 12, fontWeight = "semibold" }),
-			ui.label({ text = age(C, nc.at), fontSize = 10, color = C.theme.dim(), flexGrow = 1 }),
+	local children = {
+		ui.row({ gap = C.tokens.space.sm, align = "center" }, {
+			ui.label({ text = C.T("panel.ts.netcheck_title"), fontSize = C.tokens.font.small, fontWeight = "semibold" }),
+			ui.label({ text = age(C, nc.at), fontSize = C.tokens.font.micro, color = C.theme.dim() }),
+			ui.spacer({ flexGrow = 1 }),
 			chip(C, tostring(nc.nearest or "—"), C.theme.muted()),
+			-- Volver a medir: la acción vive en la card del netcheck, no en
+			-- una fila de acciones aparte que empujaba el cuerpo.
+			ui.button({
+				glyph = "radar",
+				controlSize = "sm",
+				variant = "ghost",
+				tooltip = C.T("panel.ts.netcheck_tip"),
+				enabled = C.state.get(C.keys.status).busy ~= true,
+				onClick = function()
+					C.send({ action = "netcheck" })
+				end,
+			}),
 		}),
-		ui.row({ gap = 6, align = "center" }, {
+		ui.row({ gap = C.tokens.space.xs, align = "center" }, {
 			chip(C, "UDP " .. tostring(nc.udp or "—"), if udpOk then C.theme.ok() else C.theme.danger()),
 			chip(C, "IPv4 " .. tostring(nc.ipv4 or "—"), if tostring(nc.ipv4):sub(1, 3) == "yes" then C.theme.ok() else C.theme.warn()),
 			chip(C, "IPv6 " .. tostring(nc.ipv6 or "—"), if tostring(nc.ipv6):sub(1, 3) == "yes" then C.theme.ok() else C.theme.muted()),
+			chip(C, "Map " .. tostring(nc.mapping or "—"), if mappingFlat then C.theme.ok() else C.theme.warn()),
+			chip(C, "Port " .. tostring(nc.portmap or "—"), if tostring(nc.portmap) ~= "" then C.theme.ok() else C.theme.warn()),
 		}),
-		ui.row({ gap = 6, align = "center" }, {
-			chip(C, "Mapping " .. tostring(nc.mapping or "—"), if mappingFlat then C.theme.ok() else C.theme.warn()),
-			chip(C, "PortMapping " .. tostring(nc.portmap or "—"), if tostring(nc.portmap) ~= "" then C.theme.ok() else C.theme.warn()),
-		}),
-		ui.label({
+	}
+	if C.S.mode == "float" then
+		table.insert(children, ui.label({
 			text = "DERP: " .. (if #derps > 0 then table.concat(derps, "  ·  ") else "—"),
-			fontSize = 10,
+			fontSize = C.tokens.font.micro,
 			color = C.theme.dim(),
 			maxLines = 1,
-		}),
-	}, { key = "nc-card", width = width(C), height = C.G.netcheckHeight(kind), gap = 4, fill = C.theme.surface() })
+		}))
+	end
+
+	return C.kit.card(children, {
+		key = "nc-card",
+		width = C.width,
+		height = C.G.netcheckHeight(kind, C.S.mode),
+		gap = C.tokens.space.xs,
+		fill = C.theme.surface(),
+	})
 end
 
 local function relayBanner(C)
@@ -352,28 +467,35 @@ local function relayBanner(C)
 		return nil
 	end
 	return C.kit.card({
-		ui.row({ gap = 8, align = "center" }, {
-			ui.glyph({ name = "world", size = 16, color = C.theme.warn() }),
+		ui.row({ gap = C.tokens.space.sm, align = "center" }, {
+			ui.glyph({ name = "world", size = C.tokens.icon.md, color = C.theme.warn() }),
 			ui.column({ gap = 1, flexGrow = 1, minWidth = 0, align = "start" }, {
 				ui.label({
 					text = C.T("panel.ts.relay_banner_title", { count = tostring(total) }),
-					fontSize = 11,
+					fontSize = C.tokens.font.small,
 					fontWeight = "semibold",
 					color = C.theme.warn(),
 					maxLines = 1,
 				}),
 				ui.label({
 					text = C.T("panel.ts.relay_banner_body"),
-					fontSize = 10,
+					fontSize = C.tokens.font.micro,
 					color = C.theme.warn(),
 					maxLines = 2,
 				}),
 			}),
 		}),
-	}, { key = "relay-banner", width = width(C), height = C.G.bannerHeight(true), gap = 8, paddingV = 6, fill = C.theme.chip() })
+	}, {
+		key = "relay-banner",
+		width = C.width,
+		height = C.G.BANNER_H,
+		gap = C.tokens.space.sm,
+		paddingV = C.tokens.space.sm,
+		fill = C.theme.chip(),
+	})
 end
 
--- ── pares ────────────────────────────────────────────────────────────────
+-- ── pares ──────────────────────────────────────────────────────────────
 
 local function peerRow(C, peer, index)
 	local online = peer.online == true
@@ -426,17 +548,17 @@ local function peerRow(C, peer, index)
 	local transportColor = if isRelayed then C.theme.warn() elseif cur ~= "" then C.theme.ok() else C.theme.dim()
 
 	return C.kit.card({
-		ui.row({ gap = 8, align = "center" }, {
+		ui.row({ gap = C.tokens.space.sm, align = "center" }, {
 			ui.box({ width = 6, height = 14, radius = 3, fill = if online then C.theme.ok() else C.theme.dim() }),
 			ui.label({
 				text = tostring(peer.name or "—"),
-				fontSize = 13,
+				fontSize = C.tokens.font.label,
 				fontWeight = "semibold",
 				maxLines = 1,
-				flexGrow = 1,
 			}),
 			chip(C, transport, transportColor),
 			chip(C, if online then C.T("panel.ts.online") else C.T("panel.ts.offline"), if online then C.theme.ok() else C.theme.dim()),
+			ui.spacer({ flexGrow = 1 }),
 			ui.button({
 				text = C.T("panel.ts.ping"),
 				glyph = "activity",
@@ -459,49 +581,84 @@ local function peerRow(C, peer, index)
 				end,
 			}),
 		}),
-		ui.label({ text = sub, fontSize = 10, color = pingColor, maxLines = 1 }),
+		ui.label({ text = sub, fontSize = C.tokens.font.micro, color = pingColor, maxLines = 1 }),
 		ui.label({
 			text = C.T("panel.ts.transport") .. ": " .. detail,
-			fontSize = 10,
+			fontSize = C.tokens.font.micro,
 			color = C.theme.dim(),
 			maxLines = 1,
 		}),
 	}, {
 		key = "peer-" .. tostring(peer.key),
-		width = width(C),
+		width = C.width,
 		height = C.G.peerHeight(C.prefs.density()),
-		gap = 3,
+		gap = C.G.peerCardGap(C.prefs.density()),
 		-- El peer relayed se distingue por el fondo: es la causa de la latencia.
 		fill = if isRelayed then C.theme.raised() else C.theme.surface(),
 		opacity = alpha(C, index),
 	})
 end
 
-local function peersSection(C)
+-- El alto que queda para la lista de pares: el alto de la vista menos los
+-- bloques fijos que van arriba y los gaps entre ellos. Nunca un mínimo
+-- impuesto: un mínimo mayor que el espacio real empuja el pie fuera.
+local function peersViewport(C, fixed)
+	local used = 0
+	for _, alto in ipairs(fixed) do
+		used = used + alto
+	end
+	return math.max(0, C.height - used - C.G.GAP * #fixed)
+end
+
+-- La lista de pares: cabecera + viewport propio. El scroll va dentro de un
+-- flex de alto fijo para que una lista larga no empuje el pie fuera.
+local function peersSection(C, viewport)
 	local data = ts(C)
 	local peers = tbl(data.peers)
-	local kind = netcheckKind(C)
-	local ncVisible = kind ~= "none"
-	local hasBanner = relayed(C) > 0
+
 	local children = {
-		ui.row({ gap = 8, paddingH = 6, align = "center", height = C.G.PEERS_HEAD_H }, {
-			ui.label({ text = C.T("panel.ts.peers"), fontSize = 12, fontWeight = "semibold" }),
-			ui.label({ text = C.trp("count.peers", #peers), fontSize = 10, color = C.theme.dim(), flexGrow = 1 }),
-			ui.label({ text = C.T("panel.ts.from_json"), fontSize = 9, color = C.theme.dim(), maxLines = 1 }),
+		ui.row({ gap = C.tokens.space.sm, paddingH = C.tokens.space.sm, align = "center", height = C.G.PEERS_HEAD_H }, {
+			ui.label({ text = C.T("panel.ts.peers"), fontSize = C.tokens.font.body, fontWeight = "semibold" }),
+			ui.label({ text = C.trp("count.peers", #peers), fontSize = C.tokens.font.micro, color = C.theme.dim() }),
+			ui.spacer({ flexGrow = 1 }),
+			ui.button({
+				glyph = "copy",
+				controlSize = "sm",
+				variant = "ghost",
+				tooltip = C.T("panel.copy_diagnostic"),
+				onClick = function()
+					C.copy(C.diagnostic())
+				end,
+			}),
 		}),
 	}
 
 	if #peers == 0 then
-		table.insert(children, ui.column({ height = 110, align = "center", justify = "center", gap = 6 }, {
-			ui.glyph({ name = if data.err ~= nil then "alert-triangle" else "device-mobile", size = 26, color = C.theme.dim() }),
-			ui.label({
-				text = if data.err ~= nil then tostring(data.err) else C.T("panel.ts.no_peers"),
-				fontSize = 11,
-				color = C.theme.muted(),
-				textAlign = "center",
-				maxLines = 2,
-			}),
-		}))
+		-- El vacío sólo con `ready`: mientras el service todavía no leyó nada
+		-- no hay pares, no hay red.
+		local phase = tostring(C.state.get(C.keys.state).phase or "")
+		if phase ~= "ready" then
+			table.insert(children, ui.column({ height = viewport, align = "stretch" }, {
+				C.kit.skeleton(2, C.width),
+			}))
+			return children
+		end
+		if data.err ~= nil then
+			table.insert(children, ui.column({ height = viewport, align = "stretch" }, {
+				C.kit.banner(tostring(data.err), "error", {
+					ui.button({
+						text = C.T("panel.ts.retry"),
+						controlSize = "sm",
+						variant = "outline",
+						onClick = function()
+							C.send({ action = "refresh" })
+						end,
+					}),
+				}),
+			}))
+			return children
+		end
+		table.insert(children, C.kit.emptyState(C.T("panel.ts.no_peers"), { height = viewport }))
 		return children
 	end
 
@@ -509,13 +666,11 @@ local function peersSection(C)
 	for position, peer in ipairs(peers) do
 		table.insert(rows, peerRow(C, peer, position))
 	end
-	local viewport = C.G.peersViewport(C.S.mode, #peers, C.G.netcheckHeight(kind), hasBanner, C.prefs.density())
 	local props = {
 		key = "peers-scroll",
-		width = C.layout.row(width(C)),
+		width = C.layout.row(C.width),
 		align = "stretch",
-		gap = C.G.GAP,
-		paddingH = 2,
+		gap = C.G.peerGap(C.prefs.density()),
 		height = viewport,
 	}
 	-- Sin paginación: la rueda y `revealKey` alcanzan el resto de la lista.
@@ -532,52 +687,44 @@ end
 function M.build(C)
 	return {
 		body = function()
-			local data = ts(C)
-			local children = { selfCard(C) }
-			local prefsNode = prefsCard(C)
-			if prefsNode ~= nil then
-				table.insert(children, prefsNode)
+			if not hasData(C) then
+				return skeleton(C)
 			end
 
 			local kind = netcheckKind(C)
-			table.insert(children, ui.row({ gap = 8, paddingH = 6, align = "center", height = C.G.ACTIONS_H }, {
-				ui.button({
-					text = C.T("panel.ts.netcheck"),
-					glyph = "radar",
-					controlSize = "sm",
-					variant = "outline",
-					tooltip = C.T("panel.ts.netcheck_tip"),
-					enabled = C.state.get(C.keys.status).busy ~= true,
-					onClick = function()
-						C.send({ action = "netcheck" })
-					end,
-				}),
-				ui.label({
-					text = if kind ~= "none" then C.T("panel.ts.netcheck_hint") else C.T("panel.ts.netcheck_idle"),
-					fontSize = 10,
-					color = C.theme.dim(),
-					maxLines = 1,
-				}),
-				ui.spacer({ flexGrow = 1 }),
-				ui.label({
-					text = C.trp("count.relayed", relayed(C)),
-					fontSize = 10,
-					color = C.theme.dim(),
-				}),
-			}))
+			local fixed = { C.G.METRIC_H, C.G.selfHeight() }
+			local children = { metricsRow(C), selfCard(C) }
 
-			if kind ~= "none" then
-				table.insert(children, netcheckCard(C))
+			local prefs, rows, pickerRows = prefsSection(C)
+			if prefs ~= nil then
+				table.insert(children, prefs)
+				table.insert(fixed, C.G.prefsHeight(rows, pickerRows))
 			end
+
+			table.insert(children, netcheckCard(C))
+			table.insert(fixed, C.G.netcheckHeight(kind, C.S.mode))
+
+			-- El banner de relay es lo primero que se sacrifica: es contexto,
+			-- no estado. Sin él la lista de pares tiene lugar.
 			local banner = relayBanner(C)
 			if banner ~= nil then
 				table.insert(children, banner)
+				table.insert(fixed, C.G.bannerHeight(true))
 			end
 
-			for _, node in ipairs(peersSection(C)) do
+			table.insert(fixed, C.G.PEERS_HEAD_H)
+			local viewport = peersViewport(C, fixed)
+			if viewport < C.G.MIN_VIEWPORT and banner ~= nil then
+				table.remove(children, #children)
+				table.remove(fixed, #fixed)
+				viewport = peersViewport(C, fixed)
+			end
+
+			for _, node in ipairs(peersSection(C, viewport)) do
 				table.insert(children, node)
 			end
-			return ui.column({ gap = C.G.GAP, align = "stretch", flexGrow = 1 }, children)
+
+			return ui.column({ gap = C.G.GAP, align = "stretch", height = C.height }, children)
 		end,
 	}
 end
