@@ -337,7 +337,7 @@ render = function(): ()
 				align = "stretch",
 				gap = tokens.layout.gap,
 				padding = tokens.layout.panelPadding,
-				height = math.max(0, workH() - tokens.layout.playerbar),
+				height = size.mainHeight("full", workH()),
 			}, {
 				sidebarNode,
 				ui.column({ key = "right-col", width = panelWidth(), minWidth = 0, gap = tokens.layout.gap, align = "stretch" }, {

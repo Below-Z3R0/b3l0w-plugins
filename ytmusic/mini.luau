@@ -61,13 +61,24 @@ local function build(): any
 		artist = ""
 	end
 
-	local cover: any = ui.glyph({ name = "brand-youtube", size = 64, color = theme.dim() })
+	local cover: any
 	local thumbPath = player.thumb_path
 	if (type(thumbPath) ~= "string" or thumbPath == "") and type(player.thumb) == "string" then
 		thumbPath = player.thumb
 	end
 	if type(thumbPath) == "string" and thumbPath ~= "" then
 		cover = ui.image({ path = thumbPath, width = 160, height = 160, radius = 12, fit = "cover" })
+	else
+		cover = ui.column({
+			width = 160,
+			height = 160,
+			radius = 12,
+			align = "center",
+			justify = "center",
+			fill = theme.chip(),
+		}, {
+			ui.glyph({ name = "brand-youtube", size = 64, color = theme.dim() }),
+		})
 	end
 
 	local seekValue = if seekDraft ~= nil then seekDraft else math.floor(position)

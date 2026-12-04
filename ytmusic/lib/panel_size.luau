@@ -29,6 +29,12 @@ M.FILL = 0
 M.FOOTER = 40
 M.FEED_GAP = 6
 
+-- El panel full no cubre el monitor: el host deja ~10 px por lado y la
+-- ventana flotante reserva ~30 px de sombra. Sin estos dos, la playerbar
+-- queda debajo del borde.
+M.PANEL_MARGIN = 10
+M.BODY_SLACK = 30
+
 -- El ancho interno: la superficie menos el padding que ya inseta el host.
 function M.inner(mode: string): number
 	return math.max(0, M.width(mode) - tokens.layout.panelPadding * 2)
@@ -72,11 +78,21 @@ function M.bodyHeight(mode: string, workH: number): number
 		available = ceiling
 	end
 	if mode == "full" then
-		-- Pantalla completa: la playerbar va abajo, el padding a los bordes y
-		-- la cabecera del panel arriba de la columna de contenido.
-		return math.max(0, available - layout.playerbar - layout.panelPadding * 2 - layout.header - layout.gap)
+		-- Pantalla completa: la playerbar va abajo, el padding a los bordes,
+		-- la cabecera arriba, el margen del host y la sombra del flotante.
+		return math.max(0, available - layout.playerbar - M.PANEL_MARGIN * 2 - layout.header - layout.gap - M.BODY_SLACK)
 	end
 	return math.max(0, available - M.chrome(mode))
+end
+
+-- El alto de la fila principal del full; la playerbar va debajo.
+function M.mainHeight(mode: string, workH: number): number
+	local layout = tokens.layout
+	local available = finite(workH, 0)
+	if mode == "full" then
+		return math.max(0, available - layout.playerbar - M.PANEL_MARGIN * 2)
+	end
+	return math.max(0, M.bodyHeight(mode, available))
 end
 
 -- El alto de la lista: el cuerpo menos el pie de paginación y su gap.

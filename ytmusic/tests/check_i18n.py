@@ -46,7 +46,9 @@ def main():
         for archivo in glob.glob(str(RAIZ / "**" / "*.luau"), recursive=True)
     )
     requeridas |= set(re.findall(r'\bT\("([^"]+)"\)', codigo))
+    requeridas |= set(re.findall(r'\bT\("([^"]+)"\s*,', codigo))
     requeridas |= set(re.findall(r'\bC\.t\("([^"]+)"\)', codigo))
+    requeridas |= set(re.findall(r'\bC\.t\("([^"]+)"\s*,', codigo))
     requeridas |= set(re.findall(r'noctalia\.tr\("([^"]+)"\)', codigo))
 
     errores = []
