@@ -5,14 +5,14 @@
 -- lanza procesos. Las portadas son rutas locales que bajó el CLI (`--thumbs`),
 -- porque ui.image no acepta URLs.
 
-local anim = require("./lib/anim.luau")
-local layout = require("./lib/layout.luau")
-local prefs = require("./lib/prefs.luau")
-local theme = require("./lib/theme.luau")
-local sidebar = require("./lib/sidebar.luau")
-local playerbar = require("./lib/playerbar.luau")
-local columns = require("./lib/columns.luau")
-local keys = require("./lib/keys.luau")
+local anim = require("../../lib/anim.luau")
+local layout = require("../../lib/layout.luau")
+local prefs = require("../../lib/prefs.luau")
+local theme = require("../../lib/theme.luau")
+local sidebar = require("../../lib/sidebar.luau")
+local playerbar = require("../../lib/playerbar.luau")
+local columns = require("../../lib/columns.luau")
+local keys = require("../../lib/keys.luau")
 -- Una celda de ancho fijo. El `width` de un label lo descarta el host, así
 -- que la columna va dentro de un flex con `width` (el host lo traduce a
 -- minWidth = maxWidth): con labels sueltos cada fila arrancaba en una x
