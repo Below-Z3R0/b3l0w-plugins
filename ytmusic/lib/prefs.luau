@@ -22,7 +22,8 @@ function M.panel_mode(): string
 end
 
 function M.panel_id(plugin: string): string
-	local suffix = if M.panel_mode() == "float" then ":float" else ":panel"
+	local mode = M.panel_mode()
+	local suffix = if mode == "full" then ":full" elseif mode == "float" then ":float" else ":panel"
 	return plugin .. suffix
 end
 

@@ -20,7 +20,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 SALIDA_PURE = RAIZ / ".pure-spec.luau"
 SALIDA_SERVICE = RAIZ / ".service-spec.luau"
-SALIDA_SCREEN = RAIZ / ".screen-spec.luau"
+SALIDA_SHELL = RAIZ / ".shell-spec.luau"
 
 REQUIRES = re.compile(r'^local [A-Za-z_][A-Za-z0-9_]* = require\("[^"]*"\)\n', re.MULTILINE)
 REQUIRE_LINE = re.compile(r'^local [A-Za-z_][A-Za-z0-9_]* = require\("([^"]+)"\)$', re.MULTILINE)
@@ -76,8 +76,8 @@ def libs_puras():
     return partes
 
 
-def pantalla(stub):
-    """Chunk del engine + fixture viejo para la paridad de pantalla."""
+def shell(stub):
+    """Chunk del engine y sus dependencias para el spec de geometría."""
     partes = [stub]
     partes.extend(libs_puras())
     for ruta, nombre in (
@@ -85,7 +85,7 @@ def pantalla(stub):
         ("lib/layout.luau", "layout"),
         ("lib/prefs.luau", "prefs"),
         ("lib/theme.luau", "theme"),
-        ("lib/columns.luau", "columns"),
+        ("lib/ui.luau", "kit"),
         ("lib/sidebar.luau", "sidebar"),
         ("lib/playerbar.luau", "playerbar"),
     ):
@@ -95,9 +95,8 @@ def pantalla(stub):
     partes.append(modulo_servicio("lib/screen/chrome.luau", "chrome"))
     partes.append(modulo_servicio("lib/screen/content.luau", "content"))
     partes.append(modulo_servicio("lib/screen/engine.luau", "engine"))
-    partes.append(modulo_servicio("tests/fixtures/panel_old.luau", "old"))
-    partes.append((RAIZ / "tests" / "spec_screen.luau").read_text(encoding="utf-8"))
-    SALIDA_SCREEN.write_text("\n".join(partes), encoding="utf-8")
+    partes.append((RAIZ / "tests" / "spec_shell.luau").read_text(encoding="utf-8"))
+    SALIDA_SHELL.write_text("\n".join(partes), encoding="utf-8")
 
 
 def main():
@@ -119,7 +118,7 @@ def main():
     servicio.append((RAIZ / "tests" / "spec_service.luau").read_text(encoding="utf-8"))
     SALIDA_SERVICE.write_text("\n".join(servicio), encoding="utf-8")
 
-    pantalla(stub)
+    shell(stub)
 
 
 if __name__ == "__main__":

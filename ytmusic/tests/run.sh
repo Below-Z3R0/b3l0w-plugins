@@ -5,8 +5,8 @@ set -euo pipefail
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 puro="$raiz/.pure-spec.luau"
 servicio="$raiz/.service-spec.luau"
-pantalla="$raiz/.screen-spec.luau"
-trap 'rm -f "$puro" "$servicio" "$pantalla"' EXIT
+shell="$raiz/.shell-spec.luau"
+trap 'rm -f "$puro" "$servicio" "$shell"' EXIT
 
 python3 "$raiz/tests/check_i18n.py"
 
@@ -23,5 +23,5 @@ luau "$puro"
 luau-compile "$servicio" >/dev/null
 luau "$servicio"
 
-luau-compile "$pantalla" >/dev/null
-luau "$pantalla"
+luau-compile "$shell" >/dev/null
+luau "$shell"

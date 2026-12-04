@@ -7,6 +7,8 @@
 --
 -- El engine es el único que llama a `panel.render`: esto devuelve nodos.
 
+local kit = require("../ui.luau")
+
 local M: any = {}
 
 -- La cabecera: título, estado de la carga y las dos acciones.
@@ -14,16 +16,7 @@ function M.header(C: any): any
 	local player = C.playerTable()
 	local status = C.statusTable()
 	local nowTitle = tostring(player.title or "")
-	return ui.row({ gap = 8, padding = 6, align = "center" }, {
-		ui.glyph({ name = C.glyphName(), size = 18 }),
-		ui.label({ text = "YouTube Music", fontSize = 16, fontWeight = "semibold" }),
-		ui.label({
-			text = if status.busy == true then C.t("panel.loading") else nowTitle,
-			fontSize = 12,
-			color = if status.busy == true then C.theme.warn() else C.theme.muted(),
-			maxLines = 1,
-		}),
-		ui.spacer({ flexGrow = 1 }),
+	local actions: { any } = {
 		ui.button({
 			glyph = "refresh",
 			controlSize = "sm",
@@ -42,19 +35,35 @@ function M.header(C: any): any
 				noctalia.openSettings()
 			end,
 		}),
+	}
+	local close = kit.closeAction()
+	if close ~= nil then
+		table.insert(actions, close)
+	end
+	return ui.row({ key = "header", height = C.headerHeight, gap = 8, padding = 6, align = "center" }, {
+		ui.glyph({ name = C.glyphName(), size = 18 }),
+		ui.label({ text = "YouTube Music", fontSize = 16, fontWeight = "semibold" }),
+		ui.label({
+			text = if status.busy == true then C.t("panel.loading") else nowTitle,
+			fontSize = 12,
+			color = if status.busy == true then C.theme.warn() else C.theme.muted(),
+			maxLines = 1,
+		}),
+		ui.spacer({ flexGrow = 1 }),
+		ui.row({ gap = 4, align = "center" }, actions),
 	})
 end
 
 -- Las pestañas de arriba: las vistas del sidebar.
 function M.tabs(C: any): any
 	local children: { any } = {}
-	for _, tab in ipairs(C.TABS) do
+	for _, tab in ipairs(C.primaryTabs or C.TABS) do
 		local active = C.S.screen == tab.id
 		table.insert(children, ui.button({
 			key = "tab-" .. tab.id,
 			text = tab.label,
 			controlSize = "sm",
-			variant = if active then "secondary" else "ghost",
+			variant = "ghost",
 			selected = active,
 			onClick = function()
 				if C.S.screen == tab.id then
@@ -65,7 +74,7 @@ function M.tabs(C: any): any
 		}))
 	end
 	table.insert(children, ui.spacer({ flexGrow = 1 }))
-	return ui.row({ gap = 6, padding = 6, align = "center" }, children)
+	return ui.row({ key = "tabs", height = C.tabsHeight, gap = 6, padding = 6, align = "center" }, children)
 end
 
 -- El pie: qué suena, el scrubber y los controles de transporte.
@@ -82,7 +91,7 @@ function M.controls(C: any): any
 	local artist = tostring(player.artist or "")
 	local label = if artist ~= "" then title .. " — " .. artist else title
 
-	return ui.column({ gap = 4, padding = 6, fill = C.theme.surface(), radius = 10, align = "stretch", width = C.panelWidth() - 12 }, {
+	return ui.column({ key = "controls", height = C.controlsHeight, gap = 4, padding = 6, fill = C.theme.surface(), radius = 10, align = "stretch", width = C.panelWidth() }, {
 		ui.row({ gap = 8, align = "center" }, {
 			ui.label({ text = label, fontSize = 13, fontWeight = "semibold", maxLines = 1 }),
 			ui.spacer({ flexGrow = 1 }),

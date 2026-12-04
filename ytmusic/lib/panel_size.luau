@@ -25,6 +25,15 @@ M.MAX_HEIGHT = { compact = 680, float = 840, mini = 460 }
 -- "full" no declara tamaño: lo da el área de trabajo.
 M.FILL = 0
 
+-- El pie de paginación y el gap de la lista del feed.
+M.FOOTER = 40
+M.FEED_GAP = 6
+
+-- El ancho interno: la superficie menos el padding que ya inseta el host.
+function M.inner(mode: string): number
+	return math.max(0, M.width(mode) - tokens.layout.panelPadding * 2)
+end
+
 -- Un número finito, o el default si viene roto (NaN, ±inf, nil).
 local function finite(value: any, fallback: number): number
 	local n = tonumber(value)
@@ -63,10 +72,16 @@ function M.bodyHeight(mode: string, workH: number): number
 		available = ceiling
 	end
 	if mode == "full" then
-		-- Pantalla completa: la playerbar va abajo y el padding a los bordes.
-		return math.max(0, available - layout.playerbar - layout.panelPadding * 2)
+		-- Pantalla completa: la playerbar va abajo, el padding a los bordes y
+		-- la cabecera del panel arriba de la columna de contenido.
+		return math.max(0, available - layout.playerbar - layout.panelPadding * 2 - layout.header - layout.gap)
 	end
 	return math.max(0, available - M.chrome(mode))
+end
+
+-- El alto de la lista: el cuerpo menos el pie de paginación y su gap.
+function M.feedHeight(mode: string, workH: number): number
+	return math.max(0, M.bodyHeight(mode, workH) - M.FOOTER - M.FEED_GAP)
 end
 
 -- El alto de una fila según la densidad.
@@ -74,30 +89,30 @@ function M.rowHeight(density: string): number
 	return tokens.row[density] or tokens.row.cozy
 end
 
--- El alto de la lista: es el alto del cuerpo.
+-- El alto de la lista: es el alto de la lista paginada.
 function M.listHeight(mode: string, workH: number): number
-	return M.bodyHeight(mode, workH)
+	return M.feedHeight(mode, workH)
 end
 
 -- Cuántas filas entran en la lista.
 function M.pageSize(mode: string, density: string, workH: number): number
 	local layout = tokens.layout
 	local height = M.listHeight(mode, workH)
-	local step = M.rowHeight(density) + layout.gap
+	local step = M.rowHeight(density) + M.FEED_GAP
 	if step <= 0 then
 		return 3
 	end
-	return math.max(3, math.floor((height + layout.gap) / step))
+	return math.max(3, math.floor((height + M.FEED_GAP) / step))
 end
 
 -- El ancho útil del contenido. En "full" lo da el área de trabajo menos la
--- columna del sidebar.
+-- columna del sidebar y los dos paddings del layout.
 function M.contentWidth(mode: string, workW: number?): number
 	local layout = tokens.layout
 	if mode == "full" then
-		return math.max(0, finite(workW, 0) - layout.sidebar - layout.gap)
+		return math.max(0, finite(workW, 0) - layout.sidebar - layout.panelPadding * 2 - layout.gap)
 	end
-	return math.max(0, M.width(mode) - layout.panelPadding * 2)
+	return M.inner(mode)
 end
 
 return M
