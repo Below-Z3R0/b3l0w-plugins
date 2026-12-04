@@ -39,10 +39,20 @@ local function compact(items: { any }?): { any }
 	return out
 end
 
--- La cabecera: título (y subtítulo opcional) a la izquierda, acciones a la derecha.
-function M.header(title: string, subtitle: string?, actions: { any }?, subtitleColor: string?): any
+-- La cabecera: UNA línea con el título, el estado al lado y las acciones a la
+-- derecha. En 560 px, título y subtítulo apilados dejaban los íconos pegados
+-- al borde: ahora comparten la fila y el estado se acota con `maxWidth`.
+function M.header(title: string, subtitle: string?, actions: { any }?, subtitleColor: string?, opts: any?): any
+	local p = type(opts) == "table" and opts or {}
 	local left: { any } = {
-		ui.label({ text = title, fontSize = tokens.font.title, fontWeight = "bold", color = theme.text(), flexGrow = 1 }),
+		ui.label({
+			text = title,
+			fontSize = tokens.font.title,
+			fontWeight = "bold",
+			color = theme.text(),
+			maxLines = 1,
+			maxWidth = p.titleWidth,
+		}),
 	}
 	if subtitle and subtitle ~= "" then
 		table.insert(left, ui.label({
@@ -50,10 +60,12 @@ function M.header(title: string, subtitle: string?, actions: { any }?, subtitleC
 			fontSize = tokens.font.small,
 			color = subtitleColor or theme.muted(),
 			maxLines = 1,
+			maxWidth = p.statusWidth,
 		}))
 	end
-	return ui.row({ gap = tokens.space.sm, align = "center", justify = "space_between" }, {
-		ui.column({ gap = 1, flexGrow = 1 }, left),
+	return ui.row({ gap = tokens.space.md, align = "center", height = p.height }, {
+		ui.row({ gap = tokens.space.sm, align = "center" }, left),
+		ui.spacer({ flexGrow = 1 }),
 		ui.row({ gap = tokens.space.xs, align = "center" }, compact(actions)),
 	})
 end
@@ -69,6 +81,7 @@ function M.closeAction(tooltip: string?): any
 	return ui.button({
 		glyph = "close",
 		variant = "ghost",
+		controlSize = "sm",
 		tooltip = tooltip or "",
 		onClick = function()
 			panel.close()
@@ -85,11 +98,15 @@ function M.iconButton(glyph: string, tooltip: string, onClick: () -> (), opts: a
 	if p.variant == nil then
 		p.variant = "ghost"
 	end
+	if p.controlSize == nil then
+		p.controlSize = "sm"
+	end
 	return ui.button(p)
 end
 
 -- Una etiqueta corta tipo pastilla.
-function M.chip(text: string, color: string?): any
+function M.chip(text: string, color: string?, opts: any?): any
+	local p = type(opts) == "table" and opts or {}
 	return ui.row({
 		paddingH = tokens.space.sm,
 		paddingV = 2,
@@ -138,10 +155,32 @@ function M.section(title: string, children: { any }): any
 	return ui.column({ gap = tokens.space.md, align = "stretch" }, nodes)
 end
 
+-- El título de una columna (flotante): una línea de alto fijo.
+function M.columnTitle(text: string, height: number): any
+	return ui.label({
+		text = text,
+		fontSize = tokens.font.label,
+		fontWeight = "bold",
+		color = theme.text(),
+		maxLines = 1,
+		height = height,
+	})
+end
+
 -- Una fila de Ajustes: etiqueta y descripción a la izquierda, control a la derecha.
-function M.settingRow(label: string, description: string?, control: any): any
+-- `opts.labelWidth` acota la etiqueta: sin eso el control queda pegado al
+-- borde de una columna ancha y la fila se lee como dos cosas sueltas.
+function M.settingRow(label: string, description: string?, control: any, opts: any?): any
+	local p = type(opts) == "table" and opts or {}
 	local text: { any } = {
-		ui.label({ text = label, fontSize = tokens.font.body, fontWeight = "medium", color = theme.text(), maxLines = 1 }),
+		ui.label({
+			text = label,
+			fontSize = tokens.font.body,
+			fontWeight = "medium",
+			color = theme.text(),
+			maxLines = 1,
+			maxWidth = p.labelWidth,
+		}),
 	}
 	if description and description ~= "" then
 		table.insert(text, ui.label({ text = description, fontSize = tokens.font.small, color = theme.muted(), maxLines = 2 }))
@@ -182,37 +221,96 @@ function M.banner(text: string, tone: string?, actions: { any }?): any
 	}, nodes)
 end
 
--- El estado vacío de una lista.
-function M.emptyState(message: string): any
-	return ui.column({ gap = tokens.space.xs, padding = tokens.space.xl, align = "center", justify = "center", flexGrow = 1 }, {
-		ui.glyph({ name = "inbox", size = tokens.icon.xl, color = theme.dim() }),
+-- El estado vacío de una lista. Con `opts.height` ocupa toda la región que
+-- le quedó a la lista: sin eso queda un bloque de 110 px y el resto del
+-- cuerpo se ve como un hueco muerto.
+function M.emptyState(message: string, opts: any?): any
+	local p = type(opts) == "table" and opts or {}
+	return ui.column({
+		gap = tokens.space.xs,
+		padding = tokens.space.xl,
+		align = "center",
+		justify = "center",
+		height = p.height,
+		flexGrow = p.flexGrow,
+	}, {
+		ui.glyph({ name = p.glyph or "inbox", size = tokens.icon.xl, color = theme.dim() }),
 		ui.label({ text = message, fontSize = tokens.font.body, color = theme.muted(), textAlign = "center", maxLines = 2 }),
 	})
 end
 
 -- El fallo de una lectura o de un comando.
-function M.errorState(message: string): any
-	return ui.column({ gap = tokens.space.xs, padding = tokens.space.lg, align = "center", justify = "center", flexGrow = 1 }, {
+function M.errorState(message: string, opts: any?): any
+	local p = type(opts) == "table" and opts or {}
+	return ui.column({
+		gap = tokens.space.xs,
+		padding = tokens.space.lg,
+		align = "center",
+		justify = "center",
+		height = p.height,
+		flexGrow = p.flexGrow,
+	}, {
 		ui.glyph({ name = "alert-circle", size = tokens.icon.xl, color = theme.danger() }),
 		ui.label({ text = message, fontSize = tokens.font.body, color = theme.danger(), textAlign = "center", maxLines = 3 }),
 	})
 end
 
 -- La espera de un comando en curso.
-function M.loadingState(): any
-	return ui.column({ gap = tokens.space.xs, padding = tokens.space.lg, align = "center", justify = "center", flexGrow = 1 }, {
+function M.loadingState(opts: any?): any
+	local p = type(opts) == "table" and opts or {}
+	return ui.column({
+		gap = tokens.space.xs,
+		padding = tokens.space.lg,
+		align = "center",
+		justify = "center",
+		height = p.height,
+		flexGrow = p.flexGrow,
+	}, {
 		ui.glyph({ name = "loader", size = tokens.icon.lg, color = theme.dim() }),
 		ui.label({ text = "…", fontSize = tokens.font.body, color = theme.muted() }),
 	})
 end
 
--- Un dato grande: etiqueta, valor y detalle.
-function M.metric(label: string, value: string, detail: string?): any
+-- El esqueleto de carga: barras de placeholder con el ancho del contenido.
+-- El ancho se CALCULA (la fracción del ancho real): `flexGrow` no reparte
+-- el ancho de forma confiable y las barras quedaban de 60 px.
+function M.skeleton(rows: number, width: number): any
+	local ratios = { 4, 2, 3, 1 }
+	local total = 0
+	for index = 1, rows do
+		total += ratios[index] or 2
+	end
+	local nodes: { any } = {}
+	for index = 1, rows do
+		local ratio = ratios[index] or 2
+		local tall = index == 1
+		local bar = math.floor((width * ratio) / total)
+		table.insert(nodes, ui.row({ gap = tokens.space.sm, align = "center" }, {
+			ui.box({
+				height = if tall then tokens.layout.skeletonTall else tokens.layout.skeletonShort,
+				width = bar,
+				radius = tokens.radius.sm,
+				fill = theme.chip(),
+			}),
+		}))
+	end
+	return ui.column({ gap = tokens.space.sm, align = "stretch" }, nodes)
+end
+
+-- Una métrica: el valor manda y la etiqueta va debajo. El ancho lo calcula
+-- el llamador (`panel_size.metricWidth`): nunca `flexGrow`, que no reparte.
+function M.metric(label: string, value: string, opts: any?): any
+	local p = type(opts) == "table" and opts or {}
 	return M.card({
-		ui.label({ text = label, fontSize = tokens.font.small, color = theme.muted(), maxLines = 1 }),
-		ui.label({ text = value, fontSize = tokens.font.hero, fontWeight = "bold", color = theme.text(), maxLines = 1 }),
-		ui.label({ text = detail or "", fontSize = tokens.font.micro, color = theme.dim(), maxLines = 1 }),
-	}, { paddingH = tokens.space.md, paddingV = tokens.space.md })
+		ui.label({ text = value, fontSize = tokens.font.title, fontWeight = "bold", color = p.color or theme.text(), maxLines = 1 }),
+		ui.label({ text = label, fontSize = tokens.font.micro, color = theme.muted(), maxLines = 1 }),
+	}, {
+		paddingH = tokens.space.md,
+		paddingV = tokens.space.sm,
+		gap = 2,
+		width = p.width,
+		height = p.height,
+	})
 end
 
 -- Una fila de lista: título, subtítulo y un texto a la derecha.
@@ -227,14 +325,15 @@ function M.listRow(title: string, subtitle: string, trailing: string?): any
 end
 
 -- El pie del panel: un texto y, si hace falta, extras a la derecha.
-function M.footer(text: string, extras: { any }?): any
+function M.footer(text: string, extras: { any }?, opts: any?): any
+	local p = type(opts) == "table" and opts or {}
 	local nodes: { any } = {
 		ui.label({ text = text, fontSize = tokens.font.small, color = theme.muted(), maxLines = 1, flexGrow = 1 }),
 	}
 	for _, extra in ipairs(compact(extras)) do
 		table.insert(nodes, extra)
 	end
-	return ui.row({ gap = tokens.space.sm, align = "center", paddingV = tokens.space.xs }, nodes)
+	return ui.row({ gap = tokens.space.sm, align = "center", paddingV = tokens.space.xs, height = p.height }, nodes)
 end
 
 -- Un separador que empuja lo que viene después.
