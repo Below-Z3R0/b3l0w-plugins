@@ -4,7 +4,7 @@
 -- `onOpen`. Antes este panel usaba `panel_compact.luau`, así que un panel
 -- de 1160 px se renderizaba con la lógica y los anchos del de 740.
 
-local app = require("./panel.luau")
+local app = require("./lib/screen/engine.luau")
 
 function onOpen(context: any): ()
 	app.open(context, "float")

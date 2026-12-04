@@ -12,6 +12,7 @@ WATCHERS = {}
 LOGS = {}
 ERRORS = {}
 ASYNC = nil
+RENDERS = { tree = nil, n = 0 }
 
 local function ctor(nombre)
 	return function(props, children)
@@ -23,7 +24,11 @@ ui = setmetatable({}, { __index = function(_, nombre) return ctor(nombre) end })
 
 panel = {
 	close = function() end,
-	render = function() end,
+	render = function(tree)
+		RENDERS.tree = tree
+		RENDERS.n += 1
+	end,
+	setNeedsFrameTick = function() end,
 }
 
 noctalia = {
@@ -33,6 +38,7 @@ noctalia = {
 	tr = function(clave) return tostring(clave) end,
 	getConfig = function() return nil end,
 	getSetting = function() return nil end,
+	openSettings = function() end,
 	getColor = function() return "#808080" end,
 	isDarkMode = function() return true end,
 	pluginDataDir = function() return "/tmp/noctalia-host-stub" end,

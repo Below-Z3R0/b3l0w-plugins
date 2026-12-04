@@ -20,6 +20,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 SALIDA_PURE = RAIZ / ".pure-spec.luau"
 SALIDA_SERVICE = RAIZ / ".service-spec.luau"
+SALIDA_SCREEN = RAIZ / ".screen-spec.luau"
 
 REQUIRES = re.compile(r'^local [A-Za-z_][A-Za-z0-9_]* = require\("[^"]*"\)\n', re.MULTILINE)
 REQUIRE_LINE = re.compile(r'^local [A-Za-z_][A-Za-z0-9_]* = require\("([^"]+)"\)$', re.MULTILINE)
@@ -75,6 +76,30 @@ def libs_puras():
     return partes
 
 
+def pantalla(stub):
+    """Chunk del engine + fixture viejo para la paridad de pantalla."""
+    partes = [stub]
+    partes.extend(libs_puras())
+    for ruta, nombre in (
+        ("lib/anim.luau", "anim"),
+        ("lib/layout.luau", "layout"),
+        ("lib/prefs.luau", "prefs"),
+        ("lib/theme.luau", "theme"),
+        ("lib/columns.luau", "columns"),
+        ("lib/sidebar.luau", "sidebar"),
+        ("lib/playerbar.luau", "playerbar"),
+    ):
+        partes.append(modulo_servicio(ruta, nombre))
+    for vista in ("feed", "search", "queue", "settings", "library", "discover"):
+        partes.append(modulo_servicio(f"lib/screen/views/{vista}.luau", vista))
+    partes.append(modulo_servicio("lib/screen/chrome.luau", "chrome"))
+    partes.append(modulo_servicio("lib/screen/content.luau", "content"))
+    partes.append(modulo_servicio("lib/screen/engine.luau", "engine"))
+    partes.append(modulo_servicio("tests/fixtures/panel_old.luau", "old"))
+    partes.append((RAIZ / "tests" / "spec_screen.luau").read_text(encoding="utf-8"))
+    SALIDA_SCREEN.write_text("\n".join(partes), encoding="utf-8")
+
+
 def main():
     valida_requires()
     stub = (RAIZ / "tests" / "host_stub.luau").read_text(encoding="utf-8")
@@ -93,6 +118,8 @@ def main():
     servicio.append(entrada("service.luau"))
     servicio.append((RAIZ / "tests" / "spec_service.luau").read_text(encoding="utf-8"))
     SALIDA_SERVICE.write_text("\n".join(servicio), encoding="utf-8")
+
+    pantalla(stub)
 
 
 if __name__ == "__main__":
