@@ -1,6 +1,6 @@
 id = "b3l0w/ytmusic"
 name = "b3l0w YouTube Music"
-version = "1.0.0"
+version = "1.1.0"
 plugin_api = 56
 description_key = "plugin.description"
 author = "b3l0w"

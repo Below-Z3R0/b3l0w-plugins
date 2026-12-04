@@ -13,18 +13,21 @@ function M.build(C: any, props: any): any
 			align = "center",
 			paddingH = 10,
 			paddingV = 6,
-			width = "fill",
 		}, {
 			ui.label({ text = label, fontSize = 13, color = C.theme.text(), flexGrow = 1 }),
 			ui.label({ text = value, fontSize = 12, color = C.theme.muted() }),
 		})
 	end
 
+	local mode = if type(C.mode) == "function" then C.mode() else "compact"
+	local mode_key = if mode == "full" then "full" elseif mode == "float" then "float" else "compact"
+	local on_off = if C.prefs.animations() then C.t("panel.setting.covers.on") else C.t("panel.setting.covers.off")
+
 	table.insert(rows, setting(C.t("panel.setting.quality.label"), C.t("panel.setting.quality.value")))
 	table.insert(rows, setting(C.t("panel.setting.region.label"), C.t("panel.setting.region.value")))
 	table.insert(rows, setting(C.t("panel.setting.covers.label"), if C.prefs.covers() then C.t("panel.setting.covers.on") else C.t("panel.setting.covers.off")))
-	table.insert(rows, setting(C.t("panel.setting.animations"), tostring(C.prefs.animations())))
-	table.insert(rows, setting(C.t("panel.setting.mode"), if C.mode() == "full" then "Full" else "Compact"))
+	table.insert(rows, setting(C.t("panel.setting.animations"), on_off))
+	table.insert(rows, setting(C.t("panel.setting.mode"), C.t("settings.panel_mode." .. mode_key)))
 
 	return ui.column({ gap = 2, padding = 8, align = "stretch" }, rows)
 end
