@@ -12,7 +12,7 @@ function M.build(C: any, props: any): any
 	return ui.column({ gap = 6, align = "stretch" }, {
 		ui.row({ gap = 8, paddingH = 6, align = "center" }, {
 			ui.input({
-				key = "search-input",
+				key = "search-input-" .. tostring(C.S.queryRev or 0),
 				value = C.S.query,
 				placeholder = C.t("panel.search_placeholder"),
 				controlSize = "sm",

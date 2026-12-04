@@ -116,8 +116,6 @@ function M.build(C: any, props: any): any
 		width = C.layout.row(C.rowW()),
 		key = kind .. "-scroll",
 		gap = 6,
-		paddingH = 2,
-
 		align = "center",
 	}, C.layout.scrollExtra(C.exactListHeight())), rows))
 
