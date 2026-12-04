@@ -1,6 +1,13 @@
 --!nonstrict
--- Pantalla compartida de b3l0w/net: modo, pestañas, cromo, cuerpo por vista,
--- teclas, reloj de animación y watchers.
+-- Pantalla compartida de b3l0w/net: modo, cromo, cuerpo por vista, teclas,
+-- reloj de animación y watchers.
+--
+-- DOS COMPOSICIONES, una por modo:
+--
+-- - Compacto: header + fila de tabs (Tailscale | Sunshine) + el cuerpo de UNA
+--   vista + footer. Un solo cuerpo, el de la pestaña activa.
+-- - Flotante: header + strip de chips + DOS columnas (Tailscale | Sunshine) +
+--   footer. Sin fila de tabs: las dos columnas se ven a la vez.
 --
 -- No define callbacks globales: `panel.luau` y `float.luau` son wrappers que
 -- pasan el modo al montar. El service es la única fuente de datos: acá sólo se
@@ -17,12 +24,12 @@ local fmt = require("./fmt.luau")
 local tail = require("./tail.luau")
 local anim = require("./anim.luau")
 local state = require("./state.luau")
+local sun = require("./sun.luau")
 local tailscale = require("./views/tailscale.luau")
 local sunshine = require("./views/sunshine.luau")
 
 local T = noctalia.tr
 local M = {}
-local WEB_PORT = 47990
 
 local TABS = {
 	{ value = "tailscale", key = "panel.tab.tailscale" },
@@ -84,60 +91,67 @@ end
 -- La URL del panel web de Sunshine, con la IP local del snapshot.
 local function webUrl()
 	local ip = tostring(snap().local_ip or "")
-	return "https://" .. (if ip ~= "" then ip else "127.0.0.1") .. ":" .. tostring(WEB_PORT)
+	return "https://" .. (if ip ~= "" then ip else "127.0.0.1") .. ":" .. tostring(sun.WEB_PORT)
 end
 
 -- Un bloque listo para pegar en un issue: hoy hay que juntar tres comandos a
 -- mano en una terminal.
 local function diagnostic()
-	local ts, sun = tsTable(), sunTable()
+	local ts, sunState = tsTable(), sunTable()
 	local nc = state.get(keys.netcheck)
-	local self_node, counts, conf = tbl(ts.self), tbl(ts.counts), tbl(sun.conf)
+	local self_node, counts, conf = tbl(ts.self), tbl(ts.counts), tbl(sunState.conf)
 	local out = {
-		"== b3l0w-net diagnostic ==",
-		"== Tailscale ==",
+		"== b3l0w-net diagnostic =",
+		"== Tailscale =",
 		"backend: " .. tostring(ts.backend or "?") .. " · host: " .. tostring(self_node.hostname or "?"),
 		"ip4: " .. tostring(self_node.ip4 or "?") .. " · exit_node: " .. tostring(self_node.exit_node == true),
 		"connection: " .. (if self_node.direct == true then "direct" else "relay:" .. tostring(self_node.relay or "?")),
 		"peers: " .. tostring(tonumber(counts.total) or 0) .. " (online " .. tostring(tonumber(counts.online) or 0)
 			.. ", relayed " .. tostring(tonumber(counts.relayed) or 0) .. ")",
-		"== Netcheck ==",
+		"== Netcheck =",
 		"udp: " .. tostring(nc.udp or "?") .. " · derp: " .. tostring(nc.nearest or "?")
 			.. " · mapping: " .. tostring(nc.mapping or "?") .. " · captive: " .. tostring(nc.captive or "?"),
-		"== Sunshine ==",
-		"state: " .. tostring(sun.state or "?") .. " · substate: " .. tostring(sun.substate or "?")
-			.. " · nrestarts: " .. tostring(tonumber(sun.nrestarts) or 0),
-		"ports: " .. tostring(tonumber(tbl(sun.ports).count) or 0) .. " · http: " .. tostring(sun.http or "?"),
-		"encoder: " .. tostring(conf.encoder or "?") .. " (detectado: " .. tostring(tbl(sun.encoder).kind or "?") .. ")",
-		"established: " .. tostring(tonumber(sun.established) or 0)
-			.. " · session: " .. (if tonumber(tbl(sun.session).at) ~= nil then tostring(sun.session.stamp or "?") else "ninguna"),
+		"== Sunshine =",
+		"state: " .. tostring(sunState.state or "?") .. " · substate: " .. tostring(sunState.substate or "?")
+			.. " · nrestarts: " .. tostring(tonumber(sunState.nrestarts) or 0),
+		"ports: " .. tostring(tonumber(tbl(sunState.ports).count) or 0) .. " · http: " .. tostring(sunState.http or "?"),
+		"encoder: " .. tostring(conf.encoder or "?") .. " (detectado: " .. tostring(tbl(sunState.encoder).kind or "?") .. ")",
+		"established: " .. tostring(tonumber(sunState.established) or 0)
+			.. " · session: " .. (if tonumber(tbl(sunState.session).at) ~= nil then tostring(sunState.session.stamp or "?") else "ninguna"),
 	}
 	for _, peer in ipairs(tbl(ts.peers)) do
 		table.insert(out, string.format("  peer %s: online=%s relay=%s addr=%s",
 			tostring(peer.name or peer.hostname or "?"), tostring(peer.online == true),
-			tostring(peer.relay or ""), tostring(peer.addr or "")))
+			tostring(peer.relay or "?"), tostring(peer.addr or "")))
 	end
 	return table.concat(out, "\n")
 end
 
--- Un subtítulo por estado; Sunshine en failed gana sobre Tailscale.
+-- El estado del header: un texto corto con color. Con el backend de Tailscale
+-- parado el panel decía "leyendo estado…" para siempre; ahora dice "detenido".
 local function subtitle()
-	local ts, sun = tsTable(), sunTable()
+	local ts, sunState = tsTable(), sunTable()
 	local text, color = T("panel.loading"), theme.muted()
-	if type(ts.counts) == "table" and ts.ok == true then
-		text = T("panel.subtitle", {
-			online = tostring(tonumber(ts.counts.online) or 0),
-			total = tostring(tonumber(ts.counts.total) or 0),
-		})
+	if sunState.failed == true then
+		text, color = T("panel.sun_failed_sub"), theme.danger()
 	elseif ts.err ~= nil then
 		text, color = tostring(ts.err), theme.danger()
-	end
-	if sun.failed == true then
-		text, color = T("panel.sun_failed_sub"), theme.danger()
+	elseif ts.ok == true then
+		local counts = tbl(ts.counts)
+		text = T("panel.subtitle", {
+			online = tostring(tonumber(counts.online) or 0),
+			total = tostring(tonumber(counts.total) or 0),
+		})
+	elseif ts.backend ~= nil and tostring(ts.backend) ~= "unknown" then
+		-- El backend está en un estado conocido que no es Running: eso es
+		-- "detenido", no una lectura en curso.
+		text, color = T("panel.ts.stopped"), theme.warn()
 	end
 	return text, color
 end
 
+-- El header: una línea con título, estado y acciones. El estado tiene un
+-- ancho acotado por `panel_size` (nunca 48 caracteres de elipsis).
 local function header()
 	local text, color = subtitle()
 	local actions = {
@@ -153,7 +167,11 @@ local function header()
 	if close ~= nil then
 		table.insert(actions, close)
 	end
-	return kit.header(T("panel.title"), text, actions, color)
+	return kit.header(T("panel.title"), text, actions, color, {
+		height = G.HEADER_H,
+		titleWidth = tokens.layout.headerTitleW,
+		statusWidth = G.headerStatusWidth(S.mode),
+	})
 end
 
 local function switchTab(value)
@@ -167,34 +185,74 @@ local function switchTab(value)
 	render()
 end
 
+-- El color del estado de Sunshine: activo ok, failed peligro, resto aviso.
+local function sunColor()
+	local sunState = sunTable()
+	if sunState.failed == true then
+		return theme.danger()
+	end
+	if sunState.state == "active" then
+		return theme.ok()
+	end
+	return theme.warn()
+end
+
+-- El chip de un módulo: backend para Tailscale, unit para Sunshine.
+local function tsChip()
+	local ts = tsTable()
+	return kit.chip(T("panel.ts.self_title") .. ": " .. tostring(ts.backend or "—"), theme.muted())
+end
+
+local function sunChip()
+	local sunState = sunTable()
+	return kit.chip(T("panel.tab.sunshine") .. ": " .. tostring(sunState.state or "—"), sunColor())
+end
+
+-- La fila de tabs del compacto: las pestañas mandan (la activa va marcada) y
+-- el chip de la derecha es del módulo que NO se está viendo, para saber cómo
+-- está el otro sin cambiar de pestaña.
 local function tabsRow()
 	local items = {}
 	for _, tab in ipairs(TABS) do
 		table.insert(items, { value = tab.value, label = T(tab.key) })
 	end
-	local ts, sun = tsTable(), sunTable()
-	local sunColor = if sun.failed == true then theme.danger() elseif sun.state ~= "active" then theme.warn() else theme.ok()
-	return ui.row({ gap = 8, paddingH = 6, align = "center" }, {
+	local other = if S.tab == "tailscale" then sunChip() else tsChip()
+	return ui.row({ gap = tokens.space.md, align = "center", height = G.TABS_H }, {
 		kit.tabs(items, S.tab, switchTab),
 		ui.spacer({ flexGrow = 1 }),
-		kit.chip(T("panel.ts.self_title") .. ": " .. tostring(ts.backend or "—"), theme.muted()),
-		kit.chip(noctalia.trp("count.peers", tonumber(tbl(ts.counts).online) or 0), theme.muted()),
-		kit.chip(T("panel.tab.sunshine") .. ": " .. tostring(sun.state or "—"), sunColor),
+		other,
 	})
 end
 
+-- El strip de chips del flotante: los tres estados en una línea. Acá no hay
+-- tabs que compitan, así que los tres pueden verse.
+local function chipsRow()
+	local ts = tsTable()
+	local counts = tbl(ts.counts)
+	return ui.row({ gap = tokens.space.sm, align = "center", height = G.CHIPS_H }, {
+		tsChip(),
+		kit.chip(noctalia.trp("count.peers", tonumber(counts.online) or 0), theme.muted()),
+		sunChip(),
+	})
+end
+
+-- El pie: una línea con la última lectura y, si hay algo, lo que está
+-- pasando ahora. La nota de "sólo lectura" vive en el flotante, donde la
+-- fila tiene ancho de sobra.
 local function footer()
 	local data = snap()
 	local extras = {}
 	if S.flash ~= nil then
-		table.insert(extras, ui.label({ text = S.flash, fontSize = 10, color = theme.ok() }))
+		table.insert(extras, ui.label({ text = S.flash, fontSize = tokens.font.micro, color = theme.ok() }))
 	end
 	if state.get(keys.status).busy == true then
-		table.insert(extras, ui.label({ text = T("panel.working"), fontSize = 10, color = theme.warn() }))
+		table.insert(extras, ui.label({ text = T("panel.working"), fontSize = tokens.font.micro, color = theme.warn() }))
 	end
-	table.insert(extras, ui.label({ text = T("panel.readonly"), fontSize = 10, color = theme.dim() }))
+	if S.mode == "float" then
+		table.insert(extras, ui.label({ text = T("panel.readonly"), fontSize = tokens.font.micro, color = theme.dim() }))
+	end
 	local updated = if tonumber(data.at) ~= nil and tonumber(data.at) > 0 then ageOf(data.at) else T("time.never")
-	return kit.footer(T("panel.updated", { age = updated }), extras)
+	return kit.footer(T("panel.updated", { age = updated }), extras, { height = G.FOOTER_H })
 end
 
 -- Una sola tabla por render: las vistas no hacen `require` de hermanos.
@@ -202,25 +260,59 @@ local function context()
 	return {
 		T = T, trp = noctalia.trp, theme = theme, tokens = tokens, kit = kit, layout = layout,
 		prefs = prefs, G = G, fmt = fmt, tail = tail, state = state, keys = keys, S = S, send = send,
-		anim = anim, copy = copied, url = webUrl, render = function() render() end,
+		anim = anim, copy = copied, url = webUrl, diagnostic = diagnostic,
+		render = function() render() end,
+		-- El ancho y el alto de la columna donde se dibuja la vista.
+		width = G.viewWidth(S.mode),
+		height = G.viewHeight(S.mode),
+		-- Los puertos que el producto espera: el estado sólo dice cuáles
+		-- están escuchando, no cuáles faltan.
+		expectedPorts = sun.PORTS,
 	}
 end
 local lastTrace = ""
+
+-- El cuerpo del compacto: una sola vista, la de la pestaña activa.
+local function compactBody(C)
+	if S.tab == "sunshine" then
+		return sunshine.build(C).body()
+	end
+	return tailscale.build(C).body()
+end
+
+-- El cuerpo del flotante: dos columnas, cada una con su título y su vista.
+local function floatBody(C)
+	local height = G.bodyHeight("float")
+	local title = kit.columnTitle(T("panel.tab.tailscale"), G.COLUMN_HEAD_H)
+	local titleSun = kit.columnTitle(T("panel.tab.sunshine"), G.COLUMN_HEAD_H)
+	local width = G.viewWidth("float")
+	return ui.row({ gap = G.COLUMN_GAP, align = "start", height = height }, {
+		ui.column({ width = width, gap = tokens.layout.gap, align = "stretch", height = height }, {
+			title,
+			tailscale.build(C).body(),
+		}),
+		ui.column({ width = width, gap = tokens.layout.gap, align = "stretch", height = height }, {
+			titleSun,
+			sunshine.build(C).body(),
+		}),
+	})
+end
 
 render = function()
 	if not S.open then
 		return
 	end
-	local data, ts, sun = snap(), tsTable(), sunTable()
+	local data, ts, sunState = snap(), tsTable(), sunTable()
 	local nc = state.get(keys.netcheck)
 	local counts = tbl(ts.counts)
-	local trace = tostring(S.tab) .. "/phase=" .. tostring(data.phase)
+	local trace = tostring(S.mode)
+		.. "/phase=" .. tostring(data.phase)
 		.. "/backend=" .. tostring(ts.backend) .. "/ip=" .. tostring(tbl(ts.self).ip4)
 		.. "/peers=" .. tostring(tonumber(counts.total) or 0) .. "/online=" .. tostring(tonumber(counts.online) or 0)
-		.. "/relayed=" .. tostring(tonumber(counts.relayed) or 0) .. "/sun=" .. tostring(sun.state)
-		.. "/ports=" .. tostring(tonumber(tbl(sun.ports).count) or 0) .. "/http=" .. tostring(sun.http)
-		.. "/enc=" .. tostring(tbl(sun.encoder).kind) .. "/nc=" .. tostring(nc.udp)
-		.. "/focus=" .. tostring(S.focus) .. "/mode=" .. S.mode .. "/density=" .. prefs.density()
+		.. "/relayed=" .. tostring(tonumber(counts.relayed) or 0) .. "/sun=" .. tostring(sunState.state)
+		.. "/ports=" .. tostring(tonumber(tbl(sunState.ports).count) or 0) .. "/http=" .. tostring(sunState.http)
+		.. "/enc=" .. tostring(tbl(sunState.encoder).kind) .. "/nc=" .. tostring(nc.udp)
+		.. "/focus=" .. tostring(S.focus) .. "/density=" .. prefs.density()
 		-- el texto traducido va en la traza: delata una clave de i18n que no
 		-- resuelve (se vería el key crudo) sin mirar la pantalla
 		.. "/label=" .. noctalia.trp("count.peers", tonumber(counts.online) or 0)
@@ -229,15 +321,17 @@ render = function()
 		noctalia.log("[b3l0w-net] " .. trace)
 	end
 	local C = context()
-	local body = if S.tab == "sunshine" then sunshine.build(C).body() else tailscale.build(C).body()
+	local body = if S.mode == "float" then floatBody(C) else compactBody(C)
+	local chrome = if S.mode == "float" then chipsRow() else tabsRow()
 	panel.render(layout.page({
 		-- La raíz pide el ancho útil del surface: sin él mide por contenido y
 		-- la fila de chips recorta el panel contra el borde de la pantalla.
 		width = G.inner(S.mode),
 		height = G.height(S.mode),
 		flexGrow = 1,
-	}, { header(), tabsRow(), body, footer() }))
+	}, { header(), chrome, body, footer() }))
 end
+
 local function tabFrom(value)
 	if type(value) ~= "string" then
 		return nil
@@ -265,7 +359,9 @@ function M.open(context_, mode)
 	-- Una orden de una sola vez (IPC) se siembra además del watcher: el entry
 	-- se instancia al abrir, así que un cambio previo no existe para nadie.
 	state.seed({ keys.state, keys.status, keys.netcheck, keys.ping, keys.screen })
-	S.tab = pendingTab() or tabFrom(context_) or "tailscale"
+	-- En el flotante las dos columnas están siempre visibles: la pestaña no
+	-- decide qué se ve.
+	S.tab = if S.mode == "float" then "tailscale" else (pendingTab() or tabFrom(context_) or "tailscale")
 	S.anim.t = if prefs.animations() then 0 else 1
 	lastTrace = ""
 	panel.setNeedsFrameTick(true)
@@ -283,7 +379,7 @@ function M.key(chord, pressed)
 		return
 	end
 	local key = string.lower(chord)
-	if key == "left" or key == "right" then
+	if (key == "left" or key == "right") and S.mode == "compact" then
 		local index = 1
 		for position, tab in ipairs(TABS) do
 			if tab.value == S.tab then
@@ -325,7 +421,17 @@ function M.configChanged() render() end
 
 -- Sólo para tests y diagnóstico: qué pantalla está montada.
 function M.geometry()
-	return { open = S.open, mode = S.mode, width = S.width, entry = S.entry, tab = S.tab, focus = S.focus }
+	return {
+		open = S.open,
+		mode = S.mode,
+		width = S.width,
+		entry = S.entry,
+		tab = S.tab,
+		focus = S.focus,
+		viewWidth = G.viewWidth(S.mode),
+		viewHeight = G.viewHeight(S.mode),
+		columnWidth = G.columnWidth(S.mode),
+	}
 end
 
 state.watch(keys.state, render)
@@ -335,7 +441,7 @@ state.watch(keys.ping, render)
 
 state.watch(keys.screen, function(value)
 	local tab = if type(value) == "table" then tabFrom(value.tab) or tabFrom(value.screen) or tabFrom(value.name) else nil
-	if tab ~= nil and tab ~= S.tab then
+	if tab ~= nil and tab ~= S.tab and S.mode == "compact" then
 		S.tab = tab
 		S.confirm, S.focus = nil, 0
 		S.anim.t = if prefs.animations() then 0 else 1
