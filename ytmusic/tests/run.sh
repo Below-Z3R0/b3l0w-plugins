@@ -8,7 +8,7 @@ trap 'rm -f "$temporal"' EXIT
 
 python3 "$raiz/tests/check_i18n.py"
 
-for archivo in "$raiz"/*.luau "$raiz"/lib/*.luau; do
+for archivo in "$raiz"/*.luau "$raiz"/lib/*.luau "$raiz"/lib/service/*.luau; do
 	luau-compile "$archivo" >/dev/null
 done
 echo "compile OK"
