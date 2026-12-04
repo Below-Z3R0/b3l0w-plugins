@@ -1,65 +1,12 @@
--- Layout automático para los plugins b3l0w.
+-- Layout de la familia b3l0w.
 --
--- La API de plugins de Noctalia NO expone medición: no hay `measure()` ni
--- `getSize()`. Un script no puede preguntar "¿cuánto mide esta card?".
--- Por eso el layout automático se PIDE al host, no se calcula:
+-- La API de plugins de Noctalia NO expone medición: los tamaños los decide
+-- `lib/panel_size.luau` y el host mide el árbol para `height = "content"`.
+-- Acá sólo quedan las piezas de ancho fijo y el recorte de texto.
 --
---   - `align = "stretch"` encadenado: los hijos heredan el ancho del padre.
---   - `height = "content"` + `max_height` en el manifest: el host mide el
---     árbol renderizado y ajusta la superficie (sin hueco muerto abajo).
---   - los `ui.scroll` llevan un `height` numérico (el viewport): con
---     `flexGrow = 1` el viewport crece con el contenido y la rueda nunca
---     scrollea.
---
--- Este módulo NO inventa tamaños: decide si un control pide su ancho o lo
--- hereda del padre.
+-- Este módulo NO inventa tamaños: recibe el número ya calculado.
 
 local M: any = {}
-
--- ── modo ─────────────────────────────────────────────────────────────
-
--- "auto" (por defecto): el host mide. "fixed": el script pide el ancho.
--- El ajuste del usuario (layout_mode) SÓLO sobrescribe esto: nunca
--- aparecen números calculados a mano en el render.
-function M.mode(): string
-	local value = tostring(noctalia.getConfig("layout_mode") or "auto")
-	if value == "fixed" then
-		return "fixed"
-	end
-	return "auto"
-end
-
-function M.is_auto(): boolean
-	return M.mode() == "auto"
-end
-
--- ── el alto del cromo ────────────────────────────────────────────────
-
--- El cromo (cabecera + pestañas + pie) es el único alto estimado que
--- queda: hay que descontarlo del viewport del scroll.
---
--- Se calcula POR PARTES y de sobra: si la estimación se queda corta, la
--- última fila queda tapada y no hay forma de llegar a ella; si sobra, hay
--- un hueco vacío abajo, que es un fallo mucho menos grave.
-function M.chrome(parts: { number }): number
-	local total = 0
-	for _, alto in ipairs(parts) do
-		total = total + alto
-	end
-	return total
-end
-
--- ── el ancho ─────────────────────────────────────────────────────────
-
--- El ancho de la SUPERFICIE (la raíz del render): SIEMPRE explícito.
--- Sin él la raíz mide por contenido y toda la cadena de anchos se rompe:
--- las columnas miden por lo que miden sus hijos, el `flexGrow` no reparte
--- (el host sólo reparte con ancho conocido) y cada fila queda de un ancho
--- distinto.
-function M.width(declarado: number): number
-	return declarado
-end
-
 
 -- Un texto que se recorta con elipsis en vez de empujar el ancho.
 function M.ellipsis(texto: any, maximo: number): string
@@ -149,13 +96,8 @@ function M.merge(a: any, b: any): any
 	return salida
 end
 
--- El ancho de un control DENTRO del panel (una fila, una card, un scroll):
--- en auto lo hereda del padre y el host lo estira; en fixed se pide
--- explícito. Devuelve nil en auto: la prop `width = nil` la ignora el host.
+-- El ancho de un control DENTRO del panel: la geometría ya es numérica.
 function M.row(declarado: number): number?
-	if M.is_auto() then
-		return nil
-	end
 	return declarado
 end
 

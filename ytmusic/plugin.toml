@@ -1,7 +1,7 @@
 id = "b3l0w/ytmusic"
 name = "b3l0w YouTube Music"
 version = "1.0.0"
-plugin_api = 43
+plugin_api = 56
 description_key = "plugin.description"
 author = "b3l0w"
 license = "MIT"
@@ -118,6 +118,7 @@ entry = "full.luau"
 placement = "floating"
 width = "fill"
 height = "fill"
+capture_keys = ["Prior", "Next", "Home", "g"]
 
 # El mini player: panel flotante chiquito con portada, scrubber y controles.
 [[panel]]
@@ -131,14 +132,6 @@ position = "top_right"
 width = 380
 height = "content"
 max_height = 460
+capture_keys = ["Prior", "Next", "Home", "g"]
 
-[[setting]]
-key = "layout_mode"
-type = "select"
-label_key = "settings.layout_mode.label"
-description_key = "settings.layout_mode.desc"
-default = "auto"
-options = [
-  { value = "auto", label_key = "settings.layout_mode.auto" },
-  { value = "fixed", label_key = "settings.layout_mode.fixed" },
-]
+

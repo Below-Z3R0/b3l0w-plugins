@@ -71,12 +71,6 @@
       "desc": "Glyph used in the bar.",
       "label": "Bar icon"
     },
-    "layout_mode": {
-      "auto": "Automatic",
-      "desc": "Automatic: the host measures the panel and the content fits it. Fixed: the plugin asks for an explicit width.",
-      "fixed": "Fixed",
-      "label": "Layout"
-    },
     "panel_mode": {
       "compact": "Compact (attached)",
       "desc": "Compact attached panel or large floating one.",

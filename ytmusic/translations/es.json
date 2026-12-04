@@ -71,12 +71,6 @@
       "desc": "Glyph que se usa en la barra.",
       "label": "Icono de la barra"
     },
-    "layout_mode": {
-      "auto": "Automático",
-      "desc": "Automático: el host mide el panel y el contenido se ajusta. Fijo: el plugin pide un ancho explícito.",
-      "fixed": "Fijo",
-      "label": "Layout"
-    },
     "panel_mode": {
       "compact": "Compacto (anclado)",
       "desc": "Panel compacto anclado o grande flotante.",

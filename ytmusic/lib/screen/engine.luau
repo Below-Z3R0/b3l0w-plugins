@@ -15,21 +15,23 @@
 
 local anim = require("../anim.luau")
 local chrome = require("./chrome.luau")
-local columns = require("../columns.luau")
 local content = require("./content.luau")
 local format = require("../format.luau")
 local keys = require("../keys.luau")
 local layout = require("../layout.luau")
 local playerbar = require("../playerbar.luau")
 local prefs = require("../prefs.luau")
+local size = require("../panel_size.luau")
 local sidebar = require("../sidebar.luau")
 local theme = require("../theme.luau")
+local tokens = require("../tokens.luau")
+local workarea = require("../workarea.luau")
 -- Una celda de ancho fijo. El `width` de un label lo descarta el host, así
 -- que la columna va dentro de un flex con `width` (el host lo traduce a
 -- minWidth = maxWidth): con labels sueltos cada fila arrancaba en una x
 -- distinta.
 local function celda(texto: any, ancho: number, props: any): any
-	return ui.column(columns.colProps(ancho), { ui.label(columns.celdaProps(texto, props)) })
+	return ui.column(layout.colProps(ancho), { ui.label(layout.celdaProps(texto, props)) })
 end
 
 
@@ -78,19 +80,6 @@ local function panelModeFull(): boolean
 	return MODO == "full"
 end
 
--- El panel flotante es más ancho: la superficie la fija el manifest, así que
--- el contenido tiene que acompañar o quedan 400 px muertos a la derecha.
-local PANEL_W_BY_MODE: { [string]: number } = { compact = 720, float = 1120 }
-local PANEL_H_BY_MODE: { [string]: number } = { compact = 660, float = 820 }
-
-local function panelWidth(): number
-	return PANEL_W_BY_MODE[panelMode()] or 720
-end
-
-local function panelHeight(): number
-	return PANEL_H_BY_MODE[panelMode()] or 660
-end
-
 local THUMB = 42
 local ROW_H_BY_DENSITY: { [string]: number } = { compact = 54, cozy = 62, comfortable = 70 }
 
@@ -98,26 +87,44 @@ local function rowHeight(): number
 	return ROW_H_BY_DENSITY[prefs.density()] or 62
 end
 
--- Alto exacto de la lista: el panel tiene alto fijo, así que la lista entra
--- justa y la última fila no queda amputada. La rueda no llega a los paneles:
--- la navegación es por botones y por Prior/Next.
--- El cromo (cabecera + playerbar + pie) se calcula POR PARTES: cambia con
--- el modo (el full tiene sidebar) y con la vista. Si la estimación se queda
--- corta, la última fila queda tapada contra el pie.
-local function chromeH(): number
-	return layout.chrome({
-		64, -- cabecera: título + barra de búsqueda
-		74, -- playerbar
-		40, -- pie de paginación
-	})
+-- El área de trabajo sólo se consulta en "full"; los paneles attached ya
+-- traen su tamaño del manifest.
+local function work(): { w: number, h: number, x: number, y: number, fallback: boolean }
+	return workarea.work()
 end
 
+local function workH(): number
+	if panelModeFull() then
+		return work().h
+	end
+	return size.maxHeight(panelMode())
+end
+
+-- El ancho del contenido: en full lo da el área de trabajo menos el sidebar;
+-- en compact/float es la superficie menos el padding que ya inseta el host.
+local function panelWidth(): number
+	if panelModeFull() then
+		return size.contentWidth("full", work().w)
+	end
+	return size.inner(panelMode())
+end
+
+local function panelHeight(): number
+	return size.maxHeight(panelMode())
+end
+
+-- El alto del cuerpo, ya descontado el cromo; es el viewport del único scroll.
+local function bodyHeight(): number
+	return size.bodyHeight(panelMode(), workH())
+end
+
+-- El alto de la lista paginada: cuerpo menos el pie y su gap.
 local function listHeight(): number
-	return math.max(180, panelHeight() - chromeH())
+	return size.feedHeight(panelMode(), workH())
 end
 
 local function pageSize(): number
-	return math.max(3, math.floor((listHeight() + 6) / (rowHeight() + 6)))
+	return size.pageSize(panelMode(), prefs.density(), workH())
 end
 
 local function exactListHeight(): number
@@ -125,7 +132,7 @@ local function exactListHeight(): number
 end
 
 local function rowW(): number
-	return panelWidth() - 12
+	return panelWidth()
 end
 
 local function titleWidth(): number
@@ -155,6 +162,7 @@ local S = {
 	requestCount = 0,
 	anim = { t = 1, from = 0, to = 0, ms = 220 },
 	seekDraft = nil :: number?,
+	open = false,
 }
 
 -- Las vistas del sidebar. El `screen` es la clave que usa el service; las
@@ -255,7 +263,7 @@ local C: any = {}
 -- ajustes) se muestran con su estado vacío local.
 local function selectView(id: string): ()
 	S.screen = id
-	S.page = 1
+	S.pages[id] = 1
 	S.anim.t = if prefs.animations() then 0 else 1
 	local known = false
 	for _, tab in ipairs(TABS) do
@@ -318,21 +326,27 @@ render = function(): ()
 		panel.render(ui.column({
 			-- En modo full el manifest declara `width = "fill"`: la raíz NO lleva
 			-- ancho fijo, o el panel mide 740 px y el contenido queda en un rincón.
-			width = if full then nil else layout.width(740),
 			align = "stretch",
 			key = "ytmusic-root",
 			gap = 0,
 			padding = 0,
-			flexGrow = 1,
 		}, {
-			ui.row({ key = "main-row", align = "stretch", flexGrow = 1, gap = 12, padding = 12 }, {
+			ui.row({
+				key = "main-row",
+				align = "stretch",
+				gap = tokens.layout.gap,
+				padding = tokens.layout.panelPadding,
+				height = math.max(0, workH() - tokens.layout.playerbar),
+			}, {
 				sidebarNode,
-				ui.column({ key = "right-col", flexGrow = 1, minWidth = 0, gap = 8, align = "stretch" }, {
+				ui.column({ key = "right-col", width = panelWidth(), minWidth = 0, gap = tokens.layout.gap, align = "stretch" }, {
 					chrome.header(C),
 					ui.scroll({
-						-- En full el scroll toma el ancho que le deja la columna
-						-- (flexGrow); con un width fijo el contenido queda angosto.
-						width = if full then nil else layout.width(rowW()), key = "content-scroll", flexGrow = 1, gap = 8 }, { body }),
+						key = "content-scroll",
+						height = bodyHeight(),
+						width = panelWidth(),
+						gap = tokens.layout.gap,
+					}, { body }),
 				}),
 			}),
 			playerbar.build(player, function(action: string, extra: any)
@@ -348,10 +362,15 @@ render = function(): ()
 		return
 	end
 
-	panel.render(ui.column({ gap = 4, padding = 6, width = panelWidth(), align = "stretch" }, {
+	panel.render(ui.column({
+		key = "ytmusic-root",
+		gap = tokens.layout.gap,
+		width = panelWidth(),
+		align = "stretch",
+	}, {
 		chrome.header(C),
 		chrome.tabs(C),
-		body,
+		ui.column({ key = "body", height = bodyHeight(), align = "stretch", gap = 0 }, { body }),
 		chrome.controls(C),
 	}))
 end
@@ -385,7 +404,6 @@ C.celda = celda
 C.TABS = TABS
 C.theme = theme
 C.layout = layout
-C.columns = columns
 C.prefs = prefs
 C.sidebar = sidebar
 C.playerbar = playerbar
@@ -395,17 +413,28 @@ C.panelModeFull = panelModeFull
 C.panelHeight = panelHeight
 C.rowHeight = rowHeight
 C.listHeight = listHeight
+C.bodyHeight = bodyHeight
 C.thumbSize = THUMB
+C.headerHeight = tokens.layout.header
+C.tabsHeight = tokens.layout.tabs
+C.controlsHeight = tokens.layout.controls
+-- En compacto/flotante sólo se muestran las cuatro vistas principales; el
+-- resto (biblioteca, ajustes, offline) vive en el sidebar del full.
+C.primaryTabs = { TABS[1], TABS[2], TABS[3], TABS[4] }
 
 -- ── animación ────────────────────────────────────────────────────────
 
-function onFrameTick(delta: any): ()
+local function onFrameTick(delta: any): ()
 	if S.anim.t >= 1 or not prefs.animations() then
+		panel.setNeedsFrameTick(false)
 		return
 	end
 	local ms = tonumber(delta) or 16
 	S.anim.t = math.min(1, S.anim.t + ms / (S.anim.ms or 220))
 	render()
+	if S.anim.t >= 1 then
+		panel.setNeedsFrameTick(false)
+	end
 end
 
 -- ── ciclo de vida ────────────────────────────────────────────────────
@@ -413,6 +442,7 @@ end
 local function open(_context: any, modo: string): ()
 	-- "compact" = 740 px, "float" = 1160 px (el mismo layout, más ancho),
 	-- "full" = el layout del cliente real con sidebar y playerbar.
+	S.open = true
 	MODO = if modo == "full" then "full" elseif modo == "float" then "float" else "compact"
 	lastTrace = ""
 	SNAP.home = noctalia.state.get(HOME_KEY)
@@ -438,6 +468,7 @@ local function open(_context: any, modo: string): ()
 end
 
 local function close(): ()
+	S.open = false
 	S.seekDraft = nil
 end
 
@@ -471,6 +502,9 @@ end
 
 noctalia.state.watch(HOME_KEY, function(value: any)
 	SNAP.home = value
+	if not S.open then
+		return
+	end
 	if S.screen == "home" then
 		render()
 	end
@@ -478,6 +512,9 @@ end)
 
 noctalia.state.watch(CHARTS_KEY, function(value: any)
 	SNAP.charts = value
+	if not S.open then
+		return
+	end
 	if S.screen == "charts" then
 		render()
 	end
@@ -485,6 +522,9 @@ end)
 
 noctalia.state.watch(SEARCH_KEY, function(value: any)
 	SNAP.search = value
+	if not S.open then
+		return
+	end
 	if S.screen == "search" then
 		if type(value) == "table" and type(value.title) == "string" and value.title ~= "" then
 			S.query = value.title
@@ -495,6 +535,9 @@ end)
 
 noctalia.state.watch(QUEUE_KEY, function(value: any)
 	SNAP.queue = value
+	if not S.open then
+		return
+	end
 	if S.screen == "queue" then
 		render()
 	end
@@ -502,11 +545,17 @@ end)
 
 noctalia.state.watch(PLAYER_KEY, function(value: any)
 	SNAP.player = value
+	if not S.open then
+		return
+	end
 	render()
 end)
 
 noctalia.state.watch(STATUS_KEY, function(value: any)
 	SNAP.status = value
+	if not S.open then
+		return
+	end
 	render()
 end)
 
@@ -515,6 +564,9 @@ noctalia.state.watch(SCREEN_KEY, function(value: any)
 	local screen = tostring(order.screen or "")
 	if screen ~= "" then
 		S.screen = screen
+	end
+	if not S.open then
+		return
 	end
 	S.anim.t = if prefs.animations() then 0 else 1
 	render()
