@@ -32,7 +32,7 @@ viewport. Los specs del front grewieron; los del service no cambiaron.
 
 | Spec | Módulo / superficie | Checks | Qué cubre en la fase 3 |
 |---|---:|---:|---|
-| `tests/screen_spec.luau` | `lib/screen.luau` + `lib/views/*` | 62 | raíz `column` sin `width`/`height`/`fill`; columnas a 426 (compacto) y 636 (flotante); `open(nil, nil)` conserva el modo; las 6 tabs renderizan; label que existe se conserva y el que desaparece vuelve a `all`; traza `\| notif=`; sin `render`/`onFrameTick` globales; watcher con panel cerrado no renderiza; **F1** (30 notificaciones se paginan, la columna corta por alto y avisa); **F5** (repos abre el picker, create abre el formulario y publica la acción, teclado Right/Left, las 5 globales de los wrappers y `onKey` al núcleo); paginación de columnas (3 de 5, pager visible, página 2, Prior); **F2** (`appearance_animations` manda, fallback a `animations`, `animations=false` no deja la fila translúcida); drag & drop (`dropZone` acepta `card`, la tarjeta arrastra, select de respaldo) |
+| `tests/screen_spec.luau` | `lib/screen.luau` + `lib/views/*` | 69 | raíz `column` sin `width`/`height`/`fill`; columnas a 426 (compacto) y 636 (flotante); `open(nil, nil)` conserva el modo; las 6 tabs renderizan; label que existe se conserva y el que desaparece vuelve a `all`; traza `\| notif=`; sin `render`/`onFrameTick` globales; watcher con panel cerrado no renderiza; **F1** (30 notificaciones se paginan, la columna corta por alto y avisa); **F5** (repos abre el picker, create abre el formulario y publica la acción, teclado Right/Left, las 5 globales de los wrappers y `onKey` al núcleo); paginación de columnas (3 de 5, pager visible, página 2, Prior); **F2** (`appearance_animations` manda, fallback a `animations`, `animations=false` no deja la fila translúcida); drag & drop (`dropZone` acepta `card`, la tarjeta arrastra, select de respaldo); **F7** (el pitch medido son 66 px, el flotante renderiza 9 de 10 filas, la fila 10 no está en la página 1, el pager ofrece la página 2, la página 2 trae la fila 10, el compacto sigue con 6 filas y también pagina) |
 | `tests/panel_size_spec.luau` | `lib/panel_size.luau` | 28 | ancho/alto por modo, `chromeH` por partes, `bodyHeight`, `innerWidth`, reparto y mínimo de columnas, `columnsFit` (compacto y flotante), viewport del tablero, `titleLines`, `cardHeight` con/sin labels y assignees, alto de columna vacía/con gap/`+N`, viewport de repos y `heatmapFit` |
 | `tests/selectors_spec.luau` | `lib/selectors.luau` | 30 | los 18 checks del panel migrados: actividad por `scope` y `scopes` (B4, una fila sin duplicar), default de Ajustes, acciones, filtros de tarjeta (login sin mayúsculas, sin asignar, label, buscador, stale), labels, columnas y eventos; más 12 nuevos, entre ellos **F6** (`view_stats` empieza con `notif=` y cuenta `prs`/`issues`) |
 | `tests/format_spec.luau` | `lib/format.luau` | 12 | ISO con `Z`/offset/fracciones, ISO inválido, `days_since`, `display_time` relativo/local/iso y `ellipsis` |
@@ -50,8 +50,8 @@ cobertura del back:
 | `tests/service_service_spec.luau` | 27 | las 11 acciones por `onIpc` |
 | `tests/cli_spec.luau` | 23 | cola de reintento, `quote`, `json`/`text` |
 
-**Total: 308 checks** (44 + 13 + 26 + 20 + 23 + 27 + 23 + 28 + 12 + 30 + 62).
-Estado real de la última corrida: `TOTAL: 308 ok, 0 fallidos`, exit 0.
+**Total: 315 checks** (44 + 13 + 26 + 20 + 23 + 27 + 23 + 28 + 12 + 30 + 69).
+Estado real de la última corrida: `TOTAL: 315 ok, 0 fallidos`, exit 0.
 
 ## Host stub
 
@@ -113,9 +113,44 @@ Lo que la captura_verificó:
   `Actualizado hace X`, estado de `gh` y el atajo `g`. Nada recorta.
 - **Notificaciones.** 25 no leídas: el listado pagina al viewport, el pager
   (`‹ 1-10 of 25 ›`) está visible y el pie se lee.
-- **Defecto encontrado (no arreglado).** En el flotante la última fila de
-  Notificaciones se superpone con el pie: ver `bugs.md`, sección "Fase 3 (UI)",
-  F7. El arnés no lo puede ver porque el stub no mide píxeles.
+- **Defecto encontrado y cerrado (F7).** En el flotante la última fila de
+  Notificaciones se superponía con el pie (`bugs.md`, sección "Fase 3 (UI)",
+  F7). El arnés no lo puede ver porque el stub no mide píxeles.
+
+## Verificación visual de F7 (pitch medido)
+
+El fix de F7 se verificó en la misma sesión aislada (`wayland-1`, source `path`
+al worktree), con el output escalado a 1920 lógico:
+
+```bash
+H=~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/noctalia-test-session.sh
+$H start
+$H run wlr-randr --output HEADLESS-1 --scale 0.6666
+$H run noctalia msg plugins source add kanban-test path <worktree>
+$H run noctalia msg panel-open b3l0w/kanban:float
+# el payload del IPC va como ARGUMENTO, no por stdin
+$H run noctalia msg plugin b3l0w/kanban:start all onIpc '{"action":"view","tab":"notifications"}'
+WAYLAND_DISPLAY=wayland-1 $H run grim /tmp/kanban-f3-notif-fix.png
+```
+
+Lo que la captura verificó:
+
+- **El pitch medido es 66 px.** Los bordes superiores de las tarjetas en
+  `/tmp/kanban-f3-notifications.png` están en y = 225, 290, 356, 422, 489, 555,
+  621, 687, 752, 818: deltas de 65-67 px (media 65.9). La tarjeta de fila
+  ocupa 51-53 px de relleno y el gap es `tokens.spacing()` (8 px).
+- **El flotante ya no superpone.** En `/tmp/kanban-f3-notif-fix.png` hay **9**
+  tarjetas (y = 225 … 804, con los mismos deltas de 66) y **nada** dibujado
+  debajo de la última: el pager dice `‹ 1-9 of 25 ›` y el pie (`1 cards ·
+  1 visible`, `Updated 2m ago`) se lee completo.
+- **El compacto no cambia.** `/tmp/kanban-f3-notif-compact-fix.png` muestra 6
+  filas, igual que antes del fix (420 px de viewport ÷ 66 = 6).
+- **Actividad no cambia.** `/tmp/kanban-f3-act-fix.png` muestra 9 filas en el
+  flotante, como antes (640 ÷ 68 = 9 y 640 ÷ 66 = 9).
+
+Lo que el arnés **no** puede verificar: el alto real de una fila (el stub no
+mide píxeles). Por eso el pitch va medido en la captura, no estimado en el
+código, y por eso hay un check de regresión que lo fija en 66 px.
 
 ## Hallazgos del tester (B7)
 

@@ -166,6 +166,40 @@ check("paginación: página 2 muestra las últimas", zones()[1].props.key == "zo
 screen.key("Prior", true)
 check("paginación: Prior vuelve a la página 1", zones()[1].props.key == "zone-c1", zones()[1].props.key)
 
+-- ── F7: el pitch medido decide cuántas filas entran ─────────────────
+-- El host dibuja 66 px por fila (tarjeta 58 + gap 8). Con la estimación
+-- anterior (63 px) el flotante metía una fila de más y la última se
+-- superponía con el pie.
+local function countNotifRows(): number
+	local total = 0
+	walk(captured.tree, function(node)
+		local key = node.props.key
+		if type(key) == "string" and string.sub(key, 1, 6) == "notif-" and string.sub(key, 1, 13) ~= "notif-filter-" then
+			total += 1
+		end
+	end)
+	return total
+end
+
+local diez = {}
+for index = 1, 10 do
+	diez[index] = { id = tostring(index), title = "n" .. index, unread = true, reason = "mention" }
+end
+values["b3l0w_kanban_feed"].notifications = diez
+fire("b3l0w_kanban_feed", values["b3l0w_kanban_feed"])
+screen.open(nil, "float")
+clickKey("tab-notifications")
+check("F7: el pitch medido de la fila son 66 px", mod_tokens.listPitch() == 66, mod_tokens.listPitch())
+check("F7: el flotante renderiza 9 de 10 filas", countNotifRows() == 9, countNotifRows())
+check("F7: la fila 10 no está en la página 1", find_key(captured.tree, "notif-10") == nil)
+check("F7: el pager ofrece la página 2", find_key(captured.tree, "list-next") ~= nil)
+clickKey("list-next")
+check("F7: la página 2 trae la fila 10", find_key(captured.tree, "notif-10") ~= nil and countNotifRows() == 1, countNotifRows())
+screen.open(nil, "compact")
+clickKey("tab-notifications")
+check("F7: el compacto sigue con 6 filas", countNotifRows() == 6, countNotifRows())
+check("F7: el compacto también pagina", find_key(captured.tree, "notif-10") == nil and find_key(captured.tree, "list-next") ~= nil)
+
 -- ── animaciones: una sola fuente (F2) ──────────────────────────────
 CONFIG.appearance_animations = false
 CONFIG.animations = true

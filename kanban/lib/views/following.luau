@@ -118,8 +118,8 @@ function M.build(C: any): any
 				end)
 			end
 		end
-		local rowH = tokens.pad() * 2 + tokens.font.body * 2 + tokens.space.xl + tokens.space.md
-		local perPage = math.max(1, math.floor((C.bodyH() - 32 - tokens.space.md - 34) / rowH))
+		-- F7: mismo pitch medido que Notificaciones (66 px a densidad cozy).
+		local perPage = tokens.listPerPage(C.bodyH() - 32 - tokens.space.md - 34)
 		local from, to, pages, page = C.ui.pageBounds(#allRows, perPage, S)
 		local rows = {}
 		for index = from, to do

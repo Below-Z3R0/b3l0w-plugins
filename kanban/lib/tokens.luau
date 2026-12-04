@@ -61,6 +61,13 @@ M.heat = {
 }
 M.heat.noctalia = { "surface_container/0.55", "primary/0.25", "primary/0.45", "primary/0.70", "primary" }
 M.follow = { ACTOR_W = 120, MAX_H_MIN = 140, MAX_H_MAX = 500, ROW_MIN = 3 }
+-- Geometría de las listas. `CARD_H` es el alto MEDIDO de la tarjeta de fila
+-- a densidad cozy (58 px) y `PAD` el padding con el que se midió; el pitch
+-- real de una fila es la tarjeta + el gap del scroll (`tokens.spacing()`):
+-- 66 px medidos en la captura del flotante. `REPO_CARD_H` es el alto de la
+-- tarjeta de repo (otra geometría: 114 px estimados contra ~105 medidos;
+-- más alto que la real deja menos filas, nunca superpone).
+M.list = { CARD_H = 58, PAD = 10, REPO_CARD_H = 114 }
 
 -- ── lectores de configuración ────────────────────────────────────────
 
@@ -122,6 +129,19 @@ function M.rowHeight(): number
 		return 64
 	end
 	return 56
+end
+
+-- Pitch real de una fila de lista: lo que el host dibuja, medido en la
+-- captura (66 px a densidad cozy). El alto de la tarjeta sigue al padding
+-- (2 px por lado) y el gap al `card_spacing`; si cambia la fuente o el host,
+-- hay que volver a medirlo.
+function M.listPitch(): number
+	return M.list.CARD_H + (M.pad() - M.list.PAD) * 2 + M.spacing()
+end
+
+-- Filas que entran en un viewport de `alto` px con el pitch medido.
+function M.listPerPage(alto: number): number
+	return math.max(1, math.floor(alto / M.listPitch()))
 end
 
 function M.radiusFor(): number
