@@ -85,7 +85,9 @@ function M.build(C: any): any
 		local grid = tokens.cfg("repositories_layout", "list") == "grid"
 		local perRow = if grid then 2 else 1
 		local cardW = math.floor((inner - tokens.board.GAP * (perRow - 1)) / perRow)
-		local rowsPerPage = math.max(1, math.floor((C.bodyH() - 20 - tokens.space.md - 34) / 114))
+		-- La tarjeta de repo es otra geometría (no la fila de lista): su alto
+		-- va aparte para no mezclarla con el pitch medido de F7.
+		local rowsPerPage = math.max(1, math.floor((C.bodyH() - 20 - tokens.space.md - 34) / tokens.list.REPO_CARD_H))
 		local perPage = rowsPerPage * perRow
 		local from, to, pages, page = C.ui.pageBounds(#repos, perPage, S)
 		local rows = {}

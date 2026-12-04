@@ -110,8 +110,8 @@ function M.build(C: any): any
 		end
 		local defaultScope = tokens.cfg(if S.activityTab == "issues" then "issue_default_filter" else "pr_default_filter", "all")
 		local items = selectors.activity_rows(data, S.activityTab, S.activityState, tostring(defaultScope))
-		local rowH = tokens.pad() * 2 + tokens.font.label + tokens.font.small + tokens.space.xl + tokens.space.md
-		local perPage = math.max(1, math.floor((C.bodyH() - 32 - tokens.space.md - 34) / rowH))
+		-- F7: mismo pitch medido que Notificaciones (66 px a densidad cozy).
+		local perPage = tokens.listPerPage(C.bodyH() - 32 - tokens.space.md - 34)
 		local from, to, pages, page = C.ui.pageBounds(#items, perPage, S)
 		local rows = {}
 		for index = from, to do

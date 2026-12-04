@@ -21,10 +21,9 @@ el widget sólo dibujan. El service es el único que lanza procesos.
 - No descarga nada más que el avatar (`curl` a `pluginDataDir/avatar.png`).
 - No guarda tokens ni credenciales: usa la sesión de `gh` del usuario.
 - No abre esquemas que no sean `http(s)` con `xdg-open`.
-- En el flotante, la última fila de Notificaciones se superpone con el pie: el
-  alto de fila se estima (63 px) y el host dibuja 66 px. Es el defecto F7 de
-  `bugs.md`, sin arreglar: el arnés no mide píxeles y sólo la captura lo
-  muestra.
+- No estima el alto de una fila de lista: el pitch real (66 px medidos en la
+  captura) vive en `tokens.listPitch()` y las tres vistas con listas lo
+  comparten. Es el fix de F7, cerrado en `bugs.md`.
 
 ## Features
 
@@ -87,14 +86,14 @@ service.
 | `lib/views/chrome.luau` | 364 | `build(C)` → `header`, `tabBar`, `toolbar`, `pager`, `footer`, `tabs`, `enabledTabs` |
 | `lib/views/board.luau` | 275 | tablero: columnas paginadas, tarjetas, drag & drop, select de respaldo, labels/assignees/stale |
 | `lib/views/overview.luau` | 185 | perfil, métricas de ancho calculado y heatmap de contribuciones |
-| `lib/views/notifications.luau` | 144 | notificaciones con segmented, marcado y paginación |
+| `lib/views/notifications.luau` | 145 | notificaciones con segmented, marcado y paginación |
 | `lib/views/activity.luau` | 145 | PRs, issues y runs de Actions con filtros y paginación |
 | `lib/views/following.luau` | 151 | Feed: eventos públicos y releases, paginado |
-| `lib/views/repositories.luau` | 127 | repositorios en lista o grilla calculada, paginados |
+| `lib/views/repositories.luau` | 129 | repositorios en lista o grilla calculada, paginados |
 | `lib/views/repo_picker.luau` | 218 | selector de repo, proyecto, fuente y búsqueda |
 | `lib/views/create.luau` | 105 | formulario de issue con busy/error visibles |
 | `lib/views/state.luau` | 54 | estados de carga/error/auth con acciones |
-| `lib/tokens.luau` | 260 | escala (`space`, `radius`, `font`, `icon`, `card`, `board`, `panel`) y lectores de `appearance_*`; paletas del heatmap |
+| `lib/tokens.luau` | 280 | escala (`space`, `radius`, `font`, `icon`, `card`, `board`, `panel`, `list`) y lectores de `appearance_*`; paletas del heatmap; `listPitch`/`listPerPage` con el pitch medido de fila |
 | `lib/format.luau` | 82 | `parse_iso`, `days_since`, `display_time`, `ellipsis` |
 | `lib/panel_size.luau` | 125 | `width/height`, `chromeH`, `bodyHeight`, `innerWidth`, `columnMin/columnWidth/columnsFit`, altos de tarjeta/columna/repos y `heatmapFit` |
 | `lib/selectors.luau` | 239 | filtros de tarjetas y actividad (`scope`/`scopes`), labels, columnas, eventos y `view_stats` |
@@ -122,7 +121,7 @@ service.
 | `tests/panel_size_spec.luau` | 57 | 28 checks de geometría, altos estimados, `columnsFit` y topes |
 | `tests/format_spec.luau` | 41 | 12 checks de ISO, relativo/local y elipsis |
 | `tests/selectors_spec.luau` | 129 | 30 checks de actividad `scope`/`scopes`, filtros, labels, columnas y `view_stats` |
-| `tests/screen_spec.luau` | 219 | 62 checks: raíz, modos, 6 tabs, dashboards, repos/create, teclado, DnD, paginación, F2 y wrappers |
+| `tests/screen_spec.luau` | 253 | 69 checks: raíz, modos, 6 tabs, dashboards, repos/create, teclado, DnD, paginación, F2, F7 y wrappers |
 | `tests/service_board_spec.luau` | 280 | 44 checks de `issues_board`, `project_board` (incluye campo status custom), `sort_cards`, `labelList`, `loginList` |
 | `tests/service_meta_spec.luau` | 66 | 13 checks de `pick_default_repo` y `classify_issue_error` |
 | `tests/service_feeds_spec.luau` | 180 | 26 checks de `merge_search` con `scopes`, secuencia `feedSeq` y marca de intento de notificaciones |
@@ -131,9 +130,9 @@ service.
 | `tests/service_service_spec.luau` | 199 | 27 checks por `onIpc`: `view`, nonce y las 11 acciones |
 | `tests/cli_spec.luau` | 155 | 23 checks de la cola de reintento, `quote` y `json`/`text` |
 | `tests/service_prelude.luau` | 73 | host de Noctalia observable que el runner inlinea antes de `service.luau` en el spec del service |
-| `bugs.md` | 120 | hallazgos de los reviews de fase 1b, fase 2 y fase 3 + cierre de F1-F6 |
-| `README.md` | 204 | este archivo |
-| `tests.md` | 137 | matriz de las fases, total de checks y verificación visual |
+| `bugs.md` | 146 | hallazgos de los reviews de fase 1b, fase 2 y fase 3 + cierre de F1-F7 |
+| `README.md` | 203 | este archivo |
+| `tests.md` | 172 | matriz de las fases, total de checks y verificación visual |
 | `translations/es.json` | 559 | textos en español |
 | `translations/en.json` | 559 | textos en inglés |
 
@@ -194,11 +193,11 @@ Los `types/` no se versionan en este worktree; `luau-compile` no typechequea.
     `lib/tokens.luau` leen `appearance_animations` y caen a `animations` sólo si
     el primero no está definido; el núcleo, Actividad y el hover usan
     `prefs.animations()`.
-18. **El alto de fila se estima, no se mide (F7).** Cada vista calcula su
-    `perPage` con un alto de fila estimado a partir de tokens, porque el host no
-    expone el alto real de un label y el arnés no mide píxeles. La estimación
-    (63 px en Notificaciones) queda 3 px por debajo del pitch real (66 px), y en
-    el flotante eso mete una fila de más: la última se dibuja sobre el pie. El
-    arreglo pendiente es un único pitch medido (alto de la fila + gap de
-    `tokens.spacing()`) compartido por las tres vistas con listas, en vez de un
-    estimador por vista.
+18. **El alto de fila se mide, no se estima (F7).** El host no expone el alto
+    real de un label y el arnés no mide píxeles, así que el pitch de una fila
+    se **midió** en la captura (66 px: tarjeta de 58 + gap de 8) y vive en un
+    solo lugar, `tokens.listPitch()`; `tokens.listPerPage(alto)` reparte las
+    filas. Las tres vistas con listas lo usan: Notificaciones, Actividad y
+    Feed. Antes cada una estimaba su alto (63, 68 y 68 px) y en el flotante la
+    estimación de Notificaciones metía una fila de más, que se dibujaba sobre
+    el pie. Con el pitch medido entran 9 filas y la décima va a la página 2.

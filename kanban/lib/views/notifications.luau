@@ -26,8 +26,9 @@ function M.build(C: any): any
 				filtered[#filtered + 1] = item
 			end
 		end
-		local rowH = tokens.pad() * 2 + tokens.font.label * 2 + tokens.font.small + tokens.space.sm
-		local perPage = math.max(1, math.floor((C.bodyH() - 32 - tokens.space.md - 34) / rowH))
+		-- F7: el pitch real (medido) decide cuántas filas entran; con la
+		-- estimación (63 px) entraba una de más y la última se pisaba el pie.
+		local perPage = tokens.listPerPage(C.bodyH() - 32 - tokens.space.md - 34)
 		local from, to, pages, page = C.ui.pageBounds(#filtered, perPage, S)
 		local rows = {}
 		for index = from, to do

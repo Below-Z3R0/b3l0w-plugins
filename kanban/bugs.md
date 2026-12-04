@@ -87,16 +87,41 @@ specs del front. No se modificó código de producción en esta fase.
 | F5 | BAJO | `8e9d934` | `screen_spec` renderiza `screen == "repos"` (el botón de repo abre el picker, búsqueda y fuentes, estado vacío, volver al tablero) y `screen == "create"` (el toolbar abre el formulario, submit deshabilitado sin título y habilitado con título, y publica la acción); ejercita el teclado (Right/Left) y verifica las 5 globales de los wrappers (`onOpen`, `onClose`, `onConfigChanged`, `onFrameTick`, `onKey`). | `screen_spec`: `repos: el botón de repo abre el picker`, `create: publica la acción`, `teclado: Right cambia de tab`, `wrappers: onKey llega al núcleo` (62 checks en total). |
 | F6 | BAJO | `8e9d934` | Se borra el check flojo de `selectors_spec` (repetía la línea anterior con `> 0`) y el tautológico del `\|`; la cobertura de `view_stats` se parte en dos checks con contenido real. | `selectors_spec`: `view_stats empieza con notif=` y `view_stats cuenta prs e issues` (30 checks). |
 
-### Hallazgo de la captura de cierre (F7)
+### Hallazgo de la captura de cierre (F7) — CORREGIDO
 
 | ID | Severidad | Archivo:línea | Qué pasa | Cómo se dispara |
 |---|---|---|---|---|
-| F7 | MEDIO | `lib/views/notifications.luau:29-30` (y `:136-137`) | El alto de fila **estimado** (`rowH = pad*2 + font.label*2 + font.small + space.sm` = 63 px) es menor que el pitch **real** que dibuja el host (66 px: tarjeta de 57 px + 9 de separación). `perPage` se calcula con la estimación, así que en el flotante entra una fila de más: 10 filas × 66 px = 660 px contra un `scrollH` de 640 px. Como el host no recorta el `ui.scroll`, la décima fila se dibuja **encima del pie** y el borde inferior de la tarjeta corta la línea del pie (`N tarjetas · M visibles`, `Actualizado hace X`). En el compacto no pasa: `perPage` da 6 y 6 × 66 = 396 px < 420 px de viewport. | Captura: `/tmp/kanban-f3-notifications.png` (flotante, 1920×1080 lógico, 25 no leídas). La décima notificación (`uny: portfolio del D12 solo con PDF`) se solapa con el pie: su borde inferior queda en la misma fila de píxeles (871-873) que el texto del pie. El arnés no lo ve: `tests/host_stub.luau` no mide píxeles ni el alto real de una fila. El mismo cálculo en `lib/views/activity.luau:113-114` y `lib/views/following.luau:121-122` usa estimadores holgados (68 px) y no desbordan. |
+| F7 | MEDIO | `lib/views/notifications.luau:29-30` (y `:136-137`) | El alto de fila **estimado** (`rowH = pad*2 + font.label*2 + font.small + space.sm` = 63 px) es menor que el pitch **real** que dibuja el host (66 px: tarjeta de 58 px + 8 de separación). `perPage` se calcula con la estimación, así que en el flotante entra una fila de más: 10 filas × 66 px = 660 px contra un `scrollH` de 640 px. Como el host no recorta el `ui.scroll`, la décima fila se dibuja **encima del pie** y el borde inferior de la tarjeta corta la línea del pie (`N tarjetas · M visibles`, `Actualizado hace X`). En el compacto no pasa: `perPage` da 6 y 6 × 66 = 396 px < 420 px de viewport. | Captura: `/tmp/kanban-f3-notifications.png` (flotante, 1920×1080 lógico, 25 no leídas). La décima notificación (`uny: portfolio del D12 solo con PDF`) se solapa con el pie: su borde inferior queda en la misma fila de píxeles (871-873) que el texto del pie. El arnés no lo ve: `tests/host_stub.luau` no mide píxeles ni el alto real de una fila. El mismo cálculo en `lib/views/activity.luau:113-114` y `lib/views/following.luau:121-122` usa estimadores holgados (68 px) y no desbordan. |
 
-**No arreglado en esta fase** (por encargo: sólo docs + capturas). El arreglo
-natural es derivar el alto de fila del pitch real (alto de la tarjeta + gap de
-`tokens.spacing()`) en un único lugar compartido por las tres vistas, y no
-repetir el estimador por vista.
+**Cerrado** con un pitch **medido** y compartido:
+
+| ID | Commit | Qué se hizo | Check |
+|---|---|---|---|
+| F7 | este commit (`fix(kanban): mide el pitch de fila y pagina notificaciones (F7)`) | `lib/tokens.luau` gana `M.list = { CARD_H = 58, PAD = 10, REPO_CARD_H = 114 }` y dos funciones: `listPitch()` (el pitch real = tarjeta + gap del scroll) y `listPerPage(alto)` (`floor(alto / pitch)`). Las tres vistas con listas (Notificaciones, Actividad, Feed) usan `tokens.listPerPage(...)` y borran su estimador propio: Notificaciones deja de estimar 63 px y pasa a 66. Repositorios conserva su geometría (tarjeta de repo, otra forma) pero su 114 sale de `tokens.list.REPO_CARD_H` en vez de un literal. | `screen_spec`: `F7: el pitch medido de la fila son 66 px`, `F7: el flotante renderiza 9 de 10 filas`, `F7: la fila 10 no está en la página 1`, `F7: el pager ofrece la página 2`, `F7: la página 2 trae la fila 10`, `F7: el compacto sigue con 6 filas`, `F7: el compacto también pagina` (69 checks en total). Capturas: `/tmp/kanban-f3-notif-fix.png` (flotante, 9 filas, pager `1-9 of 25`), `/tmp/kanban-f3-notif-compact-fix.png` (compacto, 6 filas). |
+
+El pitch se **midió** en la captura, no se estimo: los bordes superiores de las
+tarjetas en `/tmp/kanban-f3-notifications.png` están en y = 225, 290, 356, 422,
+489, 555, 621, 687, 752, 818 → deltas de 65-67 px (media 65.9). La tarjeta mide
+51-53 px de relleno + borde y el gap es `tokens.spacing()` (8 px por default).
+
+Lo que cambia y lo que no:
+
+- **Notificaciones en el flotante**: `perPage` pasa de 10 a 9. La fila 10 va a
+  la página 2 y el pager dice `1-9 of 25`. El pie se lee completo.
+- **Notificaciones en el compacto**: 6 filas antes y 6 después (420 px de
+  viewport / 66 = 6). Sin cambio.
+- **Actividad y Feed**: 9 filas antes y 9 después en el flotante (640 / 68 = 9 y
+  640 / 66 = 9), 6 y 6 en el compacto. El estimador era holgado pero daba el
+  mismo número: se reemplaza igual por el pitch medido para que no se repita
+  F7 con otro estimador.
+- **Repositorios**: sin cambios (5 filas por página en el flotante). Su tarjeta
+  es otra geometría (~105 px medidos, 114 estimados) y no comparte pitch con la
+  fila de lista.
+
+Lo que queda: el pitch está medido a **densidad cozy** (padding 10) con
+`card_spacing` 8. `listPitch()` ajusta por el padding (2 px por lado) y por
+`tokens.spacing()`, así que sigue si el usuario cambia la densidad o el
+espaciado; si el host cambia la métrica de la fuente, hay que volver a medirlo.
 
 ### Verificado sano (fase 3)
 
@@ -111,10 +136,11 @@ repetir el estimador por vista.
 - **Los cinco dashboards renderizan y su pie se lee.** Overview (perfil,
   métricas y heatmap), Notificaciones (segmented + marcado + pager), Actividad
   (PRs/issues/runs con filtros), Feed (personas/repositorios) y Repositorios
-  (lista con "Elegir" por fila). Ninguno recorta salvo F7.
+  (lista con "Elegir" por fila). Ninguno recorta: F7 está cerrado.
 - **El `view` por IPC cambia de tab.** `noctalia msg plugin b3l0w/kanban:start
   all onIpc '{"action":"view","tab":"notifications"}'` → el service publica
-  `keys.screen` y el panel cambia de vista.
-- **El arnés sigue verde.** `bash tests/run.sh` → `TOTAL: 308 ok, 0 fallidos`,
+  `keys.screen` y el panel cambia de vista. (El payload va como **argumento**;
+  por stdin el service recibe un evento vacío y responde `acción desconocida`.)
+- **El arnés sigue verde.** `bash tests/run.sh` → `TOTAL: 315 ok, 0 fallidos`,
   exit 0 (11 specs). El rediseño no tocó los specs del service: siguen 176
   checks con los mismos nombres.
