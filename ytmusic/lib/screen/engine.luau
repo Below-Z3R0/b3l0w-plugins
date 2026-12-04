@@ -159,6 +159,7 @@ local S = {
 	kind = "home" :: string,
 	pages = {} :: { [string]: number },
 	query = "" :: string,
+	queryRev = 0,
 	requestCount = 0,
 	anim = { t = 1, from = 0, to = 0, ms = 220 },
 	seekDraft = nil :: number?,
@@ -527,6 +528,9 @@ noctalia.state.watch(SEARCH_KEY, function(value: any)
 	end
 	if S.screen == "search" then
 		if type(value) == "table" and type(value.title) == "string" and value.title ~= "" then
+			if S.query ~= value.title then
+				S.queryRev += 1
+			end
 			S.query = value.title
 		end
 		render()

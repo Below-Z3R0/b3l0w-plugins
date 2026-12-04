@@ -70,12 +70,45 @@ local function tiene_glyph(nodo, glyph)
 	return false
 end
 
-local filas = {
-	{ videoId = "v1", title = "Uno", artist = "Artista", duration = "3:00", rank = 1 },
-	{ videoId = "v2", title = "Dos", artist = "Otro", duration = "4:00" },
-}
+local function find_name(nodo, nombre)
+	if type(nodo) ~= "table" then
+		return nil
+	end
+	if nodo.__name == nombre then
+		return nodo
+	end
+	for _, hijo in ipairs(nodo.children or {}) do
+		local hit = find_name(hijo, nombre)
+		if hit ~= nil then
+			return hit
+		end
+	end
+	return nil
+end
+
+local function contar_prefijo(nodo, prefijo)
+	local total = 0
+	if type(nodo) ~= "table" then
+		return total
+	end
+	if type(nodo.props) == "table" and type(nodo.props.key) == "string" then
+		if string.sub(nodo.props.key, 1, #prefijo) == prefijo then
+			total += 1
+		end
+	end
+	for _, hijo in ipairs(nodo.children or {}) do
+		total += contar_prefijo(hijo, prefijo)
+	end
+	return total
+end
+
+local filas = {}
+for i = 1, 8 do
+	table.insert(filas, { videoId = "v" .. tostring(i), title = "Tema " .. tostring(i), artist = "Artista", duration = "3:00", rank = i })
+end
 VALUES[keys.state.home] = { kind = "home", title = "Home", items = filas, continuation = "c1" }
-VALUES[keys.state.player] = { playing = true, videoId = "v1", title = "Uno", position = 10, duration = 180 }
+VALUES[keys.state.search] = { kind = "search", title = "Buscar", items = filas, query = "x" }
+VALUES[keys.state.player] = { playing = true, videoId = "v1", title = "Tema 1", position = 10, duration = 180 }
 VALUES[keys.state.queue] = { session = "s1", items = filas, cursor = 0 }
 VALUES[keys.state.status] = { busy = false, playing = true }
 
@@ -99,6 +132,7 @@ eq(find(compact, "controls").props.height, 96, "controls 96")
 eq(contar_botones(find(compact, "tabs")), 4, "cuatro tabs")
 eq(tiene_glyph(compact, "close"), true, "close visible")
 eq(tiene_wrap(compact), false, "sin wrap")
+eq(contar_prefijo(compact, "feed-"), 6, "seis filas en la página 1")
 
 local float = render("float")
 eq(find(float, "ytmusic-root").props.width, 1136, "root float 1136")
@@ -108,6 +142,16 @@ local full = render("full")
 eq(find(full, "ytmusic-root").props.width, nil, "root full sin width")
 eq(find(full, "content-scroll").props.height, 896, "scroll full 896")
 eq(find(full, "content-scroll").props.width, 1688, "scroll full 1688")
+
+VALUES[keys.state.screen] = { screen = "search" }
+local search = render("compact")
+local input = find_name(search, "input")
+eq(input ~= nil, true, "input de búsqueda")
+eq(input.props.key, "search-input-0", "input inicial")
+WATCHERS[keys.state.search]({ title = "otra", items = filas })
+local search2 = render("compact")
+eq(find_name(search2, "input").props.key, "search-input-1", "input re-sembrado")
+VALUES[keys.state.screen] = { screen = "home" }
 
 print("   " .. tostring(checks) .. "/" .. tostring(checks) .. " checks OK")
 print("  shell OK")
