@@ -321,7 +321,7 @@ render = function(): ()
 	local full = panelModeFull()
 
 	if full then
-		local sidebarNode = sidebar.build(S.screen, function(id: string)
+		local sidebarNode = sidebar.build(C, function(id: string)
 			selectView(id)
 		end)
 		panel.render(ui.column({
@@ -350,7 +350,7 @@ render = function(): ()
 					}, { body }),
 				}),
 			}),
-			playerbar.build(player, function(action: string, extra: any)
+			playerbar.build(C, player, function(action: string, extra: any)
 				local payload: any = { action = action }
 				if type(extra) == "table" then
 					for key, value in pairs(extra) do

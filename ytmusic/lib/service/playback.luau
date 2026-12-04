@@ -175,14 +175,17 @@ local function togglePause(): ()
 		return
 	end
 	state.ensureDataDir()
-	state.beginWork("pause")
+	-- El backend tiene `pause` y `resume`; el panel manda el mismo request y
+	-- el service elige según el estado vivo. Sin esto, reanudar reiniciaba.
+	local action = if S.player ~= nil and S.player.paused == true then "resume" else "pause"
+	state.beginWork(action)
 	cli.json("ytmusic", (function()
-		local args: { string } = { "pause", "--json" }
+		local args: { string } = { action, "--json" }
 		state.append(args, state.dataArgs(false))
 		return args
 	end)(), function(snapshot: any, err: string?)
 		if err then
-			S.error = "pause: " .. err
+			S.error = action .. ": " .. err
 		elseif type(snapshot) == "table" then
 			state.publishPlayer(snapshot)
 		end
