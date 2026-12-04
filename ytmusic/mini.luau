@@ -1,22 +1,22 @@
 --!strict
 -- Mini player de YouTube Music.
 --
--- Panel flotante chiquito (380 × 460) con la portada, el título, el scrubber
--- y los controles, como el `mini.luau` del plugin original.
---
--- A diferencia del panel grande, éste no pide datos: sólo lee PLAYER_KEY y
--- publica requests al service. El botón de expandir abre el panel full.
+-- Panel attached de 380 × content (max 460): portada, título, scrubber y
+-- transporte. No pide datos: lee PLAYER_KEY y publica requests al service.
+-- La geometría sale del manifest/panel_size; acá no se fija el tamaño.
 
-local theme = require("./lib/theme.luau")
-local prefs = require("./lib/prefs.luau")
 local keys = require("./lib/keys.luau")
+local size = require("./lib/panel_size.luau")
+local theme = require("./lib/theme.luau")
 
 local PLAYER_KEY = keys.state.player
 local REQUEST_KEY = keys.state.request
-local PLUGIN = "b3l0w/ytmusic"
+local T = noctalia.tr
 
 local SNAP = { player = nil :: any }
 local counter = 0
+local abierto = false
+local seekDraft: number? = nil
 
 local function playerTable(): { [string]: any }
 	local cached = SNAP.player
@@ -27,9 +27,7 @@ local function playerTable(): { [string]: any }
 	return type(value) == "table" and value or {}
 end
 
--- El widget no puede lanzar procesos: publica un request y el service hace el
--- trabajo. El nonce lleva contador porque dos clicks en el mismo ms se
--- descartan.
+-- El mini no lanza procesos: publica un request y el service hace el trabajo.
 local function send(action: string, extra: any?): ()
 	counter += 1
 	local payload: any = {
@@ -44,7 +42,7 @@ local function send(action: string, extra: any?): ()
 	noctalia.state.set(REQUEST_KEY, payload)
 end
 
-local function fmtTime(seconds: any): string
+local function clock(seconds: any): string
 	local total = math.max(0, math.floor(tonumber(seconds) or 0))
 	return tostring(math.floor(total / 60)) .. ":" .. string.format("%02d", total % 60)
 end
@@ -57,37 +55,31 @@ local function build(): any
 	local artist = tostring(player.artist or "")
 	local duration = tonumber(player.duration) or 0
 	local position = math.min(tonumber(player.position) or 0, duration)
-	local hasTrack = title ~= ""
 
 	if title == "" then
-		title = "Nothing playing"
-		artist = "Pick something to play"
+		title = T("panel.nothing_playing")
+		artist = ""
 	end
 
-	-- La portada: `ui.image` sólo acepta rutas locales, así que el service
-	-- baja la carátula y publica la ruta en `thumb`.
-	local cover: any = ui.glyph({
-		name = "brand-youtube",
-		size = 64,
-		color = theme.dim(),
-	})
+	local cover: any = ui.glyph({ name = "brand-youtube", size = 64, color = theme.dim() })
 	local thumbPath = player.thumb_path
 	if (type(thumbPath) ~= "string" or thumbPath == "") and type(player.thumb) == "string" then
 		thumbPath = player.thumb
 	end
 	if type(thumbPath) == "string" and thumbPath ~= "" then
-		cover = ui.image({ path = thumbPath, width = 200, height = 200, radius = 12, fit = "cover" })
+		cover = ui.image({ path = thumbPath, width = 160, height = 160, radius = 12, fit = "cover" })
 	end
+
+	local seekValue = if seekDraft ~= nil then seekDraft else math.floor(position)
 
 	return ui.column({
 		key = "mini-root",
 		gap = 12,
 		padding = 14,
-		align = "center",
-		width = 380,
-		height = 460,
+		align = "stretch",
+		width = size.inner("mini"),
 	}, {
-		ui.row({ key = "mini-head", align = "center", gap = 8, width = "fill" }, {
+		ui.row({ key = "mini-head", align = "center", gap = 8 }, {
 			ui.glyph({ name = "brand-youtube", size = 18, color = theme.accent() }),
 			ui.label({
 				text = "YouTube Music",
@@ -101,52 +93,54 @@ local function build(): any
 				glyph = "maximize",
 				controlSize = "sm",
 				variant = "ghost",
-				tooltip = "Full screen",
 				onClick = function()
-					noctalia.state.set(REQUEST_KEY, {
-						action = "expand",
-						nonce = tostring(math.floor(os.clock() * 1000)) .. ":x",
-					})
+					-- El panel full es otra entry: se abre directamente, no por
+					-- el service (que no tiene una acción `expand`).
+					noctalia.togglePanel(keys.entry("full"))
 				end,
 			}),
 		}),
-		cover,
-		ui.column({ key = "mini-title-wrap", align = "center", gap = 4, width = "fill" }, {
+		ui.row({ key = "mini-cover", align = "center", justify = "center" }, { cover }),
+		ui.column({ key = "mini-title-wrap", align = "center", gap = 4 }, {
 			ui.label({
 				text = title,
 				fontSize = 15,
 				fontWeight = "bold",
 				color = theme.text(),
 				maxLines = 1,
-				maxWidth = 340,
+				maxWidth = 320,
+				textAlign = "center",
 			}),
 			ui.label({
 				text = artist,
 				fontSize = 12,
 				color = if isPlaying then theme.accent() else theme.muted(),
 				maxLines = 1,
-				maxWidth = 340,
+				maxWidth = 320,
+				textAlign = "center",
 			}),
 		}),
-		ui.column({ key = "mini-scrub-col", gap = 4, width = "fill" }, {
+		ui.column({ key = "mini-scrub-col", gap = 4 }, {
 			ui.slider({
 				key = "mini-seek-slider",
 				min = 0,
 				max = math.max(1, duration),
 				step = 1,
-				value = math.floor(position),
+				value = seekValue,
 				controlSize = "sm",
-				enabled = hasTrack and duration > 0,
+				enabled = title ~= T("panel.nothing_playing") and duration > 0,
 				onChange = function(value: any)
-					local seconds = tonumber(value)
-					if seconds ~= nil then
-						send("seek", { seconds = seconds })
-					end
+					seekDraft = tonumber(value)
+				end,
+				onDragEnd = function(value: any)
+					local seconds = tonumber(value) or seekDraft or 0
+					seekDraft = nil
+					send("seek", { seconds = seconds })
 				end,
 			}),
-			ui.row({ key = "mini-times", align = "center", justify = "space_between", width = "fill" }, {
-				ui.label({ text = fmtTime(position), fontSize = 10, color = theme.dim() }),
-				ui.label({ text = fmtTime(duration), fontSize = 10, color = theme.dim() }),
+			ui.row({ key = "mini-times", align = "center", justify = "space_between" }, {
+				ui.label({ text = clock(position), fontSize = 10, color = theme.dim() }),
+				ui.label({ text = clock(duration), fontSize = 10, color = theme.dim() }),
 			}),
 		}),
 		ui.row({ key = "mini-controls", align = "center", justify = "center", gap = 10 }, {
@@ -164,8 +158,11 @@ local function build(): any
 				glyph = if isLoading then "loader" else (if isPlaying then "player-pause" else "player-play"),
 				variant = "primary",
 				controlSize = "lg",
+				tooltip = if isPlaying then T("panel.pause") else T("panel.play"),
 				onClick = function()
-					send(if isPlaying then "pause" else "stop")
+					-- El service decide `pause` o `resume` según el estado; mandar
+					-- `stop` reiniciaba la pista.
+					send("pause")
 				end,
 			}),
 			ui.button({
@@ -181,18 +178,22 @@ local function build(): any
 	})
 end
 
--- El host llama a `render()` para pintar: tiene que ser un GLOBAL del entry,
--- no una local (igual que `onOpen`).
 function render(): ()
+	if not abierto then
+		return
+	end
 	panel.render(build())
 end
 
 function onOpen(_context: any): ()
+	abierto = true
 	render()
 end
 
 function onClose(): ()
+	abierto = false
 	SNAP.player = nil
+	seekDraft = nil
 end
 
 function onKey(_chord: string, _pressed: boolean): ()
@@ -205,7 +206,8 @@ end
 
 noctalia.state.watch(PLAYER_KEY, function(value: any)
 	SNAP.player = value
+	if not abierto then
+		return
+	end
 	render()
 end)
-
-render()
