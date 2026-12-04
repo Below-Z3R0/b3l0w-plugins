@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Verificación del front: i18n, compilación y specs puros.
+# Verificación del front: i18n, compilación y specs (puros y de service).
 set -euo pipefail
 
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-temporal="$raiz/.pure-spec.luau"
-trap 'rm -f "$temporal"' EXIT
+puro="$raiz/.pure-spec.luau"
+servicio="$raiz/.service-spec.luau"
+trap 'rm -f "$puro" "$servicio"' EXIT
 
 python3 "$raiz/tests/check_i18n.py"
 
@@ -14,5 +15,9 @@ done
 echo "compile OK"
 
 python3 "$raiz/tests/inline.py"
-luau-compile "$temporal" >/dev/null
-luau "$temporal"
+
+luau-compile "$puro" >/dev/null
+luau "$puro"
+
+luau-compile "$servicio" >/dev/null
+luau "$servicio"

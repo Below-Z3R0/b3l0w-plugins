@@ -1,6 +1,17 @@
 -- Stub mínimo del host: lo que los módulos puros tocan.
 -- Se concatena antes de los módulos inlineados; `ui` existe por si un módulo
 -- lo consulta al cargar, pero los specs puros no dibujan nada.
+--
+-- `state.set` graba el valor y `state.get` lo lee: el spec del service afirma
+-- sobre la clave que el service acaba de publicar. El resto de las globals
+-- que el service necesita (log, runAsync, json) viven acá porque son parte
+-- del mismo host.
+
+VALUES = {}
+WATCHERS = {}
+LOGS = {}
+ERRORS = {}
+ASYNC = nil
 
 local function ctor(nombre)
 	return function(props, children)
@@ -24,9 +35,40 @@ noctalia = {
 	getSetting = function() return nil end,
 	getColor = function() return "#808080" end,
 	isDarkMode = function() return true end,
+	pluginDataDir = function() return "/tmp/noctalia-host-stub" end,
+	log = function(mensaje) table.insert(LOGS, tostring(mensaje)) end,
+	notifyError = function(titulo, mensaje)
+		table.insert(ERRORS, tostring(titulo) .. ": " .. tostring(mensaje))
+	end,
+	setUpdateInterval = function() end,
+	runAsync = function(comando) ASYNC = comando end,
+	string = {
+		trim = function(texto)
+			return string.match(tostring(texto), "^%s*(.-)%s*$")
+		end,
+	},
+	json = {
+		-- Decodificador mínimo: objetos planos con valores string o número.
+		decode = function(texto)
+			if type(texto) ~= "string" then
+				return nil
+			end
+			local out = {}
+			for clave, valor in string.gmatch(texto, '"([^"]+)"%s*:%s*"([^"]*)"') do
+				out[clave] = valor
+			end
+			for clave, valor in string.gmatch(texto, '"([^"]+)"%s*:%s*(%-?%d+%.?%d*)') do
+				out[clave] = tonumber(valor)
+			end
+			if next(out) == nil then
+				return nil
+			end
+			return out
+		end,
+	},
 	state = {
-		get = function() return nil end,
-		set = function() end,
-		watch = function() end,
+		get = function(clave) return VALUES[clave] end,
+		set = function(clave, valor) VALUES[clave] = valor end,
+		watch = function(clave, callback) WATCHERS[clave] = callback end,
 	},
 }
