@@ -42,3 +42,79 @@ tabla de paridad (`docs/plans/paridad.md`) y los 10 riesgos del encargo. No se m
   seguro; se corrige si el rework de UI toca `actions.luau`.
 - T2: un `onIpc` con event vacío termina en `notifyError("acción desconocida: ")`.
   Ruido, sin crash; se corrige junto con el manejo de errores de la Fase 2/3.
+
+## Fase 2 (front modular)
+
+Fecha: 2026-12-02 · HEAD revisado: `8f3becd` · Rama: `rework/kanban` · Rango:
+`d0d257a..HEAD` (4 commits). Alcance: `lib/screen.luau`, `lib/views/*`,
+`lib/{tokens,format,panel_size,selectors,ui}.luau`, wrappers y specs del front,
+contra D1-D4/D14, paridad con `panel.luau` y `docs/plans/paridad.md`. No se
+modificó código.
+
+| ID | Severidad | Archivo:línea | Qué pasa | Cómo se dispara |
+|---|---|---|---|---|
+| F1 | ALTO | `lib/ui.luau:93-104` · `lib/screen.luau:179-180` | `scrollList` (notificaciones, actividad, following y repositorios) arma el `ui.scroll` con `flexGrow = 1` y sin `height`. El monolito podía hacerlo porque la raíz declaraba `height = panelHeight()` (640/860); la Fase 2 quitó el alto de la raíz (D2) y el manifest usa `height = "content"`. En un padre de alto automático el scroll crece con su contenido: no scrollea y el panel se recorta en `max_height`. El propio `lib/layout.luau:116-137` documenta que en panel "content" el scroll debe llevar SÓLO `height`; el tablero sí lo hace (`lib/views/board.luau:140-145`), los dashboards no. | Abrir Notificaciones/Actividad/Following/Repositorios con más filas que el viewport (p. ej. 30 notificaciones en el compacto): las filas de abajo no se alcanzan con la rueda y el borde del panel las corta. No lo detecta el host stub porque no hay layout real; confirmar en la captura de Fase 3. |
+| F2 | MEDIO | `lib/views/activity.luau:79` · `lib/ui.luau:85` vs `lib/screen.luau:214,257` | Quedaron dos ajustes de animación desconectados: el núcleo y el cromo usan `prefs.animations()` (setting `animations`), pero la sub-pestaña de Actividad y el hover usan `tokens.animations()` (`appearance_animations`). El monolito usaba `prefs.animations()` en todos lados. Con `animations = false`, pulsar una sub-pestaña de Actividad deja `S.anim.t = 0` y `frameTick` retorna sin avanzarlo (`screen.luau:257`): las filas quedan al 85% de opacidad de forma permanente. Además el hover sigue re-renderizando aunque el usuario haya apagado `animations`. | Ajustes › `animations = false`; abrir Actividad y tocar "Issues"/"Actions": las filas se ven translúcidas y no se recuperan hasta cerrar/reabrir el panel o cambiar de tab principal. `appearance_animations` y `animations` se comportan como dos interruptores a medias. |
+| F3 | BAJO | `README.md:6` | Dice "más seis dashboards (overview, notificaciones, actividad, following, repositorios)": hay **cinco** dashboards y el tablero; en total seis tabs, no siete. | Leer la introducción del README contra `TABS` en `lib/views/chrome.luau:7-14`. |
+| F4 | BAJO | `README.md:103,112` · `tests.md:33` | Drift documental: (a) `selectors_spec` no contiene "los 21 checks del panel migrados": 3 de esos 21 (traza y los dos de reset de label) viven en `screen_spec`; sus 30 checks son 18 migrados + 12 nuevos; la cobertura total está, la atribución no. (b) La fila de `bugs.md` dice 36 líneas; el archivo tiene 44 desde antes de esta fase (no cambió en el rango). | Comparar `git show d0d257a:kanban/tests/panel_spec.luau` (21 checks) con `tests/selectors_spec.luau` y `tests/screen_spec.luau:83-96`; `wc -l kanban/bugs.md`. |
+| F5 | BAJO | `tests/screen_spec.luau:44-103` | Los 27 checks cubren las 6 tabs y el tablero, pero no renderizan las pantallas `screen == "repos"` ni `screen == "create"` (`lib/views/repo_picker.luau` 177 líneas y `lib/views/create.luau` 89 sin ningún check de render), ni ejercitan `screen.key`/`onKey`. Tampoco verifican que los wrappers publiquen las 5 globales: sólo se afirma la ausencia de `render`/`onFrameTick` en el núcleo. Un typo en `panel_compact.luau`/`float.luau` (p. ej. perder `onKey`) pasa los 270. | Abrir el panel y pulsar el botón de repo o "+": ningún spec abre esas vistas; buscar `screen == "repos"` en `tests/` no devuelve checks. |
+| F6 | BAJO | `tests/selectors_spec.luau:55,123` | Checks flojos: la línea 55 repite la llamada de la 54 con una aserción más débil (`> 0`) y no puede fallar si la 54 pasa. En la 123, `string.find(view_stats(...), "|", 1, true) == nil` es tautológico: `view_stats` nunca concatena `"|"`; sólo la segunda mitad (empieza con `notif=`) prueba algo. | Leer los checks; el `|` se agrega recién en `screen.luau:162`, fuera de `view_stats`. |
+
+## Verificado sano (fase 2)
+
+- **D1/D2/D3/D4/D14.** `open` sólo acepta `compact`/`float` y un `mode` nil conserva el anterior (`open(nil,"float")` cambia a 1300; el `nil` posterior lo conserva); la raíz es un `column` con `padding = 6`, `gap = 4` y sin `width`/`height`/`fill`; no hay `minWidth`/`maxWidth` ni `width`/`flexGrow` en ningún `ui.label`; `lib/screen.luau` no publica `onOpen/onClose/onKey/onFrameTick` y los dos wrappers de 9 líneas sí (además ahora `onKey` llega al host, cosa que los wrappers viejos no hacían).
+- **Paridad de textos, acciones y estado.** Las 6 tabs conservan id, orden, glifo y setting; los 10 `action = "..."` son idénticos al monolito; todas las claves `T(...)` del viejo panel siguen presentes (las que no están en `screen`/`views` viven en `selectors`, `ui`, `format` o en el mapa `NOTE`), con los mismos placeholders (`board.stale {count}`, `panel.visible {shown,total}`, etc.) y traducción en `es.json`. Las claves de `S` son las mismas salvo `itemsCache`/`cacheStamp`, que sólo cacheaban `all_labels`.
+- **Contratos de views.** Las 10 vistas reciben `C` y devuelven `{ render }`; ninguna hace `require`, ninguna lee una `S` global (todas desestructuran `C.S`) y ninguna toca `noctalia.state`. `lib/screen.luau` compone cromo + cuerpo y no importa módulos del service.
+- **Los 270 checks corren y pasan.** `bash tests/run.sh` → `TOTAL: 270 ok, 0 fallidos`, exit 0. `selectors_spec` sí cubre B4 con casos reales (`scope`/`scopes`, una fila sin duplicar) y `screen_spec` prueba contra host stub la raíz, los dos anchos (426/636), el reset de label y el gating de watchers con el panel cerrado.
+- **Sin cambios colaterales.** `plugin.toml` y `service.luau` no aparecen en `d0d257a..HEAD`; `b3l0w plugins build --check --registry="$PWD"` no deja diff; los conteos de líneas del README coinciden con los archivos (screen 300, chrome 231, board 168, ui 146, entries 9, etc.).
+
+## Fase 3 (UI)
+
+Fecha: 2026-12-04 · HEAD revisado: `8e9d934` · Rama: `rework/kanban` · Rango:
+`8f3becd..HEAD` (4 commits) + el commit de docs de esta fase. Alcance: el
+rediseño del shell y del tablero (`lib/screen.luau`, `lib/views/*`,
+`lib/panel_size.luau`, `lib/ui.luau`, `lib/prefs.luau`), `plugin.toml` y los
+specs del front. No se modificó código de producción en esta fase.
+
+### Cierre F1-F6 (heredados de la fase 2)
+
+| ID | Sev. original | Commit | Qué se hizo | Check |
+|---|---|---|---|---|
+| F1 | ALTO | `30dbf54` · `6bdb20c` · `3154168` | Alto fijo por entry: `plugin.toml` pasa de `height = "content"` + `max_height` a `height = 640` (compacto) y `860` (flotante). `scrollList` recibe un `height` numérico y `pageBounds`/`pager` paginan las listas al viewport antes de empujar el pie. | `screen_spec`: `F1: 30 notificaciones se paginan` y `F1: la columna corta por alto y avisa`; `panel_size_spec`: 28 checks de geometría (`bodyHeight`, `columnsFit`, viewport de repos). |
+| F2 | MEDIO | `30dbf54` | Una sola fuente de animación: `prefs.animations()` lee `appearance_animations` y cae a `animations` sólo si el primero no está definido; el hover de `lib/ui.luau` deja de usar `tokens.animations()`. | `screen_spec`: `F2: appearance_animations manda`, `F2: cae al ajuste viejo animations`, `F2: appearance_animations=true gana`, `F2: con animations=false la fila no queda translúcida`. |
+| F3 | BAJO | este commit (`docs(kanban): cierre de la fase 3 y capturas`) | El README dice "cinco dashboards (overview, notificaciones, actividad, feed, repositorios)" y aclara que son seis tabs (tablero + cinco dashboards), contra `TABS` en `lib/views/chrome.luau:7-14`. | Conteo manual contra `TABS`; `bugs.md` §Fase 2 → F3 y `tests.md` §Matriz de la fase 3. |
+| F4 | BAJO | este commit (`docs(kanban): cierre de la fase 3 y capturas`) | Drift documental cerrado: `tests.md` pasa de 270 a 308 con la matriz de la fase 3; la tabla de archivos del README se recalcula con `wc -l` (incluye la fila que faltaba de `tests/service_prelude.luau`); la atribución de los 30 checks de `selectors_spec` es 18 migrados + 12 nuevos. | `wc -l` contra la tabla del README; `bash tests/run.sh` → `TOTAL: 308 ok, 0 fallidos`. |
+| F5 | BAJO | `8e9d934` | `screen_spec` renderiza `screen == "repos"` (el botón de repo abre el picker, búsqueda y fuentes, estado vacío, volver al tablero) y `screen == "create"` (el toolbar abre el formulario, submit deshabilitado sin título y habilitado con título, y publica la acción); ejercita el teclado (Right/Left) y verifica las 5 globales de los wrappers (`onOpen`, `onClose`, `onConfigChanged`, `onFrameTick`, `onKey`). | `screen_spec`: `repos: el botón de repo abre el picker`, `create: publica la acción`, `teclado: Right cambia de tab`, `wrappers: onKey llega al núcleo` (62 checks en total). |
+| F6 | BAJO | `8e9d934` | Se borra el check flojo de `selectors_spec` (repetía la línea anterior con `> 0`) y el tautológico del `\|`; la cobertura de `view_stats` se parte en dos checks con contenido real. | `selectors_spec`: `view_stats empieza con notif=` y `view_stats cuenta prs e issues` (30 checks). |
+
+### Hallazgo de la captura de cierre (F7)
+
+| ID | Severidad | Archivo:línea | Qué pasa | Cómo se dispara |
+|---|---|---|---|---|
+| F7 | MEDIO | `lib/views/notifications.luau:29-30` (y `:136-137`) | El alto de fila **estimado** (`rowH = pad*2 + font.label*2 + font.small + space.sm` = 63 px) es menor que el pitch **real** que dibuja el host (66 px: tarjeta de 57 px + 9 de separación). `perPage` se calcula con la estimación, así que en el flotante entra una fila de más: 10 filas × 66 px = 660 px contra un `scrollH` de 640 px. Como el host no recorta el `ui.scroll`, la décima fila se dibuja **encima del pie** y el borde inferior de la tarjeta corta la línea del pie (`N tarjetas · M visibles`, `Actualizado hace X`). En el compacto no pasa: `perPage` da 6 y 6 × 66 = 396 px < 420 px de viewport. | Captura: `/tmp/kanban-f3-notifications.png` (flotante, 1920×1080 lógico, 25 no leídas). La décima notificación (`uny: portfolio del D12 solo con PDF`) se solapa con el pie: su borde inferior queda en la misma fila de píxeles (871-873) que el texto del pie. El arnés no lo ve: `tests/host_stub.luau` no mide píxeles ni el alto real de una fila. El mismo cálculo en `lib/views/activity.luau:113-114` y `lib/views/following.luau:121-122` usa estimadores holgados (68 px) y no desbordan. |
+
+**No arreglado en esta fase** (por encargo: sólo docs + capturas). El arreglo
+natural es derivar el alto de fila del pitch real (alto de la tarjeta + gap de
+`tokens.spacing()`) en un único lugar compartido por las tres vistas, y no
+repetir el estimador por vista.
+
+### Verificado sano (fase 3)
+
+- **El tablero (compacto y flotante) no recorta.** Columnas con su scroll
+  propio, `columnsFit` respetado, chip de estancamiento, select de columna como
+  alternativa de teclado y pie con `N tarjetas · M visibles`, `Actualizado hace
+  X`, estado de `gh` y el atajo `g`. Capturas `/tmp/kanban-f3-panel.png` y
+  `/tmp/kanban-f3-float.png`.
+- **Drag & drop presente.** `ui.dragSource` (`lib/views/board.luau:69-71`,
+  `dragType = "card"`) y `ui.dropZone` (`lib/views/board.luau:201`); el select de
+  columna queda como respaldo de teclado.
+- **Los cinco dashboards renderizan y su pie se lee.** Overview (perfil,
+  métricas y heatmap), Notificaciones (segmented + marcado + pager), Actividad
+  (PRs/issues/runs con filtros), Feed (personas/repositorios) y Repositorios
+  (lista con "Elegir" por fila). Ninguno recorta salvo F7.
+- **El `view` por IPC cambia de tab.** `noctalia msg plugin b3l0w/kanban:start
+  all onIpc '{"action":"view","tab":"notifications"}'` → el service publica
+  `keys.screen` y el panel cambia de vista.
+- **El arnés sigue verde.** `bash tests/run.sh` → `TOTAL: 308 ok, 0 fallidos`,
+  exit 0 (11 specs). El rediseño no tocó los specs del service: siguen 176
+  checks con los mismos nombres.

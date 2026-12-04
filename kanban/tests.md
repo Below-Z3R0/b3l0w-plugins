@@ -24,29 +24,34 @@ spec entra por `onIpc`, el punto real de IPC, y no por una copia de la lógica.
 El reloj del spec de `state` se stubea con un `local os` que el módulo resuelve
 léxicamente (`os` es readonly en Luau); no se usa `os.time` real.
 
-## Matriz del front modular (fase 2)
+## Matriz de la fase 3 (UI)
 
-| Spec | Módulo / superficie | Checks | Qué cubre |
-|---|---|---:|---|
-| `tests/panel_size_spec.luau` | `lib/panel_size.luau` | 25 | ancho/alto por modo, `chromeH` por partes, `bodyHeight`, `innerWidth`, reparto y mínimo de columnas, viewport del tablero, `titleLines`, `cardHeight` con/sin labels y assignees, alto de columna vacía/con gap/`+N`, viewport de repos y `heatmapFit` |
+La fase 3 rediseñó el shell (alto fijo por entry, cromo nuevo, tablero con
+columnas paginadas, drag & drop) y los dashboards con listas paginadas al
+viewport. Los specs del front grewieron; los del service no cambiaron.
+
+| Spec | Módulo / superficie | Checks | Qué cubre en la fase 3 |
+|---|---:|---:|---|
+| `tests/screen_spec.luau` | `lib/screen.luau` + `lib/views/*` | 62 | raíz `column` sin `width`/`height`/`fill`; columnas a 426 (compacto) y 636 (flotante); `open(nil, nil)` conserva el modo; las 6 tabs renderizan; label que existe se conserva y el que desaparece vuelve a `all`; traza `\| notif=`; sin `render`/`onFrameTick` globales; watcher con panel cerrado no renderiza; **F1** (30 notificaciones se paginan, la columna corta por alto y avisa); **F5** (repos abre el picker, create abre el formulario y publica la acción, teclado Right/Left, las 5 globales de los wrappers y `onKey` al núcleo); paginación de columnas (3 de 5, pager visible, página 2, Prior); **F2** (`appearance_animations` manda, fallback a `animations`, `animations=false` no deja la fila translúcida); drag & drop (`dropZone` acepta `card`, la tarjeta arrastra, select de respaldo) |
+| `tests/panel_size_spec.luau` | `lib/panel_size.luau` | 28 | ancho/alto por modo, `chromeH` por partes, `bodyHeight`, `innerWidth`, reparto y mínimo de columnas, `columnsFit` (compacto y flotante), viewport del tablero, `titleLines`, `cardHeight` con/sin labels y assignees, alto de columna vacía/con gap/`+N`, viewport de repos y `heatmapFit` |
+| `tests/selectors_spec.luau` | `lib/selectors.luau` | 30 | los 18 checks del panel migrados: actividad por `scope` y `scopes` (B4, una fila sin duplicar), default de Ajustes, acciones, filtros de tarjeta (login sin mayúsculas, sin asignar, label, buscador, stale), labels, columnas y eventos; más 12 nuevos, entre ellos **F6** (`view_stats` empieza con `notif=` y cuenta `prs`/`issues`) |
 | `tests/format_spec.luau` | `lib/format.luau` | 12 | ISO con `Z`/offset/fracciones, ISO inválido, `days_since`, `display_time` relativo/local/iso y `ellipsis` |
-| `tests/selectors_spec.luau` | `lib/selectors.luau` | 30 | los 21 checks del panel migrados: actividad por `scope` y `scopes` (B4, una fila sin duplicar), default de Ajustes, acciones, filtros de tarjeta (login sin mayúsculas, sin asignar, label, buscador, stale), labels, columnas y eventos |
-| `tests/screen_spec.luau` | `lib/screen.luau` + `lib/views/*` | 27 | raíz `column` con `padding = 6`, `gap = 4` y sin `width`/`height`/`fill`; columnas a 426 (compacto) y 636 (flotante); `open(nil, nil)` conserva el modo; las 6 tabs renderizan textos representativos; label que existe se conserva y el que desaparece vuelve a `all`; traza `\| notif=`; sin `render`/`onFrameTick` globales; watcher con panel cerrado no renderiza |
 
-## Matriz del service (fase 1)
+Los specs del service quedaron igual que en la fase 1 y siguen siendo la
+cobertura del back:
 
-| Spec | Módulo / superficie | Checks | Qué cubre |
-|---|---|---:|---|
-| `tests/service_board_spec.luau` | `lib/service/board.luau` | 44 | `issues_board` (open/closed, labels, assignees, orden por `updatedAt`), `project_board` (columnas por Status, `No status`, options, campo custom `estado`, Status sin options, items vacío, labels no-tabla/assignees nil), `sort_cards`, `labelList`, `loginList`, y `move` (sin projectId/fieldId/opción, tarjeta inexistente, sin tablero, issue close/reopen) |
-| `tests/service_meta_spec.luau` | `lib/service/meta.luau` | 13 | `pick_default_repo` (más abiertas, habilitadas sin abiertas, sin issues, lista vacía) y `classify_issue_error` (disabled/invalid/error) |
-| `tests/service_feeds_spec.luau` | `lib/service/feeds.luau` | 26 | `merge_search` deduplica por kind+repo+número y acumula `scopes` (mismo PR en created+review = una fila con ambos scopes); dos `refreshAll` descartan la respuesta vieja en cualquier orden; notificaciones marca el intento al empezar, también al fallar; calendario sin `weeks` publica `weeks = {}` |
-| `tests/service_requests_spec.luau` | `state` + `actions` + `requests` | 20 | nonce repetido no re-despacha, `set_repo` publica tablero vacío y guarda `view.json`, `view` publica `screen`, acción desconocida avisa sin romper, `open_url` respeta `open_links` y el allowlist `http(s)`; `restore` sólo publica el cache que coincide con el view |
-| `tests/service_state_spec.luau` | `lib/service/state.luau` | 23 | `cfgInt` recorta mínimo/máximo y acepta string numérico, `cfgString`/`cfgBool` con tipos raros; `publishStatus`/`publishBoard` con `S.board = nil`; `finish` idempotente y con `now` negativo; `restore` (view guardado pisa setting, `project=0` no pisa, source/repo inválidos no pisan, descarta cache de otro source/proyecto); `feedT`/`metaT` crean tablas |
-| `tests/service_service_spec.luau` | `service.luau` + todos los módulos | 27 | entra por `onIpc`: `view` con tab y nonce, payload no-tabla, JSON roto, payload vacío, JSON string válido, watcher de `state.request`, nonce repetido; y las 11 acciones (refresh, discover, set_repo, set_source inválido→issues, set_source project, set_project fija source, move sin tarjeta, create sin/con título, open file://·javascript:·HTTP://·https, mark_read, mark_all_read) |
-| `tests/cli_spec.luau` | `lib/cli.luau` | 23 | `pump` descarta tras `MAX_ATTEMPTS` y llama al callback; cola llena avisa; `quote` con espacios y comillas simples; `jsonBin`/`textBin`/`json` con exit 0 y stdout vacío vs exit != 0 vs stdout no-JSON; el comando que llega al host cita cada argumento |
+| Spec | Checks | Sin cambios en la fase 3 |
+|---|---:|---|
+| `tests/service_board_spec.luau` | 44 | `issues_board`, `project_board` (campo status custom), `sort_cards`, `labelList`, `loginList`, `move` |
+| `tests/service_meta_spec.luau` | 13 | `pick_default_repo`, `classify_issue_error` |
+| `tests/service_feeds_spec.luau` | 26 | `merge_search` con `scopes`, secuencia `feedSeq`, marca de intento de notificaciones |
+| `tests/service_requests_spec.luau` | 20 | nonce, `set_repo`, `view`, acción desconocida, `open_url`, `restore` contra el cache |
+| `tests/service_state_spec.luau` | 23 | `cfg*`, `publish*`, `finish`, `restore` |
+| `tests/service_service_spec.luau` | 27 | las 11 acciones por `onIpc` |
+| `tests/cli_spec.luau` | 23 | cola de reintento, `quote`, `json`/`text` |
 
-**Total: 270 checks** (44 + 13 + 26 + 20 + 23 + 27 + 23 + 25 + 12 + 30 + 27).
-Estado real de la última corrida: `270 ok, 0 fallidos`, exit 0.
+**Total: 308 checks** (44 + 13 + 26 + 20 + 23 + 27 + 23 + 28 + 12 + 30 + 62).
+Estado real de la última corrida: `TOTAL: 308 ok, 0 fallidos`, exit 0.
 
 ## Host stub
 
@@ -56,6 +61,10 @@ Estado real de la última corrida: `270 ok, 0 fallidos`, exit 0.
 y `getConfig` sobre una tabla `CONFIG` que el spec puede editar. Los helpers
 `walk`, `find_key`, `find_text`, `collect_texts` y `fire` dejan aseverar props,
 textos y el camino de los watchers sin sesión gráfica.
+
+El stub no mide píxeles: el alto real de una fila y el recorte del host sólo se
+ven en la captura. Por eso la fase 3 se cerró con captura en Noctalia (sección
+siguiente) y no sólo con el arnés.
 
 ## Matriz de acciones IPC
 
@@ -73,6 +82,41 @@ textos y el camino de los watchers sin sesión gráfica.
 | `mark_all_read` | `service` (PUT `notifications`) |
 | `view` | `service` (tab + nonce; payload roto/no-tabla; watcher) |
 
+## Verificación visual (fase 3)
+
+La captura de cierre se hizo en una sesión aislada (`wayland-1`, compositor
+headless) con el plugin materialized desde el worktree:
+
+```bash
+H=~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/noctalia-test-session.sh
+$H start
+$H run noctalia msg plugins source add kanban-test path <worktree>
+$H run noctalia msg plugins enable b3l0w/kanban
+$H run noctalia msg panel-open b3l0w/kanban:panel
+WAYLAND_DISPLAY=wayland-1 $H run grim /tmp/kanban-f3-panel.png
+$H run noctalia msg panel-close b3l0w/kanban:panel
+$H run noctalia msg panel-open b3l0w/kanban:float
+WAYLAND_DISPLAY=wayland-1 $H run grim /tmp/kanban-f3-float.png
+```
+
+El output headless es 1280×720: el entry flotante (1300×860) no entra, así que
+se escaló el output (`wlr-randr --output HEADLESS-1 --scale 0.6666` → 1920
+lógico) para capturar el flotante completo. Para cambiar de tab sin tocar el
+host: `noctalia msg plugin b3l0w/kanban:start all onIpc
+'{"action":"view","tab":"notifications"}'`.
+
+Lo que la captura_verificó:
+
+- **Tablero (compacto y flotante).** Header, tab bar, toolbar con buscador y
+  filtros, columnas con su scroll propio, tarjeta con chip de estancamiento,
+  select de columna y botón de abrir, y pie con `N tarjetas · M visibles`,
+  `Actualizado hace X`, estado de `gh` y el atajo `g`. Nada recorta.
+- **Notificaciones.** 25 no leídas: el listado pagina al viewport, el pager
+  (`‹ 1-10 of 25 ›`) está visible y el pie se lee.
+- **Defecto encontrado (no arreglado).** En el flotante la última fila de
+  Notificaciones se superpone con el pie: ver `bugs.md`, sección "Fase 3 (UI)",
+  F7. El arnés no lo puede ver porque el stub no mide píxeles.
+
 ## Hallazgos del tester (B7)
 
 Ningún check falla. Estos dos bordes no rompen nada y se cubren afirmando el
@@ -88,5 +132,6 @@ comportamiento actual; quedan como limitación conocida, no como bug abierto.
 Los specs ejercitan funciones puras, el despacho de requests, el service completo
 por `onIpc` y el render del front con host stub. Fuera del alcance del runner: el
 ciclo de vida del host (`update`, `onEnable`, `onSuspend`, `onResume`), los
-comandos reales de `gh` y la captura visual, que se verifica en Noctalia en la
-fase 3.
+comandos reales de `gh` y la medición visual. La captura de la fase 3 cubrió el
+render en el host real; la fila por píxel (alto de fila, recorte del scroll) sigue
+sin cobertura automática y depende de una sesión gráfica.
