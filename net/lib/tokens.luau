@@ -12,20 +12,39 @@ M.icon = { xs = 12, sm = 14, md = 16, lg = 20, xl = 24 }
 M.row = { compact = 48, cozy = 56, comfortable = 64 }
 
 -- Geometría del panel: el padding de la raíz, el cromo y los cortes de alto.
+--
+-- Los altos del cromo son una RESERVA: si el header o los tabs reales miden
+-- menos, sobra aire abajo (fallo menor); si miden más, el pie se sale del
+-- panel (fallo grave). Por eso se calculan con margen.
 M.layout = {
 	panelPadding = 6,
 	gap = 4,
 	cardGap = 6,
 	cardPaddingH = 10,
 	cardPaddingV = 8,
-	headerH = 46,
-	tabsH = 34,
-	footerH = 34,
-	actionsH = 34,
+	headerH = 32,
+	tabsH = 30,
+	chipsH = 24,
+	footerH = 24,
 	peersHeadH = 26,
-	pagerH = 30,
+	-- La separación entre las dos columnas del flotante.
+	columnGap = 12,
+	-- El alto del título de cada columna del flotante.
+	columnHeadH = 22,
 	-- El host recorta 12 px del ancho pedido: es el margen real del contenido.
 	hostInset = 12,
+	-- El ancho de la etiqueta de una fila de preferencias: evita que el
+	-- control quede pegado al borde de una columna ancha.
+	prefsLabelW = 150,
+	-- El ancho de la columna del valor: los controles quedan alineados.
+	prefsValueW = 96,
+	-- Lo que ocupa el título y las acciones del header: el estado usa el
+	-- resto y nunca se recorta.
+	headerTitleW = 96,
+	headerActionsW = 132,
+	-- El esqueleto de carga: barras de placeholder.
+	skeletonTall = 62,
+	skeletonShort = 24,
 }
 
 -- Espacio por nombre con fallback a `md`: un token inexistente no rompe el árbol.
