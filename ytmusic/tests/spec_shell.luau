@@ -59,7 +59,7 @@ local function tiene_glyph(nodo, glyph)
 	if type(nodo) ~= "table" then
 		return false
 	end
-	if type(nodo.props) == "table" and nodo.props.glyph == glyph then
+	if type(nodo.props) == "table" and (nodo.props.glyph == glyph or nodo.props.name == glyph) then
 		return true
 	end
 	for _, hijo in ipairs(nodo.children or {}) do
@@ -142,6 +142,32 @@ local full = render("full")
 eq(find(full, "ytmusic-root").props.width, nil, "root full sin width")
 eq(find(full, "content-scroll").props.height, 896, "scroll full 896")
 eq(find(full, "content-scroll").props.width, 1688, "scroll full 1688")
+eq(find(full, "sidebar") ~= nil, true, "sidebar full")
+eq(contar_prefijo(full, "sb-"), 8, "ocho vistas en el sidebar")
+eq(find(full, "sb-charts") ~= nil, true, "charts en el sidebar")
+eq(find(full, "player-bar") ~= nil, true, "playerbar full")
+eq(find(full, "pb-play") ~= nil, true, "play en la playerbar")
+eq(find(full, "pb-volume"), nil, "playerbar sin volumen")
+eq(tiene_glyph(full, "heart"), false, "playerbar sin like")
+eq(tiene_glyph(full, "repeat"), false, "playerbar sin repeat")
+
+VALUES[keys.state.screen] = { screen = "queue" }
+local cola = render("compact")
+eq(contar_prefijo(cola, "queue-v"), 6, "cola página 1")
+engine.key("Next", true)
+eq(contar_prefijo(RENDERS.tree, "queue-v"), 2, "cola página 2 saltea las 6 primeras")
+engine.key("Home", true)
+
+VALUES[keys.state.screen] = { screen = "library" }
+local library = render("compact")
+eq(tiene_wrap(library), false, "library sin wrap")
+eq(tiene_glyph(library, "library"), true, "library con su glifo")
+
+VALUES[keys.state.screen] = { screen = "discover" }
+local discover = render("compact")
+eq(tiene_wrap(discover), false, "discover sin wrap")
+eq(find(discover, "discover-charts") ~= nil, true, "discover sólo con acciones reales")
+VALUES[keys.state.screen] = { screen = "home" }
 
 VALUES[keys.state.screen] = { screen = "search" }
 local search = render("compact")

@@ -1,71 +1,39 @@
 --!strict
--- Vista de biblioteca: playlists, canciones, álbumes, artistas, perfiles y
--- podcasts.
+-- Vista de biblioteca: estado vacío honesto.
 --
--- Es una vista pura: recibe el contexto `C` y devuelve el nodo.
+-- El backend todavía no expone playlists, canciones, álbumes ni artistas.
+-- No hay una clave de estado `library`: mostrar una lista vacía con controles
+-- inventados sería peor que decir que aún no está disponible.
 
 local M: any = {}
 
--- El estado vacío real: el backend todavía no expone estas vistas.
-local function emptyView(C: any, icon: string, title: string, hint: string): any
+function M.build(C: any, props: any): any
 	return ui.column({
 		gap = 10,
 		align = "center",
 		justify = "center",
 		padding = 28,
-		width = "fill",
+		height = C.listHeight(),
 	}, {
-		ui.glyph({ name = icon, size = 34, color = C.theme.dim() }),
-		ui.label({ text = C.layout.ellipsis(title, 40), fontSize = 15, fontWeight = "bold", color = C.theme.text() }),
+		ui.glyph({ name = "library", size = 34, color = C.theme.dim() }),
 		ui.label({
-			text = C.layout.ellipsis(hint, 50),
+			text = C.t("panel.library.title"),
+			fontSize = 15,
+			fontWeight = "bold",
+			color = C.theme.text(),
+			maxLines = 2,
+			maxWidth = 360,
+			textAlign = "center",
+		}),
+		ui.label({
+			text = C.t("panel.library.hint"),
 			fontSize = 12,
 			color = C.theme.muted(),
-			wrap = true,
+			maxLines = 3,
+			maxWidth = 360,
+			textAlign = "center",
 		}),
 	})
-end
-
-function M.build(C: any, props: any): any
-	-- Los tipos de biblioteca, como en el cliente real. Cada uno abre su
-	-- lista cuando el backend la sirva.
-	local children: { any } = {}
-	local data = C.feedTable("library")
-	local items = data.items or {}
-
-	if #items == 0 then
-		table.insert(children, emptyView(
-			C,
-			"library",
-			C.t("panel.library.title"),
-			C.t("panel.library.hint")
-		))
-		return ui.column({ gap = 6, align = "stretch" }, children)
-	end
-
-	for index, item in ipairs(items) do
-		table.insert(children, ui.row({
-			key = "lib-item-" .. tostring(index),
-			gap = 10,
-			align = "center",
-			padding = 8,
-			radius = 8,
-			width = "fill",
-			onClick = function()
-				C.send({ action = "play_item", item = item })
-			end,
-		}, {
-			ui.glyph({ name = "music", size = 18, color = C.theme.accent() }),
-			ui.label({
-				text = tostring(item.title or item.name or ""),
-				fontSize = 13,
-				color = C.theme.text(),
-				maxLines = 1,
-				flexGrow = 1,
-			}),
-		}))
-	end
-	return ui.column({ gap = 4, align = "stretch" }, children)
 end
 
 return M

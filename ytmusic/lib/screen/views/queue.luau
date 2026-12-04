@@ -16,55 +16,55 @@ function M.build(C: any, props: any): any
 		table.insert(children, props.emptyState(C, "home"))
 		return ui.column({ gap = 6, height = C.listHeight(), align = "stretch" }, children)
 	end
+	local perPage = C.pageSize()
+	local pages = math.max(1, math.ceil(#items / perPage))
+	local page = math.min(math.max(1, C.S.pages.queue or 1), pages)
+	C.S.pages.queue = page
+	local first = (page - 1) * perPage + 1
+	local last = math.min(#items, first + perPage - 1)
 	local rows: { any } = {}
-	for index, item in ipairs(items) do
-		if index <= C.pageSize() * math.max(1, C.S.pages.queue or 1) then
-			local current = index - 1 == cursor
-			local alpha = 1
-			if C.S.anim.t < 1 then
-				alpha = 0.85 + 0.15 * C.anims.stagger(index, C.anims.ease_out(C.S.anim.t), 0.03)
-			end
-			table.insert(rows, ui.row({
-				key = "queue-" .. tostring(item.videoId) .. "-" .. tostring(index),
-				width = C.rowW(),
-				height = C.rowHeight(),
-				gap = 10,
-				padding = 6,
-				align = "center",
-				fill = if current then C.theme.chip() else C.theme.surface(),
-				radius = 10,
-				opacity = alpha,
-				onClick = function()
-					C.send({ action = "play_item", item = item })
-				end,
-			}, {
-				C.celda(if current then "▶" else tostring(index), 26, { fontSize = 12,
-					color = if current then C.theme.info() else C.theme.dim(),
-					textAlign = "end" }),
-				C.thumbnail(item, C.thumbSize),
-				ui.column({ gap = 2, flexGrow = 1, minWidth = 0, align = "start" }, {
-					ui.label({
-						text = C.layout.ellipsis(item.title, 60),
-						fontSize = 14,
-						fontWeight = if current then "bold" else "semibold",
-						maxLines = 1,
-					}),
-					ui.label({ text = C.subtitleOf(item), fontSize = 12, color = C.theme.muted(), maxLines = 1 }),
-				}),
-			}))
+	for index = first, last do
+		local item = items[index]
+		local current = index - 1 == cursor
+		local alpha = 1
+		if C.S.anim.t < 1 then
+			alpha = 0.85 + 0.15 * C.anims.stagger(index, C.anims.ease_out(C.S.anim.t), 0.03)
 		end
+		table.insert(rows, ui.row({
+			key = "queue-" .. tostring(item.videoId) .. "-" .. tostring(index),
+			width = C.rowW(),
+			height = C.rowHeight(),
+			gap = 10,
+			padding = 6,
+			align = "center",
+			fill = if current then C.theme.chip() else C.theme.surface(),
+			radius = 10,
+			opacity = alpha,
+			onClick = function()
+				C.send({ action = "play_item", item = item })
+			end,
+		}, {
+			C.celda(if current then "▶" else tostring(index), 26, { fontSize = 12,
+				color = if current then C.theme.info() else C.theme.dim(),
+				textAlign = "end" }),
+			C.thumbnail(item, C.thumbSize),
+			ui.column({ gap = 2, flexGrow = 1, minWidth = 0, align = "start" }, {
+				ui.label({
+					text = C.layout.ellipsis(item.title, 60),
+					fontSize = 14,
+					fontWeight = if current then "bold" else "semibold",
+					maxLines = 1,
+				}),
+				ui.label({ text = C.subtitleOf(item), fontSize = 12, color = C.theme.muted(), maxLines = 1 }),
+			}),
+		}))
 	end
 	table.insert(children, ui.scroll(C.layout.merge({
 		width = C.layout.row(C.rowW()),
 		key = "queue-scroll",
 		gap = 6,
-		paddingH = 2,
-
 		align = "center",
 	}, C.layout.scrollExtra(C.exactListHeight())), rows))
-	local pages = math.max(1, math.ceil(#items / C.pageSize()))
-	local page = math.min(math.max(1, C.S.pages.queue or 1), pages)
-	C.S.pages.queue = page
 	table.insert(children, ui.row({ gap = 8, paddingH = 6, align = "center", justify = "center" }, {
 		ui.button({
 			glyph = "chevron-left",

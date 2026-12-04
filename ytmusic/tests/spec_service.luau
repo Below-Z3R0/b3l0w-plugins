@@ -175,6 +175,15 @@ eqLista(CLI.args(1), { "pause", "--json", "--data-dir", DATA_DIR }, "pause: argv
 eq(VALUES[keys.state.player].playing, true, "pause: player publicado")
 eq(VALUES[keys.state.player].pid, 42, "pause: pid en el estado")
 
+-- resume: con el player pausado, el mismo request elige `resume`.
+CLI.reset()
+state.S.player = { playing = false, paused = true }
+CLI.responses.resume = { playing = true, videoId = "v1", title = "Primera", pid = 43 }
+playback.togglePause()
+eqLista(CLI.args(1), { "resume", "--json", "--data-dir", DATA_DIR }, "resume: argv")
+eq(VALUES[keys.state.player].pid, 43, "resume: pid en el estado")
+state.S.player = { playing = false }
+
 -- screen: la pantalla se publica con el nonce del request.
 CLI.reset()
 actions.handle({ action = "screen", screen = "home", tab = "charts", nonce = "n1" })
