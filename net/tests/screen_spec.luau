@@ -1,6 +1,7 @@
 --!nocheck
--- Spec de la pantalla: compacta y flotante, dos pestañas, textos clave, raíz
--- con el ancho/alto del modo, compuerta de cierre, contexto de pestaña, teclas y wrappers.
+-- Spec de la pantalla: la raíz con el ancho/alto del modo, el cromo por modo
+-- (header, tabs o chips, footer), las dos columnas del flotante, el contexto
+-- de pestaña, las teclas y los wrappers.
 --
 -- El runner inlina el stub del host y los módulos (state, screen, vistas y los
 -- dos wrappers) antes de este archivo: `captured`, `renders` y `fire` son los
@@ -48,11 +49,56 @@ local function find(node, name)
 	return found
 end
 
+local function findAllButtons(node)
+	local out = {}
+	walk(node, function(child)
+		if child.__name == "button" then
+			table.insert(out, child)
+		end
+	end)
+	return out
+end
+
+local function findByKey(node, key)
+	local found = nil
+	walk(node, function(child)
+		if found == nil and type(child.props) == "table" and child.props.key == key then
+			found = child
+		end
+	end)
+	return found
+end
+
+-- Un botón con un glifo: las acciones de la pantalla son sólo íconos.
+local function buttonWithGlyph(node, glyph)
+	local found = nil
+	walk(node, function(child)
+		if found == nil and child.__name == "button" and type(child.props) == "table" and child.props.glyph == glyph then
+			found = child
+		end
+	end)
+	return found
+end
+
 local function hasText(node, needle)
 	local found = false
 	walk(node, function(child)
 		if type(child.props) == "table" and child.props.text == needle then
 			found = true
+		end
+	end)
+	return found
+end
+
+-- Un texto que CONTIENE la aguja: los chips y las líneas compuestas
+-- concatenan la clave con su valor.
+local function hasTextPart(node, needle)
+	local found = false
+	walk(node, function(child)
+		if type(child.props) == "table" and type(child.props.text) == "string" then
+			if string.find(child.props.text, needle, 1, true) ~= nil then
+				found = true
+			end
 		end
 	end)
 	return found
@@ -131,7 +177,7 @@ local function mount(mode, context)
 	fire(keys.netcheck, NETCHECK)
 end
 
--- ── compacto: raíz, textos y scroll de pares ─────────────────────────────
+-- ── compacto: raíz y cromo ──────────────────────────────────────────────
 
 mount("compact", nil)
 ok(captured.tree ~= nil, "compacto: renderizó")
@@ -143,37 +189,72 @@ eq(captured.tree.props.fill, nil, "compacto: la raíz no lleva fill")
 ok(not labelWithWidth(captured.tree), "compacto: ningún label lleva width")
 eq(#captured.tree.children, 4, "compacto: header, tabs, cuerpo y footer")
 
-eq(find(captured.tree, "scroll").props.key, "peers-scroll", "compacto: los pares van en un scroll")
-ok(type(find(captured.tree, "scroll").props.height) == "number", "compacto: el scroll lleva viewport numérico")
-eq(find(captured.tree, "scroll").props.revealKey, nil, "compacto: sin fila revelada al abrir")
-ok(not hasText(captured.tree, "panel.ts.page_of"), "compacto: sin paginador")
+-- El header: una línea con título y estado, sin elipsis de 48 caracteres.
+local header = captured.tree.children[1]
+eq(header.__name, "row", "compacto: el header es una row")
+eq(header.props.height, size.HEADER_H, "compacto: el header lleva su alto presupuestado")
+local status = header.children[1].children[2]
+eq(status.props.maxWidth, size.headerStatusWidth("compact"), "compacto: el estado se acota con el ancho real")
+ok((status.props.maxWidth or 0) > 48 * 5, "compacto: el estado no se recorta a 48 caracteres")
 
-ok(hasText(captured.tree, "panel.title"), "compacto: título")
-ok(hasText(captured.tree, "panel.tab.tailscale"), "compacto: pestaña Tailscale")
-ok(hasText(captured.tree, "panel.tab.sunshine"), "compacto: pestaña Sunshine")
-ok(hasText(captured.tree, "panel.ts.netcheck"), "compacto: acción de netcheck")
-ok(hasText(captured.tree, "panel.ts.peers"), "compacto: cabecera de pares")
-ok(hasText(captured.tree, "panel.ts.conn_relay"), "compacto: camino del nodo local")
-ok(hasText(captured.tree, "panel.readonly"), "compacto: nota de sólo lectura")
+-- La fila de tabs: dos pestañas y el chip del módulo que NO se ve.
+local tabsRow = captured.tree.children[2]
+eq(tabsRow.props.height, size.TABS_H, "compacto: la fila de tabs lleva su alto")
+eq(#findAllButtons(tabsRow), 2, "compacto: la fila de tabs tiene las dos pestañas")
+local tabButtons = findAllButtons(tabsRow)
+eq(tabButtons[1].props.selected, true, "compacto: la pestaña activa va marcada")
+eq(tabButtons[2].props.selected, false, "compacto: la pestaña inactiva no")
+ok(hasTextPart(tabsRow, "panel.tab.sunshine"), "compacto: el chip muestra el módulo que no se ve")
 
--- Prior/Next mueven la fila enfocada; el scroll la revela.
-screen.key("Next", true)
-eq(screen.geometry().focus, 1, "teclas: Next enfoca el primer par")
-eq(find(captured.tree, "scroll").props.revealKey, "peer-p1", "teclas: Next revela el par")
-screen.key("Prior", true)
-eq(screen.geometry().focus, 1, "teclas: Prior no baja de la primera fila")
+-- El footer es una línea y NO tiene la nota de sólo lectura (segunda prioridad).
+local footer = captured.tree.children[4]
+eq(footer.props.height, size.FOOTER_H, "compacto: el footer lleva su alto")
+ok(not hasText(footer, "panel.readonly"), "compacto: el footer no gasta una línea en la nota de sólo lectura")
+ok(hasText(footer, "panel.updated"), "compacto: el footer dice cuándo se leyó")
+
+-- ── flotante: dos columnas, sin tabs ─────────────────────────────────────
+
+mount("float", nil)
+eq(screen.geometry().mode, "float", "flotante: el modo es float")
+eq(captured.tree.props.width, 1156, "flotante: la raíz pide el ancho útil (1156)")
+eq(captured.tree.props.height, 880, "flotante: la raíz pide el alto del modo (880)")
+eq(#captured.tree.children, 4, "flotante: header, chips, cuerpo y footer")
+
+-- La segunda fila es el strip de chips: NO hay tabs en el flotante.
+local chrome = captured.tree.children[2]
+eq(chrome.props.height, size.CHIPS_H, "flotante: el strip de chips lleva su alto")
+eq(#findAllButtons(chrome), 0, "flotante: el flotante no tiene fila de tabs")
+ok(hasTextPart(chrome, "panel.ts.self_title"), "flotante: chip del backend")
+ok(hasTextPart(chrome, "panel.tab.sunshine"), "flotante: chip de Sunshine")
+
+-- Las dos columnas: cada una con su título de sección.
+ok(hasText(captured.tree, "panel.tab.tailscale"), "flotante: título de la columna Tailscale")
+ok(hasText(captured.tree, "panel.tab.sunshine"), "flotante: título de la columna Sunshine")
+local body = captured.tree.children[3]
+eq(body.__name, "row", "flotante: el cuerpo es una fila de columnas")
+eq(#body.children, 2, "flotante: el cuerpo tiene dos columnas")
+for _, column in ipairs(body.children) do
+	eq(column.__name, "column", "flotante: cada columna es una column")
+	eq(column.props.width, size.columnWidth("float"), "flotante: cada columna mide el ancho de columna")
+	eq(column.props.height, size.bodyHeight("float"), "flotante: cada columna llena el cuerpo")
+end
+eq(body.props.gap, size.COLUMN_GAP, "flotante: el gap entre columnas")
+
+-- El footer del flotante sí tiene lugar para la nota de sólo lectura.
+ok(hasText(captured.tree.children[4], "panel.readonly"), "flotante: el footer conserva la nota de sólo lectura")
+
+-- ── el modo float ignora las teclas de pestaña ───────────────────────────
+
+local floatFocus = screen.geometry().focus
+screen.key("Right", true)
+eq(screen.geometry().tab, "tailscale", "flotante: Left/Right no cambian de pestaña")
+eq(screen.geometry().focus, floatFocus, "flotante: Left/Right no mueven el foco")
 
 -- ── pestañas ─────────────────────────────────────────────────────────────
 
+mount("compact", nil)
 screen.key("Right", true)
 eq(screen.geometry().tab, "sunshine", "teclas: Right cambia a Sunshine")
-ok(hasText(captured.tree, "panel.sun.unit_title"), "sunshine: unit")
-ok(hasText(captured.tree, "panel.sun.encoder_title"), "sunshine: encoder")
-ok(hasText(captured.tree, "panel.sun.session_title"), "sunshine: sesión")
-ok(hasText(captured.tree, "panel.sun.config_title"), "sunshine: config")
-ok(hasText(captured.tree, "panel.sun.no_touch"), "sunshine: nota de no-touch")
-eq(find(captured.tree, "scroll"), nil, "sunshine: sin scroll de pares")
-
 screen.key("Left", true)
 eq(screen.geometry().tab, "tailscale", "teclas: Left vuelve a Tailscale")
 
@@ -191,7 +272,7 @@ local before = renders.n
 fire(keys.state, DATA)
 eq(renders.n, before, "close: un fire posterior no renderiza")
 
--- ── flotante y wrappers ──────────────────────────────────────────────────
+-- ── wrappers ─────────────────────────────────────────────────────────────
 
 local float_entry = net_float()
 local panel_entry = net_panel()
@@ -201,8 +282,6 @@ eq(screen.geometry().mode, "float", "wrapper float: modo flotante")
 eq(screen.geometry().width, 1180, "wrapper float: ancho 1180")
 eq(screen.geometry().entry, "b3l0w/net:float", "wrapper float: entry de float")
 ok(captured.tree ~= nil, "wrapper float: renderizó")
-eq(captured.tree.props.width, 1156, "flotante: la raíz pide el ancho útil (1156)")
-eq(captured.tree.props.height, 880, "flotante: la raíz pide el alto del modo (880)")
 
 panel_entry.onOpen(nil)
 eq(screen.geometry().mode, "compact", "wrapper panel: modo compacto")

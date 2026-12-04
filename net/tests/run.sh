@@ -34,7 +34,7 @@ service)
 	con_ajustes=0
 	;;
 screen)
-	specs="screen_spec"
+	specs="screen_spec views_spec"
 	con_ajustes=1
 	;;
 *)
@@ -83,7 +83,7 @@ MODULES = [
 
 # El bundle de la pantalla suma lo que el resto de los specs no toca: state,
 # screen, las dos vistas y los wrappers de entry.
-if spec == "screen_spec":
+if spec in ("screen_spec", "views_spec"):
     MODULES = MODULES + [
         "lib/state.luau",
         "lib/screen.luau",
