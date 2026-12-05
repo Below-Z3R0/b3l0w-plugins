@@ -72,18 +72,20 @@ panel; el padre terminó el arnés. Runners al cierre: panel **88/0**, domain **
 | F3-01 | ALTO | El slider de canal usaba el porcentaje crudo (0..150) contra un slider 0..1.5 y mandaba el payload sin escalar: el control quedaba saturado y el service recibía un valor fuera de rango | `lib/views/device.luau` `channelRow`; el spec prueba `set_channel_volume` con 50 | CERRADO: valor `/100`, formato `*100`, payload en porcentaje |
 | F3-02 | ALTO | `device.profileBar` existía pero ninguna vista lo insertaba: los tres perfiles (música/telefonía/Hi-Res) no se veían | `lib/views/outputs.luau`; el spec busca `profile-hires` | CERRADO: la barra vive en Salidas, donde están los sinks |
 | F3-03 | MEDIO | El runner nuevo transformaba `panel.` también dentro de las claves de traducción (`"panel.filters"` → `"STUB.panel.filters"`) y el spec interpolaba `80%` como patrón de `gsub` | `tests/run.sh` transform; `tests/panel_spec.luau` | CERRADO: sólo se reescriben las llamadas `panel.render/close/setNeedsFrameTick`; el reemplazo del spec va por función |
-| F3-04 | BAJO | `lib/screen.luau` 421 líneas y `lib/views/device.luau` 520, sobre los topes blandos 350/250 | `wc -l` | ACEPTADO: la pantalla es cohesiva y la card comparte controles; revisar en F4 |
+| F3-04 | BAJO | `lib/screen.luau` 424 líneas y `lib/views/device.luau` 523, sobre los topes blandos 350/250 | `wc -l` | ACEPTADO: F4 no agrandó el alcance; el split de `device` queda como deuda menor |
 | F3-05 | ALTO | El panel nuevo todavía no se probó en el host: el CLI no reproduce `require` con `.luau` ni la API 56 | materializado `ca05f8a`; `b3l0w/audio [b3l0w] 2.0.0 enabled`, 4 entries; 0 `require path`, 0 `CPU budget`, 0 `ui tree`; compacto y flotante abren en `wayland-0` | CERRADO: el host carga el front modular; la UI se ajusta en F4 |
 
 ## F4 — Rework visual del panel (2026-12-02)
 
-Capturas del compacto (640) y del flotante (1120) en `wayland-0`, revisadas contra el estado real
-(3 salidas, 1 entrada, 1 stream, 27 módulos de filtro, 3 equipos bluetooth).
+Capturas del compacto (640×720) y del flotante (1120×820) en `wayland-0`, revisadas contra el estado
+real que muestran los tabs: 1 salida, 1 entrada, 0 streams, 27 módulos de filtro y 3 equipos bluetooth.
 
 | ID | Sev | Hallazgo | Evidencia | Estado |
 |---|---|---|---|---|
 | F4-01 | ALTO | Las acciones globales (`Mute all`, `Next`) salían dos veces en el flotante: en la sidebar y en la fila de tabs | captura `f3-float.png`; `lib/screen.luau` `tabsRow` | CERRADO: en flotante viven sólo en la sidebar; en compacto quedan como iconos al lado de los tabs |
 | F4-02 | MEDIO | El subtítulo del header usaba los nombres crudos de PipeWire (`alsa_output.pci-...`) y ocupaba una línea entera | capturas compacto/flotante; `lib/screen.luau` `header` | CERRADO: `defaultLabel` usa la descripción de la fila activa (Built-in Audio…) |
 | F4-03 | MEDIO | Las master cards de la sidebar (190 px) truncaban la descripción a `Built-in Audio Anal…` | captura `f3-float.png`; `lib/views/device.luau` `masterCard` | CERRADO: la descripción admite 2 líneas |
-| F4-04 | ALTO | El flotante medía ~314 px pese a `max_height=820`: `height="content"` medía el primer hijo del scroll y no la lista | captura `f3-float.png` (panel corto, sólo la primera card) | CERRADO: paneles con alto fijo 720/820; el scroll conserva su viewport |
-| F4-05 | MEDIO | Falta el re-test visual del compacto/flotante con los ajustes F4 y la revisión de las vistas Entradas/Streams/Filtros/Bluetooth en el host | — | PENDIENTE (capturas F4) |
+| F4-04 | ALTO | El flotante medía ~314 px pese a `max_height=820`: `height="content"` medía el primer hijo del scroll y no la lista | captura `f3-float.png` (panel corto, sólo la primera card) | CERRADO: alto fijo 720/820, sin `max_height`; ver F4-06 |
+| F4-05 | MEDIO | Falta el re-test visual del compacto/flotante con los ajustes F4 y la revisión de las vistas Entradas/Streams/Filtros/Bluetooth en el host | — | CERRADO: capturas `docs/plans/captures/f4-compact-final.png` y `f4-float-final.png` (640×720 y 1120×820, footer al pie, sin clipping); las 5 vistas se verifican en `panel_spec` (88 checks) porque Umbriel no expone click sintético |
+| F4-06 | ALTO | El host no habilitaba el plugin: `panel entry 'panel': max_height requires height = "content"`. El F4 había dejado `height=720/820` **con** `max_height`; Noctalia lo rechaza y el plugin queda disabled (el list seguía mostrando 1.0.0) | `~/.cache/noctalia/noctalia.log` `cannot enable 'b3l0w/audio'`; `audio/plugin.toml` paneles | CERRADO: `max_height` fuera; `height` numérico 720/820 |
+| F4-07 | MEDIO | Aun con el panel de 720, el cuerpo no llenaba: el footer quedaba a media altura y sobraba un vacío de ~230 px. El alto numérico del scroll no lo estiraba y el spacer no tenía contra qué crecer (la columna raíz no llenaba la superficie) | capturas `f4-real-1/2/3.png`; comparación con `official/example/panel.luau` | CERRADO: columna raíz y scroll con `flexGrow = 1` (patrón del panel de ejemplo), sin spacer; el cuerpo se lleva el alto restante y el footer queda al pie |
