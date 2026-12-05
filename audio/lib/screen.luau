@@ -74,19 +74,6 @@ local function rootWidth(mode: string): number
 	return size.width(mode) - 2 * size.PAD_H
 end
 
--- El alto del cromo de la pantalla: el del panel_size más la fila maestra
--- (en el compacto, donde va arriba de las pestañas).
-local function chromeHeight(ctx: any): number
-	-- Todo lo que no es el cuerpo: cromo, fila maestra (compacto) y los gaps
-	-- de la columna raíz. Sin esto el viewport se pasaba del alto del panel y
-	-- el footer quedaba fuera en las listas largas.
-	local chrome = size.chrome(S.mode) + 3 * tokens.space.md
-	if S.mode == "compact" then
-		chrome = chrome + tokens.densityFor(ctx.density).row + 24 + 2 * tokens.space.md
-	end
-	return chrome
-end
-
 -- La fila por defecto de salida o de entrada: la activa, o la que el service
 -- nombró como default.
 local function defaultRow(data: any, kind: string): any
@@ -311,15 +298,13 @@ end
 
 -- ── cuerpo ───────────────────────────────────────────────────────────
 
--- El cuerpo: un solo scroll que llena el alto restante del panel. El alto se
--- calcula con el cromo real (sin depender del contenido) para que la lista
--- scrollee dentro del panel y el footer quede siempre a la vista.
+-- El cuerpo: un scroll que se lleva el alto restante (patrón del panel de
+-- ejemplo del host: columna raíz con flexGrow y scroll con flexGrow).
 local function body(ctx: any): any
 	local built = VIEWS[S.tab].build(ctx)
-	local height = size.viewport(S.mode, chromeHeight(ctx), size.maxHeight(S.mode))
 	return ui.scroll({
 		key = "body-" .. S.tab,
-		height = height,
+		flexGrow = 1,
 		gap = ctx.gap,
 		align = "stretch",
 	}, built.nodes)
@@ -369,23 +354,20 @@ render = function(): ()
 			device.masterCard(ctx, "source", defaultRow(ctx.data, "source"), nil),
 			ui.row({ gap = tokens.space.xs, align = "center" }, globalActions(ctx, true)),
 		})
-		local content = ui.column({ width = ctx.width, gap = ctx.gap, align = "stretch" }, {
+		local content = ui.column({ width = ctx.width, flexGrow = 1, gap = ctx.gap, align = "stretch" }, {
 			tabsRow(ctx),
 			body(ctx),
 		})
-		table.insert(root, ui.row({ gap = ctx.gap, align = "stretch" }, { sidebar, content }))
+		table.insert(root, ui.row({ flexGrow = 1, gap = ctx.gap, align = "stretch" }, { sidebar, content }))
 	else
 		-- El compacto: la fila maestra arriba, las pestañas y la lista.
 		table.insert(root, masterRow(ctx))
 		table.insert(root, tabsRow(ctx))
 		table.insert(root, body(ctx))
 	end
-	-- El spacer empuja el footer al borde inferior cuando el cuerpo no llega
-	-- a llenar el panel; con listas largas colapsa a cero.
-	table.insert(root, ui.spacer({ flexGrow = 1 }))
 	table.insert(root, footer(ctx))
 
-	panel.render(ui.column({ gap = tokens.space.md, align = "stretch" }, root))
+	panel.render(ui.column({ flexGrow = 1, gap = tokens.space.md, align = "stretch" }, root))
 end
 
 -- ── ciclo de vida ────────────────────────────────────────────────────

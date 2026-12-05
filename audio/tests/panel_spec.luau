@@ -385,9 +385,8 @@ check(#glifosInvalidos == 0, "todos los glifos existen en Tabler",
 local scroll = find("body-outputs") or find("body-outputs")
 check(scroll ~= nil, "el cuerpo tiene scroll")
 if scroll ~= nil then
-	check(type(scroll.props.height) == "number" and scroll.props.height > 100,
-		"el scroll tiene alto numérico", tostring(scroll.props.height))
-	check(scroll.props.flexGrow == nil, "el scroll no lleva flexGrow")
+	check(scroll.props.flexGrow == 1, "el scroll se lleva el alto restante (flexGrow)")
+	check(scroll.props.height == nil, "el scroll no fija alto numérico")
 end
 
 -- ── 10. Cerrar, error y vacío ────────────────────────────────────────
