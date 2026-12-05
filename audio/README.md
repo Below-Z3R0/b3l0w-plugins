@@ -105,7 +105,7 @@ contrato. No hace falta importar nada del plugin: las claves son estables.
 | `tests/design_spec.luau` | 229 | Spec de diseño: tokens, paleta y glifos |
 | `translations/es.json` | 174 | Textos en español |
 | `translations/en.json` | 174 | Textos en inglés |
-| `bugs.md` | 93 | Historial de bugs por fase (F1–F4) |
+| `bugs.md` | 91 | Historial de bugs por fase (F1–F4) |
 | `LICENSE` | 21 | MIT |
 
 ## Decisiones
