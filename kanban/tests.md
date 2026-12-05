@@ -7,8 +7,9 @@ cd kanban && bash tests/run.sh
 ```
 
 El runner compila todos los `.luau` (sin `tests/`), inlinea los módulos y corre
-los 11 specs. Imprime el detalle de cada check y una línea final
-`TOTAL: <ok> ok, <fallidos> fallidos`; sale con 1 si alguno falla.
+los 10 specs de Luau más el check de ajustes muertos (shell). Imprime el detalle
+de cada check y una línea final `TOTAL: <ok> ok, <fallidos> fallidos`; sale con
+1 si alguno falla.
 
 El `luau` de esta máquina no resuelve `require`: el runner arma un bundle por
 spec. Los módulos del front entran como `local mod_<nombre> = (function() ...
@@ -24,6 +25,22 @@ spec entra por `onIpc`, el punto real de IPC, y no por una copia de la lógica.
 El reloj del spec de `state` se stubea con un `local os` que el módulo resuelve
 léxicamente (`os` es readonly en Luau); no se usa `os.time` real.
 
+## Matriz de la fase 4 (settings de datos)
+
+La fase 4 conectó los ajustes que estaban muertos y borró los duplicados. Los
+specs del service grewieron (historial, acción nueva, `mark_read`); los del front
+sumaron los checks de los chips de repos y del refresh al abrir. Se suma un
+check nuevo de ajustes muertos (shell).
+
+| Spec | Módulo / superficie | Checks | Qué cubre en la fase 4 |
+|---|---:|---:|---|
+| `tests/settings_check.sh` | `plugin.toml` vs `kanban/**.luau` | 84 | un check por ajuste: tiene lector literal, o lector por concatenación (clave dinámica), o queda como `PENDIENTE` (knob de diseño). Falla si aparece un ajuste muerto nuevo |
+| `tests/service_feeds_spec.luau` | `lib/service/feeds.luau` | 43 | cutoff ISO UTC (`os.date` con `!`), `is_recent` (fila sin fecha no se descarta, offset no comparable), `filter_recent`, y el filtrado real de notificaciones, actividad, eventos y releases por días |
+| `tests/service_requests_spec.luau` | `lib/service/requests.luau` | 25 | `refresh_notifications` despacha; `open` con `mark_read` marca leída **antes** de abrir; sin la marca sólo abre; `mark_read` sin id no marca nada |
+| `tests/service_service_spec.luau` | `service.luau` por `onIpc` | 32 | la acción nueva encola la lectura de notificaciones; `open` con `mark_read` emite el PATCH del hilo y después el `xdg-open` |
+| `tests/service_meta_spec.luau` | `lib/service/meta.luau` + `lib/github.luau` | 20 | `G.repos` pide `primaryLanguage`/`stargazerCount`/`forkCount` y sigue pidiendo los viejos; el mapper conserva los tres campos |
+| `tests/screen_spec.luau` | `lib/screen.luau` + `lib/views/*` | 77 | `animations` (canónico) manda sobre la clave vieja; al abrir se pide `refresh_notifications` (y con el ajuste apagado no); los chips de lenguaje/stars/forks se dibujan sólo si el ajuste y el dato están |
+
 ## Matriz de la fase 3 (UI)
 
 La fase 3 rediseñó el shell (alto fijo por entry, cromo nuevo, tablero con
@@ -32,7 +49,7 @@ viewport. Los specs del front grewieron; los del service no cambiaron.
 
 | Spec | Módulo / superficie | Checks | Qué cubre en la fase 3 |
 |---|---:|---:|---|
-| `tests/screen_spec.luau` | `lib/screen.luau` + `lib/views/*` | 69 | raíz `column` sin `width`/`height`/`fill`; columnas a 426 (compacto) y 636 (flotante); `open(nil, nil)` conserva el modo; las 6 tabs renderizan; label que existe se conserva y el que desaparece vuelve a `all`; traza `\| notif=`; sin `render`/`onFrameTick` globales; watcher con panel cerrado no renderiza; **F1** (30 notificaciones se paginan, la columna corta por alto y avisa); **F5** (repos abre el picker, create abre el formulario y publica la acción, teclado Right/Left, las 5 globales de los wrappers y `onKey` al núcleo); paginación de columnas (3 de 5, pager visible, página 2, Prior); **F2** (`appearance_animations` manda, fallback a `animations`, `animations=false` no deja la fila translúcida); drag & drop (`dropZone` acepta `card`, la tarjeta arrastra, select de respaldo); **F7** (el pitch medido son 66 px, el flotante renderiza 9 de 10 filas, la fila 10 no está en la página 1, el pager ofrece la página 2, la página 2 trae la fila 10, el compacto sigue con 6 filas y también pagina) |
+| `tests/screen_spec.luau` | `lib/screen.luau` + `lib/views/*` | 77 | raíz `column` sin `width`/`height`/`fill`; columnas a 426 (compacto) y 636 (flotante); `open(nil, nil)` conserva el modo; las 6 tabs renderizan; label que existe se conserva y el que desaparece vuelve a `all`; traza `\| notif=`; sin `render`/`onFrameTick` globales; watcher con panel cerrado no renderiza; **F1** (30 notificaciones se paginan, la columna corta por alto y avisa); **F5** (repos abre el picker, create abre el formulario y publica la acción, teclado Right/Left, las 5 globales de los wrappers y `onKey` al núcleo); paginación de columnas (3 de 5, pager visible, página 2, Prior); **F2** (`appearance_animations` manda, fallback a `animations`, `animations=false` no deja la fila translúcida); drag & drop (`dropZone` acepta `card`, la tarjeta arrastra, select de respaldo); **F7** (el pitch medido son 66 px, el flotante renderiza 9 de 10 filas, la fila 10 no está en la página 1, el pager ofrece la página 2, la página 2 trae la fila 10, el compacto sigue con 6 filas y también pagina) |
 | `tests/panel_size_spec.luau` | `lib/panel_size.luau` | 28 | ancho/alto por modo, `chromeH` por partes, `bodyHeight`, `innerWidth`, reparto y mínimo de columnas, `columnsFit` (compacto y flotante), viewport del tablero, `titleLines`, `cardHeight` con/sin labels y assignees, alto de columna vacía/con gap/`+N`, viewport de repos y `heatmapFit` |
 | `tests/selectors_spec.luau` | `lib/selectors.luau` | 30 | los 18 checks del panel migrados: actividad por `scope` y `scopes` (B4, una fila sin duplicar), default de Ajustes, acciones, filtros de tarjeta (login sin mayúsculas, sin asignar, label, buscador, stale), labels, columnas y eventos; más 12 nuevos, entre ellos **F6** (`view_stats` empieza con `notif=` y cuenta `prs`/`issues`) |
 | `tests/format_spec.luau` | `lib/format.luau` | 12 | ISO con `Z`/offset/fracciones, ISO inválido, `days_since`, `display_time` relativo/local/iso y `ellipsis` |
@@ -43,15 +60,21 @@ cobertura del back:
 | Spec | Checks | Sin cambios en la fase 3 |
 |---|---:|---|
 | `tests/service_board_spec.luau` | 44 | `issues_board`, `project_board` (campo status custom), `sort_cards`, `labelList`, `loginList`, `move` |
-| `tests/service_meta_spec.luau` | 13 | `pick_default_repo`, `classify_issue_error` |
-| `tests/service_feeds_spec.luau` | 26 | `merge_search` con `scopes`, secuencia `feedSeq`, marca de intento de notificaciones |
-| `tests/service_requests_spec.luau` | 20 | nonce, `set_repo`, `view`, acción desconocida, `open_url`, `restore` contra el cache |
+| `tests/service_meta_spec.luau` | 20 | `pick_default_repo`, `classify_issue_error` |
+| `tests/service_feeds_spec.luau` | 43 | `merge_search` con `scopes`, secuencia `feedSeq`, marca de intento de notificaciones |
+| `tests/service_requests_spec.luau` | 25 | nonce, `set_repo`, `view`, acción desconocida, `open_url`, `restore` contra el cache |
 | `tests/service_state_spec.luau` | 23 | `cfg*`, `publish*`, `finish`, `restore` |
-| `tests/service_service_spec.luau` | 27 | las 11 acciones por `onIpc` |
+| `tests/service_service_spec.luau` | 32 | las 11 acciones por `onIpc` |
 | `tests/cli_spec.luau` | 23 | cola de reintento, `quote`, `json`/`text` |
 
-**Total: 315 checks** (44 + 13 + 26 + 20 + 23 + 27 + 23 + 28 + 12 + 30 + 69).
-Estado real de la última corrida: `TOTAL: 315 ok, 0 fallidos`, exit 0.
+**Total: 441 checks** (44 + 20 + 43 + 25 + 23 + 32 + 23 + 28 + 12 + 30 + 77 + 84).
+Estado real de la última corrida: `TOTAL: 441 ok, 0 fallidos`, exit 0.
+
+Los 12 runners son: 10 specs de Luau + el check de ajustes muertos
+(`tests/settings_check.sh`, shell). Los 126 checks de la fase 4 son: 17 de
+historial en el service, 5 de la acción nueva y el `mark_read`, 7 del mapper
+de repos, 8 de los chips y del refresh en el front, y 84 del check de ajustes
+muertos.
 
 ## Host stub
 
@@ -81,6 +104,8 @@ siguiente) y no sólo con el arnés.
 | `mark_read` | `service` (PATCH `notifications/threads/<id>`) |
 | `mark_all_read` | `service` (PUT `notifications`) |
 | `view` | `service` (tab + nonce; payload roto/no-tabla; watcher) |
+| `refresh_notifications` | `requests` (despacha el refresco) + `service` (encola la lectura de notificaciones) |
+| `open` con `mark_read` | `requests` (marca antes de abrir) + `service` (PATCH del hilo y después el `xdg-open`) |
 
 ## Verificación visual (fase 3)
 

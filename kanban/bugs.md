@@ -123,6 +123,54 @@ Lo que queda: el pitch está medido a **densidad cozy** (padding 10) con
 `tokens.spacing()`, así que sigue si el usuario cambia la densidad o el
 espaciado; si el host cambia la métrica de la fuente, hay que volver a medirlo.
 
+## Fase 4 (settings de datos y limpieza)
+
+Fecha: 2026-12-05 · Rama: `rework/kanban` · HEAD `3d1b920`.
+Alcance: settings de datos (historial, refresh/marcar al abrir, lenguaje y
+stats de repos) + limpieza de los ajustes sin efecto. Sin cambios de diseño.
+
+### Ajustes cerrados (los 9 de `paridad.md` + los 5 duplicados)
+
+| ID | Ajuste | Qué pasaba | Cómo se cerró |
+|---|---|---|---|
+| D1 | `notification_history_days` | declarado, sin lector: las notificaciones viejas nunca se iban | `lib/service/feeds.luau` corta el dataset por fecha (cutoff ISO UTC) |
+| D2 | `activity_history_days` | declarado, sin lector: PRs/issues de cualquier fecha | idem, sobre las cuatro búsquedas de actividad |
+| D3 | `following_history_days` | declarado, sin lector: el feed traía eventos de cualquier fecha | idem, sobre eventos (`created_at`) y releases (`publishedAt`) |
+| D4 | `notification_refresh_on_open` | declarado, sin lector: abrir el panel no releía las notificaciones | acción nueva `refresh_notifications`; `lib/screen.luau` la pide al abrir |
+| D5 | `notification_mark_read_on_open` | declarado, sin lector: abrir una notificación no la marcaba leída | la vista manda `mark_read` + `id`; `requests.luau` marca antes de abrir |
+| D6 | `repositories_show_language` | declarado, sin lector: el chip de lenguaje se dibujaba siempre (y sin dato) | la vista gatea el chip por el ajuste y por la presencia del dato |
+| D7 | `repositories_show_stats` | ídem para stars/forks | ídem |
+| D8 | `notification_sync_mode` | selector sin efecto: el code siempre refrescaba aparte | borrado del manifiesto y de la i18n; sus dependientes quedan visibles con `show_notifications` |
+| D9 | `layout_mode` | knob confuso: sólo alteraba `layout.row` y la raíz ya no lo usaba | borrado; `lib/layout.luau` pierde `mode`/`is_auto`/`row` y el scroll toma su ancho directo |
+| D10 | `following_user_limit` | declarado, sin lector: el feed es del viewer, no de los seguidos | borrado; queda `following_events_per_user` |
+| D11 | `appearance_density` | duplicado de `density` (y `standard` ≠ `cozy`) | borrado; `density` manda y la clave vieja queda como fallback |
+| D12 | `appearance_animations` | duplicado de `animations` | borrado; `animations` manda y la clave vieja queda como fallback |
+
+### Pendientes (fuera del alcance de la fase 4)
+
+| ID | Severidad | Ajuste | Qué pasa | Por qué no se cierra acá |
+|---|---|---|---|---|
+| P1 | BAJO | `following_card_max_height` | declarado, sin lector | knob de diseño: conectarlo cambia el alto de las tarjetas del feed |
+| P2 | BAJO | `following_event_spacing` | declarado, sin lector | knob de diseño: cambia el spacing entre eventos |
+| P3 | BAJO | `appearance_hover_effect` | declarado, sin lector | knob de diseño: cambia el efecto de hover de las cards |
+| P4 | BAJO | `overview_stats_layout` | declarado, sin lector | knob de diseño: cambia el layout de las métricas del overview |
+
+Los cuatro quedan listados como `PENDIENTE` por `tests/settings_check.sh`, que
+falla si aparece un ajuste muerto nuevo. Conectarlos exige tocar el render, así
+que van a la Fase 5 con el panel de ajustes.
+
+### Verificado sano (fase 4)
+
+- **El manifiesto carga sin warnings.** El plugin se materializó en la sesión
+  aislada (`wayland-1`) y el log no muestra ajustes desconocidos ni errores de
+  manifiesto; el panel abre con header, tabs, toolbar, banner de auth y pie.
+- **La i18n quedó consistente.** `check_i18n.py` → `i18n OK: 324 claves, en/es
+  en paridad`. De paso se fue el `FAIL` previo por las claves planas
+  `settings.layout_mode.*` (dotted keys), que quedaron sin lector con el ajuste.
+- **El arnés sigue verde.** `bash tests/run.sh` → `TOTAL: 441 ok, 0 fallidos`,
+  exit 0. Los 126 checks nuevos cubren el historial, la acción nueva, el
+  `mark_read` y los chips de repos; el check de ajustes muertos suma 84.
+
 ### Verificado sano (fase 3)
 
 - **El tablero (compacto y flotante) no recorta.** Columnas con su scroll
