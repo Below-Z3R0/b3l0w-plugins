@@ -77,9 +77,12 @@ end
 -- El alto del cromo de la pantalla: el del panel_size más la fila maestra
 -- (en el compacto, donde va arriba de las pestañas).
 local function chromeHeight(ctx: any): number
-	local chrome = size.chrome(S.mode)
+	-- Todo lo que no es el cuerpo: cromo, fila maestra (compacto) y los gaps
+	-- de la columna raíz. Sin esto el viewport se pasaba del alto del panel y
+	-- el footer quedaba fuera en las listas largas.
+	local chrome = size.chrome(S.mode) + 3 * tokens.space.md
 	if S.mode == "compact" then
-		chrome = chrome + tokens.densityFor(ctx.density).row + tokens.space.md
+		chrome = chrome + tokens.densityFor(ctx.density).row + 24 + 2 * tokens.space.md
 	end
 	return chrome
 end
@@ -308,10 +311,12 @@ end
 
 -- ── cuerpo ───────────────────────────────────────────────────────────
 
--- El cuerpo: un solo scroll con el viewport numérico de `panel_size`.
+-- El cuerpo: un solo scroll que llena el alto restante del panel. El alto se
+-- calcula con el cromo real (sin depender del contenido) para que la lista
+-- scrollee dentro del panel y el footer quede siempre a la vista.
 local function body(ctx: any): any
 	local built = VIEWS[S.tab].build(ctx)
-	local height = size.viewport(S.mode, chromeHeight(ctx), built.height)
+	local height = size.viewport(S.mode, chromeHeight(ctx), size.maxHeight(S.mode))
 	return ui.scroll({
 		key = "body-" .. S.tab,
 		height = height,
@@ -375,6 +380,9 @@ render = function(): ()
 		table.insert(root, tabsRow(ctx))
 		table.insert(root, body(ctx))
 	end
+	-- El spacer empuja el footer al borde inferior cuando el cuerpo no llega
+	-- a llenar el panel; con listas largas colapsa a cero.
+	table.insert(root, ui.spacer({ flexGrow = 1 }))
 	table.insert(root, footer(ctx))
 
 	panel.render(ui.column({ gap = tokens.space.md, align = "stretch" }, root))
