@@ -245,6 +245,51 @@ check("F4: con el setting apagado no se pide el refresh",
 	values["b3l0w_kanban_request"] and values["b3l0w_kanban_request"].action)
 CONFIG.notification_refresh_on_open = nil
 
+-- ── F4: chips de repos gated por los settings ───────────────────────
+-- El JSON de repos ahora trae lenguaje y stats: la vista los dibuja
+-- sólo si el setting lo pide.
+values["b3l0w_kanban_meta"] = {
+	viewer = { login = "Below-Z3R0", name = "Below" },
+	repos = {
+		{
+			nameWithOwner = "Below-Z3R0/kanban",
+			primaryLanguage = { name = "Luau" },
+			stargazerCount = 12,
+			forkCount = 3,
+			updatedAt = "2026-01-01T00:00:00Z",
+		},
+	},
+	projects = {},
+}
+fire("b3l0w_kanban_meta", values["b3l0w_kanban_meta"])
+clickKey("tab-repositories")
+local textos_repo = collect_texts(captured.tree)
+check("F4: el chip de lenguaje se dibuja con el dato",
+	string.find(textos_repo, "Luau", 1, true) ~= nil, textos_repo)
+check("F4: el chip de stars se dibuja con el dato",
+	string.find(textos_repo, "★ 12", 1, true) ~= nil, textos_repo)
+check("F4: el chip de forks se dibuja con el dato",
+	string.find(textos_repo, "⑂ 3", 1, true) ~= nil, textos_repo)
+
+CONFIG.repositories_show_language = false
+fire("b3l0w_kanban_meta", values["b3l0w_kanban_meta"])
+clickKey("tab-repositories")
+textos_repo = collect_texts(captured.tree)
+check("F4: sin language no se dibuja el chip de lenguaje",
+	string.find(textos_repo, "Luau", 1, true) == nil, textos_repo)
+check("F4: sin language los stats siguen",
+	string.find(textos_repo, "★ 12", 1, true) ~= nil, textos_repo)
+
+CONFIG.repositories_show_stats = false
+fire("b3l0w_kanban_meta", values["b3l0w_kanban_meta"])
+clickKey("tab-repositories")
+textos_repo = collect_texts(captured.tree)
+check("F4: sin stats no se dibujan los chips de stats",
+	string.find(textos_repo, "★ 12", 1, true) == nil
+		and string.find(textos_repo, "⑂ 3", 1, true) == nil, textos_repo)
+CONFIG.repositories_show_language = nil
+CONFIG.repositories_show_stats = nil
+
 -- ── wrappers (F5) ───────────────────────────────────────────────────
 check("wrappers: onOpen", type(onOpen) == "function")
 check("wrappers: onClose", type(onClose) == "function")

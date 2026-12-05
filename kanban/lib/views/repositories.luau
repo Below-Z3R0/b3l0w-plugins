@@ -27,13 +27,15 @@ function M.build(C: any): any
 		}
 		local stats = {}
 		local language = languageName(repo)
-		if language ~= "" then
+		-- `repositories_show_language` / `repositories_show_stats`: cada chip
+		-- se dibuja sólo si el setting lo pide y el dato vino.
+		if tokens.bool("repositories_show_language", true) and language ~= "" then
 			stats[#stats + 1] = C.ui.chip(language, "on_surface_variant", "surface_container/0.70")
 		end
-		if tonumber(repo.stargazerCount) ~= nil then
+		if tokens.bool("repositories_show_stats", true) and tonumber(repo.stargazerCount) ~= nil then
 			stats[#stats + 1] = C.ui.chip("★ " .. tostring(repo.stargazerCount), "on_surface_variant", "surface_container/0.70")
 		end
-		if tonumber(repo.forkCount) ~= nil then
+		if tokens.bool("repositories_show_stats", true) and tonumber(repo.forkCount) ~= nil then
 			stats[#stats + 1] = C.ui.chip("⑂ " .. tostring(repo.forkCount), "on_surface_variant", "surface_container/0.70")
 		end
 		local children = {
