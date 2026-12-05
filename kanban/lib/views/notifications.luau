@@ -50,7 +50,12 @@ function M.build(C: any): any
 					opacity = alpha * opacity,
 					align = "center",
 					onClick = function()
-						send({ action = "open", url = tostring(item.url or "") })
+						send({
+							action = "open",
+							url = tostring(item.url or ""),
+							id = tostring(item.id or ""),
+							mark_read = tokens.bool("notification_mark_read_on_open", false),
+						})
 					end,
 					onHover = C.ui.cardHover(key, S, render),
 				}, {

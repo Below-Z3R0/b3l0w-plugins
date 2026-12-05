@@ -133,6 +133,44 @@ check("open_url abre https con xdg-open",
 	#COMMANDS == antes + 1 and COMMANDS[#COMMANDS][1] == "xdg-open"
 		and COMMANDS[#COMMANDS][2] == "https://example.com/x", #COMMANDS)
 
+-- ── refresh_notifications: la acción nueva ─────────────────────────────
+
+calls.feeds = 0
+deps.requests.handle({ action = "refresh_notifications", nonce = "n5b" })
+check("refresh_notifications: refresca las notificaciones", calls.feeds == 1, calls.feeds)
+
+-- ── open con mark_read: marcar leída antes de abrir ───────────────────
+
+-- Las acciones del service se observes en el orden: markRead y openUrl.
+local orden = {}
+local deps_orden = {
+	host = host, cli = cli, gh = gh, store = store, keys = keys, state = st,
+	meta = { refresh = function() end },
+	board = { refresh = function() end, move = function() end },
+	feeds = { refreshAll = function() end, refreshNotifications = function() end },
+	actions = {
+		create = function() end,
+		openUrl = function(url: string) orden[#orden + 1] = "open:" .. tostring(url) end,
+		markRead = function(id: string, all: boolean) orden[#orden + 1] = "mark:" .. tostring(id) end,
+	},
+}
+deps_orden.requests = requests.make(deps_orden)
+
+orden = {}
+deps_orden.requests.handle({ action = "open", url = "https://x/1", id = "abc", mark_read = true, nonce = "m1" })
+check("open: con mark_read marca leída la notificación",
+	orden[1] == "mark:abc", orden[1])
+check("open: con mark_read abre DESPUÉS de marcar",
+	orden[2] == "open:https://x/1", orden[2])
+
+orden = {}
+deps_orden.requests.handle({ action = "open", url = "https://x/2", id = "def", nonce = "m2" })
+check("open: sin mark_read no marca leída", #orden == 1 and orden[1] == "open:https://x/2", orden[1])
+
+orden = {}
+deps_orden.requests.handle({ action = "open", url = "https://x/3", mark_read = true, nonce = "m3" })
+check("open: mark_read sin id no marca nada", #orden == 1 and orden[1] == "open:https://x/3", orden[1])
+
 -- ── restore: el cache debe corresponder al view (B3) ─────────────────
 
 local function restore_con(saved_view: any, cached: any)
