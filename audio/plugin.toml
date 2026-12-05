@@ -169,9 +169,9 @@ id = "panel"
 entry = "panel.luau"
 width = 640
 # Alto fijo al tope del modo: con `height = "content"` el host medía el
-# primer hijo del scroll y el panel quedaba corto, sin la lista.
+# primer hijo del scroll y el panel quedaba corto. Con `max_height` el host
+# exige `height = "content"`, así que se fija sólo el alto.
 height = 720
-max_height = 720
 placement = "attached"
 position = "top_right"
 open_near_click = true
@@ -181,7 +181,6 @@ id = "float"
 entry = "float.luau"
 width = 1120
 height = 820
-max_height = 820
 # `attached` (layer-shell) y no `floating`: con `floating` el panel abre
 # como toplevel normal y queda DETRÁS de una ventana maximizada. Con
 # layer-shell se pinta en la capa superior, siempre arriba.
