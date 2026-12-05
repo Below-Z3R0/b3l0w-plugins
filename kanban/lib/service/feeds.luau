@@ -8,6 +8,50 @@ local gh = require("../github.luau")
 
 local M = {}
 
+-- ── historial ─────────────────────────────────────────────────────────
+
+-- Cutoff ISO UTC: las fechas de GitHub (`updated_at`, `created_at`,
+-- `updatedAt`, `publishedAt`) son texto UTC con Z, así que se comparan
+-- lexicográficamente contra este corte sin parsear.
+--
+-- Si el host no expone `os.date`, el corte queda vacío y no se filtra nada:
+-- es mejor mostrar de más que esconder filas.
+function M.cutoff(now: number, days: number): string
+	local ok, value = pcall(function()
+		return os.date("!%Y-%m-%dT%H:%M:%SZ", now - days * 86400)
+	end)
+	if ok and type(value) == "string" then
+		return value
+	end
+	return ""
+end
+
+-- Una fila SIN fecha no se descarta: es mejor mostrarla que perderla.
+-- Tampoco se descarta una fecha que no sea ISO UTC (terminada en Z): un
+-- offset no se puede ordenar contra el corte sin parsearlo.
+function M.is_recent(value: any, limite: string): boolean
+	local iso = tostring(value or "")
+	if iso == "" or limite == "" then
+		return true
+	end
+	if string.sub(iso, -1) ~= "Z" then
+		return true
+	end
+	return iso >= limite
+end
+
+-- Filtra una lista de filas por su campo de fecha (`updatedAt`, `created_at`,
+-- `publishedAt`): deja pasar las que no traen fecha.
+function M.filter_recent(rows: any, limite: string, campo: string): { any }
+	local out = {}
+	for _, row in ipairs(gh.asList(rows)) do
+		if type(row) == "table" and M.is_recent(row[campo], limite) then
+			out[#out + 1] = row
+		end
+	end
+	return out
+end
+
 -- ── normalizadores ────────────────────────────────────────────────────
 
 -- Deduplica por repositorio+número: las búsquedas de `gh` se solapan (una
@@ -51,6 +95,7 @@ local function refresh_notifications(deps, seq): ()
 	local feed = state.feedT()
 	-- Marca de intento al empezar: un error persistente no debe reintentar cada tick.
 	S.lastNotifAt = state.now()
+	local limite = M.cutoff(state.now(), state.cfgInt("notification_history_days", 30, 1, 365))
 	deps.cli.jsonBin("gh", gh.notifications(25), function(rows: any, err: string?)
 		if seq ~= S.feedSeq then
 			return
@@ -63,7 +108,7 @@ local function refresh_notifications(deps, seq): ()
 		local unread = 0
 		local items = {}
 		for _, row in ipairs(gh.asList(rows)) do
-			if type(row) == "table" then
+			if type(row) == "table" and M.is_recent(row.updated_at, limite) then
 				if row.unread == true then
 					unread += 1
 				end
@@ -95,6 +140,7 @@ local function refresh_activity(deps, seq): ()
 	-- El panel muestra este error: si no se limpia al empezar, un fallo
 	-- transitorio deja la pestaña con el cartel para siempre.
 	feed.activityError = ""
+	local limite = M.cutoff(state.now(), state.cfgInt("activity_history_days", 30, 1, 365))
 	local prs = {}
 	local seenPr = {}
 	local issues = {}
@@ -108,7 +154,7 @@ local function refresh_activity(deps, seq): ()
 			state.publishFeed()
 			return
 		end
-		M.merge_search(prs, seenPr, rows, "created", "pr")
+		M.merge_search(prs, seenPr, M.filter_recent(rows, limite, "updatedAt"), "created", "pr")
 		feed.prs = prs
 		state.publishFeed()
 	end)
@@ -119,7 +165,7 @@ local function refresh_activity(deps, seq): ()
 		if err then
 			return
 		end
-		M.merge_search(prs, seenPr, rows, "review", "pr")
+		M.merge_search(prs, seenPr, M.filter_recent(rows, limite, "updatedAt"), "review", "pr")
 		feed.prs = prs
 		state.publishFeed()
 	end)
@@ -132,7 +178,7 @@ local function refresh_activity(deps, seq): ()
 			state.publishFeed()
 			return
 		end
-		M.merge_search(issues, seenIssue, rows, "created", "issue")
+		M.merge_search(issues, seenIssue, M.filter_recent(rows, limite, "updatedAt"), "created", "issue")
 		feed.issues = issues
 		state.publishFeed()
 	end)
@@ -143,7 +189,7 @@ local function refresh_activity(deps, seq): ()
 		if err then
 			return
 		end
-		M.merge_search(issues, seenIssue, rows, "assigned", "issue")
+		M.merge_search(issues, seenIssue, M.filter_recent(rows, limite, "updatedAt"), "assigned", "issue")
 		feed.issues = issues
 		state.publishFeed()
 	end)
@@ -185,6 +231,7 @@ local function refresh_following(deps, seq): ()
 		return
 	end
 	local limit = state.cfgInt("following_events_per_user", 15, 1, 30)
+	local limite = M.cutoff(state.now(), state.cfgInt("following_history_days", 30, 1, 365))
 	deps.cli.jsonBin("gh", gh.events(login, limit), function(rows: any, err: string?)
 		if seq ~= S.feedSeq then
 			return
@@ -195,7 +242,7 @@ local function refresh_following(deps, seq): ()
 			return
 		end
 		local events = {}
-		for _, row in ipairs(gh.asList(rows)) do
+		for _, row in ipairs(M.filter_recent(rows, limite, "created_at")) do
 			if type(row) == "table" then
 				events[#events + 1] = {
 					id = tostring(row.id or ""),
@@ -238,7 +285,7 @@ local function refresh_following(deps, seq): ()
 		local releases = {}
 		for _, node in ipairs(gh.asList(nodes)) do
 			local list = type(node) == "table" and type(node.releases) == "table" and node.releases.nodes or {}
-			for _, rel in ipairs(gh.asList(list)) do
+			for _, rel in ipairs(M.filter_recent(list, limite, "publishedAt")) do
 				if type(rel) == "table" then
 					releases[#releases + 1] = {
 						repo = tostring(node.nameWithOwner or ""),
