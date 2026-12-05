@@ -73,10 +73,16 @@ check("merge_search: fila sin repository usa repo vacío", sin_repo[1].repositor
 
 -- ── servicio: secuencia e intento (B2 / B5) ──────────────────────────
 
-local NOW = 1000
+-- Reloj fijo: 2026-01-01T00:00:00Z. Los cortes son 2025-12-02 (30 días) y
+-- 2025-12-31 (1 día).
+local NOW = 1767225600
+local CORTE_30 = "2025-12-02T00:00:00Z"
+local CORTE_1 = "2025-12-31T00:00:00Z"
 
 -- Estado mínimo: el módulo sólo usa S, feedT, metaT, now, cfg* y publish*.
-local function nuevo_svc()
+-- `opts.cfg` fija los ajustes de historial y `opts.login` el viewer.
+local function nuevo_svc(opts: any?)
+	opts = opts or {}
 	local calls = {}
 	local feed = {}
 	local S = { feedSeq = 0, lastNotifAt = 0, lastFeedAt = 0, view = { repo = "" } }
@@ -84,8 +90,14 @@ local function nuevo_svc()
 		S = S,
 		now = function() return NOW end,
 		feedT = function() return feed end,
-		metaT = function() return { viewer = { login = "" } } end,
-		cfgInt = function(_key: string, def: number) return def end,
+		metaT = function() return { viewer = { login = tostring(opts.login or "") } } end,
+		cfgInt = function(key: string, def: number)
+			local value = tonumber((opts.cfg or {})[key])
+			if value == nil then
+				return def
+			end
+			return value
+		end,
 		cfgString = function(_key: string, def: string) return def end,
 		publishFeed = function() end,
 		publishStatus = function() end,
@@ -172,6 +184,105 @@ end
 check("merge_search: mismo PR en created+review deja una fila con ambos scopes",
 	#prs2 == 1 and filas_10 == 1 and prs2[1].scopes.created == true
 		and prs2[1].scopes.review == true, #prs2)
+
+-- ── historial: cutoff ISO UTC (F4) ────────────────────────────────────
+
+check("historial: el cutoff de 30 días es la fecha ISO UTC",
+	feeds.cutoff(NOW, 30) == CORTE_30, feeds.cutoff(NOW, 30))
+check("historial: el cutoff de 1 día es la fecha ISO UTC",
+	feeds.cutoff(NOW, 1) == CORTE_1, feeds.cutoff(NOW, 1))
+check("historial: una fecha sin Z (con offset) no se descarta",
+	feeds.is_recent("2025-12-02T00:00:00", CORTE_30), "2025-12-02T00:00:00")
+check("historial: sin corte no se filtra nada",
+	feeds.is_recent("2000-01-01T00:00:00Z", ""), "sin corte")
+check("historial: una fila sin fecha no se descarta",
+	feeds.is_recent("", CORTE_30) and feeds.is_recent(nil, CORTE_30))
+check("historial: una fecha vieja se descarta",
+	not feeds.is_recent("2025-01-01T00:00:00Z", CORTE_30))
+check("historial: una fecha igual al corte se conserva",
+	feeds.is_recent(CORTE_30, CORTE_30))
+check("historial: una fecha nueva se conserva",
+	feeds.is_recent("2026-01-01T00:00:00Z", CORTE_30))
+
+local filtradas = feeds.filter_recent({
+	{ updatedAt = "2026-01-01T00:00:00Z" },
+	{ updatedAt = "2025-01-01T00:00:00Z" },
+	{ updatedAt = "" },
+}, CORTE_30, "updatedAt")
+check("historial: filter_recent deja la fila nueva y la sin fecha",
+	#filtradas == 2 and filtradas[1].updatedAt == "2026-01-01T00:00:00Z"
+		and filtradas[2].updatedAt == "", #filtradas)
+
+-- ── historial en el service: notificaciones ────────────────────────────
+
+local svc_h, _S_h, feed_h, calls_h = nuevo_svc({ cfg = { notification_history_days = 30 } })
+svc_h.refreshNotifications()
+calls_h[1]({
+	{ id = "nueva", unread = true, updated_at = "2026-01-01T00:00:00Z" },
+	{ id = "vieja", unread = true, updated_at = "2025-01-01T00:00:00Z" },
+	{ id = "sinfecha", unread = false },
+}, nil)
+check("historial: la notificación vieja se descarta",
+	feed_h.notifications ~= nil and #feed_h.notifications == 2, feed_h.notifications and #feed_h.notifications)
+check("historial: la notificación nueva y la sin fecha quedan",
+	feed_h.notifications[1].id == "nueva" and feed_h.notifications[2].id == "sinfecha",
+	feed_h.notifications[1] and feed_h.notifications[1].id)
+check("historial: el contador de no leídas sólo cuenta lo que queda",
+	feed_h.unread == 1, feed_h.unread)
+
+-- Con 1 día el corte es más nuevo: la fila de 2025-12-02 cae.
+local svc_h1, _S_h1, feed_h1, calls_h1 = nuevo_svc({ cfg = { notification_history_days = 1 } })
+svc_h1.refreshNotifications()
+calls_h1[1]({
+	{ id = "nueva", unread = true, updated_at = "2026-01-01T00:00:00Z" },
+	{ id = "mediana", unread = true, updated_at = "2025-12-15T00:00:00Z" },
+}, nil)
+check("historial: con 1 día cae la fila de hace 15 días",
+	feed_h1.notifications ~= nil and #feed_h1.notifications == 1, feed_h1.notifications and #feed_h1.notifications)
+
+-- ── historial en el service: actividad ─────────────────────────────────
+
+local svc_a, _S_a, feed_a, calls_a = nuevo_svc({ cfg = { activity_history_days = 30 } })
+svc_a.refreshAll()
+-- orden: notifications, prs created, prs review, issues created, issues assigned,
+-- events, releases, contributions (con login).
+local svc_a2, _S_a2, feed_a2, calls_a2 = nuevo_svc({ cfg = { activity_history_days = 30 }, login = "u" })
+svc_a2.refreshAll()
+calls_a2[2]({
+	{ number = 1, title = "nuevo", updatedAt = "2026-01-01T00:00:00Z", repository = { nameWithOwner = "o/r" } },
+	{ number = 2, title = "viejo", updatedAt = "2025-01-01T00:00:00Z", repository = { nameWithOwner = "o/r" } },
+}, nil)
+check("historial: el PR viejo se descarta de la actividad",
+	feed_a2.prs ~= nil and #feed_a2.prs == 1 and feed_a2.prs[1].number == 1,
+	feed_a2.prs and #feed_a2.prs)
+calls_a2[4]({
+	{ number = 3, title = "issue viejo", updatedAt = "2025-01-01T00:00:00Z", repository = { nameWithOwner = "o/r" } },
+}, nil)
+check("historial: el issue viejo se descarta de la actividad",
+	feed_a2.issues ~= nil and #feed_a2.issues == 0, feed_a2.issues and #feed_a2.issues)
+
+-- ── historial en el service: feed y releases ───────────────────────────
+
+local svc_f, _S_f, feed_f, calls_f = nuevo_svc({ cfg = { following_history_days = 30 }, login = "u" })
+svc_f.refreshAll()
+calls_f[6]({
+	{ id = "e1", type = "PushEvent", created_at = "2026-01-01T00:00:00Z" },
+	{ id = "e2", type = "PushEvent", created_at = "2025-01-01T00:00:00Z" },
+}, nil)
+check("historial: el evento viejo se descarta del feed",
+	feed_f.events ~= nil and #feed_f.events == 1 and feed_f.events[1].id == "e1",
+	feed_f.events and #feed_f.events)
+calls_f[7]({
+	data = { viewer = { starredRepositories = { nodes = {
+		{ nameWithOwner = "o/r", releases = { nodes = {
+			{ name = "nuevo", publishedAt = "2026-01-01T00:00:00Z" },
+			{ name = "viejo", publishedAt = "2025-01-01T00:00:00Z" },
+		} } },
+	} } } },
+}, nil)
+check("historial: el release viejo se descarta",
+	feed_f.releases ~= nil and #feed_f.releases == 1 and feed_f.releases[1].name == "nuevo",
+	feed_f.releases and #feed_f.releases)
 
 print("")
 print(tostring(passed) .. " ok, " .. tostring(failed) .. " fallidos")
