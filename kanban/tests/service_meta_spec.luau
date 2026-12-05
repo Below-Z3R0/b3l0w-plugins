@@ -59,6 +59,34 @@ local k4, detalle = meta.classify_issue_error("boom")
 check("classify: cualquier otro error no se clasifica", k4 == "error", k4)
 check("classify: devuelve el texto original", detalle == "boom", detalle)
 
+-- ── F4: el JSON de repos trae lenguaje y stats ───────────────────────
+
+local argv_repos = gh_mod.repos(40)
+local campos = table.concat(argv_repos, " ")
+check("F4: G.repos pide primaryLanguage",
+	string.find(campos, "primaryLanguage", 1, true) ~= nil, campos)
+check("F4: G.repos pide stargazerCount",
+	string.find(campos, "stargazerCount", 1, true) ~= nil, campos)
+check("F4: G.repos pide forkCount",
+	string.find(campos, "forkCount", 1, true) ~= nil, campos)
+check("F4: G.repos sigue pidiendo los campos viejos",
+	string.find(campos, "nameWithOwner", 1, true) ~= nil
+		and string.find(campos, "hasIssuesEnabled", 1, true) ~= nil, campos)
+
+-- El mapper deja pasar los campos nuevos: la vista los lee tal cual.
+local fila = {
+	nameWithOwner = "o/r",
+	primaryLanguage = { name = "Luau" },
+	stargazerCount = 12,
+	forkCount = 3,
+}
+local mapeada = gh_mod.asList({ fila })[1]
+check("F4: el mapper conserva primaryLanguage",
+	type(mapeada.primaryLanguage) == "table" and mapeada.primaryLanguage.name == "Luau",
+	mapeada.primaryLanguage and mapeada.primaryLanguage.name)
+check("F4: el mapper conserva stargazerCount", mapeada.stargazerCount == 12, mapeada.stargazerCount)
+check("F4: el mapper conserva forkCount", mapeada.forkCount == 3, mapeada.forkCount)
+
 print("")
 print(tostring(passed) .. " ok, " .. tostring(failed) .. " fallidos")
 if failed > 0 then
