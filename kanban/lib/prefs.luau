@@ -26,10 +26,12 @@ function M.panel_id(plugin: string): string
 	return plugin .. suffix
 end
 
+-- `animations` es el canónico; `appearance_animations` queda como fallback
+-- para las configs viejas que ya lo tenían guardado.
 function M.animations(): boolean
-	local value = noctalia.getConfig("appearance_animations")
+	local value = noctalia.getConfig("animations")
 	if value == nil then
-		value = noctalia.getConfig("animations")
+		value = noctalia.getConfig("appearance_animations")
 	end
 	return value ~= false
 end

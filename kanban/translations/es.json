@@ -120,10 +120,6 @@
       "desc": "Tarjetas escalonadas al cambiar de pestaña o columna.",
       "label": "General · Animaciones"
     },
-    "appearance_animations": {
-      "desc": "Hover animado en las tarjetas del dashboard. El tablero usa «Animaciones».",
-      "label": "Apariencia · Animaciones del dashboard"
-    },
     "appearance_avatar_shape": {
       "circle": "Círculo",
       "desc": "Círculo o cuadrado redondeado.",
@@ -158,13 +154,6 @@
     "appearance_card_spacing": {
       "desc": "Espacio entre tarjetas del dashboard.",
       "label": "Apariencia · Separación"
-    },
-    "appearance_density": {
-      "comfortable": "Cómoda",
-      "compact": "Compacta",
-      "desc": "Espaciado e información por tarjeta en el dashboard. El tablero usa «Densidad».",
-      "label": "Apariencia · Densidad del dashboard",
-      "standard": "Estándar"
     },
     "appearance_font_scale": {
       "desc": "Escala el texto del dashboard.",
@@ -327,10 +316,6 @@
     "following_show_stars": {
       "label": "Following · Mostrar estrellas"
     },
-    "following_user_limit": {
-      "desc": "Cuántas personas seguidas se consultan.",
-      "label": "Following · Personas"
-    },
     "glyph": {
       "desc": "Glifo usado en el widget de la barra.",
       "label": "General · Icono de la barra"
@@ -435,12 +420,6 @@
       "desc": "Refresca las notificaciones al abrir el panel en modo Synced.",
       "label": "Notificaciones · Refrescar al abrir"
     },
-    "notification_sync_mode": {
-      "desc": "Legacy sólo lee y sigue el intervalo general. Synced refresca aparte y puede marcar como leídas en GitHub.",
-      "label": "Notificaciones · Modo",
-      "legacy": "Legacy (sólo lectura)",
-      "synced": "Sincronizado"
-    },
     "notification_unread_border": {
       "label": "Apariencia · Borde de no leída"
     },
@@ -520,11 +499,7 @@
     "starred_repository_limit": {
       "desc": "Cuántos repositorios con estrella se revisan buscando releases.",
       "label": "Following · Repos con estrella"
-    },
-    "settings.layout_mode.label": "Layout",
-    "settings.layout_mode.desc": "Automático: el host mide el panel y el contenido se ajusta. Fijo: el plugin pide un ancho explícito.",
-    "settings.layout_mode.auto": "Automático",
-    "settings.layout_mode.fixed": "Fijo"
+    }
   },
   "status": {
     "auth_banner": "gh: {error}",
@@ -551,9 +526,5 @@
   "widget": {
     "bar_summary": "{cards} tarjetas · {unread} sin leer",
     "bar_tooltip": "Kanban · {summary}"
-  },
-  "settings.layout_mode.label": "Layout",
-  "settings.layout_mode.desc": "Automático: el host mide el panel y el contenido se ajusta. Fijo: el plugin pide un ancho explícito.",
-  "settings.layout_mode.auto": "Automático",
-  "settings.layout_mode.fixed": "Fijo"
+  }
 }

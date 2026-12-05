@@ -5,7 +5,6 @@
 local tokens = require("./tokens.luau")
 local theme = require("./theme.luau")
 local format = require("./format.luau")
-local layout = require("./layout.luau")
 local prefs = require("./prefs.luau")
 
 local T = noctalia.tr
@@ -97,7 +96,7 @@ function M.scrollList(rows: { any }, width: number, height: number): any
 		return M.emptyState(true, height)
 	end
 	return ui.scroll({
-		width = layout.row(width),
+		width = width,
 		key = "dash-scroll",
 		height = height,
 		gap = tokens.spacing(),
