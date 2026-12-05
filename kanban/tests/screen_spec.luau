@@ -230,6 +230,21 @@ walk(captured.tree, function(node)
 end)
 check("F2: con animations=false la fila no queda translúcida", activityRow ~= nil and activityRow.props.opacity == 1, activityRow ~= nil and activityRow.props.opacity or "sin fila")
 
+-- ── F4: refresh de notificaciones al abrir ──────────────────────────
+-- `notification_refresh_on_open` publica la acción nueva al abrir el panel.
+screen.open(nil, "compact")
+check("F4: al abrir se pide el refresh de notificaciones",
+	values["b3l0w_kanban_request"] ~= nil
+		and values["b3l0w_kanban_request"].action == "refresh_notifications",
+	values["b3l0w_kanban_request"] and values["b3l0w_kanban_request"].action)
+CONFIG.notification_refresh_on_open = false
+screen.open(nil, "compact")
+check("F4: con el setting apagado no se pide el refresh",
+	values["b3l0w_kanban_request"] == nil
+		or values["b3l0w_kanban_request"].action ~= "refresh_notifications",
+	values["b3l0w_kanban_request"] and values["b3l0w_kanban_request"].action)
+CONFIG.notification_refresh_on_open = nil
+
 -- ── wrappers (F5) ───────────────────────────────────────────────────
 check("wrappers: onOpen", type(onOpen) == "function")
 check("wrappers: onClose", type(onClose) == "function")

@@ -283,6 +283,11 @@ function M.open(_context: any, mode: string?): ()
 	if status().busy ~= true and (tonumber(board().at) or 0) == 0 then
 		send({ action = "refresh" })
 	end
+	-- `notification_refresh_on_open`: las notificaciones se releen al abrir,
+	-- aunque el tab inicial no sea Notificaciones.
+	if tokens.bool("notification_refresh_on_open", true) then
+		send({ action = "refresh_notifications" })
+	end
 end
 
 function M.close(): ()

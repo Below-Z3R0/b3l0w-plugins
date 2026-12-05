@@ -62,7 +62,14 @@ local function handle(deps, req: any): ()
 	elseif action == "create" then
 		deps.actions.create(req)
 	elseif action == "open" then
+		-- `notification_mark_read_on_open`: la notificación se marca leída
+		-- ANTES de abrir el enlace (si el setting lo pide).
+		if req.mark_read == true and tostring(req.id or "") ~= "" then
+			deps.actions.markRead(tostring(req.id), false)
+		end
 		deps.actions.openUrl(tostring(req.url or ""))
+	elseif action == "refresh_notifications" then
+		deps.feeds.refreshNotifications()
 	elseif action == "mark_read" then
 		deps.actions.markRead(tostring(req.id or ""), false)
 	elseif action == "mark_all_read" then

@@ -192,6 +192,29 @@ check("mark_all_read: encola el PUT de notifications",
 		and string.find(cmd_all, "notifications", 1, true) ~= nil,
 	cmd_all)
 
+-- ── refresh_notifications: la acción nueva ─────────────────────────────
+
+local corte_refresco = #NOCT_CMDS
+onIpc("refresh_notifications", { nonce = "n16" })
+check("refresh_notifications: encola la lectura de notificaciones",
+	#NOCT_CMDS == corte_refresco + 1, tostring(#NOCT_CMDS) .. "/" .. tostring(corte_refresco))
+check("refresh_notifications: el comando pide las notificaciones",
+	string.find(tostring(NOCT_CMDS[#NOCT_CMDS]), "notifications", 1, true) ~= nil,
+	NOCT_CMDS[#NOCT_CMDS])
+
+-- ── open con mark_read: el PATCH sale antes del xdg-open ──────────────
+
+local corte_mark = #NOCT_CMDS
+onIpc("open", { url = "https://example.com/m", id = "hilo1", mark_read = true, nonce = "n17" })
+check("open con mark_read: marca leída y abre",
+	#NOCT_CMDS == corte_mark + 2, #NOCT_CMDS)
+check("open con mark_read: el PATCH del hilo va primero",
+	string.find(tostring(NOCT_CMDS[corte_mark + 1]), "notifications/threads/hilo1", 1, true) ~= nil,
+	NOCT_CMDS[corte_mark + 1])
+check("open con mark_read: el xdg-open va después",
+	type(NOCT_CMDS[corte_mark + 2]) == "table" and NOCT_CMDS[corte_mark + 2][1] == "xdg-open",
+	NOCT_CMDS[corte_mark + 2])
+
 print("")
 print(tostring(passed) .. " ok, " .. tostring(failed) .. " fallidos")
 if failed > 0 then
