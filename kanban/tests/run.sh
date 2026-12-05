@@ -202,6 +202,11 @@ correr formato luau "$build/format_spec.luau"
 correr selectores luau "$build/selectors_spec.luau"
 correr pantalla luau "$build/screen_spec.luau"
 
+# Check de settings muertos: cada [[setting]] del manifiesto tiene un lector.
+# Es shell y no Luau porque el CLI de Luau de esta máquina no tiene `io`:
+# no puede leer plugin.toml (el grep sí).
+correr settings bash tests/settings_check.sh
+
 echo ""
 echo "TOTAL: $total_ok ok, $total_fail fallidos"
 [ "$total_fail" -eq 0 ]
