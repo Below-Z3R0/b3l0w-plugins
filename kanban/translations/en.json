@@ -120,10 +120,6 @@
       "desc": "Staggered cards when switching tabs or columns.",
       "label": "General · Animations"
     },
-    "appearance_animations": {
-      "desc": "Enable live hover feedback on dashboard cards.",
-      "label": "Appearance · Animations"
-    },
     "appearance_avatar_shape": {
       "circle": "Circle",
       "desc": "Choose the shape of profile avatars.",
@@ -158,13 +154,6 @@
     "appearance_card_spacing": {
       "desc": "Space between cards.",
       "label": "Appearance · Card spacing"
-    },
-    "appearance_density": {
-      "comfortable": "Comfortable",
-      "compact": "Compact",
-      "desc": "Choose the overall spacing and information density.",
-      "label": "Appearance · Content density",
-      "standard": "Standard"
     },
     "appearance_font_scale": {
       "desc": "Scale text throughout the dashboard.",
@@ -327,10 +316,6 @@
     "following_show_stars": {
       "label": "Following · Show stars"
     },
-    "following_user_limit": {
-      "desc": "Maximum number of followed people whose public events are fetched.",
-      "label": "Following · People to fetch"
-    },
     "glyph": {
       "desc": "Glyph used in the bar widget.",
       "label": "General · Bar icon"
@@ -435,12 +420,6 @@
       "desc": "Refresh notifications when the dashboard panel opens in Synced mode.",
       "label": "Notifications · Refresh when panel opens"
     },
-    "notification_sync_mode": {
-      "desc": "Legacy keeps notifications read-only and follows the dashboard refresh interval. Synced refreshes independently and can mark notifications read on GitHub.",
-      "label": "Notifications · Sync mode",
-      "legacy": "Legacy (read-only)",
-      "synced": "Synced"
-    },
     "notification_unread_border": {
       "label": "Appearance · Notifications · Unread card border"
     },
@@ -520,11 +499,7 @@
     "starred_repository_limit": {
       "desc": "Maximum number of recently starred repositories checked for releases.",
       "label": "Following · Starred repositories to scan"
-    },
-    "settings.layout_mode.label": "Layout",
-    "settings.layout_mode.desc": "Automatic: the host measures the panel and the content fits it. Fixed: the plugin asks for an explicit width.",
-    "settings.layout_mode.auto": "Automatic",
-    "settings.layout_mode.fixed": "Fixed"
+    }
   },
   "status": {
     "auth_banner": "gh: {error}",
@@ -551,9 +526,5 @@
   "widget": {
     "bar_summary": "{cards} cards · {unread} unread",
     "bar_tooltip": "Kanban · {summary}"
-  },
-  "settings.layout_mode.label": "Layout",
-  "settings.layout_mode.desc": "Automatic: the host measures the panel and the content fits it. Fixed: the plugin asks for an explicit width.",
-  "settings.layout_mode.auto": "Automatic",
-  "settings.layout_mode.fixed": "Fixed"
+  }
 }

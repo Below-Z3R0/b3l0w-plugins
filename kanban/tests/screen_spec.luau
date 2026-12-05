@@ -201,15 +201,17 @@ check("F7: el compacto sigue con 6 filas", countNotifRows() == 6, countNotifRows
 check("F7: el compacto también pagina", find_key(captured.tree, "notif-10") == nil and find_key(captured.tree, "list-next") ~= nil)
 
 -- ── animaciones: una sola fuente (F2) ──────────────────────────────
+-- F4: `animations` es el canónico; `appearance_animations` (borrado del
+-- manifiesto) queda como fallback para las configs viejas.
 CONFIG.appearance_animations = false
 CONFIG.animations = true
-check("F2: appearance_animations manda", mod_prefs.animations() == false)
-CONFIG.appearance_animations = nil
-CONFIG.animations = false
-check("F2: cae al ajuste viejo animations", mod_prefs.animations() == false)
+check("F4: animations (canónico) manda", mod_prefs.animations() == true)
+CONFIG.animations = nil
+CONFIG.appearance_animations = false
+check("F4: sin el canónico cae al ajuste viejo", mod_prefs.animations() == false)
 CONFIG.appearance_animations = true
 CONFIG.animations = false
-check("F2: appearance_animations=true gana", mod_prefs.animations() == true)
+check("F4: animations=false gana sobre el ajuste viejo", mod_prefs.animations() == false)
 
 CONFIG.appearance_animations = false
 CONFIG.animations = false

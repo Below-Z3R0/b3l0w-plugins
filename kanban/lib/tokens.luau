@@ -152,12 +152,12 @@ function M.spacing(): number
 	return M.int("appearance_card_spacing", 8, 4, 20)
 end
 
--- La misma fuente que el núcleo: `appearance_animations` con fallback a
--- `animations` (el ajuste viejo sigue funcionando).
+-- La misma fuente que el núcleo: `animations` manda y `appearance_animations`
+-- queda como fallback (el ajuste viejo sigue funcionando).
 function M.animations(): boolean
-	local value = noctalia.getConfig("appearance_animations")
+	local value = noctalia.getConfig("animations")
 	if value == nil then
-		value = noctalia.getConfig("animations")
+		value = noctalia.getConfig("appearance_animations")
 	end
 	return value ~= false
 end

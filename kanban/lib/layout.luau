@@ -18,23 +18,6 @@
 
 local M: any = {}
 
--- ── modo ─────────────────────────────────────────────────────────────
-
--- "auto" (por defecto): el host mide. "fixed": el script pide el ancho.
--- El ajuste del usuario (layout_mode) SÓLO sobrescribe esto: nunca
--- aparecen números calculados a mano en el render.
-function M.mode(): string
-	local value = tostring(noctalia.getConfig("layout_mode") or "auto")
-	if value == "fixed" then
-		return "fixed"
-	end
-	return "auto"
-end
-
-function M.is_auto(): boolean
-	return M.mode() == "auto"
-end
-
 -- ── el alto del cromo ────────────────────────────────────────────────
 
 -- El cromo (cabecera + pestañas + pie) es el único alto estimado que
@@ -146,16 +129,6 @@ function M.merge(a: any, b: any): any
 		end
 	end
 	return salida
-end
-
--- El ancho de un control DENTRO del panel (una fila, una card, un scroll):
--- en auto lo hereda del padre y el host lo estira; en fixed se pide
--- explícito. Devuelve nil en auto: la prop `width = nil` la ignora el host.
-function M.row(declarado: number): number?
-	if M.is_auto() then
-		return nil
-	end
-	return declarado
 end
 
 return M

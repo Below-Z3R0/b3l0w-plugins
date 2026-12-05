@@ -9,9 +9,9 @@ icon = "brand-github"
 dependencies = ["gh", "xdg-open"]
 
 # ── Ajustes ─────────────────────────────────────────────────────────
-# Los 74 del plugin original github-kanban (mismos nombres, mismos defaults)
-# más 18 del tablero/estándar b3l0w. Cada uno se usa en service.luau o
-# panel.luau: no hay settings decorativas.
+# 88 ajustes: los del plugin original github-kanban (mismos nombres,
+# mismos defaults) más los del tablero/estándar b3l0w. Cada uno tiene un
+# lector en el código: no hay settings decorativas.
 
 [[setting]]
 key = "refresh_interval_minutes"
@@ -67,24 +67,12 @@ description_key = "settings.show_notifications.desc"
 default = true
 
 [[setting]]
-key = "notification_sync_mode"
-type = "select"
-label_key = "settings.notification_sync_mode.label"
-description_key = "settings.notification_sync_mode.desc"
-default = "legacy"
-visible_when = { key = "show_notifications", values = ["true"] }
-options = [
-  { value = "legacy", label_key = "settings.notification_sync_mode.legacy" },
-  { value = "synced", label_key = "settings.notification_sync_mode.synced" },
-]
-
-[[setting]]
 key = "notification_refresh_interval_seconds"
 type = "select"
 label_key = "settings.notification_refresh_interval_seconds.label"
 description_key = "settings.notification_refresh_interval_seconds.desc"
 default = "120"
-visible_when = { key = "notification_sync_mode", values = ["synced"] }
+visible_when = { key = "show_notifications", values = ["true"] }
 options = [
   { value = "60", label_key = "settings.notification_refresh_interval_seconds.60" },
   { value = "120", label_key = "settings.notification_refresh_interval_seconds.120" },
@@ -97,7 +85,7 @@ type = "bool"
 label_key = "settings.notification_refresh_on_open.label"
 description_key = "settings.notification_refresh_on_open.desc"
 default = true
-visible_when = { key = "notification_sync_mode", values = ["synced"] }
+visible_when = { key = "show_notifications", values = ["true"] }
 
 [[setting]]
 key = "notification_mark_read_on_open"
@@ -105,7 +93,7 @@ type = "bool"
 label_key = "settings.notification_mark_read_on_open.label"
 description_key = "settings.notification_mark_read_on_open.desc"
 default = false
-visible_when = { key = "notification_sync_mode", values = ["synced"] }
+visible_when = { key = "show_notifications", values = ["true"] }
 
 [[setting]]
 key = "notification_history_days"
@@ -114,7 +102,7 @@ label_key = "settings.notification_history_days.label"
 description_key = "settings.notification_history_days.desc"
 default = 30
 min = 1
-max = 90
+max = 365
 step = 1
 visible_when = { key = "show_notifications", values = ["true"] }
 
@@ -191,17 +179,6 @@ default = 260
 min = 140
 max = 500
 step = 20
-visible_when = { key = "show_following", values = ["true"] }
-
-[[setting]]
-key = "following_user_limit"
-type = "int"
-label_key = "settings.following_user_limit.label"
-description_key = "settings.following_user_limit.desc"
-default = 4
-min = 1
-max = 12
-step = 1
 visible_when = { key = "show_following", values = ["true"] }
 
 [[setting]]
@@ -314,7 +291,7 @@ label_key = "settings.following_history_days.label"
 description_key = "settings.following_history_days.desc"
 default = 30
 min = 1
-max = 30
+max = 365
 step = 1
 visible_when = { key = "show_following", values = ["true"] }
 
@@ -324,18 +301,6 @@ type = "bool"
 label_key = "settings.show_repositories.label"
 description_key = "settings.show_repositories.desc"
 default = true
-
-[[setting]]
-key = "appearance_density"
-type = "select"
-label_key = "settings.appearance_density.label"
-description_key = "settings.appearance_density.desc"
-default = "standard"
-options = [
-  { value = "compact", label_key = "settings.appearance_density.compact" },
-  { value = "standard", label_key = "settings.appearance_density.standard" },
-  { value = "comfortable", label_key = "settings.appearance_density.comfortable" },
-]
 
 [[setting]]
 key = "appearance_font_scale"
@@ -467,13 +432,6 @@ key = "appearance_show_empty_illustration"
 type = "bool"
 label_key = "settings.appearance_show_empty_illustration.label"
 description_key = "settings.appearance_show_empty_illustration.desc"
-default = true
-
-[[setting]]
-key = "appearance_animations"
-type = "bool"
-label_key = "settings.appearance_animations.label"
-description_key = "settings.appearance_animations.desc"
 default = true
 
 [[setting]]
@@ -903,13 +861,3 @@ placement = "attached"
 position = "top_right"
 capture_keys = ["Left", "Right", "g", "Prior", "Next"]
 
-[[setting]]
-key = "layout_mode"
-type = "select"
-label_key = "settings.layout_mode.label"
-description_key = "settings.layout_mode.desc"
-default = "auto"
-options = [
-  { value = "auto", label_key = "settings.layout_mode.auto" },
-  { value = "fixed", label_key = "settings.layout_mode.fixed" },
-]
