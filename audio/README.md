@@ -1,7 +1,7 @@
 # b3l0w Audio
 
 Plugin de Noctalia para manejar el audio del sistema. El backend es WirePlumber/PipeWire:
-el service habla `wpctl`, `pactl`, `pw-dump` y `bluetoothctl`, publica un snapshot en
+el service habla `wpctl`, `pactl`, `pw-metadata`, `busctl` y `bluetoothctl`, publica un snapshot en
 `noctalia.state` y ejecuta las acciones que manda la UI. No hay backend Go: todo el
 plugin es Luau y corre dentro del host.
 
@@ -81,7 +81,7 @@ contrato. No hace falta importar nada del plugin: las claves son estables.
 | `lib/domain/wpctl.luau` | 160 | `wpctl`: status y detalle de settings/filtros de WirePlumber |
 | `lib/domain/normalize.luau` | 145 | Normaliza filas: default, mute global y códec por perfil |
 | `lib/domain/bluetooth.luau` | 81 | `bluetoothctl`/`busctl`: equipos, conexión y batería |
-| `lib/domain/metadata.luau` | 39 | `pw-metadata` (default fijado) y códecs de `pw-dump` |
+| `lib/domain/metadata.luau` | 39 | Parsers de `pw-metadata` (pin) y de `pw-dump` (respaldo puro; el service ya no ejecuta `pw-dump`) |
 | `lib/domain/text.luau` | 39 | Recorte y partido de secciones de texto |
 | `lib/service/collect.luau` | 426 | Lectura del sistema, un comando por callback |
 | `lib/service/persist.luau` | 43 | Snapshot con versión en el directorio de datos |
