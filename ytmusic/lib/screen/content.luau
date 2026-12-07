@@ -3,7 +3,7 @@
 --
 -- El engine arma el contexto `C` y le pasa acá. Este módulo sólo decide:
 -- `S.screen` → vista. Cada vista devuelve su nodo; el engine es el único
--- que llama a `panel.render`.
+-- dentro de la pantalla que llama a `panel.render` (el mini es otra entry).
 
 local feed = require("./views/feed.luau")
 local search = require("./views/search.luau")

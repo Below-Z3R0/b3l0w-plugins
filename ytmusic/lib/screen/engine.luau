@@ -3,7 +3,8 @@
 --
 -- Acá vive el estado que la pantalla comparte con el service (`noctalia.state`)
 -- y el ciclo de vida del panel (open/close/key/frameTick). El engine arma el
--- árbol y llama a `panel.render`: es el ÚNICO módulo que lo hace.
+-- árbol y llama a `panel.render`: es el ÚNICO dentro de la pantalla (el mini
+-- es otra entry, con su propio ciclo).
 --
 -- El cromo (`chrome.luau`) y el contenido (`content.luau`) reciben el
 -- contexto `C` con lo que necesitan; las vistas (`views/*.luau`) no conocen
@@ -81,11 +82,8 @@ local function panelModeFull(): boolean
 	return MODO == "full"
 end
 
-local THUMB = 42
-local ROW_H_BY_DENSITY: { [string]: number } = { compact = 54, cozy = 62, comfortable = 70 }
-
 local function rowHeight(): number
-	return ROW_H_BY_DENSITY[prefs.density()] or 62
+	return size.rowHeight(prefs.density())
 end
 
 -- El área de trabajo sólo se consulta en "full"; los paneles attached ya
@@ -129,15 +127,12 @@ local function pageSize(): number
 end
 
 local function exactListHeight(): number
-	return pageSize() * (rowHeight() + 6) - 6
+	local gap = size.FEED_GAP
+	return pageSize() * (rowHeight() + gap) - gap
 end
 
 local function rowW(): number
 	return panelWidth()
-end
-
-local function titleWidth(): number
-	return rowW() - 16 - THUMB - 60
 end
 
 -- ── snapshots ────────────────────────────────────────────────────────
@@ -256,6 +251,15 @@ end
 
 local render: () -> ()
 
+-- Rearmar la animación: al cambiar de vista o de página el tick tiene que
+-- volver a correr; sin esto las filas quedan al 85 % de opacidad.
+local function restartAnim(): ()
+	S.anim.t = if prefs.animations() then 0 else 1
+	if prefs.animations() then
+		panel.setNeedsFrameTick(true)
+	end
+end
+
 -- El contexto que el engine le pasa al cromo y a las vistas: todo lo que
 -- necesitan para dibujar, sin que tengan que conocer el engine.
 local C: any = {}
@@ -266,7 +270,7 @@ local C: any = {}
 local function selectView(id: string): ()
 	S.screen = id
 	S.pages[id] = 1
-	S.anim.t = if prefs.animations() then 0 else 1
+	restartAnim()
 	local known = false
 	for _, tab in ipairs(TABS) do
 		if tab.id == id then
@@ -388,6 +392,8 @@ C.SNAP = SNAP
 C.send = send
 C.render = render
 C.selectView = selectView
+C.restartAnim = restartAnim
+C.feedGap = size.FEED_GAP
 C.feedItems = feedItems
 C.feedTable = feedTable
 C.queueTable = queueTable
@@ -395,7 +401,6 @@ C.playerTable = playerTable
 C.statusTable = statusTable
 C.pageSize = pageSize
 C.rowW = rowW
-C.titleWidth = titleWidth
 C.exactListHeight = exactListHeight
 C.thumbnail = thumbnail
 C.isPlayingItem = isPlayingItem
@@ -416,7 +421,7 @@ C.panelHeight = panelHeight
 C.rowHeight = rowHeight
 C.listHeight = listHeight
 C.bodyHeight = bodyHeight
-C.thumbSize = THUMB
+C.thumbSize = tokens.layout.thumb
 C.headerHeight = tokens.layout.header
 C.tabsHeight = tokens.layout.tabs
 C.controlsHeight = tokens.layout.controls
@@ -460,8 +465,7 @@ local function open(_context: any, modo: string): ()
 	if type(order) == "table" and type(order.screen) == "string" and order.screen ~= "" then
 		S.screen = order.screen
 	end
-	S.anim.t = if prefs.animations() then 0 else 1
-	panel.setNeedsFrameTick(true)
+	restartAnim()
 
 	if S.screen ~= "queue" and FEED_KEY[S.screen] ~= nil and #feedItems(S.screen) == 0 then
 		send({ action = S.screen })
@@ -480,7 +484,7 @@ local function onKeyHandler(chord: string, pressed: boolean): ()
 	end
 	if chord == "g" then
 		S.screen = if S.screen == "queue" then "home" else "queue"
-		S.anim.t = if prefs.animations() then 0 else 1
+		restartAnim()
 		render()
 	elseif chord == "Prior" or chord == "Next" then
 		local kind = if S.screen == "queue" then "queue" else S.screen
@@ -492,12 +496,12 @@ local function onKeyHandler(chord: string, pressed: boolean): ()
 		else
 			S.pages[kind] = math.max(1, page - 1)
 		end
-		S.anim.t = if prefs.animations() then 0 else 1
+		restartAnim()
 		render()
 	elseif chord == "Home" then
 		S.screen = "home"
 		S.pages.home = 1
-		S.anim.t = if prefs.animations() then 0 else 1
+		restartAnim()
 		render()
 	end
 end
@@ -528,11 +532,11 @@ noctalia.state.watch(SEARCH_KEY, function(value: any)
 		return
 	end
 	if S.screen == "search" then
-		if type(value) == "table" and type(value.title) == "string" and value.title ~= "" then
-			if S.query ~= value.title then
+		if type(value) == "table" and type(value.query) == "string" then
+			if S.query ~= value.query then
 				S.queryRev += 1
 			end
-			S.query = value.title
+			S.query = value.query
 		end
 		render()
 	end
