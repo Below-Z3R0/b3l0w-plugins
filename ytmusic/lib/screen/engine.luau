@@ -571,14 +571,11 @@ end)
 noctalia.state.watch(SCREEN_KEY, function(value: any)
 	local order = if type(value) == "table" then value else {}
 	local screen = tostring(order.screen or "")
-	if screen ~= "" then
-		S.screen = screen
-	end
-	if not S.open then
+	if screen == "" or not S.open then
 		return
 	end
-	S.anim.t = if prefs.animations() then 0 else 1
-	render()
+	-- Mismo camino que el sidebar: cambia la vista y pide el feed si falta.
+	selectView(screen)
 end)
 
 -- El entry devuelve un valor no-nil: `full.luau` lo carga con `require` para
