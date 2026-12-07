@@ -21,15 +21,9 @@ dinamicos=(
 	"heatmap_custom_level_"
 )
 
-# Settings sin lector TODAVÍA: son knobs de diseño (alto de tarjeta, spacing,
-# hover, layout de métricas) y conectarlos cambia el render. Quedan fuera de
-# la Fase 4 y se reportan en bugs.md.
-pendientes=(
-	"following_card_max_height"
-	"following_event_spacing"
-	"appearance_hover_effect"
-	"overview_stats_layout"
-)
+# Los 4 knobs de diseño P1-P4 se conectaron en la Fase 5b2: no queda ninguno
+# sin lector. Si aparece uno nuevo, va acá con su motivo.
+pendientes=()
 
 fuentes=()
 while IFS= read -r archivo; do
