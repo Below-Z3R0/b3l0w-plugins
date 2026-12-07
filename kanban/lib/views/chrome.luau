@@ -334,10 +334,12 @@ function M.build(C: any): any
 			ghKey = "footer.gh_no_session"
 			ghColor = theme.warn()
 		end
+		local total = tonumber(board.total) or 0
+		local cardsKey = if total == 1 then "footer.cards_one" else "footer.cards"
 		return ui.row({ height = tokens.panel.FOOTER_H, gap = tokens.space.md, align = "center", paddingH = 4 }, {
 			ui.label({
-				text = T("footer.cards", {
-					total = tostring(tonumber(board.total) or 0),
+				text = T(cardsKey, {
+					total = tostring(total),
 					shown = tostring(shown),
 				}),
 				fontSize = tokens.font.small,
