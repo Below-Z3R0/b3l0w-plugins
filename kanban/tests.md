@@ -44,6 +44,22 @@ generado de los 88 ajustes y publica `keys.prefs`. El panel visual es la 5b.
 `settings` + 2 de integración en `service` + 1 del esquema). Estado real:
 `TOTAL: 508 ok, 0 fallidos`, exit 0.
 
+## Matriz de la fase 5b1 (panel de ajustes)
+
+El panel visual abre desde el gear (y desde el estado vacío), recorre las 11
+secciones y los 88 ajustes del esquema, pagina al viewport y manda
+`set_pref`/`reset_pref`/`reset_all_prefs`. Los 4 knobs P1–P4 siguen `PENDIENTE`
+hasta 5b2.
+
+| Spec | Módulo / superficie | Checks | Qué cubre en la fase 5b1 |
+|---|---|---:|---|
+| `tests/screen_spec.luau` | `lib/screen.luau` + `lib/views/settings.luau` | 105 | gear/back, 11 secciones y 83 ajustes visibles en el recorrido, `visible_when`, bool/select/int/string/lista, reset por clave y total con confirmación, host, paginación del compacto y del flotante |
+
+**Total actual: 536 checks** (508 + 28 del panel). Estado real:
+`TOTAL: 536 ok, 0 fallidos`, exit 0. Captura del panel compacto en
+`/tmp/kanban-5b-settings-compact.png` (wayland-1): pie libre, sin solapamiento;
+la página 1 trae General + el comienzo de Paneles.
+
 
 ## Matriz de la fase 4 (settings de datos)
 

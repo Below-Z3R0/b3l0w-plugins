@@ -504,8 +504,13 @@
     "host": "Host settings",
     "reset": "Reset",
     "reset_all": "Reset all",
+    "reset_all_confirm": "Reset all?",
     "overridden": "Overridden",
     "saved": "Saved",
+    "on": "On",
+    "off": "Off",
+    "back": "Back",
+    "none": "No value",
     "section": {
       "general": "General",
       "panels": "Panels",

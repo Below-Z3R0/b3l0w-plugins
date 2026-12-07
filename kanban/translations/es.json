@@ -504,8 +504,13 @@
     "host": "Ajustes del host",
     "reset": "Restablecer",
     "reset_all": "Restablecer todo",
+    "reset_all_confirm": "¿Restablecer todo?",
     "overridden": "Modificado",
     "saved": "Guardado",
+    "on": "Activado",
+    "off": "Desactivado",
+    "back": "Volver",
+    "none": "Sin valor",
     "section": {
       "general": "General",
       "panels": "Paneles",
