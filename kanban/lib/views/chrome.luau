@@ -61,7 +61,12 @@ function M.build(C: any): any
 				controlSize = tokens.control.sm,
 				variant = "ghost",
 				tooltip = T("panel.settings"),
-				onClick = function() noctalia.openSettings() end,
+				onClick = function()
+					-- El gear alterna entre el tablero y el panel de ajustes.
+					S.screen = if S.screen == "settings" then "board" else "settings"
+					S.settingsArmed = false
+					render()
+				end,
 			}),
 		}
 		if closeVisible() then

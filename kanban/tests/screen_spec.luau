@@ -290,6 +290,242 @@ check("F4: sin stats no se dibujan los chips de stats",
 CONFIG.repositories_show_language = nil
 CONFIG.repositories_show_stats = nil
 
+-- ── F8: panel de ajustes (fase 5b1) ───────────────────────────────────
+-- El gear abre el panel: 11 secciones, los 88 ajustes del esquema (los
+-- visibles según `visible_when`), controles por tipo, reset por clave,
+-- reset de todo con confirmación y el botón de los ajustes del host.
+
+local function countPrefix(prefix: string): number
+	local total = 0
+	walk(captured.tree, function(node)
+		local key = node.props.key
+		if type(key) == "string" and string.sub(key, 1, #prefix) == prefix then
+			total += 1
+		end
+	end)
+	return total
+end
+
+-- La lista se pagina al viewport (F1: el host no recorta un scroll): el
+-- pager recorre las 11 secciones y los 83 ajustes visibles.
+-- El panel de ajustes pagina la lista (F1): estos helpers recorren las
+-- páginas. `goFirstPage` deja el panel en la primera porque el recorrido
+-- anterior pudo dejarlo en la última.
+local function goFirstPage(): ()
+	local guard = 0
+	while true do
+		local prev = find_key(captured.tree, "settings-prev")
+		if prev == nil or prev.props.enabled ~= true then break end
+		clickKey("settings-prev")
+		guard += 1
+		if guard > 40 then break end
+	end
+end
+
+local function visitAllPages(fn: any): ()
+	goFirstPage()
+	local guard = 0
+	while true do
+		fn()
+		guard += 1
+		if guard > 40 then break end
+		local next = find_key(captured.tree, "settings-next")
+		if next == nil or next.props.enabled ~= true then break end
+		clickKey("settings-next")
+	end
+end
+
+-- Busca un nodo por key en la página donde cae y deja el panel ahí.
+local function findInPages(key: string): any
+	goFirstPage()
+	local guard = 0
+	while true do
+		local node = find_key(captured.tree, key)
+		if node ~= nil then
+			return node
+		end
+		guard += 1
+		if guard > 40 then
+			return nil
+		end
+		local next = find_key(captured.tree, "settings-next")
+		if next == nil or next.props.enabled ~= true then
+			return nil
+		end
+		clickKey("settings-next")
+	end
+end
+
+check("ajustes: el gear abre el panel", clickKey("header-settings") and find_key(captured.tree, "settings-scroll") ~= nil)
+check("ajustes: el título y el botón del host",
+	find_text(captured.tree, "settings.title") ~= nil and find_key(captured.tree, "settings-host") ~= nil)
+check("ajustes: el esquema tiene 88 ajustes", #mod_schema.items == 88, #mod_schema.items)
+check("ajustes: el scroll tiene alto numérico",
+	type(find_key(captured.tree, "settings-scroll").props.height) == "number"
+		and find_key(captured.tree, "settings-scroll").props.height > 0)
+check("ajustes: el cuerpo del panel no tiene alto propio",
+	find_key(captured.tree, "settings-scroll") ~= nil and captured.tree.props.height == nil)
+check("ajustes: la primera página trae ajustes", countPrefix("pref-row-") > 0, countPrefix("pref-row-"))
+check("ajustes: la primera página trae una sección", countPrefix("section-") >= 1, countPrefix("section-"))
+
+-- Recorrido completo: las 11 secciones y los 83 ajustes visibles.
+local seenSections = {}
+local seenRows = {}
+local pages = 0
+visitAllPages(function()
+	pages += 1
+	for index = 1, 11 do
+		local id = "section-" .. (mod_schema.sections[index] and mod_schema.sections[index].id or "")
+		if find_key(captured.tree, id) ~= nil then
+			seenSections[id] = true
+		end
+	end
+	walk(captured.tree, function(node)
+		local key = node.props.key
+		if type(key) == "string" and string.sub(key, 1, 9) == "pref-row-" then
+			seenRows[key] = true
+		end
+	end)
+end)
+local sectionTotal = 0
+for _ in pairs(seenSections) do sectionTotal += 1 end
+local rowTotal = 0
+for _ in pairs(seenRows) do rowTotal += 1 end
+check("ajustes: el pager recorre las 11 secciones", sectionTotal == 11, sectionTotal)
+check("ajustes: el pager recorre los 83 ajustes visibles", rowTotal == 83, rowTotal)
+check("ajustes: el pager ofrece más de una página", pages > 1, pages)
+check("ajustes: un ajuste gated no aparece", seenRows["pref-row-heatmap_custom_level_0"] == nil)
+
+-- visible_when: apagar el ajuste que gobierna esconde a sus dependientes.
+-- `show_overview` gobierna 11 ajustes (el heatmap vive en el Overview) y la
+-- sección Overview queda vacía: se esconde entera.
+CONFIG.show_overview = false
+fire("b3l0w_kanban_status", values["b3l0w_kanban_status"])
+local hiddenRows = {}
+visitAllPages(function()
+	walk(captured.tree, function(node)
+		local key = node.props.key
+		if type(key) == "string" and string.sub(key, 1, 9) == "pref-row-" then
+			hiddenRows[key] = true
+		end
+	end)
+end)
+local hiddenTotal = 0
+for _ in pairs(hiddenRows) do hiddenTotal += 1 end
+check("ajustes: visible_when esconde los dependientes", hiddenTotal == 72, hiddenTotal)
+check("ajustes: una sección sin ajustes visibles se esconde",
+	find_key(captured.tree, "section-overview") == nil)
+CONFIG.show_overview = nil
+fire("b3l0w_kanban_status", values["b3l0w_kanban_status"])
+
+-- Controles: cada tipo manda su acción con el valor del esquema.
+local function lastRequest(): any
+	return values["b3l0w_kanban_request"]
+end
+
+values["b3l0w_kanban_request"] = nil
+findInPages("setting-show_overview").props.onChange("1", "settings.on")
+check("ajustes: un bool manda set_pref con true",
+	lastRequest() ~= nil and lastRequest().action == "set_pref"
+		and lastRequest().key == "show_overview" and lastRequest().value == true,
+	lastRequest() and lastRequest().value)
+
+values["b3l0w_kanban_request"] = nil
+local dashboard = mod_schema.get("default_dashboard")
+findInPages("setting-default_dashboard").props.onChange("2", dashboard.options[3].label_key)
+check("ajustes: un select manda el valor de la opción",
+	lastRequest() ~= nil and lastRequest().action == "set_pref"
+		and lastRequest().key == "default_dashboard"
+		and lastRequest().value == dashboard.options[3].value,
+	lastRequest() and lastRequest().value)
+
+values["b3l0w_kanban_request"] = nil
+findInPages("setting-board_stale_days").props.onChange("42")
+check("ajustes: un int manda un número",
+	lastRequest() ~= nil and lastRequest().action == "set_pref"
+		and lastRequest().key == "board_stale_days" and lastRequest().value == 42,
+	lastRequest() and lastRequest().value)
+
+values["b3l0w_kanban_request"] = nil
+findInPages("setting-create_default_labels").props.onChange("bug")
+check("ajustes: un string manda texto",
+	lastRequest() ~= nil and lastRequest().action == "set_pref"
+		and lastRequest().key == "create_default_labels" and lastRequest().value == "bug",
+	lastRequest() and lastRequest().value)
+
+values["b3l0w_kanban_request"] = nil
+findInPages("setting-following_ignored_users").props.onChange("ana, bo")
+check("ajustes: una lista manda una tabla",
+	lastRequest() ~= nil and lastRequest().action == "set_pref"
+		and lastRequest().key == "following_ignored_users"
+		and type(lastRequest().value) == "table"
+		and lastRequest().value[1] == "ana" and lastRequest().value[2] == "bo",
+	lastRequest() and lastRequest().value)
+
+-- Reset por clave: sólo aparece con override y manda `reset_pref`.
+check("ajustes: sin override no hay botón de reset", findInPages("reset-show_overview") == nil)
+values["b3l0w_kanban_prefs"] = { show_overview = false }
+fire("b3l0w_kanban_prefs", values["b3l0w_kanban_prefs"])
+check("ajustes: con override aparece el reset", findInPages("reset-show_overview") ~= nil)
+values["b3l0w_kanban_request"] = nil
+clickKey("reset-show_overview")
+check("ajustes: el reset manda reset_pref",
+	lastRequest() ~= nil and lastRequest().action == "reset_pref"
+		and lastRequest().key == "show_overview",
+	lastRequest() and lastRequest().action)
+values["b3l0w_kanban_prefs"] = {}
+fire("b3l0w_kanban_prefs", values["b3l0w_kanban_prefs"])
+
+-- Reset de todo: un click arma, el segundo manda.
+values["b3l0w_kanban_request"] = nil
+clickKey("settings-reset-all")
+check("ajustes: reset_all pide confirmación",
+	find_text(captured.tree, "settings.reset_all_confirm") ~= nil and lastRequest() == nil)
+clickKey("settings-reset-all")
+check("ajustes: el segundo click manda reset_all_prefs",
+	lastRequest() ~= nil and lastRequest().action == "reset_all_prefs",
+	lastRequest() and lastRequest().action)
+
+-- El botón del host abre el diálogo del host (no escribe la config).
+local hostCalls = 0
+local realOpen = noctalia.openSettings
+noctalia.openSettings = function()
+	hostCalls += 1
+end
+clickKey("settings-host")
+noctalia.openSettings = realOpen
+check("ajustes: el botón del host abre los ajustes del host", hostCalls == 1, hostCalls)
+
+-- Los dos modos: el scroll tiene alto y el compacto no recorta.
+local scrollCompact = find_key(captured.tree, "settings-scroll").props.height
+screen.open(nil, "float")
+clickKey("header-settings")
+local scrollFloat = find_key(captured.tree, "settings-scroll").props.height
+check("ajustes: el flotante da más alto de scroll",
+	type(scrollFloat) == "number" and scrollFloat > scrollCompact,
+	scrollFloat)
+local floatSections = {}
+visitAllPages(function()
+	for index = 1, 11 do
+		local id = "section-" .. (mod_schema.sections[index] and mod_schema.sections[index].id or "")
+		if find_key(captured.tree, id) ~= nil then
+			floatSections[id] = true
+		end
+	end
+end)
+local floatTotal = 0
+for _ in pairs(floatSections) do floatTotal += 1 end
+check("ajustes: el flotante muestra las 11 secciones", floatTotal == 11, floatTotal)
+screen.open(nil, "compact")
+clickKey("header-settings")
+
+-- Atrás: vuelve al tablero.
+check("ajustes: el botón de atrás vuelve al tablero",
+	clickKey("settings-back") and find_key(captured.tree, "kanban-search") ~= nil)
+check("ajustes: el gear también cierra el panel",
+	clickKey("header-settings") and find_key(captured.tree, "settings-scroll") ~= nil
+		and clickKey("header-settings") and find_key(captured.tree, "kanban-search") ~= nil)
+
 -- ── wrappers (F5) ───────────────────────────────────────────────────
 check("wrappers: onOpen", type(onOpen) == "function")
 check("wrappers: onClose", type(onClose) == "function")

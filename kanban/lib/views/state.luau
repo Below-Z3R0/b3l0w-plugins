@@ -26,10 +26,16 @@ function M.build(C: any): any
 				onClick = function() send({ action = "refresh" }) end,
 			}),
 			ui.button({
+				key = "state-settings",
 				text = T("panel.settings"),
 				controlSize = tokens.control.sm,
 				variant = "ghost",
-				onClick = function() noctalia.openSettings() end,
+				onClick = function()
+					-- El botón del estado vacío abre el panel de ajustes del
+					-- plugin (no el del host: los overrides viven acá).
+					S.screen = "settings"
+					C.render()
+				end,
 			}),
 			ui.button({
 				text = T("panel.pick_repo"),
