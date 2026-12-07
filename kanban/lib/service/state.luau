@@ -33,15 +33,26 @@ function M.make(deps)
 		feed = nil,
 		pending = nil,
 		started = false,
+		-- Overrides de los ajustes (`settings.json`): sólo las claves que el
+		-- usuario cambió. El panel los recibe por `keys.prefs`.
+		prefs = {},
 	}
 
 	local function now(): number
 		return os.time()
 	end
 
-	-- Configuración: `deps.host.getConfig` trae el valor del ajuste.
+	-- Configuración: `deps.prefs` resuelve override > getConfig > default.
+	-- Sin `deps.prefs` (specs viejos) cae al `deps.host.getConfig` de antes.
+	local function configValue(key: string): any
+		if deps.prefs ~= nil then
+			return deps.prefs.get(key, nil)
+		end
+		return deps.host.getConfig(key)
+	end
+
 	local function cfgString(key: string, fallback: string): string
-		local value = deps.host.getConfig(key)
+		local value = configValue(key)
 		if type(value) == "string" and value ~= "" then
 			return value
 		end
@@ -49,7 +60,7 @@ function M.make(deps)
 	end
 
 	local function cfgInt(key: string, fallback: number, low: number, high: number): number
-		local value = tonumber(deps.host.getConfig(key))
+		local value = tonumber(configValue(key))
 		if value == nil then
 			return fallback
 		end
@@ -57,7 +68,7 @@ function M.make(deps)
 	end
 
 	local function cfgBool(key: string, fallback: boolean): boolean
-		local value = deps.host.getConfig(key)
+		local value = configValue(key)
 		if type(value) == "boolean" then
 			return value
 		end
@@ -132,6 +143,15 @@ function M.make(deps)
 
 	local function publishFeed(): ()
 		deps.host.publish(deps.keys.feed, feedT())
+	end
+
+	-- Los overrides de los ajustes: el panel los aplica en su propia copia
+	-- de `prefs` para que el valor efectivo sea el mismo en los dos lados.
+	local function publishPrefs(): ()
+		if deps.keys.prefs == nil then
+			return
+		end
+		deps.host.publish(deps.keys.prefs, S.prefs)
 	end
 
 	-- ── persistencia ──────────────────────────────────────────────────
@@ -216,6 +236,7 @@ function M.make(deps)
 		publishBoard = publishBoard,
 		publishMeta = publishMeta,
 		publishFeed = publishFeed,
+		publishPrefs = publishPrefs,
 		saveBoard = saveBoard,
 		saveView = saveView,
 		finish = finish,

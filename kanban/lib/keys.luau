@@ -17,5 +17,6 @@ M.meta = "b3l0w_kanban_meta"
 M.request = "b3l0w_kanban_request"
 M.screen = "b3l0w_kanban_screen"
 M.feed = "b3l0w_kanban_feed"
+M.prefs = "b3l0w_kanban_prefs"
 
 return M

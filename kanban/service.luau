@@ -13,8 +13,11 @@ local keys = require("./lib/keys.luau")
 local cli = require("./lib/cli.luau")
 local gh = require("./lib/github.luau")
 local store = require("./lib/store.luau")
+local prefs = require("./lib/prefs.luau")
+local schema = require("./lib/settings_schema.luau")
 
 local State = require("./lib/service/state.luau")
+local Settings = require("./lib/service/settings.luau")
 local Board = require("./lib/service/board.luau")
 local Meta = require("./lib/service/meta.luau")
 local Feeds = require("./lib/service/feeds.luau")
@@ -35,10 +38,15 @@ local host = {
 	tr = noctalia.tr,
 }
 
-local state = State.make({ host = host, gh = gh, store = store, keys = keys })
+-- `prefs` resuelve override > getConfig > default: el service lo usa para
+-- leer los ajustes con el mismo valor efectivo que ve el panel.
+local state = State.make({ host = host, gh = gh, store = store, keys = keys, prefs = prefs })
 local S = state.S
 
-local deps = { host = host, cli = cli, gh = gh, store = store, keys = keys, state = state }
+local deps = {
+	host = host, cli = cli, gh = gh, store = store, keys = keys, state = state,
+	prefs = prefs, schema = schema,
+}
 -- Board y meta se referencian entre sí; todas las instancias existen antes del
 -- primer arranque, así que las referencias cruzadas ya están resueltas.
 deps.board = Board.make(deps)
@@ -46,6 +54,7 @@ deps.meta = Meta.make(deps)
 deps.feeds = Feeds.make(deps)
 deps.actions = Actions.make(deps)
 deps.requests = Requests.make(deps)
+deps.settings = Settings.make(deps)
 
 function update(): ()
 	-- Primero relanzar lo que el host rechazó (runAsync devolvió false).
@@ -143,6 +152,9 @@ noctalia.state.watch(keys.request, function(req: any)
 end)
 
 -- Arranque: el host puede cargar el service antes de que exista un panel.
+-- Los overrides se cargan primero: `state.restore()` y el tablero leen los
+-- ajustes con el valor efectivo (override > getConfig > default).
+deps.settings.load()
 state.restore()
 state.publishStatus()
 state.publishFeed()

@@ -499,6 +499,25 @@
     "starred_repository_limit": {
       "desc": "Cuántos repositorios con estrella se revisan buscando releases.",
       "label": "Following · Repos con estrella"
+    },
+    "title": "Ajustes",
+    "host": "Ajustes del host",
+    "reset": "Restablecer",
+    "reset_all": "Restablecer todo",
+    "overridden": "Modificado",
+    "saved": "Guardado",
+    "section": {
+      "general": "General",
+      "panels": "Paneles",
+      "notifications": "Notificaciones",
+      "activity": "Actividad",
+      "feed": "Feed",
+      "appearance": "Apariencia",
+      "heatmap": "Mapa de calor",
+      "repositories": "Repositorios",
+      "overview": "Overview",
+      "board": "Tablero",
+      "advanced": "Avanzado"
     }
   },
   "status": {
