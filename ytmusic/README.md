@@ -107,6 +107,7 @@ Entries: `b3l0w/ytmusic:panel`, `:float`, `:full` y `:mini`. El CLI es
 | `translations/es.json` | 98 | 60 hojas en español, anidadas. |
 | `tests/` | 915 | check_i18n, spec puro, service, shell, host stub e inliner. No viaja al release. |
 | `LICENSE` | 21 | Licencia MIT del plugin. |
+| `thumbnail.webp` | — | Thumbnail del release (1280×720). |
 
 ## Decisiones
 
