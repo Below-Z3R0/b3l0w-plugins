@@ -4,7 +4,7 @@
 
 local prefs = require("./lib/prefs.luau")
 
-local STATUS_KEY = "b3l0w_kanban_status"
+local keys = require("./lib/keys.luau")
 local PLUGIN = "b3l0w/kanban"
 local T = noctalia.tr
 
@@ -15,12 +15,12 @@ local function statusTable(): { [string]: any }
 	if type(cached) == "table" then
 		return cached
 	end
-	local value = noctalia.state.get(STATUS_KEY)
+	local value = noctalia.state.get(keys.status)
 	return if type(value) == "table" then value else {}
 end
 
 local function glyphName(): string
-	local value = noctalia.getConfig("glyph")
+	local value = prefs.get("glyph", nil)
 	if type(value) == "string" and value ~= "" then
 		return value
 	end
@@ -28,7 +28,7 @@ local function glyphName(): string
 end
 
 local function displayMode(): string
-	local value = noctalia.getConfig("bar_display_mode")
+	local value = prefs.get("bar_display_mode", nil)
 	if value == "icon" or value == "count" then
 		return value
 	end
@@ -78,8 +78,16 @@ function onRightClick(): ()
 	noctalia.openSettings()
 end
 
-noctalia.state.watch(STATUS_KEY, function(value: any)
+noctalia.state.watch(keys.status, function(value: any)
 	SNAP.status = value
+	paint()
+end)
+
+-- El widget es otra VM: los overrides los publica el service en `keys.prefs`.
+noctalia.state.watch(keys.prefs, function(value: any)
+	if type(value) == "table" then
+		prefs.set_overrides(value)
+	end
 	paint()
 end)
 
