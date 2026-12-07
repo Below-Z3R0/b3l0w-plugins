@@ -68,12 +68,12 @@ end
 
 -- La superficie base: la que usa el shell para tarjetas y filas.
 local function surfaceBase(): string
-	return rol("surface_container") or rol("surface_variant") or rol("surface") or "#F2E9E1"
+	return rol("surface_container") or rol("surface_variant") or rol("surface") or rol("background") or "#808080"
 end
 
 -- El color de texto principal del tema.
 local function onSurfaceBase(): string
-	return rol("on_surface") or "#575279"
+	return rol("on_surface") or rol("on_background") or mix(rol("primary") or surfaceBase(), "#000000", 0.25)
 end
 
 -- ── API pública ────────────────────────────────────────────────────────
@@ -94,7 +94,7 @@ end
 
 -- Texto tenue / bordes
 function M.dim(): string
-	local base = rol("outline")
+	local base = rol("outline_variant")
 	if base then
 		return base
 	end
@@ -135,7 +135,7 @@ end
 
 -- Acento del tema (lo que el shell usa para "selected")
 function M.accent(): string
-	return rol("primary") or "#D7827E"
+	return rol("primary") or mix(rol("secondary") or surfaceBase(), "#000000", 0.1)
 end
 
 -- Semánticos: si el tema no los define, se derivan mezclando el acento con
@@ -145,15 +145,15 @@ function M.ok(): string
 end
 
 function M.warn(): string
-	return rol("tertiary") or "#286983"
+	return rol("tertiary") or mix(rol("primary") or surfaceBase(), "#FFFFFF", 0.25)
 end
 
 function M.danger(): string
-	return rol("error") or "#B4637A"
+	return rol("error") or mix(rol("primary") or surfaceBase(), "#000000", 0.45)
 end
 
 function M.info(): string
-	return rol("secondary") or "#56949F"
+	return rol("secondary") or mix(rol("primary") or surfaceBase(), "#FFFFFF", 0.2)
 end
 
 function M.isDark(): boolean
