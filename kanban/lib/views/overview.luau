@@ -133,6 +133,36 @@ function M.build(C: any): any
 		local pad = tokens.pad()
 		local profileW = tokens.width.profile
 		local metricW = math.floor((inner - pad * 2 - avatarSize - profileW - pad * 2 - tokens.space.md * 3) / 4)
+		local statsLayout = tokens.cfg("overview_stats_layout", "columns4")
+		local function stats(): any
+			if statsLayout == "grid" then
+				local half = math.floor((inner - pad * 2 - avatarSize - profileW - pad * 2 - tokens.space.md) / 2)
+				return ui.column({ key = "overview-stats-grid", gap = tokens.space.sm, align = "stretch" }, {
+					ui.row({ gap = tokens.space.md, align = "center" }, {
+						C.ui.metric(T("profile.followers"), viewer.followers, "users", half),
+						C.ui.metric(T("profile.following"), viewer.following, "user-plus", half),
+					}),
+					ui.row({ gap = tokens.space.md, align = "center" }, {
+						C.ui.metric(T("profile.repositories"), viewer.public_repos, "folder-code", half),
+						C.ui.metric(T("profile.contributions"), total, "chart-dots", half),
+					}),
+				})
+			end
+			if statsLayout == "compact" then
+				return ui.row({ key = "overview-stats-compact", gap = tokens.space.xs, align = "center" }, {
+					C.ui.metric(T("profile.followers"), viewer.followers, "users", metricW, true),
+					C.ui.metric(T("profile.following"), viewer.following, "user-plus", metricW, true),
+					C.ui.metric(T("profile.repositories"), viewer.public_repos, "folder-code", metricW, true),
+					C.ui.metric(T("profile.contributions"), total, "chart-dots", metricW, true),
+				})
+			end
+			return ui.row({ key = "overview-stats-row", gap = tokens.space.md, align = "center" }, {
+				C.ui.metric(T("profile.followers"), viewer.followers, "users", metricW),
+				C.ui.metric(T("profile.following"), viewer.following, "user-plus", metricW),
+				C.ui.metric(T("profile.repositories"), viewer.public_repos, "folder-code", metricW),
+				C.ui.metric(T("profile.contributions"), total, "chart-dots", metricW),
+			})
+		end
 		local profile = ui.row({
 			gap = pad,
 			padding = pad,
@@ -166,18 +196,17 @@ function M.build(C: any): any
 					visible = tokens.showSecondary() and tostring(viewer.bio or "") ~= "",
 				}),
 			}),
-			ui.row({ gap = tokens.space.md, align = "center" }, {
-				C.ui.metric(T("profile.followers"), viewer.followers, "users", metricW),
-				C.ui.metric(T("profile.following"), viewer.following, "user-plus", metricW),
-				C.ui.metric(T("profile.repositories"), viewer.public_repos, "folder-code", metricW),
-				C.ui.metric(T("profile.contributions"), total, "chart-dots", metricW),
-			}),
+			stats(),
 		})
-		return ui.column({ height = C.bodyH(), gap = tokens.space.lg, align = "stretch" }, {
+		local content = {
 			profile,
 			ui.label({ text = T("panel.contributions"), fontSize = tokens.fontScale(tokens.font.label), fontWeight = "semibold" }),
 			heatmap(),
-		})
+		}
+		if statsLayout == "grid" then
+			return ui.scroll({ width = inner, height = C.bodyH(), key = "overview-scroll", gap = tokens.space.lg, align = "stretch" }, content)
+		end
+		return ui.column({ height = C.bodyH(), gap = tokens.space.lg, align = "stretch" }, content)
 	end
 
 	return { render = renderOverview }
