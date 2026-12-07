@@ -5,9 +5,19 @@
 -- contexto `C` que arma el engine y devuelven el nodo; no leen estado
 -- global: lo único que tocan del engine es `C.S`.
 --
--- El engine es el único que llama a `panel.render`: esto devuelve nodos.
+-- El engine es el único dentro de la pantalla que llama a `panel.render`
+-- (el mini es otra entry): esto devuelve nodos.
 
 local kit = require("../ui.luau")
+
+-- Vista → acción de refresco. Las vistas locales (biblioteca, ajustes,
+-- discover, offline) no tienen acción: el botón va deshabilitado.
+local REFRESH_ACTION: { [string]: string } = {
+	home = "home",
+	charts = "charts",
+	search = "search",
+	queue = "queue",
+}
 
 local M: any = {}
 
@@ -16,14 +26,18 @@ function M.header(C: any): any
 	local player = C.playerTable()
 	local status = C.statusTable()
 	local nowTitle = tostring(player.title or "")
+	local refresh = REFRESH_ACTION[C.S.screen]
 	local actions: { any } = {
 		ui.button({
 			glyph = "refresh",
 			controlSize = "sm",
 			variant = "ghost",
+			enabled = refresh ~= nil,
 			tooltip = C.t("panel.refresh"),
 			onClick = function()
-				C.send({ action = if C.S.screen == "queue" then "queue" else C.S.screen, query = C.S.query })
+				if refresh ~= nil then
+					C.send({ action = refresh, query = C.S.query })
+				end
 			end,
 		}),
 		ui.button({

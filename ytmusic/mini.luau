@@ -5,10 +5,12 @@
 -- transporte. No pide datos: lee PLAYER_KEY y publica requests al service.
 -- La geometría sale del manifest/panel_size; acá no se fija el tamaño.
 
+local format = require("./lib/format.luau")
 local keys = require("./lib/keys.luau")
 local nonce = require("./lib/nonce.luau")
 local size = require("./lib/panel_size.luau")
 local theme = require("./lib/theme.luau")
+local tokens = require("./lib/tokens.luau")
 
 local PLAYER_KEY = keys.state.player
 local REQUEST_KEY = keys.state.request
@@ -43,10 +45,8 @@ local function send(action: string, extra: any?): ()
 	noctalia.state.set(REQUEST_KEY, payload)
 end
 
-local function clock(seconds: any): string
-	local total = math.max(0, math.floor(tonumber(seconds) or 0))
-	return tostring(math.floor(total / 60)) .. ":" .. string.format("%02d", total % 60)
-end
+-- El mismo reloj que el panel y la playerbar: `1:02:03` en pistas largas.
+local clock = format.clock
 
 local function build(): any
 	local player = playerTable()
@@ -68,11 +68,11 @@ local function build(): any
 		thumbPath = player.thumb
 	end
 	if type(thumbPath) == "string" and thumbPath ~= "" then
-		cover = ui.image({ path = thumbPath, width = 160, height = 160, radius = 12, fit = "cover" })
+		cover = ui.image({ path = thumbPath, width = tokens.layout.miniCover, height = tokens.layout.miniCover, radius = 12, fit = "cover" })
 	else
 		cover = ui.column({
-			width = 160,
-			height = 160,
+			width = tokens.layout.miniCover,
+			height = tokens.layout.miniCover,
 			radius = 12,
 			align = "center",
 			justify = "center",
