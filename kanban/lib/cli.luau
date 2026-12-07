@@ -34,6 +34,9 @@ local function launch(cmd: string, cb: any): boolean
 	end
 	if #M.pending < M.MAX_PENDING then
 		M.pending[#M.pending + 1] = { cmd = cmd, cb = cb, tries = 0 }
+	else
+		-- Cola llena: sin aviso el llamador deja S.busy en true para siempre.
+		cb(nil, "cola de procesos llena")
 	end
 	return false
 end
@@ -56,6 +59,8 @@ function M.pump(): number
 			else
 				noctalia.log("[b3l0w-kanban] proceso descartado tras "
 					.. tostring(item.tries) .. " intentos: " .. item.cmd)
+				-- Sin esto el llamador nunca limpia S.busy y update() se frena.
+				item.cb(nil, "descartado tras " .. tostring(item.tries) .. " intentos")
 			end
 		end
 	end
@@ -85,7 +90,11 @@ end
 -- Corre un subcomando que devuelve JSON y entrega la tabla decodificada.
 -- cb(value, err): uno de los dos siempre es nil.
 function M.json(ext: string, args: { string }, cb: (any, string?) -> ()): ()
-	launch(build(ext, args), function(result: any)
+	launch(build(ext, args), function(result: any, err: string?)
+		if err then
+			cb(nil, err)
+			return
+		end
 		local code = result and result.exitCode or -1
 		if code ~= 0 then
 			local stderr = result and result.stderr or ""
@@ -103,7 +112,11 @@ end
 
 -- Igual pero devuelve el texto crudo (logs, progreso de updates).
 function M.text(ext: string, args: { string }, cb: (string?, string?) -> ()): ()
-	launch(build(ext, args), function(result: any)
+	launch(build(ext, args), function(result: any, err: string?)
+		if err then
+			cb(nil, err)
+			return
+		end
 		local code = result and result.exitCode or -1
 		if code ~= 0 then
 			local stderr = result and result.stderr or ""
@@ -147,7 +160,11 @@ function M.jsonBin(bin: string, args: { string }, cb: (any, string?) -> ()): ()
 	for _, value in ipairs(args) do
 		table.insert(argv, q(value))
 	end
-	launch(table.concat(argv, " "), function(result: any)
+	launch(table.concat(argv, " "), function(result: any, err: string?)
+		if err then
+			cb(nil, err)
+			return
+		end
 		local code = result and result.exitCode or -1
 		local crudo = result and result.stdout or ""
 		-- El host a veces entrega stdout vacío (proceso abortado) con exit=0:
@@ -197,7 +214,11 @@ function M.textBin(bin: string, args: { string }, cb: (string?, string?) -> ()):
 	for _, value in ipairs(args) do
 		table.insert(argv, q(value))
 	end
-	launch(table.concat(argv, " "), function(result: any)
+	launch(table.concat(argv, " "), function(result: any, err: string?)
+		if err then
+			cb(nil, err)
+			return
+		end
 		local code = result and result.exitCode or -1
 		if code ~= 0 then
 			cb(nil, motivo(result, code))

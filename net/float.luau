@@ -1,29 +1,9 @@
--- Entry flotante de b3l0w/net.
---
--- El host es dueño del tamaño: el manifest declara este panel con 560 px.
--- El código NO puede deducir el ancho del setting `panel_mode` (que elige
--- qué entry abre el widget): si el usuario abre el otro entry desde el
--- launcher, el cálculo de anchos daba en la cara y el contenido se pasaba
--- del borde. Por eso el entry pasa su modo explícitamente.
---
--- `require` ejecuta el módulo en su propio ámbito, así que las funciones
--- de ciclo de vida definidas en `panel.luau` NO salen del módulo: este
--- entry las publica como GLOBALS.
+--!nonstrict
+-- Entry flotante: el host declara 1180×880; la pantalla recibe el modo al montar.
+local screen = require("./lib/screen.luau")
 
-local app = require("./panel.luau")
-
-function onOpen(context: any): ()
-	app.open(context, "float")
-end
-
-function onClose(): ()
-	app.close()
-end
-
-function onConfigChanged(): ()
-	app.configChanged()
-end
-
-function onFrameTick(delta: number): ()
-	app.frameTick(delta)
-end
+function onOpen(context: any): () screen.open(context, "float") end
+function onClose(): () screen.close() end
+function onKey(chord: string, pressed: boolean): () screen.key(chord, pressed) end
+function onFrameTick(delta: number): () screen.frameTick(delta) end
+function onConfigChanged(): () screen.configChanged() end

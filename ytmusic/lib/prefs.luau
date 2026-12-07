@@ -6,10 +6,11 @@
 -- widget elija cuál abrir según `panel_mode`.
 
 local M = {}
+local keys = require("./keys.luau")
 
 function M.show_label(): boolean
 	local value = noctalia.getConfig("show_label")
-	return value ~= false
+	return value == true
 end
 
 -- "compact" (attached, chico) | "float" (floating, grande)
@@ -22,8 +23,18 @@ function M.panel_mode(): string
 end
 
 function M.panel_id(plugin: string): string
-	local suffix = if M.panel_mode() == "float" then ":float" else ":panel"
-	return plugin .. suffix
+	local mode = M.panel_mode()
+	local name = keys.M.panel[mode] or keys.M.panel.panel
+	return plugin .. ":" .. name
+end
+
+-- Region que el usuario configuro; vacio = automatica.
+function M.region(): string
+	local value = noctalia.getConfig("region")
+	if type(value) == "string" then
+		return value
+	end
+	return ""
 end
 
 function M.animations(): boolean

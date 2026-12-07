@@ -44,13 +44,13 @@ tags = ["arch", "bar", "panel", "service", "indicator", "system", "utility"]
 id = "b3l0w/containers"
 name = "b3l0w Containers"
 version = "1.0.0"
-updated_at = 1793962057
+updated_at = 1796412417
 added_at = 1793854933
 author = "b3l0w"
 license = "MIT"
 icon = "brand-docker"
 description = ""
-plugin_api = 43
+plugin_api = 56
 tags = []
 
 [[plugin]]
@@ -96,38 +96,38 @@ tags = []
 id = "b3l0w/net"
 name = "b3l0w Net"
 version = "1.0.0"
-updated_at = 1793962057
+updated_at = 1796412836
 added_at = 1793854933
 author = "b3l0w"
 license = "MIT"
 icon = "wifi"
 description = ""
-plugin_api = 43
+plugin_api = 56
 tags = ["tailscale", "sunshine", "network", "bar", "panel", "service", "indicator"]
 
 [[plugin]]
 id = "b3l0w/wallpaper"
 name = "b3l0w Wallpaper"
-version = "0.4.1"
-updated_at = 1794373270
+version = "0.5.0"
+updated_at = 1796096417
 added_at = 1793854933
 author = "b3l0w"
 license = "MIT"
 icon = "movie"
 description = "One wallpaper manager: Steam Workshop (Wallpaper Engine), local images and videos, and Wallhaven search — with palette sync, timed cycling and GPU-load rejection"
-plugin_api = 43
+plugin_api = 56
 tags = ["wallpaper", "desktop", "theming"]
 
 [[plugin]]
 id = "b3l0w/ytmusic"
 name = "b3l0w YouTube Music"
-version = "1.0.0"
-updated_at = 1793962057
+version = "1.1.0"
+updated_at = 1796634478
 added_at = 1793854933
 author = "b3l0w"
 license = "MIT"
 icon = "brand-youtube"
 description = ""
-plugin_api = 43
+plugin_api = 56
 tags = ["music", "media"]
 

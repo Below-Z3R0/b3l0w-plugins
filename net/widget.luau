@@ -5,63 +5,19 @@
 --   click izq: abrir/cerrar el panel (compacto o flotante según panel_mode)
 --   click der: poll inmediato (status + log + puertos)
 
+local keys = require("./lib/keys.luau")
 local prefs = require("./lib/prefs.luau")
+local state = require("./lib/state.luau")
 local theme = require("./lib/theme.luau")
 
-local STATE_KEY = "b3l0w_net_state"
-local STATUS_KEY = "b3l0w_net_status"
-local REQUEST_KEY = "b3l0w_net_request"
-local PLUGIN = "b3l0w/net"
+local lastSignature = ""
 
-local requests = 0
-
-local SNAP = { state = nil, status = nil }
-
-local function stateTable(): table
-	local cached = SNAP.state
-	if type(cached) == "table" then
-		return cached
-	end
-	local value = noctalia.state.get(STATE_KEY)
-	return if type(value) == "table" then value else {}
-end
-
-local function statusTable(): table
-	local cached = SNAP.status
-	if type(cached) == "table" then
-		return cached
-	end
-	local value = noctalia.state.get(STATUS_KEY)
-	return if type(value) == "table" then value else {}
-end
-
-local function send(payload)
-	-- Contador monotónico propio: leer el nonce anterior con tonumber() no
-	-- funciona porque el nonce es "segundos:contador" y tonumber() de eso
-	-- devuelve nil → el contador quedaba en 0 y dos requests seguidos
-	-- tenían el mismo nonce (el service descartaba el segundo).
-	--
-	-- `os.clock()` tampoco sirve como reloj: es tiempo de CPU, se congela
-	-- cuando el proceso no consume CPU.
-	requests += 1
-	payload.nonce = tostring(requests)
-	noctalia.state.set(REQUEST_KEY, payload)
-end
-
-local function glyphName(): string
-	local value = noctalia.getConfig("glyph")
-	if type(value) == "string" and value ~= "" then
-		return value
-	end
-	return "wifi"
-end
-
-local function subTable(source: table, key: string): table
+local function subTable(source, key)
 	local value = source[key]
 	return if type(value) == "table" then value else {}
 end
 
-local function tsLabel(ts: table): string
+local function tsLabel(ts)
 	if ts.err ~= nil then
 		return tostring(ts.err)
 	end
@@ -73,7 +29,7 @@ local function tsLabel(ts: table): string
 	})
 end
 
-local function sunLabel(sun: table): string
+local function sunLabel(sun)
 	local ports = subTable(sun, "ports")
 	return noctalia.tr("widget.sun_value", {
 		state = tostring(sun.state or "—"),
@@ -82,13 +38,11 @@ local function sunLabel(sun: table): string
 	})
 end
 
-local lastSignature = ""
-
 local function paint()
-	local state = stateTable()
-	local status = statusTable()
-	local ts = subTable(state, "ts")
-	local sun = subTable(state, "sun")
+	local data = state.get(keys.state)
+	local status = state.get(keys.status)
+	local ts = subTable(data, "ts")
+	local sun = subTable(data, "sun")
 	local counts = subTable(ts, "counts")
 	local online = tonumber(counts.online) or 0
 	local total = tonumber(counts.total) or 0
@@ -115,20 +69,16 @@ local function paint()
 		barWidget.setGlyph("world")
 		barWidget.setGlyphColor(theme.warn())
 	elseif sun.state == "active" then
-		barWidget.setGlyph(glyphName())
+		barWidget.setGlyph(prefs.glyph())
 		barWidget.setGlyphColor(theme.ok())
 	else
-		barWidget.setGlyph(glyphName())
+		barWidget.setGlyph(prefs.glyph())
 		barWidget.setGlyphColor("on_surface_variant")
 	end
 
 	local text = ""
 	if prefs.show_label() then
-		if not tsOnline then
-			text = noctalia.tr("widget.offline")
-		else
-			text = tostring(online)
-		end
+		text = if tsOnline then tostring(online) else noctalia.tr("widget.offline")
 	end
 	barWidget.setText(text)
 	barWidget.setVisible(noctalia.getConfig("hide_when_offline") ~= true or tsOnline)
@@ -143,14 +93,11 @@ local function paint()
 			value = noctalia.trp("count.relayed", relayed),
 		})
 	end
-	-- La conexión del NODO LOCAL: si esta máquina también va por DERP, el
-	--Icono del widget no lo delata y la latencia parece del peer.
+	-- La conexión del NODO LOCAL: si esta máquina también va por DERP, el icono
+	-- no lo delata y la latencia parece del peer.
 	local self_node = subTable(ts, "self")
 	if self_node.direct == false and tostring(self_node.relay or "") ~= "" then
-		table.insert(rows, {
-			key = noctalia.tr("widget.tooltip.local_relay"),
-			value = tostring(self_node.relay),
-		})
+		table.insert(rows, { key = noctalia.tr("widget.tooltip.local_relay"), value = tostring(self_node.relay) })
 	end
 	-- Avisos de salud del nodo local (reloj, DNS, permisos).
 	local health = subTable(self_node, "health")
@@ -159,12 +106,9 @@ local function paint()
 		for _, entry in ipairs(health) do
 			table.insert(parts, tostring(entry))
 		end
-		table.insert(rows, {
-			key = noctalia.tr("widget.tooltip.health"),
-			value = table.concat(parts, ", "),
-		})
+		table.insert(rows, { key = noctalia.tr("widget.tooltip.health"), value = table.concat(parts, ", ") })
 	end
-	-- Sunshine: si no hay ninguna conexión establecida, no hay cliente.
+	-- Sunshine: sin conexiones establecidas no hay cliente.
 	if sun.state == "active" and (tonumber(sun.established) or 0) == 0 then
 		table.insert(rows, {
 			key = noctalia.tr("widget.tooltip.sun_no_client"),
@@ -179,20 +123,18 @@ local function paint()
 end
 
 function onClick()
-	noctalia.togglePanel(prefs.panel_id(PLUGIN))
+	noctalia.togglePanel(prefs.panel_id(keys.id))
 end
 
 function onRightClick()
-	send({ action = "refresh" })
+	state.send(keys.request, "refresh")
 end
 
-noctalia.state.watch(STATE_KEY, function(value)
-	SNAP.state = value
+state.watch(keys.state, function()
 	paint()
 end)
 
-noctalia.state.watch(STATUS_KEY, function(value)
-	SNAP.status = value
+state.watch(keys.status, function()
 	paint()
 end)
 
@@ -203,6 +145,4 @@ end
 
 noctalia.setUpdateInterval(60000)
 
-SNAP.state = noctalia.state.get(STATE_KEY)
-SNAP.status = noctalia.state.get(STATUS_KEY)
 paint()

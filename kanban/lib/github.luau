@@ -61,11 +61,13 @@ end
 -- misma llamada: sin ellos no se puede elegir un repo por defecto que
 -- tenga issues de verdad (el primero de la lista puede tener los issues
 -- deshabilitados y el tablero salía mudo).
+-- `primaryLanguage`, `stargazerCount` y `forkCount` los dibuja la vista de
+-- repositorios, pero sin ellos en el JSON los chips salían vacíos.
 function G.repos(limit: number?): { string }
 	return {
 		"repo", "list",
 		"--limit", n(limit or 40),
-		"--json", "nameWithOwner,isPrivate,updatedAt,hasIssuesEnabled,issues",
+		"--json", "nameWithOwner,isPrivate,updatedAt,hasIssuesEnabled,issues,primaryLanguage,stargazerCount,forkCount",
 	}
 end
 
