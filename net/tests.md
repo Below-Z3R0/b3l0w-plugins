@@ -10,8 +10,9 @@ los procesos quedan pendientes hasta que el spec los termina, y el decoder puede
 
 ```bash
 cd net
-./tests/run.sh              # 824 checks (todo)
-./tests/run.sh pure         # 579 checks (sin host: geometría, store, i18n)
+./tests/run.sh              # 1025 checks (todo)
+./tests/run.sh screen       # 443 checks (render: pantalla + vistas)
+./tests/run.sh pure         # 722 checks (sin host: geometría, store, i18n, tema)
 ./tests/run.sh service      # 245 checks (service + store con host falso + regresiones)
 ```
 
@@ -22,18 +23,25 @@ rojos quedaron como regresión (P1 watchdog, P2 ping, P3 `onIpc`, P4 probe).
 
 | Archivo | Modo | Qué cubre | Checks | Estado |
 |---|---|---|---|---|
-| `tests/design_spec.luau` | `all`, `pure` | `tokens`, `theme`, `layout`, `ui`, `prefs`: escala, roles, alfa, geometría, firmas | 170 | verde |
-| `tests/panel_size_spec.luau` | `all`, `pure` | escalera de anchos/altos, `clampNumber`, `peerPageSize` | 59 | verde |
+| `tests/design_spec.luau` | `all`, `pure` | `tokens`, `theme` (contraste por ratio, claro y oscuro), `layout`, `ui`, `prefs` | 273 | verde |
+| `tests/panel_size_spec.luau` | `all`, `pure` | escalera de anchos/altos, `clampNumber`, `peerPageSize` | 77 | verde |
 | `tests/store_spec.luau` | `all`, `pure` | `load`/`save`/`copy`, snapshot versionado, R01/R02 | 36 | verde |
 | `tests/service_spec.luau` | `all`, `service` | el service real: 7 claves de state, 12 acciones, snapshot v1 | 97 | verde |
 | `tests/service_edge_spec.luau` | `all`, `service` | **nuevo**: S1, S2, S3, S5, S6, S7, S8, S9, S10, S11, S12, S13, S14 | 132 | verde |
-| `tests/service_regression_spec.luau` | `all`, `service` | **nuevo**: S4 (watchdog), S6 estricto, S1-v, S11 estricto | 17 | verde |
+| `tests/service_regression_spec.luau` | `all`, `service` | **nuevo**: S4 (watchdog), S6 estricto, S1-v, S11 estricto | 16 | verde |
+| `tests/screen_spec.luau` | `all`, `screen` | render de pantalla: compacto/flotante, pestañas, scroll, teclas, wrappers, fuente común de conteo | 58 | verde |
+| `tests/views_spec.luau` | `screen` | render de las vistas: netcheck vencido, métrica y HTTP traducido | 49 | verde |
 
-El chequeo de i18n (S15) vive en `tests/run.sh` (bloque `i18n`, 307 checks) y corre en `all` y `pure`:
+El chequeo de i18n (S15) vive en `tests/run.sh` (bloque `i18n`, 323 checks) y corre en `all`, `screen` y
+`pure`:
 aplana `translations/{en,es}.json` a dotted keys, compara contra las claves que pide el código
 (`tr`/`trp`/`T` y las tablas de clave como `TABS`/`WARN_KEY`) y contra `label_key`/`description_key` del
 manifest, y exige paridad exacta en/es. Es el `check-translations.py` que describe
 `docs/research/noctalia-patterns.md:52`, con la lista `DYNAMIC` resuelta por el prefijo de clave.
+
+El bloque `tema` (6 checks) corre en `all`, `screen` y `pure`: lee `lib/theme.luau` y falla si aparece un hex
+que no sea uno de los seis fallbacks del módulo. `theme.luau` no puede traer paleta propia: los colores del
+host llegan por rol y un hex nuevo ahí es una paleta inventada que se ve en cualquier tema.
 
 ## Casos
 
@@ -132,6 +140,35 @@ salida con error y la salida vacía dan `ts.err` y `ok=false` sin lanzar. Lo que
 El panel nunca manda un destino inválido: el botón de ping usa `peer.ip4` (`panel.luau:687`) y no hay
 campo de texto libre. El hueco es alcanzable por otro módulo que hable el mismo IPC.
 
+## Cierre de la fase 3 — contraste, netcheck, métrica y HTTP
+
+| Defecto | Qué se midió antes | Qué se midió ahora | Evidencia |
+|---|---|---|---|
+| Contraste del tema claro | 6 asserts de hex exacto (`muted #6E6A86`, `dim #9893A5`, …) que el WIP ya no cumplía | ratios: texto ≥ 4.5, terciario ≥ 3.5, contra la superficie real, en claro y en oscuro | `design_spec` (273 checks) + bloque `tema` del runner |
+| Mezcla del `muted` | paso fijo del 4 %: se estancaba en `#635E85` (4.39:1) por redondeo entero | barrido de 64 pasos: `#615D7F` (4.506:1) | `theme.solveMix` |
+| Netcheck trabado | `running` para siempre → skeleton eterno | `running` vencido → último reporte, o botón para medir | `views_spec` |
+| Métrica vs subtítulo | "2/2" arriba y "0/2" abajo: dos fuentes | una sola (`peerCounts`), verificado en vivo: "0/2" en los dos | `screen_spec` + `views_spec` + captura |
+| HTTP crudo | "401" en la UI | "requires auth"; 000 → "no response"; 2xx → "up" | `views_spec` + captura |
+
+Lo que **no** cierra: el contraste se mide contra la paleta fixture (Rosé Pine), no contra la paleta viva del
+host (ADW); y el render sigue sin comprobación automática: las capturas son evidencia manual de una sesión,
+no una aserción.
+
+### Capturas de la fase 3
+
+Materializadas en el host real (HEAD local copiado al clon del source, `plugins disable`/`enable`) y tomadas
+con `grim -o eDP-1`. Tema del host: Rosé Pine, modo claro.
+
+| Captura | Qué prueba |
+|---|---|
+| `phase3-compact-ts.png` | compacto, pestaña Tailscale: header "0/2 peers online" y métrica "0/2" — la misma fuente |
+| `phase3-compact-sun.png` | compacto, pestaña Sunshine: el web dice "requires auth", no "401"; puertos 4/4 |
+| `phase3-float.png` | flotante en dos columnas (Tailscale \| Sunshine) con el footer visible |
+| `phase3-density-cozy.png` | densidad `cozy` |
+| `phase3-density-comfortable.png` | densidad `comfortable` |
+
+Geometría de las capas (umbriel): compacto 612×736, flotante 1232×896.
+
 ## Cobertura
 
 | Superficie | Cómo se probó | Estado |
@@ -148,6 +185,12 @@ campo de texto libre. El hueco es alcanzable por otro módulo que hable el mismo
 | Probe Sunshine | `service_edge_spec` (S12) | verde |
 | Store (R01, R02) | `store_spec` + `service_edge_spec` (S13) | verde |
 | Geometría y design system | `design_spec`, `panel_size_spec` | verde |
+| Contraste de los roles de texto (≥ 4.5 y ≥ 3.5, claro y oscuro) | `design_spec` (ratios) | verde |
+| Superficies crudas y matiz de los roles semánticos | `design_spec` (hex y hue) | verde |
+| `theme.luau` sin hex nuevos | bloque `tema` del runner | verde |
+| Netcheck vencido: el `running` viejo no deja skeleton | `views_spec` | verde |
+| Métrica y subtítulo con la misma fuente de conteo | `screen_spec` + `views_spec` | verde |
+| HTTP de Sunshine traducido (401/000/2xx) | `views_spec` | verde |
 | i18n: claves del código, del manifest y paridad en/es | chequeo `i18n` del runner (S15) | verde |
 | Findings del revisor R01, R02, R04, R05 | leídos y reproducidos: `lib/store.luau:27` y `:48` tienen el `pcall` y el `== true`; `lib/ui.luau:67` ya no menciona `shell.hide` y no quedan bloques de comentario de varias líneas | verde (cerrados) |
 
@@ -167,8 +210,12 @@ campo de texto libre. El hueco es alcanzable por otro módulo que hable el mismo
 Sin sesión gráfica ni host real, esto queda afuera:
 
 - **Render del panel, widget y float.** Los specs afirman sobre el árbol de state y las claves publicadas, no
-  sobre píxeles: no se abrió ninguna superficie en Noctalia y no se validó el árbol contra el reconciler. La
-  geometría se prueba con las fórmulas de `panel_size`, no con el layout real.
+  sobre píxeles. La fase 3 sí abrió las superficies en el host real y las miró con capturas (`grim -o eDP-1`),
+  pero eso no es una prueba automática: sigue sin validarse el árbol contra el reconciler ni el layout real
+  contra `panel_size`. La geometría se prueba con las fórmulas, no con el layout real.
+- **El contraste medido es contra la paleta fixture, no contra la del host.** `design_spec` mide los ratios
+  sobre la paleta Rosé Pine que el spec usa de fixture; la paleta viva del host (ADW) no está cubierta por un
+  ratio, y su luz de fondo real puede mover los números.
 - **El host real.** `noctalia.runAsync`, `noctalia.json.decode`, `noctalia.state.set`, `noctalia.notify`,
   `noctalia.notifyError` y `noctalia.openSettings` son stubs. En particular **no se verificó si el
   `json.decode` del host devuelve `nil, error` o lanza**: el contrato no está documentado
