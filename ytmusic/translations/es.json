@@ -1,113 +1,97 @@
 {
+  "panel": {
+    "discover": {
+      "hint": "Elegí un punto de partida"
+    },
+    "empty": "Todavía no hay nada",
+    "library": {
+      "hint": "Las playlists, canciones, álbum y artistas que guardes aparecerán acá.",
+      "title": "Tu biblioteca está vacía"
+    },
+    "loading": "cargando…",
+    "more": "Cargar más",
+    "nothing_playing": "Nada sonando",
+    "page": "página {page}/{pages} · {total} canciones",
+    "pause": "Pausa",
+    "play": "Reproducir",
+    "queue_page": "cola {page}/{pages} · {total} canciones",
+    "refresh": "Actualizar",
+    "results": "Resultados de «{query}» · {count}",
+    "retry": "Reintentar",
+    "search_action": "Buscar",
+    "search_placeholder": "Buscar canciones…",
+    "setting": {
+      "animations": {
+        "label": "Animaciones",
+        "off": "Desactivado",
+        "on": "Activado"
+      },
+      "covers": {
+        "label": "Descargar carátulas",
+        "off": "No",
+        "on": "Sí"
+      },
+      "mode": "Modo del panel",
+      "region": {
+        "auto": "Automática",
+        "label": "Región"
+      }
+    },
+    "settings": "Ajustes",
+    "shuffle": "Mezclar la cola",
+    "stop": "Parar",
+    "tab": {
+      "charts": "Rankings",
+      "discover": "Descubrir",
+      "home": "Inicio",
+      "library": "Biblioteca",
+      "offline": "Sin conexión",
+      "queue": "Cola",
+      "search": "Buscar",
+      "settings": "Ajustes"
+    }
+  },
   "plugin": {
     "description": "YouTube Music real: inicio, rankings, búsqueda y autoplay infinito desde innertube, reproducido con mpv."
   },
   "settings": {
-    "show_label": {
-      "label": "Mostrar texto en la barra",
-      "desc": "Muestra el título de lo que suena al lado del icono."
-    },
-    "panel_mode": {
-      "label": "Estilo del panel",
-      "desc": "Panel compacto anclado o grande flotante.",
-      "compact": "Compacto (anclado)",
-      "float": "Grande (flotante)",
-      "full": "Pantalla completa (sidebar + reproductor)"
-    },
-    "glyph": {
-      "label": "Icono de la barra",
-      "desc": "Glyph que se usa en la barra."
-    },
     "animations": {
-      "label": "Animaciones",
-      "desc": "Fundido y escalonado al cambiar de pantalla."
-    },
-    "density": {
-      "label": "Densidad",
-      "desc": "Alto de fila y cuántas entran por página.",
-      "compact": "Compacta",
-      "cozy": "Cómoda",
-      "comfortable": "Amplia"
-    },
-    "region": {
-      "label": "Región de rankings",
-      "desc": "País de dos letras para la página de rankings. Vacío = la región que YouTube elige según tu conexión."
+      "desc": "Fundido y escalonado al cambiar de pantalla.",
+      "label": "Animaciones"
     },
     "covers": {
-      "label": "Bajar portadas",
-      "desc": "Descarga las carátulas para que las filas muestren miniaturas reales en vez de placeholders."
+      "desc": "Descarga las carátulas para que las filas muestren miniaturas reales en vez de placeholders.",
+      "label": "Bajar portadas"
     },
-    "settings.layout_mode.label": "Layout",
-    "settings.layout_mode.desc": "Automático: el host mide el panel y el contenido se ajusta. Fijo: el plugin pide un ancho explícito.",
-    "settings.layout_mode.auto": "Automático",
-    "settings.layout_mode.fixed": "Fijo"
+    "density": {
+      "comfortable": "Amplia",
+      "compact": "Compacta",
+      "cozy": "Cómoda",
+      "desc": "Alto de fila y cuántas entran por página.",
+      "label": "Densidad"
+    },
+    "glyph": {
+      "desc": "Glyph que se usa en la barra.",
+      "label": "Icono de la barra"
+    },
+    "panel_mode": {
+      "compact": "Compacto (anclado)",
+      "desc": "Panel compacto anclado o grande flotante.",
+      "float": "Grande (flotante)",
+      "full": "Pantalla completa (sidebar + reproductor)",
+      "label": "Estilo del panel"
+    },
+    "region": {
+      "desc": "País de dos letras para la página de rankings. Vacío = la región que YouTube elige según tu conexión.",
+      "label": "Región de rankings"
+    },
+    "show_label": {
+      "desc": "Muestra el título de lo que suena al lado del icono.",
+      "label": "Mostrar texto en la barra"
+    }
   },
-  "panel": {
-    "tab": {
-      "home": "Inicio",
-      "charts": "Rankings",
-      "search": "Buscar",
-      "queue": "Cola",
-      "discover": "Buscar",
-      "offline": "Sin conexión",
-      "library": "Biblioteca",
-      "settings": "Ajustes"
-    },
-    "loading": "cargando…",
-    "empty": "Todavía no hay nada",
-    "retry": "Reintentar",
-    "refresh": "Actualizar",
-    "play": "Reproducir",
-    "pause": "Pausa",
-    "next": "Siguiente",
-    "prev": "Anterior",
-    "stop": "Parar",
-    "shuffle": "Mezclar la cola",
-    "nothing_playing": "Nada sonando",
-    "more": "Cargar más",
-    "page": "página {page}/{pages} · {total} canciones",
-    "queue_page": "cola {page}/{pages} · {total} canciones",
-    "results": "Resultados de «{query}» · {count}",
-    "search_placeholder": "Buscar canciones…",
-    "search_action": "Buscar",
-    "panel.tab.discover": "Buscar",
-    "panel.tab.offline": "Sin conexión",
-    "panel.tab.library": "Biblioteca",
-    "panel.tab.settings": "Ajustes",
-    "panel.library.title": "Tu biblioteca está vacía",
-    "panel.library.hint": "Las playlists, canciones, álbum y artistas que guardes aparecerán acá.",
-    "panel.discover.hint": "Elegí un punto de partida",
-    "panel.settings.quality": "Calidad de audio",
-    "panel.settings.quality.value": "Máxima (bestaudio)",
-    "panel.settings.region": "Región",
-    "panel.settings.region.value": "Automática",
-    "panel.settings.covers": "Descargar carátulas",
-    "panel.settings.animations": "Animaciones",
-    "panel.settings.mode": "Modo del panel",
-    "library": {
-      "title": "Tu biblioteca está vacía",
-      "hint": "Las playlists, canciones, álbum y artistas que guardes aparecerán acá."
-    },
-    "discover": {
-      "hint": "Elegí un punto de partida"
-    },
-    "setting": {
-      "quality": "Calidad de audio",
-      "quality.value": "Máxima (bestaudio)",
-      "region": "Región",
-      "region.value": "Automática",
-      "covers": "Descargar carátulas",
-      "animations": "Animaciones",
-      "mode": "Modo del panel",
-      "panel.setting.covers.on": "Sí",
-      "panel.setting.covers.off": "No"
-    },
-    "settings": "Ajustes"
-  },
-  "settings.layout_mode.label": "Layout",
-  "settings.layout_mode.desc": "Automático: el host mide el panel y el contenido se ajusta. Fijo: el plugin pide un ancho explícito.",
-  "settings.layout_mode.auto": "Automático",
-  "settings.layout_mode.fixed": "Fijo",
-  "panel.setting.covers.on": "Sí",
-  "panel.setting.covers.off": "No"
+  "widget": {
+    "paused": "en pausa",
+    "stopped": "parado"
+  }
 }

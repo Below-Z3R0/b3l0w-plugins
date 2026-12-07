@@ -3,7 +3,7 @@
 -- El contexto de `onOpen` no dice qué panel se abrió (viene vacío), así que
 -- el modo se lo pasa el entry: "full" = sidebar + vistas + playerbar.
 
-local app = require("./panel.luau")
+local app = require("./lib/screen/engine.luau")
 
 function onOpen(context: any): ()
 	app.open(context, "full")
