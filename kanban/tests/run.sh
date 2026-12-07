@@ -103,7 +103,10 @@ armar_service() {
 		inline_modulo lib/keys.luau keys_mod
 		inline_modulo lib/cli.luau cli_mod
 		inline_modulo lib/store.luau store_mod
+		inline_modulo lib/prefs.luau prefs_mod
+		inline_modulo lib/settings_schema.luau schema_mod
 		inline_modulo lib/service/state.luau state_mod
+		inline_modulo lib/service/settings.luau settings_mod
 		inline_modulo lib/service/board.luau board_mod
 		inline_modulo lib/service/meta.luau meta_mod
 		inline_modulo lib/service/feeds.luau feeds_mod
@@ -115,7 +118,10 @@ armar_service() {
 			-e 's|^local cli = require("./lib/cli.luau")$|local cli = cli_mod|' \
 			-e 's|^local gh = require("./lib/github.luau")$|local gh = gh_mod|' \
 			-e 's|^local store = require("./lib/store.luau")$|local store = store_mod|' \
+			-e 's|^local prefs = require("./lib/prefs.luau")$|local prefs = prefs_mod|' \
+			-e 's|^local schema = require("./lib/settings_schema.luau")$|local schema = schema_mod|' \
 			-e 's|^local State = require("./lib/service/state.luau")$|local State = state_mod|' \
+			-e 's|^local Settings = require("./lib/service/settings.luau")$|local Settings = settings_mod|' \
 			-e 's|^local Board = require("./lib/service/board.luau")$|local Board = board_mod|' \
 			-e 's|^local Meta = require("./lib/service/meta.luau")$|local Meta = meta_mod|' \
 			-e 's|^local Feeds = require("./lib/service/feeds.luau")$|local Feeds = feeds_mod|' \
@@ -131,22 +137,31 @@ armar_service
 # ── front modular ────────────────────────────────────────────────────
 
 armar_front panel_size_spec.luau \
+	lib/prefs.luau mod_prefs \
 	lib/tokens.luau mod_tokens \
 	lib/panel_size.luau mod_panel_size
 
 armar_front format_spec.luau \
 	lib/format.luau mod_format
 
+armar_front prefs_spec.luau \
+	lib/prefs.luau mod_prefs
+
+armar_front service_settings_spec.luau \
+	lib/settings_schema.luau mod_schema \
+	lib/prefs.luau mod_prefs \
+	lib/service/settings.luau mod_settings
+
 armar_front selectors_spec.luau \
 	lib/format.luau mod_format \
 	lib/selectors.luau mod_selectors
 
 armar_front screen_spec.luau \
+	lib/prefs.luau mod_prefs \
 	lib/tokens.luau mod_tokens \
 	lib/theme.luau mod_theme \
 	lib/layout.luau mod_layout \
 	lib/anim.luau mod_anim \
-	lib/prefs.luau mod_prefs \
 	lib/keys.luau mod_keys \
 	lib/format.luau mod_format \
 	lib/panel_size.luau mod_panel_size \
@@ -199,6 +214,8 @@ correr service luau "$build/service_service_spec.luau"
 correr cli luau "$build/cli_spec.luau"
 correr geometria luau "$build/panel_size_spec.luau"
 correr formato luau "$build/format_spec.luau"
+correr prefs luau "$build/prefs_spec.luau"
+correr ajustes luau "$build/service_settings_spec.luau"
 correr selectores luau "$build/selectors_spec.luau"
 correr pantalla luau "$build/screen_spec.luau"
 

@@ -91,6 +91,17 @@ while IFS= read -r clave; do
 	fi
 done < <(sed -n 's/^key = "\(.*\)"$/\1/p' plugin.toml)
 
+# El esquema del panel (lib/settings_schema.luau) se genera desde el manifiesto:
+# si se desincroniza, el panel de 5b mostraría claves o defaults que ya no existen.
+if python3 tools/gen_settings_schema.py --check >/dev/null 2>&1; then
+	printf 'ok   esquema vs manifiesto (88 ajustes)\n'
+	ok=$((ok + 1))
+else
+	printf 'FAIL esquema vs manifiesto: corré tools/gen_settings_schema.py\n'
+	fallidos=$((fallidos + 1))
+	fallas+=("esquema")
+fi
+
 if [[ ${#fallas[@]} -gt 0 ]]; then
 	printf 'settings muertos: %s\n' "${fallas[*]}"
 fi
