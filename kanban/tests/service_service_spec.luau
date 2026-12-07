@@ -56,10 +56,9 @@ check("onIpc: un JSON roto no rompe y usa el event como acción",
 
 local errores_antes = #NOCT_ERRORS
 onIpc("", "")
-check("onIpc: payload vacío termina en acción desconocida",
-	#NOCT_ERRORS > errores_antes
-		and string.find(NOCT_ERRORS[#NOCT_ERRORS], "acción desconocida", 1, true) ~= nil,
-	NOCT_ERRORS[#NOCT_ERRORS])
+check("onIpc: payload vacío no ensucia el log de errores",
+	#NOCT_ERRORS == errores_antes,
+	#NOCT_ERRORS - errores_antes)
 
 local json_valido = '{"action":"view","tab":"calendar","nonce":"j1"}'
 NOCT_DECODES[json_valido] = { action = "view", tab = "calendar", nonce = "j1" }
@@ -163,13 +162,17 @@ onIpc("open", { url = "javascript:alert(1)", nonce = "n11" })
 check("open: javascript: no se abre", #NOCT_CMDS == corte_open and log_contiene("javascript:alert(1)"))
 
 onIpc("open", { url = "HTTP://Example.com/x", nonce = "n12" })
-check("open: HTTP:// en mayúsculas no se abre", #NOCT_CMDS == corte_open
-	and log_contiene("HTTP://Example.com/x"), #NOCT_CMDS)
+check("open: HTTP:// en mayúsculas se abre (esquema válido)",
+	#NOCT_CMDS == corte_open + 1
+		and type(NOCT_CMDS[#NOCT_CMDS]) == "table"
+		and NOCT_CMDS[#NOCT_CMDS][1] == "xdg-open"
+		and NOCT_CMDS[#NOCT_CMDS][2] == "HTTP://Example.com/x",
+	#NOCT_CMDS)
 
 onIpc("open", { url = "https://example.com/x", nonce = "n13" })
 local cmd_open = NOCT_CMDS[#NOCT_CMDS]
 check("open: https se abre con xdg-open",
-	#NOCT_CMDS == corte_open + 1 and type(cmd_open) == "table"
+	#NOCT_CMDS == corte_open + 2 and type(cmd_open) == "table"
 		and cmd_open[1] == "xdg-open" and cmd_open[2] == "https://example.com/x",
 	#NOCT_CMDS)
 
