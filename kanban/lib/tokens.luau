@@ -214,10 +214,11 @@ end
 
 function M.cardBorder(active: boolean, unread: boolean): (string, number)
 	local mode = M.cfg("appearance_card_border", "subtle")
+	local hover = M.cfg("appearance_hover_effect", "background")
 	if unread and M.bool("notification_unread_border", true) then
 		return "primary", 2
 	end
-	if active then
+	if active and hover == "border" then
 		return "primary", 2
 	end
 	if mode == "none" then
@@ -229,7 +230,8 @@ function M.cardBorder(active: boolean, unread: boolean): (string, number)
 end
 
 function M.hoverFill(active: boolean, unread: boolean): string
-	if active then
+	local hover = M.cfg("appearance_hover_effect", "background")
+	if active and hover == "background" then
 		return "surface_container_high"
 	end
 	if unread then

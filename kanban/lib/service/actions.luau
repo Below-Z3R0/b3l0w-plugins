@@ -62,7 +62,8 @@ end
 -- ── abrir enlace ──────────────────────────────────────────────────────
 
 -- Sólo `http`/`https`: `xdg-open` abre lo que le pasen, y una URL con
--- `file://` o un esquema raro no es un enlace del panel.
+-- `file://` o un esquema raro no es un enlace del panel. El esquema se
+-- compara sin mayúsculas; el resto de la URL se abre tal cual.
 local function open_url(deps, url: string): ()
 	if not deps.state.cfgBool("open_links", true) then
 		return
@@ -74,7 +75,7 @@ local function open_url(deps, url: string): ()
 	if url == "" then
 		return
 	end
-	if string.match(url, "^https?://") == nil then
+	if string.match(string.lower(url), "^https?://") == nil then
 		deps.host.log("[b3l0w-kanban] open_url: esquema no permitido: " .. url)
 		return
 	end

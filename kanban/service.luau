@@ -121,7 +121,14 @@ function onIpc(event: string, payload: any): ()
 	if req == nil then
 		req = {}
 	end
-	req.action = req.action or event
+	local action = tostring(req.action or event)
+	-- T2: un `onIpc` sin evento ni acción no es un error de usuario ni tiene
+	-- que ensuciar el log de errores del host; se ignora.
+	if action == "" then
+		deps.host.log("[b3l0w-kanban] onIpc sin acción")
+		return
+	end
+	req.action = action
 	deps.requests.handle(req)
 end
 

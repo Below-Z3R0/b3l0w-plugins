@@ -210,6 +210,24 @@ que van a la Fase 5 con el panel de ajustes.
   exit 0. `settings_check` sigue en 85 (los 4 P1–P4 son 5b2). Captura:
   `/tmp/kanban-5b-settings-compact.png` (wayland-1), sin solapamiento al pie.
 
+## Fase 5b2 — knobs P1–P4 y bajos
+
+- **P3 hover:** `tokens.cardBorder`/`hoverFill` leen `appearance_hover_effect`:
+  `none` no cambia nada, `background` sube el fill, `border` pinta el borde. Las
+  cards no se tocaron una por una.
+- **P1/P2 feed:** la capacidad de la página sale de
+  `following_card_max_height / (pad*2 + fuentes + spacing)` (mínimo 3) y
+  `following_event_spacing` se usa como gap del scroll. El pager no se monta
+  sobre el pie; antes el feed usaba el pitch 66 fijo.
+- **P4 overview:** `columns4` (default) queda igual; `grid` arma 2×2 con scroll
+  si no entra; `compact` usa una fila más baja. El default no cambió.
+- **T1:** `open_url` compara el esquema en minúsculas y abre `HTTP://`/`HtTpS://`
+  sin tocar el resto de la URL. **T2:** `onIpc("", "")` se ignora y no llama
+  `notifyError`. **Pluralización:** el footer usa “1 tarjeta” con una card.
+- **El check de ajustes quedó sin PENDIENTE:** 89/89 (88 settings + esquema).
+- **El arnés quedó verde.** `bash tests/run.sh` → **TOTAL: 554 ok, 0 fallidos**,
+  exit 0.
+
 ### Verificado sano (fase 3)
 
 - **El tablero (compacto y flotante) no recorta.** Columnas con su scroll

@@ -119,7 +119,13 @@ function M.build(C: any): any
 			end
 		end
 		-- F7: mismo pitch medido que Notificaciones (66 px a densidad cozy).
-		local perPage = tokens.listPerPage(C.bodyH() - 32 - tokens.space.md - 34)
+		-- P1/P2: el alto máximo de la tarjeta y el spacing entre eventos
+		-- deciden cuántos eventos entran por página; no se usa el 66 fijo.
+		local maxHeight = tokens.int("following_card_max_height", 260, 140, 500)
+		local spacing = tokens.int("following_event_spacing", 5, 2, 12)
+		local rowHeight = tokens.pad() * 2 + tokens.font.body + tokens.font.small + spacing
+		local capacity = math.max(3, math.floor(maxHeight / math.max(1, rowHeight)))
+		local perPage = math.min(tokens.listPerPage(C.bodyH() - 32 - tokens.space.md - 34), capacity)
 		local from, to, pages, page = C.ui.pageBounds(#allRows, perPage, S)
 		local rows = {}
 		for index = from, to do
@@ -141,7 +147,7 @@ function M.build(C: any): any
 			pagerH = 26 + tokens.space.md
 		end
 		local scrollH = math.max(tokens.board.MIN_VIEWPORT_H, C.bodyH() - 32 - tokens.space.md - errorH - pagerH)
-		children[#children + 1] = C.ui.scrollList(rows, inner, scrollH)
+		children[#children + 1] = C.ui.scrollList(rows, inner, scrollH, spacing)
 		return ui.column({ align = "stretch", height = C.bodyH(), gap = tokens.space.md }, children)
 	end
 
