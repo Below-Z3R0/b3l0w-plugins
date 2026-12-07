@@ -60,6 +60,22 @@ hasta 5b2.
 `/tmp/kanban-5b-settings-compact.png` (wayland-1): pie libre, sin solapamiento;
 la página 1 trae General + el comienzo de Paneles.
 
+## Matriz de la fase 5b2 (knobs y bajos)
+
+La 5b2 conectó los 4 knobs que seguían `PENDIENTE` y cerró T1/T2/pluralización:
+
+| Superficie | Checks | Qué cubre |
+|---|---:|---|
+| `screen_spec` P3 | 6 | `appearance_hover_effect` = none/background/border en `tokens.cardBorder`/`hoverFill` |
+| `screen_spec` P1/P2 | 4 | `following_card_max_height` 140/500 cambia la capacidad de la página; `following_event_spacing` 5/12 cambia el gap del scroll; el pager no se monta |
+| `screen_spec` P4 | 3 | `overview_stats_layout` = grid/compact/columns4 (keys `overview-stats-*`) |
+| `screen_spec` footer | 2 | singular “1 tarjeta” con total 1 y plural con 2; `gh ok` |
+| `service_service_spec` T1/T2 | 2+1 | `HTTP://` se abre (esquema sin mayúsculas); `onIpc("", "")` no ensucia el log |
+| `settings_check` | 89 | 88 settings con lector + esquema; sin `PENDIENTE` |
+
+**Total actual: 554 checks** (536 + 14 del front + 4 del check de ajustes).
+Estado real: `TOTAL: 554 ok, 0 fallidos`, exit 0.
+
 
 ## Matriz de la fase 4 (settings de datos)
 

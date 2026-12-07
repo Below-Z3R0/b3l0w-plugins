@@ -70,6 +70,17 @@ el widget sólo dibujan. El service es el único que lanza procesos.
   confirmación. Se abre desde el gear del header (y desde el estado vacío), pagina
   al viewport para no montarse sobre el pie y tiene un botón a los ajustes del
   host. Los overrides se guardan en `settings.json` y se publican en `keys.prefs`.
+- Hover configurable: `appearance_hover_effect` elige `none`, `background` o
+  `border`; `tokens.cardBorder`/`hoverFill` lo aplican a todas las cards sin
+  tocar cada vista.
+- Feed con alto y spacing propios: `following_card_max_height` y
+  `following_event_spacing` deciden la capacidad de la página (alto/rowHeight) y
+  el gap del scroll; el pager no se monta sobre el pie.
+- Overview con tres layouts: `overview_stats_layout` = `columns4` (default),
+  `grid` (2×2, con scroll si no entra) o `compact` (fila baja).
+- Links: el allowlist de `open_url` acepta `HTTP://`/`HtTpS://` (compara el
+  esquema sin mayúsculas y abre la URL original). Un `onIpc` vacío se ignora sin
+  ensuciar el log de errores. El footer usa singular “1 tarjeta” con una card.
 
 ## Cómo lo consume otro módulo
 
@@ -95,28 +106,28 @@ service.
 
 | Archivo | Líneas | Qué expone |
 |---|---:|---|
-| `service.luau` | 169 | ciclo de vida: arma `deps`, crea los 7 módulos (incluye `settings`), carga los overrides, registra el watcher de requests y define `update/onEnable/onConfigChanged/onIpc/onSuspend/onResume/onOutputsChanged/onExit` |
+| `service.luau` | 176 | ciclo de vida: arma `deps`, crea los 7 módulos (incluye `settings`), carga los overrides, registra el watcher de requests y define `update/onEnable/onConfigChanged/onIpc` (ignora event vacío)/`onSuspend/onResume/onOutputsChanged/onExit` |
 | `lib/screen.luau` | 411 | estado `S`/`SNAP`, `send`, `applyPrefs`, `render`, `open/close/key/frameTick/configChanged`; compone cromo + vista, calcula `bodyH`, rutea `settings` y pide el refresco de notificaciones al abrir |
-| `lib/views/chrome.luau` | 369 | `build(C)` → `header`, `tabBar`, `toolbar`, `pager`, `footer`, `tabs`, `enabledTabs`; el gear alterna el panel de ajustes |
+| `lib/views/chrome.luau` | 371 | `build(C)` → `header`, `tabBar`, `toolbar`, `pager`, `footer`, `tabs`, `enabledTabs`; el gear alterna el panel de ajustes y el footer usa singular con 1 card |
 | `lib/views/board.luau` | 275 | tablero: columnas paginadas, tarjetas, drag & drop, select de respaldo, labels/assignees/stale |
-| `lib/views/overview.luau` | 186 | perfil, métricas de ancho calculado y heatmap de contribuciones; colores custom por `prefs` |
+| `lib/views/following.luau` | 157 | Feed: eventos públicos y releases, paginado; capacidad por `following_card_max_height`/`following_event_spacing` |
+| `lib/views/overview.luau` | 215 | perfil, métricas (`columns4`/`grid`/`compact`) y heatmap; colores custom por `prefs` |
 | `lib/views/notifications.luau` | 150 | notificaciones con segmented, marcado y paginación; el clic manda `id` y `mark_read` |
 | `lib/views/activity.luau` | 145 | PRs, issues y runs de Actions con filtros y paginación |
-| `lib/views/following.luau` | 151 | Feed: eventos públicos y releases, paginado |
 | `lib/views/repositories.luau` | 131 | repositorios en lista o grilla calculada, paginados; chips de lenguaje/stats gated por los ajustes |
 | `lib/views/repo_picker.luau` | 218 | selector de repo, proyecto, fuente y búsqueda |
 | `lib/views/create.luau` | 105 | formulario de issue con busy/error visibles |
 | `lib/views/state.luau` | 60 | estados de carga/error/auth con acciones; el botón de ajustes abre el panel |
 | `lib/views/settings.luau` | 511 | panel de ajustes: 11 secciones, 88 controles, `visible_when`, reset por clave/total y botón al host; pagina al viewport |
-| `lib/tokens.luau` | 285 | escala (`space`, `radius`, `font`, `icon`, `card`, `board`, `panel`, `list`) y lectores de `appearance_*`; paletas del heatmap; `listPitch`/`listPerPage` con el pitch medido de fila; `density`/`animations` leen la clave canónica con fallback a la vieja |
+| `lib/tokens.luau` | 287 | escala (`space`, `radius`, `font`, `icon`, `card`, `board`, `panel`, `list`) y lectores de `appearance_*`; hover por `appearance_hover_effect`; paletas del heatmap; `listPitch`/`listPerPage` con el pitch medido de fila; `density`/`animations` leen la clave canónica con fallback a la vieja |
 | `lib/format.luau` | 82 | `parse_iso`, `days_since`, `display_time`, `ellipsis` |
 | `lib/panel_size.luau` | 125 | `width/height`, `chromeH`, `bodyHeight`, `innerWidth`, `columnMin/columnWidth/columnsFit`, altos de tarjeta/columna/repos y `heatmapFit` |
 | `lib/selectors.luau` | 239 | filtros de tarjetas y actividad (`scope`/`scopes`), labels, columnas, eventos y `view_stats` |
-| `lib/ui.luau` | 189 | `chip`, `dot`, `labelChips`, `emptyState`, `rowCard`, `cardHover`, `scrollList`, `pageBounds`, `pager`, `errorBanner`, `metric` |
+| `lib/ui.luau` | 193 | `chip`, `dot`, `labelChips`, `emptyState`, `rowCard`, `cardHover`, `scrollList` (gap opcional), `pageBounds`, `pager`, `errorBanner`, `metric` (compact opcional) |
 | `panel_compact.luau` | 9 | entry del panel compacto: `screen.open(context, "compact")` |
 | `float.luau` | 9 | entry del panel flotante: `screen.open(context, "float")` |
 | `widget.luau` | 94 | widget de barra; `onClick`, `onRightClick`; aplica los overrides de `keys.prefs` |
-| `plugin.toml` | 863 | manifiesto: 88 ajustes (84 con lector y 4 knobs PENDIENTES), entries con alto fijo 640/860, traducciones y `plugin_api = 56` |
+| `plugin.toml` | 863 | manifiesto: 88 ajustes (todos con lector), entries con alto fijo 640/860, traducciones y `plugin_api = 56` |
 | `lib/keys.luau` | 22 | ids de entrada y las 7 claves de `noctalia.state` (incluye `prefs`) |
 | `lib/cli.luau` | 231 | `json`, `text`, `jsonBin`, `textBin`, `available`, `pump`, `quote` (runAsync + cola de reintento) |
 | `lib/github.luau` | 182 | argv de `gh` (`issueList`, `projectFields`, `notifications`, `searchPrs`, `repos` con `primaryLanguage`/`stargazerCount`/`forkCount`, …) y `asList`/`list`; no ejecuta |
@@ -130,31 +141,31 @@ service.
 | `lib/service/board.luau` | 416 | `make(deps)` → `refresh`, `move`, `find`; puras `labelList`, `loginList`, `sort_cards`, `issues_board`, `project_board` |
 | `lib/service/meta.luau` | 218 | `make(deps)` → `refresh(reload)`, `checkAuth`, `loadProjects`; puras `classify_issue_error`, `pick_default_repo` |
 | `lib/service/feeds.luau` | 366 | `make(deps)` → `refreshAll`, `refreshNotifications`; puras `merge_search`, `cutoff` (ISO UTC), `is_recent` y `filter_recent` (historial por días) |
-| `lib/service/actions.luau` | 111 | `make(deps)` → `create`, `openUrl`, `markRead` |
+| `lib/service/actions.luau` | 112 | `make(deps)` → `create`, `openUrl` (allowlist case-insensitive), `markRead` |
 | `lib/service/settings.luau` | 167 | overrides en `pluginDataDir/settings.json`: `load/set/reset/reset_all/current`; valida con el esquema y publica `keys.prefs` |
 | `lib/service/requests.luau` | 113 | `make(deps)` → `handle(req)`: despacho de las 15 acciones (`refresh_notifications`, `set_pref`, `reset_pref`, `reset_all_prefs`; `open` marca leída si `mark_read`) |
 | `tests/run.sh` | 232 | compila todo, inlinea los módulos y corre los 13 specs + el check de ajustes; imprime el total |
-| `tests/settings_check.sh` | 110 | un check por ajuste del manifiesto (lector literal, concatenación o `PENDIENTE`) y el esquema de 88 vs `plugin.toml` |
+| `tests/settings_check.sh` | 104 | un check por ajuste del manifiesto (lector literal, concatenación o `PENDIENTE`) y el esquema de 88 vs `plugin.toml` |
 | `tests/host_stub.luau` | 114 | host mínimo (`ui`, `panel`, `noctalia`) y helpers `captured`, `renders`, `values`, `fire`, `walk` |
 | `tests/panel_size_spec.luau` | 57 | 28 checks de geometría, altos estimados, `columnsFit` y topes |
 | `tests/format_spec.luau` | 41 | 12 checks de ISO, relativo/local y elipsis |
 | `tests/prefs_spec.luau` | 110 | 26 checks de precedencia override > host > default, copia de overrides, bool/int/string y `is_overridden` |
 | `tests/service_settings_spec.luau` | 176 | 38 checks de `settings`: set/reset/reset_all, validación contra esquema (clave/tipo/rango/opciones), load roto y publicación |
 | `tests/selectors_spec.luau` | 129 | 30 checks de actividad `scope`/`scopes`, filtros, labels, columnas y `view_stats` |
-| `tests/screen_spec.luau` | 551 | 105 checks: raíz, modos, 6 tabs, dashboards, repos/create, teclado, DnD, paginación, F2, F7, wrappers y panel de ajustes (secciones, controles, reset, host, paginación) |
+| `tests/screen_spec.luau` | 618 | 119 checks: raíz, modos, tabs, dashboards, repos/create, teclado, DnD, paginación, F2, F7, wrappers, panel de ajustes, P1–P4 y pluralización |
 | `tests/service_board_spec.luau` | 280 | 44 checks de `issues_board`, `project_board` (incluye campo status custom), `sort_cards`, `labelList`, `loginList` |
 | `tests/service_meta_spec.luau` | 94 | 13 checks de `pick_default_repo` y `classify_issue_error` |
 | `tests/service_feeds_spec.luau` | 291 | 26 checks de `merge_search` con `scopes`, secuencia `feedSeq` y marca de intento de notificaciones |
 | `tests/service_requests_spec.luau` | 222 | 20 checks de nonce, `set_repo`, `view`, acción desconocida, `open_url` y `restore` contra el cache |
 | `tests/service_state_spec.luau` | 170 | 23 checks de `cfg*`, `publish*`, `finish` y `restore` |
-| `tests/service_service_spec.luau` | 236 | 34 checks por `onIpc`: `view`, nonce, las 15 acciones y los overrides `set_pref`/`reset_pref` |
+| `tests/service_service_spec.luau` | 239 | 34 checks por `onIpc`: `view`, nonce, las 15 acciones, `set_pref`/`reset_pref`, T1 (`HTTP://`) y T2 (event vacío) |
 | `tests/cli_spec.luau` | 155 | 23 checks de la cola de reintento, `quote` y `json`/`text` |
 | `tests/service_prelude.luau` | 73 | host de Noctalia observable que el runner inlinea antes de `service.luau` en el spec del service |
-| `bugs.md` | 233 | hallazgos de los reviews de fase 1b, fase 2, fase 3, fase 5a y fase 5b1 |
-| `README.md` | 255 | este archivo |
-| `tests.md` | 236 | matriz de las fases, total de checks y verificación visual |
-| `translations/es.json` | 554 | textos en español (incluye las 11 secciones de ajustes) |
-| `translations/en.json` | 554 | textos en inglés (incluye las 11 secciones de ajustes) |
+| `bugs.md` | 251 | hallazgos de los reviews de fase 1b, fase 2, fase 3, fase 5a, fase 5b1 y fase 5b2 |
+| `README.md` | 273 | este archivo |
+| `tests.md` | 252 | matriz de las fases, total de checks y verificación visual |
+| `translations/es.json` | 555 | textos en español (incluye las 11 secciones de ajustes) |
+| `translations/en.json` | 555 | textos en inglés (incluye las 11 secciones de ajustes) |
 
 Los `types/` no se versionan en este worktree; `luau-compile` no typechequea.
 
@@ -230,10 +241,11 @@ Los `types/` no se versionan en este worktree; `luau-compile` no typechequea.
 20. **Un ajuste sin lector es un bug (F4).** `tests/settings_check.sh` recorre
     `plugin.toml` y falla si algún `key` no tiene lector literal en el código
     (o es una clave dinámica con su prefijo). Es shell y no Luau porque el CLI
-    de Luau de esta máquina no tiene `io`: no puede leer el manifiesto. Cuatro
-    knobs de diseño (`following_card_max_height`, `following_event_spacing`,
-    `appearance_hover_effect`, `overview_stats_layout`) quedan listados como
-    `PENDIENTE`: conectarlos cambia el render y van a la Fase 5.
+    de Luau de esta máquina no tiene `io`: no puede leer el manifiesto. Los 4
+    knobs de diseño se conectaron en 5b2 (`appearance_hover_effect` en
+    `tokens`, `following_card_max_height`/`following_event_spacing` en el feed,
+    `overview_stats_layout` en el overview): el check queda en 89/89 (88
+    settings + esquema), sin `PENDIENTE`.
 21. **El alto de fila se mide, no se estima (F7).** El host no expone el alto
     real de un label y el arnés no mide píxeles, así que el pitch de una fila
     se **midió** en la captura (66 px: tarjeta de 58 + gap de 8) y vive en un
@@ -253,3 +265,9 @@ Los `types/` no se versionan en este worktree; `luau-compile` no typechequea.
     `override > getConfig > default` y el panel manda `set_pref`/`reset_pref` al
     service. El esquema de 88 se genera desde `plugin.toml`; el diálogo del host
     sigue disponible para los defaults.
+24. **Los 4 knobs P1–P4 se aplican en tokens/vistas (5b2).** El hover se resuelve
+    en `tokens.cardBorder`/`hoverFill` (sin tocar las cards); el feed calcula la
+    capacidad con `following_card_max_height / (pad*2 + fuentes + spacing)` y usa
+    el spacing en el scroll; el overview elige `columns4` (default), `grid` 2×2
+    con scroll o `compact`; T1 compara el esquema de la URL en minúsculas sin
+    tocar el resto de la URL.
