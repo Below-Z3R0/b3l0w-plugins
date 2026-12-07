@@ -18,7 +18,7 @@
 id = "b3l0w/net"
 name = "b3l0w Net"
 version = "1.0.0"
-plugin_api = 43
+plugin_api = 56
 description_key = "plugin.description"
 author = "b3l0w"
 license = "MIT"
@@ -104,26 +104,24 @@ entry = "widget.luau"
 # compacto/flotante se resuelve abriendo uno u otro.
 [[panel]]
 id = "panel"
-entry = "panel_compact.luau"
+entry = "panel.luau"
 width = 560
-# El host mide el árbol y ajusta la superficie: el panel queda alto lo que
-# necesita el contenido y nunca más de max_height. Con `height = 720` fijo
-# sobraba espacio vacío abajo cuando había poco contenido.
-height = "content"
-max_height = 1000
+# Alto fijo: el cuerpo se presupuesta con `panel_size` (720 = 560×720 de la
+# familia). Con `height = "content"` el panel cambiaba de alto al cambiar de
+# pestaña.
+height = 720
 placement = "attached"
 # `top_right` y no `auto`: con `auto` el anclaje queda mal medido (el panel
 # aparece angosto o pegado a un borde incorrecto).
 position = "top_right"
-open_near_click = true
 capture_keys = ["Left", "Right", "Prior", "Next"]
 
 [[panel]]
 id = "float"
 entry = "float.luau"
 width = 1180
-height = "content"
-max_height = 1100
+# Alto fijo 880: mismo presupuesto determinista que el compacto.
+height = 880
 # `attached` (layer-shell) y no `floating`: con `floating` el panel abre
 # como toplevel normal y queda DETRÁS de una ventana maximizada. Con
 # layer-shell se pinta en la capa superior, siempre arriba.
@@ -131,13 +129,3 @@ placement = "attached"
 position = "top_right"
 capture_keys = ["Left", "Right", "Prior", "Next"]
 
-[[setting]]
-key = "layout_mode"
-type = "select"
-label_key = "settings.layout_mode.label"
-description_key = "settings.layout_mode.desc"
-default = "auto"
-options = [
-  { value = "auto", label_key = "settings.layout_mode.auto" },
-  { value = "fixed", label_key = "settings.layout_mode.fixed" },
-]

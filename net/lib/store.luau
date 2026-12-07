@@ -14,6 +14,7 @@ local function path_for(file: string): string?
 	return dir .. "/" .. file
 end
 
+-- Carga un JSON del directorio del plugin: nil si falta, está vacío o el decode del host lanza.
 function M.load(file: string): any
 	local path = path_for(file)
 	if path == nil then
@@ -23,17 +24,28 @@ function M.load(file: string): any
 	if type(contenido) ~= "string" or contenido == "" then
 		return nil
 	end
-	local decoded = noctalia.json.decode(contenido)
-	return if type(decoded) == "table" then decoded else nil
+	local ok, decoded = pcall(function()
+		return noctalia.json.decode(contenido)
+	end)
+	if not ok or type(decoded) ~= "table" then
+		return nil
+	end
+	return decoded
 end
 
+-- Guarda un valor como JSON: false si no se pudo codificar o el host no confirmó la escritura.
 function M.save(file: string, value: any): boolean
 	local path = path_for(file)
 	if path == nil then
 		return false
 	end
-	local ok = noctalia.writeFile(path, noctalia.json.encode(value))
-	return ok ~= false
+	local encoded_ok, encoded = pcall(function()
+		return noctalia.json.encode(value)
+	end)
+	if not encoded_ok or type(encoded) ~= "string" then
+		return false
+	end
+	return noctalia.writeFile(path, encoded) == true
 end
 
 -- Copia profunda de tablas simples (JSON). Evita que el panel mute el estado
@@ -47,6 +59,34 @@ function M.copy(value: any): any
 		out[key] = M.copy(item)
 	end
 	return out
+end
+
+-- ── el snapshot versionado ─────────────────────────────────────────────
+--
+-- El shape del archivo no cambia: `{version, ...datos}`. Lo único que agrega
+-- esta capa es la versión explícita, para que un snapshot de otra versión se
+-- ignore en vez de romper el panel.
+
+-- Guarda el snapshot con su versión.
+function M.saveSnapshot(file: string, version: number, data: any): boolean
+	local payload = M.copy(data)
+	if type(payload) ~= "table" then
+		payload = {}
+	end
+	payload.version = version
+	return M.save(file, payload)
+end
+
+-- Lee el snapshot sólo si es de la versión que se pide.
+function M.loadSnapshot(file: string, version: number): any
+	local data = M.load(file)
+	if type(data) ~= "table" then
+		return nil
+	end
+	if data.version ~= version then
+		return nil
+	end
+	return data
 end
 
 return M
