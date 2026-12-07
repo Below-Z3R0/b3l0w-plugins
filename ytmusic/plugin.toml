@@ -83,9 +83,9 @@ entry = "widget.luau"
 # El medio y el derecho quedan para el script: por defecto el host usa el medio
 # para abrir ajustes y ahí onMiddleClick nunca se llamaría.
 [widget.actions]
-# El click izquierdo abre el mini player (el panel flotante chiquito). El
-# mini tiene su propio botón para pasar al panel a pantalla completa.
-left = "panel-toggle b3l0w/ytmusic:mini"
+# El click izquierdo lo maneja el script (`onClick` en widget.luau) y respeta
+# el ajuste `panel_mode`; una accion de manifest reemplazaria al callback.
+left = "none"
 middle = "none"
 right = "none"
 
@@ -132,6 +132,5 @@ position = "top_right"
 width = 380
 height = "content"
 max_height = 460
-capture_keys = ["Prior", "Next", "Home", "g"]
 
 

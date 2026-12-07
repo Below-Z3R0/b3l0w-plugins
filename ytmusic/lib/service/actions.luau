@@ -35,7 +35,11 @@ local ACTIONS: { [string]: (any) -> () } = {
 		feeds.fetch("search", query)
 	end,
 	more = function(req: any)
-		feeds.fetch(tostring(req.kind or "home"), tostring(req.query or ""), tostring(req.continuation or ""))
+		local kind = tostring(req.kind or "home")
+		if kind ~= "home" and kind ~= "charts" and kind ~= "search" then
+			return
+		end
+		feeds.fetch(kind, tostring(req.query or ""), tostring(req.continuation or ""))
 	end,
 	play_item = function(req: any)
 		if type(req.item) == "table" and tostring(req.item.videoId or "") ~= "" then
@@ -92,10 +96,18 @@ local function handle(req: any): ()
 	end
 	local nonce = tostring(req.nonce or "")
 	if nonce ~= "" then
-		if nonce == S.lastNonce then
+		if S.seenNonces == nil then
+			S.seenNonces = {}
+			S.seenNonceOrder = {}
+		end
+		if S.seenNonces[nonce] then
 			return
 		end
-		S.lastNonce = nonce
+		S.seenNonces[nonce] = true
+		table.insert(S.seenNonceOrder, nonce)
+		if #S.seenNonceOrder > 32 then
+			S.seenNonces[table.remove(S.seenNonceOrder, 1)] = nil
+		end
 	end
 	local action = tostring(req.action or "")
 	local handler = ACTIONS[action]

@@ -21,20 +21,20 @@
     "search_action": "Search",
     "search_placeholder": "Search songs…",
     "setting": {
-      "animations": "Animations",
+      "animations": {
+        "label": "Animations",
+        "off": "Off",
+        "on": "On"
+      },
       "covers": {
         "label": "Download covers",
         "off": "Off",
         "on": "On"
       },
       "mode": "Panel mode",
-      "quality": {
-        "label": "Audio quality",
-        "value": "Best (bestaudio)"
-      },
       "region": {
-        "label": "Region",
-        "value": "Auto"
+        "auto": "Auto",
+        "label": "Region"
       }
     },
     "settings": "Settings",
@@ -89,5 +89,9 @@
       "desc": "Shows the title of the current track next to the icon.",
       "label": "Show text in the bar"
     }
+  },
+  "widget": {
+    "paused": "paused",
+    "stopped": "stopped"
   }
 }

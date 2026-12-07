@@ -67,6 +67,7 @@ function M.build(C: any, onSelect: (string) -> ()): any
 		padding = 8,
 		align = "stretch",
 		radius = 10,
+		border = theme.border(),
 	}, items)
 end
 

@@ -31,6 +31,8 @@ panel = {
 	setNeedsFrameTick = function() end,
 }
 
+OPENED = nil
+
 noctalia = {
 	outputs = function()
 		return { { name = "stub", width = 1920, height = 1080, focused = true } }
@@ -41,6 +43,9 @@ noctalia = {
 	openSettings = function() end,
 	getColor = function() return "#808080" end,
 	isDarkMode = function() return true end,
+	nowMs = function() return 1000 end,
+	openPanel = function(id) OPENED = id end,
+	togglePanel = function(id) OPENED = id end,
 	pluginDataDir = function() return "/tmp/noctalia-host-stub" end,
 	log = function(mensaje) table.insert(LOGS, tostring(mensaje)) end,
 	notifyError = function(titulo, mensaje)
@@ -73,7 +78,12 @@ noctalia = {
 		end,
 	},
 	state = {
-		get = function(clave) return VALUES[clave] end,
+		get = function(clave)
+			if type(clave) ~= "string" then
+				error("state.get: clave no-string")
+			end
+			return VALUES[clave]
+		end,
 		set = function(clave, valor) VALUES[clave] = valor end,
 		watch = function(clave, callback) WATCHERS[clave] = callback end,
 	},

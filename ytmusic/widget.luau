@@ -5,6 +5,7 @@
 
 local prefs = require("./lib/prefs.luau")
 local keys = require("./lib/keys.luau")
+local nonce = require("./lib/nonce.luau")
 
 local PLAYER_KEY = keys.state.player
 local PLUGIN = "b3l0w/ytmusic"
@@ -31,12 +32,13 @@ local function glyphName(): string
 end
 
 -- El widget no puede lanzar procesos: publica un request y el service hace el
--- trabajo. El nonce lleva contador o dos clicks en el mismo ms se descartan.
+-- trabajo. El nonce usa reloj de pared + entry + contador; `os.clock()` es
+-- tiempo de CPU y dos superficies pueden colisionar con el panel quieto.
 local function send(action: string): ()
 	counter += 1
 	noctalia.state.set(REQUEST_KEY, {
 		action = action,
-		nonce = tostring(math.floor(os.clock() * 1000)) .. ":w" .. tostring(counter),
+		nonce = nonce.next("w", counter),
 	})
 end
 
@@ -65,15 +67,15 @@ local function paint(): ()
 		table.insert(parts, if artist ~= "" then title .. " — " .. artist else title)
 	end
 	if paused then
-		table.insert(parts, "en pausa")
+		table.insert(parts, noctalia.tr("widget.paused"))
 	elseif not playing then
-		table.insert(parts, "parado")
+		table.insert(parts, noctalia.tr("widget.stopped"))
 	end
 	barWidget.setTooltip(table.concat(parts, " · "))
 end
 
 function onClick(): ()
-	noctalia.togglePanel(prefs.panel_id(PLUGIN))
+	noctalia.openPanel(prefs.panel_id(PLUGIN))
 end
 
 function onMiddleClick(): ()
