@@ -1,27 +1,26 @@
 --!nocheck
--- Tests del panel: cada bloque ajusta TEST.store / TEST.catalog, renderiza y
--- mira el árbol que el panel le entrega al host. Se ejecuta con tests/run.sh.
+-- Spec de la pantalla: modos, escalera de entradas, teclas, vistas, estados
+-- vacío/error y resolución de la entrada. Se ejecuta con tests/run.sh.
 --
--- Regla: un test por comportamiento observable (nodo presente, nodo ausente,
--- ancho calculado). No se testea "que no explote": si algo no está, falla.
+-- Regla: un check por comportamiento observable (nodo presente, request
+-- publicado, ancho calculado). No se testea "que no explote".
 
 local fallos: { string } = {}
 local pasos = 0
 local arbol: any = nil
 
-function check(cond: any, nombre: string)
+panel.render = function(tree: any)
+	arbol = tree
+end
+
+local function check(cond: any, nombre: string): ()
 	pasos += 1
 	if not cond then
 		fallos[#fallos + 1] = nombre
 	end
 end
 
--- El panel habla con el host por panel.render(tree): se intercepta para mirar.
-panel.render = function(tree: any)
-	arbol = tree
-end
-
-function walk(node: any, fn: (any) -> ())
+local function walk(node: any, fn: (any) -> ()): ()
 	if type(node) ~= "table" then
 		return
 	end
@@ -31,1210 +30,893 @@ function walk(node: any, fn: (any) -> ())
 	end
 end
 
--- Cuenta nodos cuyo texto contiene el fragmento.
-function contarTexto(fragmento: string): number
-	local total = 0
+local function buscar(nombre: string, predicado: ((any) -> boolean)?): any
+	local found: any = nil
 	walk(arbol, function(node)
-		if node.__name == "label" and type(node.props.text) == "string" and string.find(node.props.text, fragmento, 1, true) ~= nil then
-			total += 1
-		end
-	end)
-	return total
-end
-
-function contar(nombre: string): number
-	local total = 0
-	walk(arbol, function(node)
-		if node.__name == nombre then
-			total += 1
-		end
-	end)
-	return total
-end
-
-function buscar(nombre: string, predicado: ((any) -> boolean)?): any
-	local encontrado: any = nil
-	walk(arbol, function(node)
-		if encontrado == nil and node.__name == nombre then
+		if found == nil and node.__name == nombre then
 			if predicado == nil or predicado(node) then
-				encontrado = node
+				found = node
 			end
 		end
 	end)
-	return encontrado
+	return found
 end
 
--- Cuenta los nodos con ese ancho. La CELDA de una tarjeta mide el ancho pedido
--- y la imagen de adentro descuenta el marco (padding + borde): se cuentan las
--- celdas, que son las que definen el ancho del layout.
-function conAncho(ancho: number): number
+local function contar(nombre: string, predicado: ((any) -> boolean)?): number
 	local total = 0
 	walk(arbol, function(node)
-		if node.props.width == ancho then
+		if node.__name == nombre and (predicado == nil or predicado(node)) then
 			total += 1
 		end
 	end)
 	return total
 end
 
--- Ancho de la imagen dentro de una tarjeta: el pedido menos el marco.
-function conAnchoImagen(ancho: number): number
-	local total = 0
-	walk(arbol, function(node)
-		if node.props.width == ancho and node.__name == "image" then
-			total += 1
+local function hayTexto(fragmento: string): boolean
+	return buscar("label", function(node)
+		return type(node.props.text) == "string" and string.find(node.props.text, fragmento, 1, true) ~= nil
+	end) ~= nil
+end
+
+local function boton(predicado: (any) -> boolean): any
+	return buscar("button", predicado)
+end
+
+-- Header clickeable de un bloque colapsable de Opciones.
+local function abrir_seccion(titulo: string): any
+	local fila = buscar("row", function(node)
+		if node.props.onClick == nil then
+			return false
 		end
-	end)
-	return total
-end
-
--- onOpen resetea el panel y renderiza: es el disparador de cada caso.
-function refrescar(): ()
-	arbol = nil
-	onOpen({})
-end
-
-local vista = TEST.store.view
-
--- ── Ancho del panel ───────────────────────────────────────────────────
--- Va en su propia función porque el script concatenado ya roza el tope de
--- 200 registros de Luau: lo que se declara acá no compite con el resto.
-function tests_ancho_panel(): ()
-	local function celda(): number
-		local ancho = 0
-		walk(arbol, function(node)
-			if node.__name == "row" and node.props.justify == "space_between" then
-				for _, c in ipairs(node.children or {}) do
-					if c.__name == "row" then
-						local primera = (c.children or {})[1]
-						if primera ~= nil then
-							ancho = primera.props.width or 0
-						end
-					end
-				end
-			end
-		end)
-		return ancho
-	end
-
-	-- 40. El panel se dimensiona al contenido.
-	vista.mode = "carousel"
-	vista.spacing = 15
-	vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 5, panel_w = 0 }
-	refrescar()
-	local panel5 = geometry().panel_w
-	local celda5 = celda()
-	check(panel5 == 1500, "ancho: con 5 wallpapers el panel mide 1500 (" .. tostring(panel5) .. ")")
-
-	vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 3, panel_w = 0 }
-	refrescar()
-	local panel3 = geometry().panel_w
-	local celda3 = celda()
-	check(panel3 < panel5, "ancho: con 3 wallpapers el panel es más chico (" .. tostring(panel3) .. " < " .. tostring(panel5) .. ")")
-	check(celda3 == celda5, "ancho: la tarjeta no cambia al achicarse el panel (" .. tostring(celda3) .. " vs " .. tostring(celda5) .. ")")
-
-	-- 41. El ancho de tarjeta estira el panel.
-	vista.carousel = { layout = "full", w = 120, h = 0, progress = true, slots = 3, panel_w = 0 }
-	refrescar()
-	local angosto = geometry().panel_w
-	vista.carousel = { layout = "full", w = 300, h = 0, progress = true, slots = 3, panel_w = 0 }
-	refrescar()
-	local ancho = geometry().panel_w
-	check(ancho > angosto, "ancho: tarjetas más anchas piden un panel más ancho (" .. tostring(ancho) .. " > " .. tostring(angosto) .. ")")
-
-	-- 42. El escalón siempre existe en la escalera del manifiesto.
-	local escalones = geometry().tiers
-	local function en_escalera(valor: number): boolean
-		for _, t in ipairs(escalones) do
-			if t == valor then
+		for _, child in ipairs(node.children or {}) do
+			if child.__name == "label" and child.props.text == titulo then
 				return true
 			end
 		end
 		return false
+	end)
+	check(fila ~= nil, "opciones: bloque " .. titulo .. " clickeable")
+	if fila ~= nil then
+		fila.props.onClick()
 	end
-	check(#escalones == 12, "ancho: la escalera tiene 12 escalones (" .. tostring(#escalones) .. ")")
-	check(en_escalera(geometry().panel_w), "ancho: el ancho calculado existe en la escalera (" .. tostring(geometry().panel_w) .. ")")
-
-	-- 43. El control de ancho de panel manda sobre el cálculo automático.
-	vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 3, panel_w = 1200 }
-	refrescar()
-	check(geometry().panel_w == 1200, "ancho: panel_w=1200 se respeta (" .. tostring(geometry().panel_w) .. ")")
-
-	-- 44. La grilla no usa el ancho del carrusel.
-	vista.mode = "grid"
-	vista.grid = { layout = "full", w = 0, h = 0, panel_w = 0 }
-	vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 3, panel_w = 0 }
-	refrescar()
-	check(geometry().panel_w == 1500, "ancho: la grilla usa el ancho completo (" .. tostring(geometry().panel_w) .. ")")
-	vista.grid = { layout = "full", w = 0, h = 0, panel_w = 1000 }
-	refrescar()
-	check(geometry().panel_w == 1000, "ancho: la grilla respeta su propio panel_w (" .. tostring(geometry().panel_w) .. ")")
-	vista.grid = { layout = "full", w = 0, h = 0, panel_w = 0 }
-
-	-- 45. El tope del control de tarjeta crece con menos wallpapers.
-	vista.mode = "carousel"
-	vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 5, panel_w = 0 }
-	refrescar()
-	local tope5 = geometry().max_card_w
-	vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 3, panel_w = 0 }
-	refrescar()
-	local tope3 = geometry().max_card_w
-	check(tope3 > tope5, "ancho: con 3 wallpapers el tope de tarjeta es mayor (" .. tostring(tope3) .. " > " .. tostring(tope5) .. ")")
-
-	-- Deja el store como estaba para no condicionar el resto de los checks.
-	vista.mode = "carousel"
-	vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 5, panel_w = 0 }
-	refrescar()
 end
 
-tests_ancho_panel()
-
--- Fijar el modo y reabrir el panel. Cada test dice en qué vista corre: al
--- reabrir, el panel vuelve al modo del store (el estado pendiente es de la
--- sesión anterior), así que sin esto los tests heredan el modo del anterior.
-function enModo(modo: string): ()
-	vista.mode = modo
-	refrescar()
+local function abrir(mode: any?, width: any?, entry: any?): ()
+	arbol = nil
+	open_as(mode or "compact", width or 1500, entry or "panel")
 end
 
--- 1. Carrusel completo: barra de progreso.
-vista.mode = "carousel"
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true }
-vista.grid = { layout = "full", w = 0, h = 0 }
-refrescar()
-check(contar("progress") == 1, "carrusel completo: una barra de progreso")
-check(contar("column") > 0, "carrusel: hay celdas")
-check(arbol ~= nil, "carrusel: entrega árbol al host")
+local function conf_carousel(patch: any): ()
+	for key, value in pairs(patch) do
+		TEST.store.view.carousel[key] = value
+	end
+end
 
--- 2. Carrusel minimal: sin contador ni título (la barra depende de su propio
--- interruptor, no del layout).
-vista.carousel.layout = "minimal"
-refrescar()
-check(contar("progress") == 1, "carrusel minimal: la barra de progreso se respeta igual")
-check(contarTexto("/40") == 0, "carrusel minimal: sin contador de posición")
+local function ultimo(): any
+	return TEST.requests[#TEST.requests]
+end
 
--- 3. Carrusel completo con progreso apagado.
-vista.carousel = { layout = "full", w = 0, h = 0, progress = false }
-refrescar()
-check(contar("progress") == 0, "carrusel con progreso apagado: sin barra")
+-- ── Escalera de entradas ───────────────────────────────────────────────
 
--- 4. Grilla completa: caption por tarjeta.
-vista.mode = "grid"
-vista.grid = { layout = "full", w = 0, h = 0 }
-refrescar()
-local captions_completa = contar("label")
-check(captions_completa >= 20, "grilla completa: un label por tarjeta (" .. tostring(captions_completa) .. ")")
+TEST.reset()
+local tiers = size.tiers()
+check(#tiers == 12, "escalera: 12 escalones")
+check(tiers[1] == 800 and tiers[12] == 1900, "escalera: 800..1900")
+check(size.entryFor(1500) == "b3l0w/wallpaper:panel", "escalón base = entrada panel")
+check(size.entryFor(800) == "b3l0w/wallpaper:panel_w800", "escalón 800 = panel_w800")
+check(size.tierFor(1234) == 1300 and size.entryFor(1300) == "b3l0w/wallpaper:panel_w1300", "tierFor redondea al escalón superior")
 
--- 5. Grilla minimal: sin captions.
-vista.grid = { layout = "minimal", w = 0, h = 0 }
-refrescar()
-local captions_minimal = contar("label")
-check(captions_minimal < captions_completa, "grilla minimal: menos labels (" .. tostring(captions_minimal) .. " vs " .. tostring(captions_completa) .. ")")
+local entry, ancho = desired()
+check(entry == "b3l0w/wallpaper:panel" and ancho == 1500, "car 5 slots auto pide el panel base 1500")
 
--- 6. Tamaños del carrusel, separados de los de la grilla.
-vista.mode = "carousel"
-vista.carousel = { layout = "full", w = 200, h = 120, progress = true }
-vista.grid = { layout = "full", w = 400, h = 220 }
-refrescar()
-check(conAncho(200) >= 1, "carrusel w=200: la tarjeta enfocada mide 200")
-check(conAncho(400) == 0, "carrusel: no usa el ancho de la grilla")
+conf_carousel({ slots = 3, spacing = 0 })
+TEST.store.view.spacing = 0
+entry, ancho = desired()
+check(ancho == 900 and entry == "b3l0w/wallpaper:panel_w900", "car 3 slots pide 900")
 
--- 7. La grilla sí usa su propio ancho.
-vista.mode = "grid"
-vista.columns = 2
-refrescar()
-check(conAncho(400) >= 2, "grilla w=400 con 2 columnas: celdas de 400")
-check(conAncho(200) == 0, "grilla: no usa el ancho del carrusel")
+conf_carousel({ slots = 3, panel_w = 1000 })
+entry, ancho = desired()
+check(ancho == 1000 and entry == "b3l0w/wallpaper:panel_w1000", "panel_w fija el escalón")
 
--- 8. Auto en grilla: reparte el ancho del panel.
-vista.grid = { layout = "full", w = 0, h = 0 }
-refrescar()
--- El esperado sale del propio panel: copiar la fórmula en el test lo haría
--- pasar siempre, incluso si el cálculo cambia.
-local auto_grilla = gridCardW()
-check(conAncho(auto_grilla) >= 2, "grilla auto: tarjetas de " .. tostring(auto_grilla) .. " px")
-check(auto_grilla <= geometry().panel_inner, "grilla auto: no se sale del contenedor")
+TEST.store.view.mode = "grid"
+TEST.store.view.grid.panel_w = 1200
+entry, ancho = desired()
+check(ancho == 1200 and entry == "b3l0w/wallpaper:panel_w1200", "grid panel_w fija el escalón")
+TEST.reset()
 
--- 9. Tope del carrusel.
-vista.mode = "carousel"
-vista.carousel = { layout = "full", w = 999, h = 240, progress = true }
-refrescar()
-local MAX_FOCUS_W = geometry().max_card_w
-check(conAncho(MAX_FOCUS_W) >= 1, "carrusel: el ancho se topa en " .. tostring(MAX_FOCUS_W))
-check(conAncho(999) == 0, "carrusel: no dibuja el ancho imposible")
+-- ── Compacto base ──────────────────────────────────────────────────────
 
--- 10. "Aplicar en" presente/ausente.
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true }
-vista.apply_on = true
-refrescar()
-check(
-	buscar("select", function(node)
-		return node.props.width == 170
-	end) ~= nil,
-	"aplicar en: selector visible por defecto"
-)
-vista.apply_on = false
-refrescar()
-check(
-	buscar("select", function(node)
-		return node.props.width == 170
-	end) == nil,
-	"aplicar en: selector oculto al apagarlo"
-)
+abrir("compact", 1500, "panel")
+check(arbol ~= nil, "compacto: renderiza")
+check(arbol.__name == "column", "raíz column")
+check(arbol.props.fill == nil, "raíz sin fill (la superficie la dibuja el host)")
+check(arbol.props.flexGrow == 1, "raíz flexGrow")
+check(hayTexto("panel.title"), "header: título")
+check(hayTexto("screen.footer"), "footer")
+check(hayTexto("Wallpaper 1"), "caption del foco")
 
--- 11. Etiqueta del selector de vista.
-vista.apply_on = true
-vista.view_label = true
-refrescar()
-local con_texto = 0
-local sin_texto = 0
-walk(arbol, function(node)
-	if node.__name == "button" and (node.props.glyph == "layout-grid" or node.props.glyph == "layout-list") then
-		if node.props.text ~= nil then
-			con_texto += 1
-		else
-			sin_texto += 1
+local fuente = buscar("select", function(node)
+	return type(node.props.options) == "table" and #node.props.options == 4
+end)
+check(fuente ~= nil, "toolbar: selector de 4 fuentes")
+check(buscar("progress") == nil, "carrusel compacto: sin barra de progreso")
+check(buscar("label", function(node)
+	return type(node.props.text) == "string" and string.match(node.props.text, "^%d+/%d+$") ~= nil
+end) ~= nil, "carrusel compacto: contador N/total")
+
+local tira = buscar("row", function(node)
+	return node.props.justify == "space_between"
+end)
+check(tira ~= nil, "carrusel: tira con zonas a los lados")
+check(contar("column", function(node)
+	return type(node.props.key) == "string" and string.match(node.props.key, "^wh%-edge%-") ~= nil
+end) == 2, "carrusel: dos zonas de hover")
+check(contar("column", function(node)
+	return node.props.border ~= nil and node.props.borderWidth ~= nil
+end) == 5, "carrusel: 5 celdas (slots)")
+
+-- La barra de progreso sólo va en flotante; en compacto queda el contador.
+abrir("float", 1500, "float")
+check(buscar("progress") ~= nil, "flotante: barra de progreso")
+abrir("compact", 1500, "panel")
+
+-- Minimal y "aplicar en"
+conf_carousel({ layout = "minimal" })
+abrir("compact", 1500, "panel")
+check(not hayTexto("Wallpaper 1"), "minimal: sin caption")
+check(not hayTexto("panel.apply_on"), "minimal: sin selector de salida")
+check(buscar("progress") == nil, "minimal: sin barra en compacto")
+check(buscar("label", function(node)
+	return type(node.props.text) == "string" and string.match(node.props.text, "^%d+/%d+$") ~= nil
+end) ~= nil, "minimal: contador N/total conservado")
+check(not hayTexto("panel.title"), "minimal sin show_header: sin título")
+check(not hayTexto("panel.subtitle"), "minimal sin show_header: sin subtítulo")
+check(buscar("label", function(node)
+	return node.props.text == "screen.footer_minimal"
+end) ~= nil, "minimal: footer de una línea")
+check(buscar("label", function(node)
+	return node.props.text == "screen.footer"
+end) == nil, "minimal: footer sin el ancho redundante")
+local celda_min = buscar("column", function(node)
+	return node.props.key == "w1" and node.props.height ~= nil
+end)
+check(celda_min ~= nil and celda_min.props.height <= size.MINIMAL_AUTO_H, "minimal: tarjeta con tope de alto")
+local fuente_min = buscar("select", function(node)
+	return type(node.props.options) == "table" and #node.props.options == 4
+end)
+check(fuente_min ~= nil, "minimal: la fila compacta conserva el selector de fuente")
+
+-- `show_header` devuelve el header completo en minimal.
+TEST.config.show_header = true
+abrir("compact", 1500, "panel")
+check(hayTexto("panel.title"), "show_header: título de vuelta")
+check(hayTexto("screen.footer"), "show_header: footer completo")
+TEST.config.show_header = nil
+
+-- La tira entera entra en el ancho abierto, aunque la config pida más.
+local light = {
+	width = 800,
+	size = size,
+	spacing = function()
+		return 0
+	end,
+	minimal = function()
+		return false
+	end,
+	layoutFor = function()
+		return { slots = 3, w = 400, panel_w = 0, h = 0 }
+	end,
+}
+local ancho_celda = carousel.slotWidth(light)
+check(size.fits(800, 3, 0, ancho_celda), "carrusel: la tira de 3 entra en 800 px")
+check(ancho_celda < 400, "carrusel: achica la celda antes que recortar")
+
+TEST.reset()
+TEST.store.view.apply_on = false
+abrir("compact", 1500, "panel")
+check(not hayTexto("panel.apply_on"), "apply_on=false esconde el selector")
+TEST.reset()
+
+-- ── Teclas del carrusel ────────────────────────────────────────────────
+
+abrir("compact", 1500, "panel")
+onKey("Right", true)
+check(hayTexto("2/20"), "Right mueve el foco")
+onKey("Left", true)
+check(hayTexto("1/20"), "Left vuelve el foco")
+onKey("End", true)
+check(hayTexto("20/20"), "End va al final")
+onKey("Home", true)
+
+onKey("g", true)
+check(ultimo() and ultimo().action == "set_view" and ultimo().mode == "grid", "g cambia a grilla")
+
+abrir("compact", 1500, "panel")
+onKey("f", true)
+check(ultimo() and ultimo().action == "favorite" and ultimo().id == "w1", "f marca favorito")
+onKey("p", true)
+check(ultimo() and ultimo().action == "pause", "p pausa")
+onKey("Return", true)
+check(ultimo() and ultimo().action == "apply" and ultimo().id == "w1", "Enter aplica el foco")
+TEST.reset()
+
+-- ── Grid ───────────────────────────────────────────────────────────────
+
+TEST.store.view.mode = "grid"
+abrir("compact", 1500, "panel")
+local scroll = buscar("scroll")
+check(scroll ~= nil, "grid: scroll")
+check(type(scroll.props.height) == "number" and scroll.props.height > 0, "grid: scroll con alto numérico")
+check(scroll.props.flexGrow == nil, "grid: scroll sin flexGrow en compacto")
+check(contar("column", function(node)
+	return type(node.props.key) == "string" and string.match(node.props.key, "^w%d+$") ~= nil
+end) == 20, "grid: 20 celdas")
+check(contar("column", function(node)
+	return node.props.key == "w1"
+end) == 1, "grid: key por item (reveal)")
+
+onKey("Down", true)
+scroll = buscar("scroll")
+
+-- Las columnas salen del ancho real (1500) y la tarjeta objetivo de 240.
+local columnas = grid.columnsFor(1500, 0, grid.GAP)
+check(columnas >= 2 and columnas <= 8, "grid: columnas derivadas del ancho en 2..8")
+check(scroll.props.revealKey == "w" .. tostring(columnas + 1), "grid: Down baja una fila y revela")
+onKey("Right", true)
+check(buscar("scroll").props.revealKey == "w" .. tostring(columnas + 2), "grid: Right mueve el foco y revela")
+
+local celda = buscar("column", function(node)
+	return node.props.key == "w3"
+end)
+check(celda ~= nil and celda.props.onClick ~= nil, "grid: celda clickeable")
+celda.props.onClick()
+check(ultimo() and ultimo().action == "apply" and ultimo().id == "w3", "click aplica")
+
+-- Flotante: mismo grid, scroll por flexGrow
+abrir("float", 1500, "float")
+scroll = buscar("scroll")
+check(scroll.props.flexGrow == 1 and scroll.props.height == nil, "flotante: scroll con flexGrow, sin height")
+check(geometry().mode == "float", "geometry: modo float")
+TEST.reset()
+
+-- ── Alto de tarjeta: una sola fórmula para las dos vistas ─────────────
+
+-- Con la misma `h` el carrusel y la grilla miden lo mismo, también en minimal
+-- (el fixed del usuario manda y no se recorta a MINIMAL_AUTO_H).
+local function alto_carrusel(h: number, layout: string): number
+	TEST.reset()
+	TEST.store.view.mode = "carousel"
+	TEST.store.view.carousel.layout = layout
+	TEST.store.view.carousel.h = h
+	abrir("compact", 1500, "panel")
+	local celda = buscar("column", function(node)
+		return node.props.key == "w1" and type(node.props.height) == "number"
+	end)
+	return if celda then celda.props.height else -1
+end
+
+local function alto_grid(h: number, layout: string): number
+	TEST.reset()
+	TEST.store.view.mode = "grid"
+	TEST.store.view.grid.layout = layout
+	TEST.store.view.grid.h = h
+	abrir("compact", 1500, "panel")
+	local marco = buscar("column", function(node)
+		return node.props.key == "w1/f"
+	end)
+	if marco == nil then
+		return -1
+	end
+	local imagen = nil
+	for _, child in ipairs(marco.children or {}) do
+		if child.__name == "image" then
+			imagen = child
 		end
 	end
-end)
-check(con_texto == 1 and sin_texto == 0, "selector de vista: con etiqueta")
-
-vista.view_label = false
-refrescar()
-con_texto, sin_texto = 0, 0
-walk(arbol, function(node)
-	if node.__name == "button" and (node.props.glyph == "layout-grid" or node.props.glyph == "layout-list") then
-		if node.props.text ~= nil then
-			con_texto += 1
-		else
-			sin_texto += 1
-		end
+	if imagen == nil then
+		return -1
 	end
+	-- El marco descuenta su padding y el borde: el alto de la celda se reconstruye.
+	local inset = 2 * 3 + 2 * (tonumber(marco.props.borderWidth) or 1)
+	return imagen.props.height + inset
+end
+
+local car420 = alto_carrusel(420, "minimal")
+local grid420 = alto_grid(420, "minimal")
+check(car420 == 420, "alto: carrusel minimal respeta h=420")
+check(grid420 == car420, "alto: grilla y carrusel miden igual con la misma h en minimal")
+check(car420 > size.MINIMAL_AUTO_H, "alto: el fixed no se recorta al tope del auto")
+check(alto_carrusel(420, "full") == 420, "alto: carrusel full respeta h=420")
+check(alto_grid(420, "full") == 420, "alto: grilla full respeta h=420")
+check(alto_carrusel(60, "minimal") == 60, "alto: carrusel minimal respeta h=60")
+check(alto_grid(60, "minimal") == 60, "alto: grilla minimal respeta h=60")
+-- Sin fixed, el auto minimal sigue recortado a 140.
+check(alto_carrusel(0, "minimal") == size.MINIMAL_AUTO_H, "alto: sin h, minimal usa el auto recortado")
+
+-- ── Compatibilidad: escenas convertidas a MP4 ──────────────────────────
+
+local function marco(id: string): any
+	return buscar("column", function(node)
+		return node.props.key == id .. "/f"
+	end)
+end
+
+TEST.store.view.mode = "grid"
+TEST.catalog.items[1].compat = { state = "partial", video = "/home/u/Videos/wallpaper-compat/w1.mp4" }
+TEST.catalog.items[2].compat = { state = "full" }
+TEST.catalog.items[3].compat = { state = "unsupported" }
+abrir("compact", 1500, "panel")
+check(marco("w1") ~= nil and marco("w1").props.border == theme.warn() and marco("w1").props.borderWidth == 2,
+	"compat: grilla partial pinta borde warn")
+check(marco("w1").props.tooltip == "panel.compat_badge", "compat: partial explica el motivo en tooltip")
+check(marco("w2").props.border ~= theme.warn(), "compat: grilla full no pinta warn")
+check(marco("w3").props.border == theme.warn(), "compat: grilla unsupported pinta warn")
+
+TEST.store.show_compat_warning = false
+abrir("compact", 1500, "panel")
+check(marco("w1").props.border ~= theme.warn(), "compat: toggle en false no pinta warn")
+
+TEST.store.show_compat_warning = true
+TEST.catalog.items[1].compat = nil
+abrir("compact", 1500, "panel")
+check(marco("w1").props.border ~= theme.warn(), "compat: item sin compat no pinta warn")
+
+-- `status` completa el item en pantalla cuando el catálogo no trae compat.
+TEST.status = { running = true, id = "w1", paused = false, compat = { state = "partial" }, cycle = { active = false } }
+abrir("compact", 1500, "panel")
+check(marco("w1") ~= nil and marco("w1").props.border == theme.warn(), "compat: status completa el item en pantalla")
+TEST.reset()
+
+-- Carrusel: mismo borde en el marco de la tira.
+TEST.catalog.items[1].compat = { state = "partial" }
+abrir("compact", 1500, "panel")
+check(marco("w1") ~= nil and marco("w1").props.border == theme.warn() and marco("w1").props.borderWidth == 2,
+	"compat: carrusel partial pinta borde warn")
+TEST.reset()
+
+-- ── Selección y ciclo ──────────────────────────────────────────────────
+
+abrir("compact", 1500, "panel")
+local checks = boton(function(node)
+	return node.props.glyph == "checks"
 end)
-check(sin_texto == 1 and con_texto == 0, "selector de vista: sólo icono")
+check(checks ~= nil, "botón de selección múltiple")
+checks.props.onClick()
+check(hayTexto("panel.selected_count"), "barra de ciclo al entrar en selección")
+local primera = buscar("column", function(node)
+	return node.props.key == "w1"
+end)
+primera.children[1].props.onClick()
+local start = boton(function(node)
+	return node.props.text == "panel.cycle_start"
+end)
+check(start ~= nil, "botón iniciar ciclo")
+start.props.onClick()
+local req = ultimo()
+check(req.action == "cycle_start" and type(req.ids) == "table" and req.ids[1] == "w1", "ciclo: ids seleccionados")
+check(req.minutes == 15 and req.order == "sequential", "ciclo: minutos y orden")
 
--- 12. Catálogo vacío: estado vacío sin explotar.
-local items_reales = TEST.catalog.items
-TEST.catalog.items = {}
-refrescar()
-check(arbol ~= nil, "catálogo vacío: igual renderiza")
-TEST.catalog.items = items_reales
+TEST.reset()
+TEST.store.cycle = { active = true, minutes = 5, order = "random", ids = { "w1", "w2" } }
+TEST.status.cycle = { active = true, count = 2, minutes = 5 }
+abrir("compact", 1500, "panel")
+check(hayTexto("panel.cycle_running"), "ciclo activo: barra con resumen")
+check(boton(function(node)
+	return node.props.text == "panel.cycle_stop"
+end) ~= nil, "ciclo activo: botón detener")
+TEST.reset()
 
--- 13. Cabecera: el buscador sólo existe en grilla o en Wallhaven.
-vista.mode = "carousel"
-TEST.store.source = "engine"
-refrescar()
-check(
-	buscar("input", function(node)
-		return node.props.key == "search-input"
-	end) == nil,
-	"cabecera: carrusel local sin buscador"
-)
+-- ── Wallhaven ──────────────────────────────────────────────────────────
 
-vista.mode = "grid"
-refrescar()
-check(
-	buscar("input", function(node)
-		return node.props.key == "search-input"
-	end) ~= nil,
-	"cabecera: grilla con buscador"
-)
-
-vista.mode = "carousel"
 TEST.store.source = "wallhaven"
-refrescar()
-check(
-	buscar("input", function(node)
-		return node.props.key == "search-input"
-	end) ~= nil,
-	"cabecera: Wallhaven con buscador"
-)
-local boton_buscar = 0
+TEST.status.wallhaven = { page = 2, lastPage = 7, loading = false, error = nil }
+abrir("compact", 1500, "panel")
+check(boton(function(node)
+	return node.props.text == "panel.wh_purity_sfw"
+end) ~= nil, "wallhaven: chip SFW")
+check(boton(function(node)
+	return node.props.text == "panel.wh_cat_general"
+end) ~= nil, "wallhaven: chip General")
+check(boton(function(node)
+	return node.props.text == "2/7"
+end) ~= nil, "wallhaven: paginador")
+local nsfw = boton(function(node)
+	return node.props.text == "panel.wh_purity_nsfw"
+end)
+nsfw.props.onClick()
+check(ultimo().action == "set_wallhaven" and ultimo().purity == "101", "wallhaven: chip cambia la pureza")
+local next_page = boton(function(node)
+	return node.props.glyph == "chevron-right"
+end)
+next_page.props.onClick()
+check(ultimo().action == "set_wallhaven" and ultimo().page == 3, "wallhaven: página siguiente")
+check(buscar("select", function(node)
+	return type(node.props.options) == "table" and #node.props.options == 7
+end) ~= nil, "wallhaven: selector de orden con 7 opciones")
+
+TEST.status.wallhaven.error = "boom"
+abrir("compact", 1500, "panel")
+check(hayTexto("boom"), "wallhaven: error visible")
+TEST.status.wallhaven = { page = 1, lastPage = 1, loading = true }
+abrir("compact", 1500, "panel")
+check(hayTexto("panel.wh_loading"), "wallhaven: estado de carga")
+TEST.reset()
+
+-- R3-2: load-more desde el final de la grilla, una request por lista.
+TEST.store.source = "wallhaven"
+TEST.store.view.mode = "grid"
+TEST.status.wallhaven = { page = 1, lastPage = 9, loading = false, error = nil, has_more = true }
+abrir("compact", 1500, "panel")
+check(boton(function(node)
+	return node.props.key == "wh-more"
+end) ~= nil, "wallhaven: botón más")
+local scroll_wh = buscar("scroll")
+scroll_wh.props.onScroll(999999, 999999)
+check(ultimo() ~= nil and ultimo().action == "wallhaven_more", "grid: al llegar al final pide el lote")
+local pedidos = #TEST.requests
+scroll_wh = buscar("scroll")
+scroll_wh.props.onScroll(999999, 999999)
+check(#TEST.requests == pedidos, "grid: no repite el lote con la misma lista")
+
+TEST.status.wallhaven = { page = 1, lastPage = 1, loading = false, error = nil, has_more = false }
+abrir("compact", 1500, "panel")
+check(boton(function(node)
+	return node.props.key == "wh-more"
+end) == nil, "wallhaven: sin has_more no hay botón más")
+TEST.reset()
+
+-- R3-4: el banner es el de la fuente activa y el vacío/pager también.
+TEST.store.source = "wallhaven"
+TEST.catalog = { items = {}, error = "workshop roto", loading = false }
+TEST.status.wallhaven = { page = 2, lastPage = 2, loading = false, error = nil }
+abrir("compact", 1500, "panel")
+check(not hayTexto("workshop roto"), "wallhaven: no muestra el error del workshop")
+check(hayTexto("panel.no_wallhaven"), "wallhaven: vacío propio")
+check(boton(function(node)
+	return node.props.text == "1/1"
+end) ~= nil, "wallhaven: pager 1/1 con 0 resultados")
+
+TEST.status.wallhaven = { page = 1, lastPage = 1, loading = false, error = "rate limit" }
+abrir("compact", 1500, "panel")
+check(hayTexto("rate limit"), "wallhaven: muestra el error de su fuente")
+
+for _, caso in ipairs({ { "images", "panel.no_images" }, { "videos", "panel.no_videos" } }) do
+	TEST.reset()
+	TEST.store.source = caso[1]
+	TEST.catalog = { items = {} }
+	abrir("compact", 1500, "panel")
+	check(hayTexto(caso[2]), "vacío con fuente " .. caso[1])
+end
+TEST.reset()
+
+-- ── Vacío y error de catálogo ──────────────────────────────────────────
+
+TEST.catalog = { items = {} }
+abrir("compact", 1500, "panel")
+check(hayTexto("panel.no_wallpapers"), "vacío: mensaje")
+check(boton(function(node)
+	return node.props.text == "panel.refresh"
+end) ~= nil, "vacío: acción de reintento")
+local vacio = buscar("column", function(node)
+	return node.props.height == tokens.layout.empty
+end)
+check(vacio ~= nil, "vacío: alto bajo (token empty, no 420)")
+check(buscar("column", function(node)
+	return node.props.height == 420
+end) == nil, "vacío: ya no reserva 420 px")
+
+TEST.catalog = {}
+abrir("compact", 1500, "panel")
+check(hayTexto("panel.list_failed"), "error de catálogo: mensaje")
+TEST.reset()
+
+-- ── Opciones ───────────────────────────────────────────────────────────
+
+open_options(nil)
+check(hayTexto("panel.defaults"), "opciones: título de valores globales")
+check(not hayTexto("engine.fps"), "opciones: fps ya no está en Playback")
+check(hayTexto("engine.volume"), "opciones: campo volume")
+check(hayTexto("engine.section_image"), "opciones: bloque Image")
+check(not hayTexto("engine.scaling"), "opciones: Image cerrado por defecto")
+check(hayTexto("engine.section_performance"), "opciones: bloque Performance")
+check(not hayTexto("engine.disable_particles"), "opciones: Performance cerrado por defecto")
+check(not hayTexto("engine.disable_mouse"), "opciones: Input cerrado por defecto")
+check(not hayTexto("panel.apply_on"), "opciones: Layout cerrado por defecto")
+check(hayTexto("panel.options_layout"), "opciones: sección disposición")
+check(hayTexto("panel.settings"), "opciones: sección ajustes")
+check(hayTexto("panel.options_wallhaven"), "opciones: sección wallhaven")
+check(not hayTexto("engine.section_advanced"), "opciones: sin bloque Avanzado (flags retirados)")
+
+-- Abrir los bloques largos para el resto del caso (Input queda cerrado).
+abrir_seccion("engine.section_image")
+abrir_seccion("engine.section_performance")
+abrir_seccion("panel.options_wallhaven")
+abrir_seccion("panel.options_layout")
+abrir_seccion("panel.settings")
+check(hayTexto("engine.scaling"), "opciones: Image abierto muestra scaling")
+-- El mismo header vuelve a cerrar el bloque.
+abrir_seccion("engine.section_image")
+check(not hayTexto("engine.scaling"), "opciones: Image se vuelve a cerrar")
+abrir_seccion("engine.section_image")
+check(hayTexto("engine.scaling"), "opciones: Image reabre")
+check(hayTexto("engine.disable_particles"), "opciones: Performance abierto muestra partículas")
+check(hayTexto("engine.fps"), "opciones: Performance muestra el fps")
+check(hayTexto("settings.layout.apply_on"), "opciones: Layout abierto muestra aplicar en")
+check(not hayTexto("engine.disable_mouse"), "opciones: Input sigue cerrado")
+
+-- Scroll real: alto calculado desde el max_height, nunca 820 fijos.
+local opt_scroll = buscar("scroll", function(node)
+	return node.props.key == "options-scroll"
+end)
+check(opt_scroll ~= nil, "opciones: scroll presente")
+check(type(opt_scroll.props.onScroll) == "function", "opciones: el scroll recibe la rueda")
+check(opt_scroll.props.height == options.viewport(options.PANEL_MAX_H), "opciones: viewport = alto disponible")
+check(opt_scroll.props.height <= options.PANEL_MAX_H - options.OPTIONS_CHROME_H, "opciones: viewport no pasa el alto disponible")
+check(opt_scroll.props.height < options.OPTIONS_MAX_H, "opciones: ya no pide 820 fijos")
+check(options.viewport(900) <= 900 - options.OPTIONS_CHROME_H, "opciones: viewport escala con el alto")
+check(options.viewport(300) >= 200, "opciones: viewport tiene piso usable")
+
+local sliders = {}
 walk(arbol, function(node)
-	if node.__name == "button" and node.props.glyph == "search" then
-		boton_buscar += 1
+	if node.__name == "slider" then
+		sliders[#sliders + 1] = node
 	end
 end)
-check(boton_buscar >= 1, "cabecera: Wallhaven con botón de buscar")
-TEST.store.source = "engine"
+-- 2 de engine (fps, volume) + 3 de carrusel + 3 de grilla + 2 de ajustes.
+check(#sliders == 10, "opciones: 10 sliders exactos")
 
--- 15. Los controles de Opciones se aplican al instante: `send` publica al
--- service, pero la UI no puede esperar el viaje de ida y vuelta (si lo espera,
--- el slider rebota al valor viejo y parece que la opción no anda).
-function sliderConEtiqueta(etiqueta: string): any
-	local encontrado: any = nil
+-- El tope del ancho de tarjeta sale del panel ABIERTO y de la celda real, no del
+-- máximo del manifiesto ni de una cuenta paralela: un slider que pide más de lo
+-- que la vista dibuja vuelve a mentir.
+local function slider_of(label: string): any
+	local found: any = nil
 	walk(arbol, function(node)
-		if encontrado ~= nil or node.__name ~= "row" then
+		if found ~= nil or node.__name ~= "row" then
 			return
 		end
-		local hijos = node.children or {}
-		local label = hijos[1]
-		if label ~= nil and label.__name == "label" and label.props.text == etiqueta then
-			local slider = hijos[2]
-			if slider ~= nil and slider.__name == "slider" then
-				encontrado = slider
+		local labeled = false
+		for _, child in ipairs(node.children or {}) do
+			if child.__name == "label" and child.props.text == label then
+				labeled = true
 			end
 		end
-	end)
-	return encontrado
-end
-
--- onKey("next") en Opciones pagina y renderiza; focusTo() puede salir sin
--- renderizar si el foco ya está en el destino, así que no sirve para forzar uno.
-function abrirOpciones(): ()
-	refrescar()
-	S.screen = "options"
-	onKey("next", true)
-	S.optPage = 1
-	onKey("prior", true)
-end
-
-function volverABrowse(): ()
-	S.screen = "browse"
-	onKey("end", true) -- cambia el foco: fuerza render
-end
-
-vista.mode = "carousel"
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true }
-vista.apply_on = true
-TEST.store.source = "engine"
-
-abrirOpciones()
-local slider_w = sliderConEtiqueta("settings.layout.carousel_w")
-check(slider_w ~= nil, "opciones: existe el slider de ancho del carrusel")
-if slider_w ~= nil then
-	slider_w.props.onChange(260)
-	refrescar()
-	S.screen = "options"
-	onKey("right", true)
-	sliderConEtiqueta("settings.layout.carousel_w").props.onDragEnd()
-	-- El store sigue con w=0: el service todavía no contestó.
-	check(TEST.store.view.carousel.w == 0, "opciones: el store todavía no cambió (simula latencia)")
-	volverABrowse()
-	check(conAncho(260) >= 1, "opciones: el ancho nuevo se aplica sin esperar al service")
-end
-
--- El estilo minimal tiene que verse al instante en el carrusel.
-abrirOpciones()
-local toggle_estilo = nil
-walk(arbol, function(node)
-	if toggle_estilo == nil and node.__name == "button" and node.props.text == "settings.layout.full" then
-		toggle_estilo = node
-	end
-end)
-check(toggle_estilo ~= nil, "opciones: botón de estilo del carrusel")
-if toggle_estilo ~= nil then
-	toggle_estilo.props.onClick()
-	volverABrowse()
-	check(contarTexto("/40") == 0, "opciones: minimal se aplica sin esperar al service")
-end
-
--- Y al confirmar el store, el pendiente se limpia.
-TEST.store.view.carousel = { layout = "minimal", w = 260, h = 0, progress = true }
-onState({})
-check(next(S.pendingLayout or {}) == nil, "opciones: el pendiente se limpia cuando el store coincide")
-
--- 16. Las secciones de Opciones arrancan abiertas y se pueden cerrar.
-function cabeceraSeccion(titulo: string): any
-	local encontrado: any = nil
-	walk(arbol, function(node)
-		if encontrado == nil and node.__name == "row" and type(node.props.onClick) == "function" then
-			for _, hijo in ipairs(node.children or {}) do
-				if hijo.__name == "label" and hijo.props.text == titulo then
-					encontrado = node
+		if labeled then
+			for _, child in ipairs(node.children or {}) do
+				if child.__name == "slider" then
+					found = child
 				end
 			end
 		end
 	end)
-	return encontrado
+	return found
 end
 
-abrirOpciones()
-check(sliderConEtiqueta("settings.layout.carousel_w") ~= nil, "secciones: el layout arranca abierto")
-local cabecera_layout = cabeceraSeccion("panel.options_layout")
-check(cabecera_layout ~= nil, "secciones: hay cabecera clickeable en layout")
-if cabecera_layout ~= nil then
-	cabecera_layout.props.onClick()
-	S.screen = "options"
-	onKey("next", true)
-	check(sliderConEtiqueta("settings.layout.carousel_w") == nil, "secciones: al cerrarla se ocultan los controles")
-	-- Se vuelve a abrir para no arrastrar estado al resto de los tests.
-	S.sections.layout = nil
+local car_w_slider = slider_of("settings.layout.carousel_w")
+check(car_w_slider ~= nil, "opciones: slider de ancho del carrusel localizable")
+if car_w_slider ~= nil then
+	local spacing_now = tonumber(TEST.store.view.spacing) or 0
+	check(car_w_slider.props.max == size.maxCellIn(1500, 5, spacing_now), "opciones: tope del slider = celda que entra en el panel abierto")
+	check(car_w_slider.props.max < size.maxCard(5, spacing_now), "opciones: el tope no se calcula sobre el panel máximo")
+	check(car_w_slider.props.width == tokens.layout.slider, "opciones: slider con el ancho del token")
 end
-
--- 17. Lo que el panel le pide al service: se intercepta `wes_request` y se mira
--- el payload. Un control que dibuja bien pero manda otra cosa es un bug mudo.
-local peticiones: { any } = {}
-noctalia.state.set = function(key: any, value: any)
-	if key == "wes_request" then
-		peticiones[#peticiones + 1] = value
-	end
+local grid_w_slider = slider_of("settings.layout.grid_w")
+check(grid_w_slider ~= nil, "opciones: slider de ancho de la grilla localizable")
+if grid_w_slider ~= nil then
+	local celda_real = grid.cellWidths(grid.COLUMNS_MIN, 1500, grid.GAP)[1]
+	check(grid_w_slider.props.max == celda_real, "opciones: tope del slider de la grilla = celda real de 2 columnas")
+	check(grid.columnsFor(1500, grid_w_slider.props.max, grid.GAP) == grid.COLUMNS_MIN, "opciones: el tope deja la grilla en su piso de columnas")
 end
-function ultimaPeticion(): any
-	return peticiones[#peticiones]
-end
-function limpiarPeticiones(): ()
-	peticiones = {}
-end
-
-TEST.store.source = "engine"
-TEST.store.view = vista
-vista.mode = "carousel"
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true }
-vista.grid = { layout = "full", w = 0, h = 0 }
-vista.apply_on = true
-vista.view_label = true
-refrescar()
-
--- Buscar filtra el catálogo. Se mira en grilla: el carrusel sólo dibuja 5
--- celdas y contar ahí mide el viewport, no el filtro.
-vista.mode = "grid"
-S.search = "Wallpaper 1"
-refrescar()
-local filtrados = 0
-walk(arbol, function(node)
-	if node.__name == "column" and type(node.props.key) == "string" and node.props.key:match("^w%d+$") then
-		filtrados += 1
-	end
+local slots_select = buscar("select", function(node)
+	return node.props.key == "carousel-slots"
 end)
-check(filtrados == 11, "buscador: filtra el catálogo local (" .. tostring(filtrados) .. " de 20)")
-S.search = ""
-
--- Sólo favoritos: mismo mecanismo, con el store como fuente.
-TEST.store.favorites = { ["w3"] = true }
-S.onlyFav = true
-refrescar()
-local solo_fav = 0
+check(slots_select ~= nil and slots_select.props.width == tokens.layout.select, "opciones: select de slots con el ancho del token")
+local fps_slider = nil
 walk(arbol, function(node)
-	if node.__name == "column" and type(node.props.key) == "string" and node.props.key:match("^w%d+$") then
-		solo_fav += 1
-	end
-end)
-check(solo_fav == 1, "sólo favoritos: queda un item (" .. tostring(solo_fav) .. ")")
-S.onlyFav = false
-TEST.store.favorites = {}
-
--- "f" marca favorito: el identificador tiene que viajar.
-limpiarPeticiones()
-refrescar()
-onKey("f", true)
-local pedido_fav = ultimaPeticion()
-check(
-	pedido_fav ~= nil and pedido_fav.action == "favorite" and type(pedido_fav.id) == "string",
-	"tecla f: pide favorite con id (" .. tostring(pedido_fav and pedido_fav.id) .. ")"
-)
-
--- Selección múltiple: con `selecting` activo, clickear no aplica, acumula.
-limpiarPeticiones()
-refrescar()
-S.selecting = true
-S.selected = {}
-local primera_celda = nil
-walk(arbol, function(node)
-	if primera_celda == nil and node.__name == "column" and node.props.key == "w1" then
-		local frame = node.children and node.children[1]
-		if frame ~= nil and type(frame.props.onClick) == "function" then
-			primera_celda = frame
-		end
-	end
-end)
-check(primera_celda ~= nil, "selección: hay celda clickeable")
-if primera_celda ~= nil then
-	primera_celda.props.onClick()
-	check(#S.selected == 1 and S.selected[1] == "w1", "selección: un click acumula sin aplicar")
-	check(ultimaPeticion() == nil or ultimaPeticion().action ~= "apply", "selección: no manda apply")
-end
-S.selecting = false
-S.selected = {}
-
--- 18. La selección múltiple arranca APAGADA, aunque el store traiga ids.
--- Regresión: el panel abría con "3 selected" y en modo selección siempre.
-TEST.store.cycle = { active = false, ids = { "w1", "w2", "w3" }, minutes = 1, order = "sequential" }
-refrescar()
-check(S.selecting == false, "selección múltiple: arranca apagada")
-check(#S.selected == 0, "selección múltiple: no restaura ids de un ciclo parado")
-check(contarTexto("selected") == 0, "selección múltiple: no se dibuja la barra de selección")
-
--- Con el modo selección prendido, la barra sí aparece. (refrescar() resetea
--- el estado, así que el modo se prende DESPUÉS de abrir.)
-refrescar()
-S.selecting = true
-S.selected = { "w1" }
-render()
-check(contarTexto("selected") >= 1, "selección múltiple: la barra aparece al activarla")
-
--- Y un ciclo CORRIENDO sí restaura la lista (hay que poder detenerlo).
-TEST.store.cycle = { active = true, ids = { "w1" }, minutes = 1, order = "sequential" }
-refrescar()
-check(#S.selected == 1, "selección múltiple: un ciclo corriendo restaura sus ids")
-check(S.selecting == false, "selección múltiple: sigue apagada aunque haya ciclo")
-TEST.store.cycle = { active = false, ids = {}, minutes = 1, order = "sequential" }
-S.selecting = false
-S.selected = {}
-
--- 19. Enter: aplica el wallpaper enfocado.
-TEST.store.source = "engine"
-TEST.store.view = vista
-vista.mode = "carousel"
-refrescar()
-limpiarPeticiones()
-onKey("right", true)
-local catalogo = TEST.catalog.items
-local id_enfocado = catalogo[focusedIndex() + 1] and catalogo[focusedIndex() + 1].id
-onKey("return", true)
-local req_enter = ultimaPeticion()
-check(
-	req_enter ~= nil and req_enter.action == "apply" and req_enter.id == id_enfocado,
-	"Enter: aplica el wallpaper enfocado (" .. tostring(req_enter and req_enter.id) .. ")"
-)
-
--- 20. Enter con el buscador de Wallhaven: busca, no aplica.
-TEST.store.source = "wallhaven"
-S.wh = { purity = "sfw", categories = "all", sorting = "toplist", order = "desc", atleast = "", ratios = "any", page = 1, query = "" }
-refrescar()
-S.searchDirty = true
-S.wh.query = "cyberpunk"
-limpiarPeticiones()
-onKey("return", true)
-local req_busqueda = ultimaPeticion()
-check(
-	req_busqueda ~= nil and req_busqueda.action == "set_wallhaven" and req_busqueda.query == "cyberpunk",
-	"Enter en Wallhaven: lanza la búsqueda"
-)
-check(S.searchDirty == false, "Enter en Wallhaven: el flag de escritura se limpia")
-
--- Y ahora Enter aplica (ya no está escribiendo).
-limpiarPeticiones()
-onKey("return", true)
-local req_despues = ultimaPeticion()
-check(req_despues ~= nil and req_despues.action == "apply", "Enter en Wallhaven: sin escribir, aplica")
-
-TEST.store.source = "engine"
-S.searchDirty = false
-
--- 21. "Aplicar en": el output elegido tiene que viajar con el apply.
--- Regresión: el selector se guardaba pero nunca se mandaba, así que el
--- wallpaper siempre iba al output enfocado.
-TEST.store.source = "engine"
-TEST.store.view = vista
-vista.mode = "carousel"
-refrescar()
-limpiarPeticiones()
-S.output = "HDMI-A-1"
-onKey("return", true)
-local req_output = ultimaPeticion()
-check(
-	req_output ~= nil and req_output.output == "HDMI-A-1",
-	"Aplicar en: el output elegido viaja con el apply (" .. tostring(req_output and req_output.output) .. ")"
-)
-
--- Con "*" (todas) también viaja explícitamente.
-S.output = "*"
-limpiarPeticiones()
-onKey("return", true)
-local req_todas = ultimaPeticion()
-check(req_todas ~= nil and req_todas.output == "*", "Aplicar en: '*' viaja como todas")
-
--- Y sin elección no se manda la clave (el service usa el output enfocado).
-S.output = nil
-limpiarPeticiones()
-onKey("return", true)
-local req_sin = ultimaPeticion()
-check(req_sin ~= nil and req_sin.output == nil, "Aplicar en: sin elección no se manda output")
-S.output = "*"
-
-function botonConTexto(texto: string): any
-	local encontrado: any = nil
-	walk(arbol, function(node)
-		if encontrado == nil and node.__name == "button" and node.props.text == texto then
-			encontrado = node
-		end
-	end)
-	return encontrado
-end
-
--- 22. Los chips de categoría muestran el estado real.
--- El store guarda "all" (palabra de la API); los chips usan el código de
--- tres dígitos. Sin la traducción los tres chips aparecían apagados.
-TEST.store.source = "wallhaven"
-TEST.store.wallhaven_filters = { purity = "sfw", categories = "all", sorting = "toplist", order = "desc", ratios = "any", query = "", page = 1 }
-refrescar()
-local chips_general = botonConTexto("General")
-local chips_anime = botonConTexto("Anime")
-local chips_people = botonConTexto("People")
-check(chips_general ~= nil and chips_anime ~= nil and chips_people ~= nil, "wallhaven: hay chips de categoría")
-if chips_general ~= nil and chips_anime ~= nil and chips_people ~= nil then
-	check(chips_general.props.variant == "primary", "wallhaven: con 'all' el chip General queda activo")
-	check(chips_anime.props.variant == "primary", "wallhaven: con 'all' el chip Anime queda activo")
-	check(chips_people.props.variant == "primary", "wallhaven: con 'all' el chip People queda activo")
-end
-
--- Con un código explícito, sólo ese chip queda activo.
-TEST.store.wallhaven_filters = { purity = "sfw", categories = "010", sorting = "toplist", order = "desc", ratios = "any", query = "", page = 1 }
-refrescar()
-chips_anime = botonConTexto("Anime")
-chips_general = botonConTexto("General")
-check(chips_anime ~= nil and chips_anime.props.variant == "primary", "wallhaven: con '010' el chip Anime queda activo")
-check(chips_general ~= nil and chips_general.props.variant ~= "primary", "wallhaven: con '010' el chip General queda apagado")
-
-TEST.store.source = "engine"
-TEST.store.wallhaven_filters = {}
-
--- 23. Los atajos de una letra no secuestran el buscador.
--- Regresión: escribir "g" cambiaba de vista, "f" marcaba favorito.
-TEST.store.source = "engine"
-TEST.store.view = vista
-vista.mode = "carousel"
-refrescar()
-S.searchDirty = true
-S.search = "gif"
-limpiarPeticiones()
-onKey("g", true)
-local req_g = ultimaPeticion()
-check(req_g == nil, "atajos: 'g' no cambia de vista mientras se escribe")
-onKey("f", true)
-local req_f = ultimaPeticion()
-check(req_f == nil, "atajos: 'f' no marca favorito mientras se escribe")
-S.searchDirty = false
-S.search = ""
-limpiarPeticiones()
-onKey("g", true)
-local req_g2 = ultimaPeticion()
-check(req_g2 ~= nil and req_g2.action == "set_view", "atajos: 'g' funciona sin escribir")
-
--- 24. La tira del carrusel tiene que entrar en el panel.
--- Regresión: la tira medía 1562 px en un panel de 1468 y se salía.
--- El modo se fija en el store y se reabre el panel: reabrir vuelve al modo
--- del store (el estado pendiente es de la sesión anterior).
-TEST.store.source = "engine"
-TEST.store.view = vista
-vista.mode = "carousel"
-S.search = ""
-S.searchDirty = false
-limpiarPeticiones()
-refrescar()
-local celdas = 0
-local suma = 0
-walk(arbol, function(node)
-	local key = node.props.key
-	if type(key) == "string" and string.sub(key, -2) == "/f" then
-		celdas += 1
-		suma += node.props.width or 0
-	end
-end)
--- El carrusel dibuja 5 slots; con 20 items en el catálogo los 5 están
--- ocupados (el foco está en el primero, así que hay dos slots a la izquierda
--- sin item: se dibujan como placeholders).
-check(celdas >= 3 and celdas <= 5, "carrusel: hay hasta 5 tarjetas (" .. tostring(celdas) .. ")")
-check(suma <= 1468, "carrusel: las tarjetas entran en el panel (" .. tostring(suma) .. " de 1468)")
-
--- 25. El grid no se desborda: la fila de tarjetas entra en el ancho útil.
-enModo("grid")
-local n_tiles = 0
-local ancho_scroll = 0
-walk(arbol, function(node)
-	if node.__name == "scroll" and node.props.key == "grid-scroll" then
-		ancho_scroll = node.props.height or 0
-	end
-	if node.__name == "column" and type(node.props.key) == "string" and string.sub(node.props.key, -2) == "/f" then
-		n_tiles += 1
-	end
-end)
--- 20 items en el catálogo: la grilla los muestra todos (el scroll los recorta).
-check(n_tiles == 20, "grilla: se dibujan las 20 tarjetas (" .. tostring(n_tiles) .. ")")
-check(ancho_scroll > 0, "grilla: el scroll tiene alto (" .. tostring(ancho_scroll) .. ")")
-
--- 26. Minimal y full tienen que DIFFERIR de verdad, no sólo en un caption.
--- Regresión: el auditor midió que minimal sólo cambiaba un caption y una
--- barra de 2 px: el resto del chrome era idéntico.
-TEST.store.source = "engine"
-TEST.store.view = vista
-vista.mode = "grid"
-vista.grid = { layout = "full", w = 0, h = 0 }
-refrescar()
-local full_labels = contar("label")
-local full_inputs = contar("input")
-local full_selects = contar("select")
-vista.grid = { layout = "minimal", w = 0, h = 0 }
-refrescar()
-local min_labels = contar("label")
-local min_inputs = contar("input")
-local min_selects = contar("select")
-check(min_labels < full_labels, "minimal: menos etiquetas que full (" .. tostring(min_labels) .. " < " .. tostring(full_labels) .. ")")
--- El buscador NO es decoración: es la única forma de filtrar en la grilla.
--- Minimal quita chrome (selector de salida), no funciones.
-check(min_inputs == full_inputs, "minimal: el buscador sigue disponible (" .. tostring(min_inputs) .. ")")
-check(min_selects < full_selects, "minimal: sin el selector de salida (" .. tostring(min_selects) .. " < " .. tostring(full_selects) .. ")")
-vista.grid = { layout = "full", w = 0, h = 0 }
-
--- 27. La grilla con ancho fijo llena el panel.
--- Regresión: con w=240 y 5 columnas la fila medía 1216 de 1452 y quedaban
--- 236 px muertos a la derecha.
-vista.mode = "grid"
-TEST.store.view.columns = 5
-vista.grid = { layout = "full", w = 240, h = 0 }
-refrescar()
--- Las filas no llevan `width` (el host las mide): se mide la suma de las
--- tarjetas de la primera fila más sus separaciones.
-local ancho_fila = 0
-local n = 0
-local en_primera_fila = false
-walk(arbol, function(node)
-	if node.__name == "row" and node.props.gap == 4 and not en_primera_fila then
-		en_primera_fila = true
-		local ancho = 0
-		for _, c in ipairs(node.children or {}) do
-			local w = c.props.width or 0
-			ancho += w
-		end
-		ancho_fila = ancho + math.max(0, #((node.children or {})) - 1) * 4
-		n = #(node.children or {})
-	end
-end)
-check(n >= 1, "grilla: la primera fila tiene tarjetas (" .. tostring(n) .. ")")
--- Con ancho fijo, las columnas se recalculan: la fila tiene que caber.
-local ancho_util = 1500 - 2 * 16 - 2 * 8
-check(ancho_fila <= ancho_util, "grilla: la fila entra en el ancho útil (" .. tostring(ancho_fila) .. " <= " .. tostring(ancho_util) .. ")")
-TEST.store.view.columns = 4
-vista.grid = { layout = "full", w = 0, h = 0 }
-vista.mode = "carousel"
-
--- 28. La barra de progreso va DEBAJO de las tarjetas, con separación.
--- Regresión: con gap = 0 la barra quedaba en la misma línea del borde
--- inferior de las tarjetas y se leía como si estuviera encima.
--- El modo cambia por el atajo (como el usuario): el store puede decir una
--- cosa y el cambio optimista otra, y el que manda es el último.
-TEST.store.source = "engine"
-TEST.store.view = vista
-vista.mode = "grid"
-limpiarPeticiones()
-onKey("g", true)
-refrescar()
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true }
-refrescar()
--- La columna del carrusel: la tira (row con gap 0) y debajo la barra.
-enModo("carousel")
-local col_carrusel = nil
-walk(arbol, function(node)
-	if node.__name == "column" and node.props.gap == 12 then
-		local primera_fila = node.children and node.children[1]
-		if primera_fila and primera_fila.__name == "row" and primera_fila.props.gap == 0 then
-			col_carrusel = node
-		end
-	end
-end)
-check(col_carrusel ~= nil, "carrusel: la columna de la tira tiene gap de separación")
--- La barra (progress) tiene que ser el último hijo, después de la tira.
-local tiene_progress = false
-if col_carrusel ~= nil then
-	for _, hijo in ipairs(col_carrusel.children) do
-		walk(hijo, function(node)
-			if node.__name == "progress" then
-				tiene_progress = true
-			end
-		end)
-	end
-	-- Y no puede ser el primer hijo: tiene que ir DEBAJO de la tira.
-	local primero_es_barra = false
-	walk(col_carrusel.children[1], function(node)
-		if node.__name == "progress" then
-			primero_es_barra = true
-		end
-	end)
-	check(not primero_es_barra, "carrusel: la barra no está en la primera fila")
-end
-check(tiene_progress, "carrusel: la barra está después de la tira")
--- La barra ocupa el ancho del panel, no 516 px pegados a la izquierda.
-enModo("carousel")
-local ancho_barra = 0
-walk(arbol, function(node)
-	if node.__name == "progress" then
-		ancho_barra = node.props.width or 0
-	end
-end)
-check(ancho_barra >= 1400, "carrusel: la barra ocupa todo el ancho (" .. tostring(ancho_barra) .. ")")
-
--- 29. El marco va DENTRO de la celda: no la desborda.
--- Regresión: el marco (padding 3 + borde) se sumaba por fuera y la tarjeta
--- medía 8 px más que su celda; en el carrusel el marco del wallpaper enfocado
--- se salía por abajo y la barra de progreso lo cruzaba.
-TEST.store.source = "engine"
-TEST.store.view = vista
-vista.mode = "carousel"
-vista.carousel = { layout = "full", w = 200, h = 120, progress = true }
-refrescar()
-local ancho_celda = 0
-local ancho_imagen = 0
-walk(arbol, function(node)
-	local key = node.props.key
-	if type(key) == "string" and string.sub(key, -2) == "/f" then
-		ancho_celda = node.props.width or 0
-	end
-	if node.__name == "image" then
-		ancho_imagen = node.props.width or 0
-	end
-end)
-check(ancho_celda == 0 or ancho_imagen <= ancho_celda,
-	"carrusel: la imagen cabe dentro del marco")
--- El marco suma padding(3) + borde: la imagen es menor que el marco.
-check(ancho_imagen < 200, "carrusel: la imagen descuenta el marco (" .. tostring(ancho_imagen) .. " < 200)")
-
--- 30. Los placeholders miden el slot completo.
--- Regresión: con el ancho escalado los slots vacíos eran más angostos que los
--- llenos y la tira quedaba asimétrica (el wallpaper enfocado a 47 px del
--- centro) y cambiaba de tamaño al mover el foco.
-local anchos: { number } = {}
-walk(arbol, function(node)
-	local key = node.props.key
-	if type(key) == "string" and string.sub(key, -3) == "/f" then
-		-- el marco no lleva el ancho: lo tiene la celda que lo contiene
-	end
-end)
-local celdas: { number } = {}
-walk(arbol, function(node)
-	local key = node.props.key
-	if type(key) == "string" and (string.sub(key, -2) == "/f" or string.sub(key, -3) == "ph-") then
-		celdas[#celdas + 1] = node.props.width or 0
-	end
-end)
--- Todas las celdas de la tira miden lo mismo (el slot).
-local distintos = 0
-for _, w in ipairs(celdas) do
-	if w > 0 and w ~= celdas[1] then
-		distintos += 1
-	end
-end
-check(distintos == 0, "carrusel: todas las celdas miden el slot (" .. tostring(#celdas) .. " celdas, " .. tostring(distintos) .. " distintas)")
-
--- 31. La tira del carrusel entra en el panel, con las zonas dentro.
--- Regresión: había dos fórmulas de reparto (una sin descontar las zonas de
--- flecha) y la tira se salía del panel por 52 px.
-TEST.store.source = "engine"
-TEST.store.view = vista
-vista.mode = "carousel"
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true }
-refrescar()
--- La tira: un row con las dos zonas de flecha y la fila de celdas.
-local ancho_tira = 0
-local n_zonas = 0
-local ancho_zonas = 0
-walk(arbol, function(node)
-	if node.__name == "row" and node.props.justify == "space_between" and node.props.gap == 0 then
-		for _, c in ipairs(node.children or {}) do
-			local key = c.props.key
-			if type(key) == "string" and string.sub(key, 1, 8) == "wh-edge-" then
-				n_zonas += 1
-				ancho_zonas += c.props.width or 0
-			elseif c.__name == "row" then
-				-- la fila de celdas: ancho = celdas + gaps
-				local ancho = 0
-				local n = #(c.children or {})
-				for _, celda in ipairs(c.children or {}) do
-					ancho += celda.props.width or 0
-				end
-				ancho_tira = ancho + math.max(0, n - 1) * (c.props.gap or 0)
-			end
-		end
-	end
-end)
-check(n_zonas == 2, "carrusel: hay dos zonas de flecha (" .. tostring(n_zonas) .. ")")
-check(ancho_tira + ancho_zonas <= 1456, "carrusel: la tira entra en el panel ("
-	.. tostring(ancho_tira + ancho_zonas) .. " de 1456)")
-
--- 32. Los buscadores llevan ancho explicito.
--- Regla del host (lib/ui/controls/flex.cpp): `flexGrow` solo se reparte si el
--- contenedor tiene ancho conocido; un row anidado se mide por contenido y el
--- host salta el reparto. En un input, `width` es un minimo (setMinLayoutWidth):
--- sin el, el campo cae a kMinWidth (48 px) y no se ve.
-TEST.store.source = "engine"
-vista.mode = "grid"
-refrescar()
-local anchos = {}
-walk(arbol, function(node)
-	if node.__name == "input" and node.props.placeholder == "panel.search" then
-		anchos[#anchos + 1] = node.props.width or 0
-	end
-end)
-check(#anchos == 1, "grid: hay un buscador (" .. tostring(#anchos) .. ")")
-check(anchos[1] == 320, "grid: el buscador lleva ancho explicito (" .. tostring(anchos[1]) .. ")")
-
--- En Wallhaven también.
-TEST.store.source = "wallhaven"
-refrescar()
-anchos = {}
-walk(arbol, function(node)
-	if node.__name == "input" and node.props.placeholder == "panel.search" then
-		anchos[#anchos + 1] = node.props.width or 0
-	end
-end)
-check(#anchos == 1, "wallhaven: hay un buscador (" .. tostring(#anchos) .. ")")
-check(anchos[1] == 320, "wallhaven: el buscador lleva ancho explicito (" .. tostring(anchos[1]) .. ")")
-
--- La raiz del panel usa align = "stretch": sin stretch los rows hijos se miden
--- por contenido y el host no reparte flexGrow.
-TEST.store.source = "engine"
-refrescar()
-local raiz_stretch = false
-walk(arbol, function(node)
-	if node.__name == "column" and node.props.gap == 12 and node.props.paddingH == 16 then
-		raiz_stretch = node.props.align == "stretch"
-	end
-end)
-check(raiz_stretch, "la raiz del panel usa align=stretch (para que flexGrow reparta)")
-
-TEST.store.source = "engine"
-TEST.store.view = vista
-vista.mode = "carousel"
-
--- 33. Barra de Wallhaven: cada chip manda sólo su filtro y sin página (si la
--- mandara, cambiar la pureza no reiniciaría la búsqueda).
-
-TEST.store.source = "wallhaven"
-S.wh = { purity = "100", categories_code = "111", page = 1, lastPage = 5, query = "", sorting = "date_added" }
-refrescar()
-
-limpiarPeticiones()
-local chip_sketchy = botonConTexto("Sketchy")
-check(chip_sketchy ~= nil, "wallhaven: existe el chip Sketchy")
-if chip_sketchy ~= nil then
-	chip_sketchy.props.onClick()
-	local req = ultimaPeticion()
-	check(req ~= nil and req.action == "set_wallhaven", "wallhaven: el chip pide set_wallhaven")
-	check(req ~= nil and req.purity == "110", "wallhaven: purity 100 → 110 (" .. tostring(req and req.purity) .. ")")
-	check(req ~= nil and req.page == nil, "wallhaven: el chip no manda page")
-end
-
--- La paginación sí manda página.
-limpiarPeticiones()
-S.wh.page = 2
-refrescar()
-local siguiente = nil
-walk(arbol, function(node)
-	if siguiente == nil and node.__name == "button" and node.props.glyph == "chevron-right" then
-		siguiente = node
-	end
-end)
-check(siguiente ~= nil, "wallhaven: hay botón de página siguiente")
-if siguiente ~= nil then
-	siguiente.props.onClick()
-	local req = ultimaPeticion()
-	check(req ~= nil and req.action == "set_wallhaven" and req.page == 3, "wallhaven: siguiente → página 3")
-end
-
-TEST.store.source = "engine"
-TEST.store.view = vista
-vista.mode = "carousel"
-
--- Paginado de Opciones.
-vista.view_label = true
-refrescar()
-S.screen = "options"
-S.optPage = 1
--- Un render previo: `optRows` se llena al construir la pantalla, y sin eso el
--- tope de página es 1 y PgDn no avanza (falso OK).
-onKey("right", true)
-check((S.optRows or 0) > 4, "opciones: filas contadas (" .. tostring(S.optRows) .. ")")
-onKey("next", true)
-check(S.optPage == 5, "opciones: PgDn salta 4 filas (optPage=" .. tostring(S.optPage) .. ")")
-onKey("prior", true)
-check(S.optPage == 1, "opciones: PgUp vuelve al inicio")
-
--- 33. El carrusel NO tiene flechas dibujadas.
--- Regresión: las zonas de los extremos dibujaban un glifo `chevron-left` /
--- `chevron-right` que competía con las imágenes. Las ZONAS siguen (disparan
--- el scroll por hover), pero sin glifo.
-TEST.store.source = "engine"
-TEST.store.view = vista
-vista.mode = "carousel"
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true }
-refrescar()
-local glifos_flecha = 0
-walk(arbol, function(node)
-	if node.__name == "glyph" then
-		local name = node.props.name
-		if name == "chevron-left" or name == "chevron-right" then
-			glifos_flecha += 1
-		end
-	end
-end)
-check(glifos_flecha == 0, "carrusel: no hay flechas dibujadas (" .. tostring(glifos_flecha) .. ")")
-
--- 34. Las zonas de scroll siguen existiendo (sin glifo).
-local zonas_vivas = 0
-walk(arbol, function(node)
-	local key = node.props.key
-	if type(key) == "string" and string.sub(key, 1, 8) == "wh-edge-" then
-		zonas_vivas += 1
-	end
-end)
-check(zonas_vivas == 2, "carrusel: las dos zonas de scroll por hover siguen (" .. tostring(zonas_vivas) .. ")")
-
--- 35. El marco de las cards es transparente: el fondo donde están las
--- wallpapers tiene que ser el mismo que el del plugin.
--- Regresión: el marco usaba `surface_container/0.30`, un tinte translúcido
--- que se veía como un rectángulo de otro color alrededor de cada imagen.
-local marcos_opacos = 0
-walk(arbol, function(node)
-	local key = node.props.key
-	if type(key) == "string" and string.sub(key, -2) == "/f" then
-		local fill = node.props.fill
-		-- Transparente: ausente, hex con alfa 0, o un rol con alfa 0.
-		if fill ~= nil and fill ~= "#00000000" then
-			if not (type(fill) == "string" and string.find(fill, "/0", 1, true) ~= nil) then
-				marcos_opacos += 1
-			end
-		end
-	end
-end)
-check(marcos_opacos == 0, "carrusel: los marcos de las cards son transparentes (" .. tostring(marcos_opacos) .. " con color)")
-
--- 36. El conteo de wallpapers visibles es configurable (3 o 5).
--- Con 5 el coverflow completo; con 3, sólo el enfocado y uno a cada lado.
-function celdas_del_carrusel(): number
-	local n = 0
-	walk(arbol, function(node)
-		if node.__name == "row" and node.props.justify == "space_between" then
-			for _, c in ipairs(node.children or {}) do
-				if c.__name == "row" then
-					n = #(c.children or {})
-				end
-			end
-		end
-	end)
-	return n
-end
-TEST.store.view = vista
-vista.mode = "carousel"
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 5 }
-refrescar()
-local con_cinco = celdas_del_carrusel()
-check(con_cinco == 5, "carrusel: con slots=5 hay cinco celdas (" .. tostring(con_cinco) .. ")")
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 3 }
-refrescar()
-local con_tres = celdas_del_carrusel()
-check(con_tres == 3, "carrusel: con slots=3 hay tres celdas (" .. tostring(con_tres) .. ")")
--- Sin valor: 5 (el default).
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true }
-refrescar()
-check(celdas_del_carrusel() == 5, "carrusel: sin slots quedan cinco (el default)")
-
--- 37. Con 3 wallpapers la tira es más angosta que con 5.
-function ancho_de_tira(): number
-	local ancho = 0
-	walk(arbol, function(node)
-		if node.__name == "row" and node.props.justify == "space_between" then
-			for _, c in ipairs(node.children or {}) do
-				if c.__name == "row" then
-					local total = 0
-					local n = #(c.children or {})
-					for _, celda in ipairs(c.children or {}) do
-						total += celda.props.width or 0
-					end
-					ancho = total + math.max(0, n - 1) * (c.props.gap or 0)
-				end
-			end
-		end
-	end)
-	return ancho
-end
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 5 }
-refrescar()
-local ancho5 = ancho_de_tira()
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 3 }
-refrescar()
-local ancho3 = ancho_de_tira()
-check(ancho3 < ancho5, "carrusel: con 3 la tira es más angosta que con 5 ("
-	.. tostring(ancho3) .. " < " .. tostring(ancho5) .. ")")
--- Y el ancho de UNA CELDA es el mismo en los dos casos: la tira se acorta,
--- las imágenes no se estiran. (No se puede dividir el ancho total por la
--- cantidad de celdas: los gaps son una cantidad distinta en cada caso y
--- falsean la cuenta.)
-function ancho_de_celda(): number
-	local ancho = 0
-	walk(arbol, function(node)
-		if node.__name == "row" and node.props.justify == "space_between" then
-			for _, c in ipairs(node.children or {}) do
-				if c.__name == "row" then
-					local primera = (c.children or {})[1]
-					if primera ~= nil then
-						ancho = primera.props.width or 0
+	if node.__name == "row" and fps_slider == nil then
+		for _, child in ipairs(node.children or {}) do
+			if child.__name == "label" and child.props.text == "engine.fps" then
+				for _, sibling in ipairs(node.children) do
+					if sibling.__name == "row" then
+						for _, ctrl in ipairs(sibling.children or {}) do
+							if ctrl.__name == "slider" then
+								fps_slider = ctrl
+							end
+						end
 					end
 				end
 			end
 		end
+	end
+end)
+check(fps_slider ~= nil, "opciones: slider de fps localizable")
+fps_slider.props.onChange(60)
+local aplicar = boton(function(node)
+	return node.props.text == "engine.apply"
+end)
+check(aplicar ~= nil, "opciones: botón aplicar")
+aplicar.props.onClick()
+req = ultimo()
+check(req.action == "set_options" and type(req.engine) == "table" and req.engine.fps == 60, "opciones: aplicar manda engine.fps")
+
+local toggles = {}
+walk(arbol, function(node)
+	if node.__name == "toggle" then
+		toggles[#toggles + 1] = node
+	end
+end)
+-- apply_on, view_label, progreso del carrusel, sync_colors, aviso de
+-- compatibilidad y debug.
+check(#toggles == 11, "opciones: 11 toggles exactos")
+local debug_toggle = nil
+walk(arbol, function(node)
+	if debug_toggle == nil and node.__name == "row" then
+		for _, child in ipairs(node.children or {}) do
+			if child.__name == "column" then
+				for _, grand in ipairs(child.children or {}) do
+					if grand.__name == "label" and grand.props.text == "settings.debug.label" then
+						for _, sibling in ipairs(node.children) do
+							if sibling.__name == "toggle" then
+								debug_toggle = sibling
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+check(debug_toggle ~= nil, "opciones: toggle de debug localizable por etiqueta")
+debug_toggle.props.onChange(false)
+check(ultimo().action == "set_debug" and ultimo().enabled == true, "opciones: toggle de debug manda enabled=true")
+
+local compat_toggle = nil
+walk(arbol, function(node)
+	if compat_toggle == nil and node.__name == "row" then
+		for _, child in ipairs(node.children or {}) do
+			if child.__name == "column" then
+				for _, grand in ipairs(child.children or {}) do
+					if grand.__name == "label" and grand.props.text == "settings.compat_warning.label" then
+						for _, sibling in ipairs(node.children) do
+							if sibling.__name == "toggle" then
+								compat_toggle = sibling
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+check(compat_toggle ~= nil, "opciones: toggle de aviso de compatibilidad")
+check(compat_toggle.props.checked == true, "opciones: aviso de compatibilidad encendido por defecto")
+compat_toggle.props.onChange()
+check(ultimo().action == "set_compat_warning" and ultimo().enabled == false, "opciones: apagar el aviso manda enabled=false")
+
+-- Teclas de opciones
+local before = buscar("scroll", function(node)
+	return node.props.revealKey ~= nil
+end).props.revealKey
+onKey("Next", true)
+local after = buscar("scroll", function(node)
+	return node.props.revealKey ~= nil
+end).props.revealKey
+check(before ~= after and after == "opt-r5", "opciones: PgDn pagina el scroll")
+
+-- Propiedades por wallpaper
+TEST.catalog.items[1].props = {
+	Author = { value = "Someone", text = "ui_browse_properties_Author" },
+	Speed = { value = 1 },
+}
+open_options("w1")
+check(hayTexto("Author"), "propiedades: etiqueta legible")
+check(buscar("input", function(node)
+	return node.props.key == "prop-Author"
+end) ~= nil, "propiedades: input por nombre")
+local prop = buscar("input", function(node)
+	return node.props.key == "prop-Author"
+end)
+prop.props.onSubmit("Me")
+req = ultimo()
+check(req.action == "set_property" and req.id == "w1" and req.name == "Author" and req.value == "Me", "propiedades: submit")
+check(not hayTexto("panel.options_layout"), "opciones por wallpaper: sin disposición global")
+TEST.reset()
+
+-- ── GPU ────────────────────────────────────────────────────────────────
+
+TEST.store.blocklist = { w2 = { busy_pct = 92, reason = "gpu" } }
+open_options("gpu")
+check(hayTexto("gpu.title"), "gpu: título")
+check(buscar("progress") ~= nil, "gpu: progreso de medición")
+check(hayTexto("gpu.busy"), "gpu: carga del bloqueado")
+local dump = boton(function(node)
+	return node.props.text == "gpu.dump_button"
+end)
+check(dump ~= nil, "gpu: botón de reporte")
+dump.props.onClick()
+check(ultimo().action == "report", "gpu: reporte")
+local allow = boton(function(node)
+	return node.props.text == "gpu.allow"
+end)
+check(allow ~= nil, "gpu: botón permitir")
+allow.props.onClick()
+check(ultimo().action == "unblock" and ultimo().id == "w2", "gpu: desbloquear")
+TEST.reset()
+
+-- ── Watchers y navegación externa ──────────────────────────────────────
+
+abrir("compact", 1500, "panel")
+TEST.store.view.mode = "grid"
+TEST.emit("wes_store", TEST.store)
+check(buscar("scroll") ~= nil, "watcher de store repinta")
+
+TEST.store.view.mode = "carousel"
+TEST.emit("wes_store", TEST.store)
+TEST.emit("wes_nav", { delta = 1 })
+check(hayTexto("2/20"), "wes_nav mueve el foco")
+
+TEST.emit("wes_screen", { screen = "options" })
+check(hayTexto("engine.fps"), "wes_screen abre opciones")
+abrir("compact", 1500, "panel")
+
+-- ── Props inválidas ────────────────────────────────────────────────────
+
+local invalidas = 0
+walk(arbol, function(node)
+	if node.__name == "label" and node.props.width ~= nil then
+		invalidas += 1
+	end
+	if node.props.wrap ~= nil then
+		invalidas += 1
+	end
+end)
+check(invalidas == 0, "árbol: sin width en label ni wrap")
+
+local sin_color = 0
+walk(arbol, function(node)
+	if node.__name == "label" and node.props.color == nil then
+		sin_color += 1
+	end
+end)
+check(sin_color == 0, "árbol: todo label tiene color por rol")
+
+check(geometry().desired_entry == "b3l0w/wallpaper:panel", "geometry: entrada deseada exacta")
+
+-- ── Wrappers reales vs manifest (F3b-06) ──────────────────────────────
+
+TEST.reset()
+check(#MANIFEST == 13, "manifest: 13 paneles")
+local invocados = 0
+for _, panel in ipairs(MANIFEST) do
+	local entry = WRAPPERS[panel.file]
+	check(entry ~= nil, "wrapper cargado: " .. panel.entry)
+	if entry ~= nil and entry.onOpen ~= nil then
+		TEST.writes["wes_screen"] = nil
+		entry.onOpen({})
+		local g = geometry()
+		check(g.mode == panel.mode and g.width == panel.width and g.entry == panel.id,
+			"wrapper " .. panel.entry .. " abre " .. panel.mode .. "/" .. tostring(panel.width) .. "/" .. panel.id)
+		invocados += 1
+	end
+end
+check(invocados == 13, "13 wrappers invocados")
+
+-- ── Widget (F3b-01, F3b-03) ────────────────────────────────────────────
+
+TEST.reset()
+onClick()
+check(TEST.toggled == "b3l0w/wallpaper:panel", "widget: click abre el escalón base")
+TEST.config.panel_mode = "float"
+onClick()
+check(TEST.toggled == "b3l0w/wallpaper:float", "widget: panel_mode float abre :float")
+
+TEST.reset()
+TEST.status = { running = true, id = "w1", title = "Un título bastante largo para la barra", cycle = { active = false } }
+TEST.config.show_label = true
+TEST.emit("wes_status", TEST.status)
+check(TEST.bar.text ~= "" and utf8.len(TEST.bar.text) <= 20, "widget: show_label pinta el título corto")
+TEST.config.show_label = false
+TEST.emit("wes_status", TEST.status)
+check(TEST.bar.text == "", "widget: sin show_label sólo el glifo")
+
+-- Derecho con el panel cerrado: publica Opciones y abre en esa pestaña.
+TEST.reset()
+TEST.status = { running = true, id = "w1", title = "Uno", cycle = { active = false } }
+onRightClick()
+check(TEST.writes["wes_screen"] ~= nil and TEST.writes["wes_screen"].tab == "options", "widget: derecho publica tab options")
+check(TEST.toggled == "b3l0w/wallpaper:panel", "widget: derecho abre el panel")
+onOpen({})
+check(hayTexto("engine.fps"), "widget: derecho abre en Opciones")
+
+-- Derecho con el panel abierto: cambia de pestaña sin cerrar.
+TEST.writes["wes_panel_open"] = true
+TEST.toggled = nil
+onRightClick()
+check(TEST.toggled == nil, "widget: derecho con panel abierto no cierra")
+TEST.emit("wes_screen", TEST.writes["wes_screen"])
+check(hayTexto("engine.fps"), "widget: derecho cambia de tab sin cerrar")
+
+-- Medio y rueda.
+TEST.reset()
+TEST.status = { running = true, id = "w7", title = "Siete", cycle = { active = false } }
+onMiddleClick()
+check(ultimo().action == "favorite" and ultimo().id == "w7", "widget: medio marca favorito")
+onScroll(1, 1, true)
+check(TEST.writes["wes_nav"] ~= nil and TEST.writes["wes_nav"].delta == 1, "widget: rueda sin ciclo navega")
+TEST.status.cycle = { active = true, count = 2 }
+onScroll(1, 1, true)
+check(ultimo().action == "apply" and ultimo().id ~= nil, "widget: rueda con ciclo aplica")
+
+-- ── Calentamiento del carrusel (F3b-04) ────────────────────────────────
+
+TEST.reset()
+abrir("compact", 1500, "panel")
+check(geometry().warm == true, "warm: se activa al abrir")
+local opacos = contar("column", function(node)
+	return node.props.opacity == 0
+end)
+check(opacos > 0, "warm: primer render decodifica a tamaño máximo")
+onFrameTick(16)
+check(geometry().warm == false, "warm: se apaga en el primer frame")
+check(contar("column", function(node)
+	return node.props.opacity == 0
+end) == 0, "warm: después del frame no quedan frames invisibles")
+
+-- ── Ventana del grid (F3b-02) ──────────────────────────────────────────
+
+TEST.reset()
+TEST.catalog = { items = {}, source = "engine", loading = false }
+for i = 1, 1200 do
+	TEST.catalog.items[i] = { id = "g" .. tostring(i), title = "Grid " .. tostring(i), thumb = "/tmp/x.jpg" }
+end
+TEST.store.view.mode = "grid"
+abrir("compact", 1500, "panel")
+local function celdas_grid(): number
+	return contar("column", function(node)
+		return type(node.props.key) == "string" and string.match(node.props.key, "^g%d+$") ~= nil
 	end)
-	return ancho
 end
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 5 }
-refrescar()
-local celda5 = ancho_de_celda()
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 3 }
-refrescar()
-local celda3 = ancho_de_celda()
-check(celda3 == celda5,
-	"carrusel: el ancho de la celda no cambia al cambiar el conteo ("
-	.. tostring(celda3) .. " vs " .. tostring(celda5) .. ")")
+check(celdas_grid() > 0 and celdas_grid() <= 300, "grid: ventana inicial acotada")
+local primera_ventana = celdas_grid()
+local scroll_grid = buscar("scroll")
+scroll_grid.props.onScroll(999999, 999999)
+check(celdas_grid() <= 300, "grid: ventana acotada al llegar al final")
+check(buscar("column", function(node)
+	return node.props.key == "g1200"
+end) ~= nil, "grid: el final del catálogo es alcanzable")
+for _ = 1, 50 do
+	local s = buscar("scroll")
+	s.props.onScroll(999999, 999999)
+end
+check(celdas_grid() == primera_ventana, "grid: scrollear 50 veces no agranda la ventana")
 
--- 38. El slot de fuera de catálogo repite el wallpaper del borde.
--- Con el foco en el primer wallpaper, el slot izquierdo queda fuera del
--- catálogo. Antes era un hueco vacío (se veía un rectángulo vacío en la
--- tira); ahora repite el wallpaper del borde, atenuado.
-TEST.store.source = "engine"
-TEST.store.view = vista
-vista.mode = "carousel"
-vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 3 }
-refrescar()
-local placeholders = 0
+-- ── Caption del carrusel (F3b-08) ──────────────────────────────────────
+
+TEST.reset()
+TEST.catalog.items[1].title = string.rep("á", 30) .. "😀"
+abrir("compact", 1500, "panel")
+local recortado = buscar("label", function(node)
+	return type(node.props.text) == "string" and string.find(node.props.text, "…", 1, true) ~= nil
+end)
+check(recortado ~= nil, "caption: trunca títulos largos")
+check(recortado ~= nil and utf8.len(recortado.props.text) <= 22, "caption: 22 codepoints como máximo")
+check(recortado ~= nil and recortado.props.maxWidth ~= nil, "caption: maxWidth en el label")
+
+-- ── Sin hex literales (F3b-12) ─────────────────────────────────────────
+
+local hex_literales = 0
 walk(arbol, function(node)
-	local key = node.props.key
-	if type(key) == "string" and string.sub(key, 1, 3) == "ph-" then
-		placeholders += 1
+	if type(node.props.fill) == "string" and node.props.fill == "#00000000" then
+		hex_literales += 1
 	end
 end)
-check(placeholders == 0, "carrusel: no hay huecos vacíos en la tira (" .. tostring(placeholders) .. ")")
+check(hex_literales == 0, "árbol: sin el hex transparente literal")
 
--- 39. La tira se queda en el centro del panel.
--- El row de las celdas lleva `flexGrow = 1`: sin él el host lo mide por
--- contenido y, dentro de la tira (`space_between`), quedaba pegado a un
--- borde en vez de centrado.
-local fila_con_grow = false
-walk(arbol, function(node)
-	if node.__name == "row" and node.props.justify == "center" and node.props.gap ~= nil and node.props.height ~= nil then
-		fila_con_grow = (node.props.flexGrow or 0) > 0
-	end
-end)
-check(fila_con_grow, "carrusel: la fila de celdas tiene flexGrow (se centra en el panel)")
+-- ── Resultado ──────────────────────────────────────────────────────────
 
--- En su propia función: el script concatenado está en el tope de 200
--- registros de Luau.
-function tests_ancho_opciones(): ()
-	-- 46. El ancho del panel se configura desde Opciones, uno por modo.
-	-- El slider va de 0 (automático) a 1900; por debajo del escalón mínimo el
-	-- valor se toma como automático.
-	vista.mode = "carousel"
-	vista.carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 5, panel_w = 0 }
-	vista.grid = { layout = "full", w = 0, h = 0, panel_w = 0 }
-	abrirOpciones()
-	check(sliderConEtiqueta("settings.layout.carousel_panel_w") ~= nil, "opciones: slider de ancho del panel del carrusel")
-	check(sliderConEtiqueta("settings.layout.grid_panel_w") ~= nil, "opciones: slider de ancho del panel de la grilla")
-	local sp = sliderConEtiqueta("settings.layout.carousel_panel_w")
-	check(sp ~= nil and sp.props.min == 0 and sp.props.max == 1900,
-		"opciones: el slider de panel va de 0 a 1900 ("
-			.. tostring(sp and sp.props.min) .. ".." .. tostring(sp and sp.props.max) .. ")")
-	volverABrowse()
+print(string.format("checks: %d, fallos: %d", pasos, #fallos))
+for _, nombre in ipairs(fallos) do
+	print("  FALLA: " .. nombre)
 end
-
-tests_ancho_opciones()
-
--- ── resultado ───────────────────────────────────────────────────────
-print("")
-print("  " .. tostring(pasos - #fallos) .. "/" .. tostring(pasos) .. " checks OK")
 if #fallos > 0 then
-	print("  FALLARON:")
-	for i = 1, #fallos do
-		print("   - " .. fallos[i])
-	end
-	error("tests del panel: " .. tostring(#fallos) .. " fallas", 0)
+	error("spec del panel en rojo")
 end
-print("  OK")
-

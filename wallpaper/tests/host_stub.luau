@@ -1,9 +1,9 @@
 --!nocheck
--- Stubs mínimos del host de Noctalia para poder ejercitar panel.luau sin abrir
--- una sesión gráfica: `ui.*` devuelve un árbol inspeccionable, `noctalia.*`
--- guarda el estado falso que cada test ajusta desde TESTS.
+-- Stubs mínimos del host de Noctalia para ejercitar la pantalla sin sesión
+-- gráfica: `ui.*` devuelve un árbol inspeccionable y `noctalia.*` guarda el
+-- estado falso que cada caso ajusta desde TEST.
 --
--- Lo concatena tests/run.sh delante de panel.luau y tests/panel_spec.luau.
+-- Lo concatena tests/run.sh delante de lib/screen.luau y tests/panel_spec.luau.
 
 local function mk(name)
 	return function(props, children)
@@ -16,29 +16,85 @@ end
 
 ui = setmetatable({}, { __index = function(_, k) return mk(k) end })
 
--- Estado que los tests pueden reescribir: TEST.store y TEST.catalog.
-TEST = {
-	store = {
+local function default_store()
+	return {
+		version = 1,
+		defaults = {},
+		overrides = {},
+		properties = {},
+		blocklist = {},
+		cycle = { active = false, minutes = 15, order = "sequential", ids = {} },
+		last = {},
+		source = "engine",
+		sync_colors = true,
+		show_compat_warning = true,
+		debug = false,
+		local_sort = "name",
+		color = nil,
+		wallhaven_max = 1200,
+		wallhaven_filters = nil,
 		view = {
 			mode = "carousel",
 			columns = 4,
 			spacing = 15,
-			tile = 280,
 			apply_on = true,
 			view_label = true,
-			carousel = { layout = "full", w = 0, h = 0, progress = true },
-			grid = { layout = "full", w = 0, h = 0 },
+			carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 5, panel_w = 0 },
+			grid = { layout = "full", w = 0, h = 0, progress = false, slots = 5, panel_w = 0 },
 		},
-		source = "engine",
-		debug = false,
 		favorites = {},
-		properties = {},
-		sync_colors = true,
-	},
-	catalog = { items = {} },
+	}
+end
+
+local function default_catalog()
+	local items = {}
+	for i = 1, 20 do
+		items[i] = { id = "w" .. i, title = "Wallpaper " .. i, kind = "video", thumb = "/tmp/x.jpg", preview = "/tmp/x.jpg" }
+	end
+	return { items = items, source = "engine", loading = false, error = nil }
+end
+
+TEST = {
+	store = default_store(),
+	catalog = default_catalog(),
+	status = { running = false, paused = false, cycle = { active = false, count = 0, minutes = 15 }, wallhaven = nil },
+	config = {},
+	requests = {},
+	watchers = {},
+	panel_entries = {},
+	tree = nil,
+	toggled = nil,
+	settings_opened = false,
+	now = 1700000000000,
+	writes = {},
+	bar = { glyph = nil, tooltip = nil, text = nil },
 }
-for i = 1, 20 do
-	TEST.catalog.items[i] = { id = "w" .. i, title = "Wallpaper " .. i, kind = "video", preview = "/tmp/x.jpg" }
+
+function TEST.reset()
+	TEST.store = default_store()
+	TEST.catalog = default_catalog()
+	TEST.status = { running = false, paused = false, cycle = { active = false, count = 0, minutes = 15 }, wallhaven = nil }
+	TEST.config = {}
+	TEST.requests = {}
+	TEST.panel_entries = {}
+	TEST.tree = nil
+	TEST.toggled = nil
+	TEST.settings_opened = false
+	TEST.now = 1700000000000
+	TEST.writes = {}
+	TEST.bar = { glyph = nil, tooltip = nil, text = nil }
+end
+
+function TEST.last_request()
+	return TEST.requests[#TEST.requests]
+end
+
+-- El host puede tener varios entries residentes escuchando la misma clave; el
+-- runner los carga en un solo archivo, así que `watch` acumula.
+function TEST.emit(key: string, value: any): ()
+	for _, fn in ipairs(TEST.watchers[key] or {}) do
+		fn(value)
+	end
 end
 
 noctalia = {
@@ -48,30 +104,97 @@ noctalia = {
 				return TEST.store
 			elseif key == "wes_catalog" then
 				return TEST.catalog
+			elseif key == "wes_status" then
+				return TEST.status
+			elseif key == "panel_entry" then
+				return TEST.panel_entries
+			elseif key == "wes_screen" or key == "wes_panel_open" then
+				return TEST.writes[key]
 			end
 			return nil
 		end,
-		watch = function() end,
-		set = function() end,
+		watch = function(key, fn)
+			TEST.watchers[key] = TEST.watchers[key] or {}
+			table.insert(TEST.watchers[key], fn)
+		end,
+		set = function(key, value)
+			TEST.writes[key] = value
+			if key == "wes_request" then
+				TEST.requests[#TEST.requests + 1] = value
+			end
+		end,
 	},
-	getConfig = function() return nil end,
-	tr = function(key) return tostring(key) end,
+	getConfig = function(key)
+		return TEST.config[key]
+	end,
+	getSetting = function()
+		return true
+	end,
+	getColor = function()
+		return nil
+	end,
+	isDarkMode = function()
+		return true
+	end,
+	tr = function(key, subst)
+		return key
+	end,
 	log = function() end,
-	listDir = function() return {} end,
-	expandPath = function(path) return path end,
-	outputs = function() return { { name = "eDP-1" }, { name = "HDMI-A-1" } } end,
-	focusedOutputName = function() return "eDP-1" end,
-	runAsync = function() end,
-	http = function() end,
-	download = function() end,
-	wallpaperPath = function() return nil end,
-	nowMs = function() return 1700000000000 end,
 	notify = function() end,
+	notifyError = function() end,
+	nowMs = function()
+		TEST.now += 1000
+		return TEST.now
+	end,
+	outputs = function()
+		return { { name = "eDP-1" }, { name = "HDMI-A-1" } }
+	end,
+	focusedOutputName = function()
+		return "eDP-1"
+	end,
+	readFile = function()
+		return nil
+	end,
+	writeFile = function()
+		return true
+	end,
+	runAsync = function() end,
+	json = {
+		encode = function()
+			return "{}"
+		end,
+		decode = function()
+			return TEST.panel_entries
+		end,
+	},
+	togglePanel = function(id)
+		TEST.toggled = id
+	end,
+	openSettings = function()
+		TEST.settings_opened = true
+	end,
+	setWallpaper = function() end,
+	setWallpaperEnabled = function() end,
+	setUpdateInterval = function() end,
+}
+
+barWidget = {
+	setGlyph = function(name)
+		TEST.bar.glyph = name
+	end,
+	setText = function(text)
+		TEST.bar.text = text
+	end,
+	setTooltip = function(text)
+		TEST.bar.tooltip = text
+	end,
 }
 
 panel = {
-	render = function() end,
+	render = function(tree)
+		TEST.tree = tree
+	end,
+	close = function() end,
 	setNeedsFrameTick = function() end,
 	openContextMenu = function() end,
-	close = function() end,
 }

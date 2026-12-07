@@ -2,13 +2,12 @@
 -- Colores por ROL del tema activo, nunca hex fijo.
 --
 -- `noctalia.getColor(rol)` devuelve nil para los roles que el tema no define.
--- El error anterior era usar fallbacks oscuros (#1f1f28, #e6e6ea) asumiendo
--- siempre modo oscuro: con el tema en modo claro el texto quedaba blanco
--- sobre blanco y las tarjetas seguían negras mientras la shell cambiaba.
+-- El error anterior era usar fallbacks oscuros fijos asumiendo siempre modo
+-- oscuro: con el tema en modo claro el texto quedaba blanco sobre blanco.
 --
 -- La solución: derivar el fallback MEZCLANDO los roles que sí existen
--- (surface_container, on_surface), así el color cae bien en cualquier tema,
--- claro u oscuro, y con cualquier paleta comunitaria.
+-- (surface_container, on_surface) y, si ninguno resuelve, devolver el NOMBRE
+-- del rol para que lo resuelva el host. Cero hex.
 
 local M = {}
 
@@ -68,12 +67,12 @@ end
 
 -- La superficie base: la que usa el shell para tarjetas y filas.
 local function surfaceBase(): string
-	return rol("surface_container") or rol("surface_variant") or rol("surface") or "#F2E9E1"
+	return rol("surface_container") or rol("surface_variant") or rol("surface") or "surface_container"
 end
 
 -- El color de texto principal del tema.
 local function onSurfaceBase(): string
-	return rol("on_surface") or "#575279"
+	return rol("on_surface") or "on_surface"
 end
 
 -- ── API pública ────────────────────────────────────────────────────────
@@ -135,25 +134,26 @@ end
 
 -- Acento del tema (lo que el shell usa para "selected")
 function M.accent(): string
-	return rol("primary") or "#D7827E"
+	return rol("primary") or "primary"
 end
 
--- Semánticos: si el tema no los define, se derivan mezclando el acento con
--- la superficie, así mantienen el significado sin quedar fuera de paleta.
+-- Semánticos: si el tema no define el rol, se devuelve el NOMBRE del rol y el
+-- host lo resuelve (color/fill aceptan roles). Nunca un hex: en otro tema
+-- quedaría fuera de paleta.
 function M.ok(): string
-	return rol("primary") or mix(M.accent(), surfaceBase(), 0.05)
+	return rol("primary") or "primary"
 end
 
 function M.warn(): string
-	return rol("tertiary") or "#286983"
+	return rol("tertiary") or "tertiary"
 end
 
 function M.danger(): string
-	return rol("error") or "#B4637A"
+	return rol("error") or "error"
 end
 
 function M.info(): string
-	return rol("secondary") or "#56949F"
+	return rol("secondary") or "secondary"
 end
 
 function M.isDark(): boolean
@@ -161,6 +161,11 @@ function M.isDark(): boolean
 		return noctalia.isDarkMode()
 	end)
 	return ok and valor == true
+end
+
+-- Rol con alpha: el host resuelve "primary/0.25"; no se calcula hex.
+function M.alpha(role: string, a: number): string
+	return role .. "/" .. tostring(a)
 end
 
 return M

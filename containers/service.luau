@@ -121,7 +121,9 @@ end
 
 local function refresh(): ()
 	if S.busy then
-		S.pending = { pedido = {}, run = function() refresh() end }
+		-- Un refresh pedido con el service ocupado se encola: la ranura
+		-- `S.pending` se escribía y no se leía en ningún lado.
+		encolar(refresh)
 		return
 	end
 	S.busy = true
@@ -193,6 +195,7 @@ local function runAction(action: string, id: string): ()
 	end
 	S.busy = true
 	S.phase = action
+	S.error = nil
 	publishStatus()
 
 	local args: { string } = { plantilla[1] }
@@ -223,11 +226,13 @@ end
 
 local function runImage(req: any): ()
 	if S.busy then
-		S.pending = { pedido = req, run = runImage }
+		-- Igual que las acciones: el pedido se encola en vez de pisarse.
+		encolar(function() runImage(req) end)
 		return
 	end
 	S.busy = true
 	S.phase = "run"
+	S.error = nil
 	publishStatus()
 	local args: { string } = { "run", "--json", "--image", tostring(req.image or "") }
 	if req.name ~= nil and req.name ~= "" then
@@ -286,6 +291,12 @@ local function loadLogs(id: string): ()
 			local limpio = texto or ""
 			if #limpio > 6000 then
 				limpio = string.sub(limpio, #limpio - 6000)
+				-- El corte cae en un byte cualquiera: se descarta la primera
+				-- línea parcial para no partir un UTF-8 al medio.
+				local salto = string.find(limpio, "\n", 1, true)
+				if salto ~= nil then
+					limpio = string.sub(limpio, salto + 1)
+				end
 			end
 			local lineas = {}
 			for linea in string.gmatch(limpio, "[^\n]+") do
@@ -1007,6 +1018,11 @@ local function runUpdateLimits(req: any): ()
 		if err then
 			S.error = err
 			noctalia.notifyError("Docker", "update: " .. err)
+		elseif type(resultado) == "table" and resultado.ok == false then
+			-- El CLI contesta ok=false con el error en output: sin este
+			-- chequeo se notificaba "límites aplicados" aunque fallara.
+			S.error = tostring(resultado.output or "no se pudieron aplicar los límites")
+			noctalia.notifyError("Docker", tostring(resultado.output or "update falló"))
 		else
 			noctalia.notify("Docker", "límites aplicados a " .. id)
 			refresh()
@@ -1250,6 +1266,10 @@ local function handle(req: any): ()
 		loadEvents()
 	elseif action == "exec" then
 		runExec(req)
+	elseif action == "shell" then
+		abrirShell(req)
+	elseif action == "open_url" then
+		abrirUrl(req)
 	elseif action == "commit" then
 		runCommit(req)
 	elseif action == "rename" then
@@ -1339,6 +1359,32 @@ function onEnable(): ()
 	refresh()
 	loadDisk()
 	loadInfo()
+end
+
+-- Abre una terminal con un shell dentro del contenedor. El binario es el del
+-- motor que publicó el snapshot: un nombre de contenedor no sirve en el otro.
+local function abrirShell(req: any): ()
+	local id = tostring(req.id or "")
+	if id == "" then
+		return
+	end
+	local motor = tostring((type(S.snapshot) == "table" and S.snapshot.engine) or "docker")
+	if motor ~= "docker" and motor ~= "podman" then
+		motor = "docker"
+	end
+	noctalia.runInTerminal(motor .. " exec -it " .. cli.quote(id) .. " sh")
+end
+
+-- Abre una URL del host en el navegador. Sólo http(s): el campo llega del
+-- panel y no puede convertirse en un ejecutor de comandos.
+local function abrirUrl(req: any): ()
+	local url = tostring(req.url or "")
+	if not (string.sub(url, 1, 7) == "http://" or string.sub(url, 1, 8) == "https://") then
+		S.error = "open_url: sólo se permiten URLs http(s)"
+		publishStatus()
+		return
+	end
+	noctalia.runAsync({ "xdg-open", url })
 end
 
 function onIpc(event: string, payload: any): ()

@@ -1,0 +1,183 @@
+# b3l0w/wallpaper — README del módulo
+
+## Qué es y por qué existe
+
+Administrador único de fondos de Noctalia: Wallpaper Engine (Steam Workshop), imágenes y videos
+locales y búsqueda en Wallhaven. El **service es la única fuente de datos**: escanea, aplica,
+detecta la carga de GPU y persiste `state.json`. El **panel no lanza procesos ni lee archivos**:
+publica requests por `wes_request` y dibuja los snapshots que el service publica.
+
+La pantalla (`lib/screen.luau` + `lib/views/*`) es compartida por el panel compacto, la ventana
+flotante y la escalera de anchos. Los entries son wrappers de nueve líneas que pasan el modo y el
+ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar un panel abierto.
+
+## Qué NO hace
+
+- No ejecuta `linux-wallpaperengine`, `mpvpaper` ni `pkill`: eso es del service y del CLI Go.
+- No habla con la API de Wallhaven: publica `set_wallhaven` y el service consulta.
+- No escribe `state.json`: cada control manda un request (`set_view`, `set_options`, …).
+- No cambia de ancho en runtime: el widget resuelve la entrada correcta **antes** de abrir.
+- No usa `fill` en la raíz ni hex de superficie: colores por rol del tema.
+- No captura Escape (lo consume el host) ni teclas fuera de `capture_keys`.
+
+## Features
+
+- **Carrusel** coverflow con 3 o 5 slots, separación 0–100, barra de progreso, layout
+  full/minimal, títulos y contador. La tira se ajusta al ancho real (`fitStrip`): si el panel
+  abierto no coincide con la config, la celda se achica antes que recortar la última tarjeta.
+  Teclado (←/→/↑/↓/Home/End/PgUp/PgDn), click y hover en los bordes.
+- **Grilla** con columnas automáticas desde el ancho real y una tarjeta objetivo de 240 px
+  (override manual 2–8), celdas que llenan el ancho exacto, ancho/alto de tarjeta, scroll con
+  alto numérico y **ventana virtualizada** desde el offset (filas visibles + buffer, tope de 300
+  celdas por render); `revealKey` sigue al foco del teclado.
+- **Wallhaven**: chips de pureza y categorías, orden, proporción, paginador con salto de página,
+  resolución mínima/exacta, tope de resultados y estados de carga/error. Buscar trae **una** página;
+  el resto se pide por lotes de hasta 3 con `wallhaven_more` (botón “Cargar más” o al llegar al
+  final de la grilla): la API rota el seed, así que el dedupe por id compensa los repetidos y
+  `has_more` dice si queda algo.
+- **Miniaturas de video**: cualquier item `type = "video"` recibe su frame con `we still`, también
+  dentro de `images_dir` (antes sólo `videos`/`engine`); el frame queda cacheado por ruta.
+- **Opciones**: los 11 campos del engine en bloques colapsables cerrados por defecto (Playback
+  abierto; Playback/Image/Performance/Input/Wallhaven/Layout), scroll con viewport
+  calculado (`min(820, max_height - chrome)`, rueda + PgUp/PgDn), herencia por wallpaper
+  (`overrides`), API key marcada como secreto, tema, color sólido, orden local, debug y
+  diagnóstico de GPU. El fps vive en Performance y su base es el ajuste `engine_fps` (15..60,
+  default 30). La densidad, la forma del panel (`panel_mode`), `show_header`, las animaciones y
+  `show_label` viven en los ajustes del plugin, no en Opciones (el panel no puede escribir settings).
+- **Propiedades** del `project.json` por wallpaper, con `--set-property` y reset.
+- **Ciclo** con selección múltiple, minutos y orden secuencial/aleatorio.
+- **Pausa/reanudar** (`p` o el botón del header), favoritos (`f`, el botón ★ del header para el
+  wallpaper en pantalla, o el botón del medio del widget).
+- **Teclado**: ←/→/↑/↓ y `h/j/k/l`, Home/End, PgUp/PgDn, Enter (aplica el foco), `g` (vista),
+  `f` (favorito), `p` (pausa).
+- **Multi-monitor**: selector “Aplicar en” (todas o una salida).
+- **Diagnóstico de GPU**: medición por wallpaper, progreso, bloqueados con “permitir” y reporte
+  autocontenido (`report`).
+- **Widget**: tooltip con lo que suena y ★, click abre el panel correcto, derecho abre Opciones,
+  medio alterna favorito, rueda rota el ciclo o navega la vista.
+- **Compatibilidad**: las escenas que el backend convirtió a MP4 (`compat.state` `partial` o
+  `unsupported`) llevan borde `warn` y tooltip en grilla y carrusel; el toggle
+  `show_compat_warning` de Ajustes lo apaga.
+
+## Cómo lo consume otro módulo
+
+- Entry del panel: el widget lee `panel_entry` (`wes_store`-style map `b3l0w/wallpaper:panel` →
+  `b3l0w/wallpaper:panel_w<N>`) o `~/.local/state/noctalia/panel-entries.json`, y llama
+  `noctalia.togglePanel(entry)`. El service es el dueño de ese mapa.
+- Estado: `wes_status`, `wes_catalog`, `wes_store`, `wes_nav`, `wes_screen` y `wes_panel_open`
+  (lo publica la pantalla al abrir/cerrar para que el widget no cierre el panel al pedir
+  Opciones). `wes_screen` acepta `screen`/`name`/`tab` + `nonce`; el widget publica
+  `tab = "options"` **antes** de abrir. Requests: `wes_request` con `action` + `nonce`.
+- Acciones aceptadas: `apply`, `stop`, `refresh`, `cycle_start`, `cycle_stop`, `probe`,
+  `probe_all`, `set_options`, `set_property`, `clear_properties`, `set_wh_max`, `set_debug`,
+  `report` (`debug_dump`), `set_theme`, `favorite`, `pause`, `resume`, `unblock`,
+  `open_screen`, `nav`, `set_wallhaven`, `wallhaven_more`, `set_source`, `set_local_sort`,
+  `apply_color`, `set_view`, `set_compat_warning`.
+- Otro entry/plugin puede abrir `b3l0w/wallpaper:panel` (compacto base), `:float` o cualquier
+  `:panel_w<N>`.
+
+## Archivos
+
+| Archivo | Líneas | Qué expone |
+|---|---:|---|
+| `panel.luau` | 9 | Wrapper del entry compacto base (1500 px): `onOpen/onClose/onKey/onFrameTick`. |
+| `float.luau` | 9 | Wrapper del entry flotante (1500×820, `layer="follow"`). |
+| `panel_e800.luau` … `panel_e1900.luau` | 9 c/u | 11 wrappers de la escalera (sin el escalón 1500, que es `panel`). |
+| `widget.luau` | 207 | Bar widget: tooltip, texto según `show_label`, click/derecho/medio/rueda y resolución de entrada. |
+| `plugin.toml` | 363 | Manifest API 56: settings (incl. `engine_fps` 15..60), widget, 11 escalones + base + flotante, service. |
+| `translations/en.json`, `es.json` | 228 | i18n **plana** (`"panel.title": …`), 228 claves con paridad exacta y sin claves muertas. |
+| `lib/screen.luau` | 1051 | Estado, modo/ancho, pestañas, `context()`, `render`, footer, teclas, watchers, animación, `desired()` y `loadMore`; delega el cromo en `lib/screen/chrome.luau`. |
+| `lib/screen/chrome.luau` | 431 | Cromo (`M.fn(ctx)`): `outputRow`, `nowPlaying`, `iconButton`, `sourceSelect`, `searchInput`, `toolbar`, `headerActions`, `compactHeader`, `headerOptions`, `minutesControl`, `orderControl`, `cycleBar` y `emptyState`. |
+| `lib/views/carousel.luau` | 313 | Tira coverflow ajustada al ancho, geometría, firma de animación, celdas, caption y borde de compatibilidad. |
+| `lib/views/grid.luau` | 282 | Columnas automáticas por ancho, celdas que llenan la fila, scroll virtualizado, huecos, `revealKey`, disparo de lotes al final y borde de compatibilidad. |
+| `lib/views/wallhaven.luau` | 304 | Barra de filtros, chips, paginador (1/1 sin resultados), “Cargar más” y banner de la fuente activa. |
+| `lib/views/options.luau` | 892 | Engine (FIELDS) en bloques colapsables, fps en Performance, viewport del scroll, wallhaven, disposición, ajustes (incl. aviso de compatibilidad) y GPU. |
+| `lib/views/properties.luau` | 79 | Tarjeta de propiedades del proyecto. |
+| `lib/compat.luau` | 65 | Normaliza `compat` (`state`/`video`/`duration`/`updated`), precedencia catálogo/status y decisión del borde. |
+| `lib/{keys,tokens,theme,prefs,layout,ui,panel_size,engine,store,cli}.luau` | — | Base F2: identidad, escala, roles, ajustes, layout, primitivas, geometría, campos, estado y CLI. |
+| `lib/{sources,playback,cycle,probe,gpuprobe}*.luau` | — | F3a: service, fuentes y medición (no los toca el panel). |
+| `lib/thumbs.luau` | 89 | Miniaturas de video: ruta de origen, caché por hash, comando `we still` y enganche. |
+| `lib/service/thumbs.luau` | 128 | Dominio thumbs del service (`M.make(deps)`): `thumbs_dir`, `video_thumb_path`, `apply_cached_thumbs` (caché del listado 15 s) y `video_thumbs` (frames de a cuatro). |
+| `lib/service/wallhaven.luau` | 189 | Dominio Wallhaven del service (`M.make(deps)`): `cap`, `thumbs` (baja a disco), `has_more` y `fetch` (secuencia, error+reintento, merge, lote y publicación). |
+| `service.luau` | 1655 | Orquestador: catálogo, aplicación, ciclo, probe, publicación (incl. `compat` en `wes_status`) e IPC; arma los dominios `lib/service/*` con `deps` y les delega thumbs y Wallhaven. |
+| `tests/panel_spec.luau` | 922 | 225 checks: modos, teclas, vistas, minimal/`show_header`, estados y vacío por fuente, alto de tarjeta compartido (grilla y carrusel con la misma `h`), opciones colapsables (topes reales de los sliders), Wallhaven con lotes, wrappers vs manifest, widget, warm, ventana, caption y compat. |
+| `tests/{sources,thumbs,engine}_spec.luau` | 309, 91, 87 | Puros: filtros y lotes de Wallhaven, miniaturas de video y defaults del motor (114, 21 y 31 checks). |
+| `tests/grid_spec.luau`, `tests/edge_grid.luau` | 153, 94 | Geometría pura de la grilla: columnas, celdas que llenan el ancho, cromo y tope del slider de `panel_size` (sin cuenta paralela) y anchos degenerados. |
+| `tests/compat_spec.luau` | 70 | 27 checks: normalización de `compat`, precedencia catálogo/status y toggle del borde. |
+| `tests/panel_bench.luau` | 78 | Bench de 2400 items (grilla, grilla al final y Opciones); `./tests/run.sh bench`. |
+| `tests/run.sh` | 194 | Inlina los módulos, carga los 13 wrappers reales y corre spec, edge o bench. |
+
+## Compatibilidad (escenas convertidas a MP4)
+
+Algunas escenas del Workshop no compilan sus shaders o scripts en Linux. El backend
+(`b3l0w we`) las renderiza una vez en Xvfb y deja el clip en
+`$XDG_VIDEOS/wallpaper-compat/<id>.mp4` (por defecto `~/Videos/wallpaper-compat`), con un
+sidecar `<id>.json`. La conversión, la caché y la limpieza son del backend: el plugin no
+lanza ffmpeg ni recorre esa carpeta, sólo lee lo que publica el contrato.
+
+- `list --json` y `status --json` agregan por item
+  `"compat": { "state": "full|partial|unsupported|unknown", "video": …, "duration": …, "updated": … }`
+  y `"kind": "engine|mpv"`. Un item sin `compat` (catálogo viejo) es `unknown`, nunca `full`.
+- `full` = escena original; `partial`/`unsupported` = convertida a MP4: **se reproduce el
+  video, se perdió la interactividad** (clic, paralaje, partículas).
+- Grilla y carrusel pintan el marco con `theme.warn()` y ancho 2 en las cards
+  `partial`/`unsupported`, con tooltip `panel.compat_badge`; `nsfw` (danger) sigue mandando.
+- El toggle **`show_compat_warning`** (Ajustes → “Aviso de compatibilidad en las cards”,
+  encendido por defecto) apaga el borde; se persiste en `state.json` y el panel lo cambia con
+  el request `set_compat_warning`.
+- Si el item del catálogo no trae `compat` pero es el que está en pantalla, vale la de
+  `wes_status` (el service publica el `compat` de `we status --json`).
+
+## Decisiones
+
+- **Escalera antes de abrir.** El host no redimensiona: el widget resuelve `panel_entry` (o
+  `view.<modo>.panel_w` con `lib/panel_size`) y abre la entrada correcta. Un panel abierto nunca
+  cambia de ancho; la opción de ancho avisa “aplica al reabrir”.
+- **Escalón base visible.** `panel` (1500 px) es la única entrada visible en el launcher. Las
+  otras once son la misma vista con otro ancho y se ocultan con:
+
+  ```toml
+  [shell.launcher.panels]
+  ignored = [
+    "b3l0w/wallpaper:panel_w800", "b3l0w/wallpaper:panel_w900",
+    "b3l0w/wallpaper:panel_w1000", "b3l0w/wallpaper:panel_w1100",
+    "b3l0w/wallpaper:panel_w1200", "b3l0w/wallpaper:panel_w1300",
+    "b3l0w/wallpaper:panel_w1400", "b3l0w/wallpaper:panel_w1600",
+    "b3l0w/wallpaper:panel_w1700", "b3l0w/wallpaper:panel_w1800",
+    "b3l0w/wallpaper:panel_w1900"
+  ]
+  ```
+
+- **Compacto vs flotante.** Compacto: `attached`, `height="content"` + `max_height=920`, scroll
+  con alto numérico. Flotante: `floating`, `1500×820`, `layer="follow"`, scroll con `flexGrow`.
+  `persistent` no se usa con `content`.
+- **Motor suave por defecto.** `fps = 30` y `disable_mouse = true` son la base (el ajuste
+  `engine_fps` la mueve entre 15 y 60); `--no-fullscreen-pause` y
+  `--fullscreen-pause-only-active` se retiraron porque anulaban la pausa por pantalla completa.
+  Un override inválido no deja al motor sin base: `engine.fill_base` repone fps y mouse.
+- **API 56** y `wallhaven_api_key` con `secret = true`: la credencial no sale en
+  `noctalia config export --credentials`.
+- **Vistas sin estado propio.** `lib/views/*` recibe un `ctx` (S, snapshots, primitivas, requests)
+  y no define callbacks globales; sólo los entries publican `onOpen/onClose/onKey/onFrameTick`.
+- **i18n plana** para que el service viejo (`noctalia.tr("panel.apply_failed")`) y el panel nuevo
+  resuelvan las mismas claves; ninguna cadena de UI vive en Luau salvo glifos, y los chips de
+  Wallhaven usan `panel.wh_*` en vez de literales.
+- **Ventana del grid por offset.** Se dibujan las filas visibles ± buffer con huecos arriba/abajo
+  (el scroll tiene rango real); al cambiar fuente, búsqueda, favoritos, columnas o refrescar, el
+  offset se reinicia y la ventana nunca pasa de 300 celdas.
+- **Minimal real.** En `minimal` el header completo (título + subtítulo) sólo se dibuja con
+  `show_header = true`; por defecto queda una fila con fuente, toolbar e iconos, el footer pierde
+  el ancho redundante y el vacío mide `tokens.layout.empty` (180 px).
+- **Una sola fórmula de alto.** `panel_size.cardHeight` es la única fuente: si el usuario fija
+  `h`, se respeta **siempre**, también en minimal, acotado al rango del control
+  (`CARD_MIN_H` 40..`CARD_MAX_H` 420, aunque el store acepte hasta 900); el recorte a
+  `MINIMAL_AUTO_H` (140) aplica sólo al alto automático (9:16 del ancho), que tiene piso
+  `CARD_MIN_H` y también tope `CARD_MAX_H` (así el alto dibujado siempre es representable por el
+  slider). La grilla y el carrusel miden lo mismo con la misma `h`; el tope del slider de ancho es
+  la celda real (`maxCellIn` del carrusel, `gridCellIn` de la grilla).
+- **Grilla por ancho.** `grid_columns = 0` (default) deriva las columnas del ancho real y una
+  tarjeta objetivo de 240 px (o `view.grid.w` si es >= 80); un valor 2–8 es override manual. El
+  resto de la división se reparte de a 1 px para que la fila llene el panel.
+- **Viewport de Opciones.** El scroll usa `min(820, max_height - 132)`; el chrome (header, footer
+  y padding) se descuenta de 920. Los bloques largos arrancan cerrados y el primero (Playback)
+  abierto, para que el final sea alcanzable con rueda o PgUp/PgDn.
