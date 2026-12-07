@@ -105,7 +105,9 @@ Entries: `b3l0w/ytmusic:panel`, `:float`, `:full` y `:mini`. El CLI es
 | `widget.luau` | 94 | Widget de barra: icono, título, click y botones. |
 | `translations/en.json` | 98 | 60 hojas en inglés, anidadas. |
 | `translations/es.json` | 98 | 60 hojas en español, anidadas. |
-| `tests/` | 915 | check_i18n, spec puro, service, shell, host stub e inliner. No viaja al release. |
+| `tests/` | 1778 | check_i18n, specs puro/service/shell/entradas, host stub e inliner. No viaja al release. |
+| `bugs.md` | 282 | Inventario del revisor de integridad (31 hallazgos). |
+| `tests.md` | 52 | Matriz de la suite y hallazgos de la pasada adversarial. |
 | `LICENSE` | 21 | Licencia MIT del plugin. |
 | `thumbnail.webp` | — | Thumbnail del release (1280×720). |
 
