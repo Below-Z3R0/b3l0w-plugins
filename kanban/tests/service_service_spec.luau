@@ -215,6 +215,20 @@ check("open con mark_read: el xdg-open va después",
 	type(NOCT_CMDS[corte_mark + 2]) == "table" and NOCT_CMDS[corte_mark + 2][1] == "xdg-open",
 	NOCT_CMDS[corte_mark + 2])
 
+-- ── set_pref/reset_pref: overrides desde IPC ─────────────────────────
+
+onIpc("set_pref", { key = "density", value = "compact", nonce = "n18" })
+local prefs_pub = NOCT_PUB[keys_mod.prefs]
+check("set_pref: publica el override en keys.prefs",
+	type(prefs_pub) == "table" and prefs_pub.density == "compact",
+	prefs_pub and prefs_pub.density)
+
+onIpc("reset_pref", { key = "density", nonce = "n19" })
+prefs_pub = NOCT_PUB[keys_mod.prefs]
+check("reset_pref: quita el override",
+	type(prefs_pub) == "table" and prefs_pub.density == nil,
+	prefs_pub and prefs_pub.density)
+
 print("")
 print(tostring(passed) .. " ok, " .. tostring(failed) .. " fallidos")
 if failed > 0 then
