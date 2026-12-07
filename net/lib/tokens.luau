@@ -11,6 +11,15 @@ M.font = { micro = 10, small = 11, body = 12, label = 13, title = 16, hero = 20 
 M.icon = { xs = 12, sm = 14, md = 16, lg = 20, xl = 24 }
 M.row = { compact = 48, cozy = 56, comfortable = 64 }
 
+-- Los tiempos que el panel usa para decidir si un estado es fresco. El
+-- netcheck tarda unos segundos: pasado ese plazo el "midiendo…" es un
+-- comando que no volvió, no una medición en curso.
+--
+-- 60 s es más que el timeout del comando (25 s) y más que dos veces el
+-- intervalo de refresco por defecto (20 s): una medición viva nunca se
+-- confunde con una trabada.
+M.time = { netcheckFresh = 60 }
+
 -- Geometría del panel: el padding de la raíz, el cromo y los cortes de alto.
 --
 -- Los altos del cromo son una RESERVA: si el header o los tabs reales miden
