@@ -55,6 +55,9 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
   autocontenido (`report`).
 - **Widget**: tooltip con lo que suena y ★, click abre el panel correcto, derecho abre Opciones,
   medio alterna favorito, rueda rota el ciclo o navega la vista.
+- **Compatibilidad**: las escenas que el backend convirtió a MP4 (`compat.state` `partial` o
+  `unsupported`) llevan borde `warn` y tooltip en grilla y carrusel; el toggle
+  `show_compat_warning` de Ajustes lo apaga.
 
 ## Cómo lo consume otro módulo
 
@@ -69,7 +72,7 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
   `probe_all`, `set_options`, `set_property`, `clear_properties`, `set_wh_max`, `set_debug`,
   `report` (`debug_dump`), `set_theme`, `favorite`, `pause`, `resume`, `unblock`,
   `open_screen`, `nav`, `set_wallhaven`, `wallhaven_more`, `set_source`, `set_local_sort`,
-  `apply_color`, `set_view`.
+  `apply_color`, `set_view`, `set_compat_warning`.
 - Otro entry/plugin puede abrir `b3l0w/wallpaper:panel` (compacto base), `:float` o cualquier
   `:panel_w<N>`.
 
@@ -82,25 +85,48 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `panel_e800.luau` … `panel_e1900.luau` | 9 c/u | 11 wrappers de la escalera (sin el escalón 1500, que es `panel`). |
 | `widget.luau` | 207 | Bar widget: tooltip, texto según `show_label`, click/derecho/medio/rueda y resolución de entrada. |
 | `plugin.toml` | 363 | Manifest API 56: settings (incl. `engine_fps` 15..60), widget, 11 escalones + base + flotante, service. |
-| `translations/en.json`, `es.json` | 227 | i18n **plana** (`"panel.title": …`), 227 claves con paridad exacta y sin claves muertas. |
+| `translations/en.json`, `es.json` | 228 | i18n **plana** (`"panel.title": …`), 228 claves con paridad exacta y sin claves muertas. |
 | `lib/screen.luau` | 1051 | Estado, modo/ancho, pestañas, `context()`, `render`, footer, teclas, watchers, animación, `desired()` y `loadMore`; delega el cromo en `lib/screen/chrome.luau`. |
 | `lib/screen/chrome.luau` | 431 | Cromo (`M.fn(ctx)`): `outputRow`, `nowPlaying`, `iconButton`, `sourceSelect`, `searchInput`, `toolbar`, `headerActions`, `compactHeader`, `headerOptions`, `minutesControl`, `orderControl`, `cycleBar` y `emptyState`. |
-| `lib/views/carousel.luau` | 302 | Tira coverflow ajustada al ancho, geometría, firma de animación, celdas y caption. |
-| `lib/views/grid.luau` | 275 | Columnas automáticas por ancho, celdas que llenan la fila, scroll virtualizado, huecos, `revealKey` y disparo de lotes al final. |
+| `lib/views/carousel.luau` | 313 | Tira coverflow ajustada al ancho, geometría, firma de animación, celdas, caption y borde de compatibilidad. |
+| `lib/views/grid.luau` | 282 | Columnas automáticas por ancho, celdas que llenan la fila, scroll virtualizado, huecos, `revealKey`, disparo de lotes al final y borde de compatibilidad. |
 | `lib/views/wallhaven.luau` | 304 | Barra de filtros, chips, paginador (1/1 sin resultados), “Cargar más” y banner de la fuente activa. |
-| `lib/views/options.luau` | 888 | Engine (FIELDS) en bloques colapsables, fps en Performance, viewport del scroll, wallhaven, disposición, ajustes y GPU. |
+| `lib/views/options.luau` | 892 | Engine (FIELDS) en bloques colapsables, fps en Performance, viewport del scroll, wallhaven, disposición, ajustes (incl. aviso de compatibilidad) y GPU. |
 | `lib/views/properties.luau` | 79 | Tarjeta de propiedades del proyecto. |
+| `lib/compat.luau` | 65 | Normaliza `compat` (`state`/`video`/`duration`/`updated`), precedencia catálogo/status y decisión del borde. |
 | `lib/{keys,tokens,theme,prefs,layout,ui,panel_size,engine,store,cli}.luau` | — | Base F2: identidad, escala, roles, ajustes, layout, primitivas, geometría, campos, estado y CLI. |
 | `lib/{sources,playback,cycle,probe,gpuprobe}*.luau` | — | F3a: service, fuentes y medición (no los toca el panel). |
 | `lib/thumbs.luau` | 89 | Miniaturas de video: ruta de origen, caché por hash, comando `we still` y enganche. |
 | `lib/service/thumbs.luau` | 128 | Dominio thumbs del service (`M.make(deps)`): `thumbs_dir`, `video_thumb_path`, `apply_cached_thumbs` (caché del listado 15 s) y `video_thumbs` (frames de a cuatro). |
 | `lib/service/wallhaven.luau` | 189 | Dominio Wallhaven del service (`M.make(deps)`): `cap`, `thumbs` (baja a disco), `has_more` y `fetch` (secuencia, error+reintento, merge, lote y publicación). |
-| `service.luau` | 1641 | Orquestador: catálogo, aplicación, ciclo, probe, publicación e IPC; arma los dominios `lib/service/*` con `deps` y les delega thumbs y Wallhaven. |
-| `tests/panel_spec.luau` | 849 | 211 checks: modos, teclas, vistas, minimal/`show_header`, estados y vacío por fuente, alto de tarjeta compartido (grilla y carrusel con la misma `h`), opciones colapsables (topes reales de los sliders), Wallhaven con lotes, wrappers vs manifest, widget, warm, ventana y caption. |
+| `service.luau` | 1655 | Orquestador: catálogo, aplicación, ciclo, probe, publicación (incl. `compat` en `wes_status`) e IPC; arma los dominios `lib/service/*` con `deps` y les delega thumbs y Wallhaven. |
+| `tests/panel_spec.luau` | 922 | 225 checks: modos, teclas, vistas, minimal/`show_header`, estados y vacío por fuente, alto de tarjeta compartido (grilla y carrusel con la misma `h`), opciones colapsables (topes reales de los sliders), Wallhaven con lotes, wrappers vs manifest, widget, warm, ventana, caption y compat. |
 | `tests/{sources,thumbs,engine}_spec.luau` | 309, 91, 87 | Puros: filtros y lotes de Wallhaven, miniaturas de video y defaults del motor (114, 21 y 31 checks). |
 | `tests/grid_spec.luau`, `tests/edge_grid.luau` | 153, 94 | Geometría pura de la grilla: columnas, celdas que llenan el ancho, cromo y tope del slider de `panel_size` (sin cuenta paralela) y anchos degenerados. |
+| `tests/compat_spec.luau` | 70 | 27 checks: normalización de `compat`, precedencia catálogo/status y toggle del borde. |
 | `tests/panel_bench.luau` | 78 | Bench de 2400 items (grilla, grilla al final y Opciones); `./tests/run.sh bench`. |
-| `tests/run.sh` | 192 | Inlina los módulos, carga los 13 wrappers reales y corre spec, edge o bench. |
+| `tests/run.sh` | 194 | Inlina los módulos, carga los 13 wrappers reales y corre spec, edge o bench. |
+
+## Compatibilidad (escenas convertidas a MP4)
+
+Algunas escenas del Workshop no compilan sus shaders o scripts en Linux. El backend
+(`b3l0w we`) las renderiza una vez en Xvfb y deja el clip en
+`$XDG_VIDEOS/wallpaper-compat/<id>.mp4` (por defecto `~/Videos/wallpaper-compat`), con un
+sidecar `<id>.json`. La conversión, la caché y la limpieza son del backend: el plugin no
+lanza ffmpeg ni recorre esa carpeta, sólo lee lo que publica el contrato.
+
+- `list --json` y `status --json` agregan por item
+  `"compat": { "state": "full|partial|unsupported|unknown", "video": …, "duration": …, "updated": … }`
+  y `"kind": "engine|mpv"`. Un item sin `compat` (catálogo viejo) es `unknown`, nunca `full`.
+- `full` = escena original; `partial`/`unsupported` = convertida a MP4: **se reproduce el
+  video, se perdió la interactividad** (clic, paralaje, partículas).
+- Grilla y carrusel pintan el marco con `theme.warn()` y ancho 2 en las cards
+  `partial`/`unsupported`, con tooltip `panel.compat_badge`; `nsfw` (danger) sigue mandando.
+- El toggle **`show_compat_warning`** (Ajustes → “Aviso de compatibilidad en las cards”,
+  encendido por defecto) apaga el borde; se persiste en `state.json` y el panel lo cambia con
+  el request `set_compat_warning`.
+- Si el item del catálogo no trae `compat` pero es el que está en pantalla, vale la de
+  `wes_status` (el service publica el `compat` de `we status --json`).
 
 ## Decisiones
 

@@ -64,6 +64,9 @@ export type State = {
 	source: string,
 	-- El tema sigue la paleta del wallpaper (como los plugins de la casa).
 	sync_colors: boolean,
+	-- Borde de aviso en las cards de escenas convertidas a MP4 (`compat.state`
+	-- `partial`/`unsupported`). Apagado, las cards se ven normales.
+	show_compat_warning: boolean,
 	-- Trazas detalladas en el log. Apagado por defecto: el log del host es uno
 	-- solo y el ruido tapa los errores reales.
 	debug: boolean?,
@@ -228,6 +231,7 @@ local function copyState(state: State): State
 		last = { id = state.last.id, output = state.last.output },
 		source = state.source or "engine",
 		sync_colors = state.sync_colors ~= false,
+		show_compat_warning = state.show_compat_warning ~= false,
 		debug = state.debug,
 		local_sort = state.local_sort or "name",
 		color = state.color,
@@ -367,6 +371,7 @@ function M.defaults(): State
 		last = {},
 		source = "engine",
 		sync_colors = true,
+		show_compat_warning = true,
 		debug = nil,
 		local_sort = "name",
 		color = nil,
@@ -443,6 +448,8 @@ function M.migrate(raw: any): State
 	-- El tema que sigue la paleta del wallpaper está encendido salvo que el
 	-- usuario lo haya apagado explícitamente.
 	out.sync_colors = if type(source.sync_colors) == "boolean" then source.sync_colors else true
+	-- El aviso de compatibilidad está encendido salvo que el usuario lo apague.
+	out.show_compat_warning = source.show_compat_warning ~= false
 
 	local favorites: { [string]: boolean } = {}
 	for id, flag in pairs(asTable(source.favorites)) do

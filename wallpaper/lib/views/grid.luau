@@ -8,6 +8,7 @@ local M = {}
 -- El cromo del panel (padding, recorte, zonas de hover) y la fórmula de alto
 -- salen de `panel_size`: una sola fuente con el carrusel y el service.
 local size = require("../panel_size.luau")
+local compat = require("../compat.luau")
 
 -- Relleno propio de la grilla dentro del panel: no es el cromo del panel.
 M.GRID_PAD_H = 8
@@ -83,15 +84,21 @@ local function frame(ctx: any, item: any, width: number, height: number): any
 	elseif applied then
 		border, borderWidth = ctx.theme.ok(), 2
 	end
+	local compat_warn = compat.warns_item(item, ctx.status, ctx.store.show_compat_warning)
 	if item.purity == "nsfw" then
 		border, borderWidth = ctx.theme.danger(), 3
 	elseif item.purity == "sketchy" then
+		border, borderWidth = ctx.theme.warn(), 2
+	elseif compat_warn then
+		-- Escena convertida a MP4: se reproduce el video, sin interactividad.
 		border, borderWidth = ctx.theme.warn(), 2
 	end
 	local blocked = ctx.blocked(tostring(item.id))
 	local tooltip: string? = nil
 	if blocked then
 		tooltip = ctx.tr("panel.gpu_badge", { pct = tostring(math.floor(tonumber(blocked.busy_pct) or 0)) })
+	elseif compat_warn then
+		tooltip = ctx.tr("panel.compat_badge")
 	end
 	local inset = 2 * 3 + 2 * borderWidth
 	local img_w = math.max(24, width - inset)

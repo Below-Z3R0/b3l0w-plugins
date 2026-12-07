@@ -240,6 +240,7 @@ local raiz = {
 	{ "last", "table" },
 	{ "source", "string" },
 	{ "sync_colors", "boolean" },
+	{ "show_compat_warning", "boolean" },
 	{ "local_sort", "string" },
 	{ "view", "table" },
 	{ "favorites", "table" },

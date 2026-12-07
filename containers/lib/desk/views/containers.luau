@@ -91,7 +91,7 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 		ui.column({ width = COL_CPU, align = "stretch" }, {
 			kit.usageBar("", cpu / 100, string.format("%.1f%%", cpu), theme.info()),
 		}),
-		ui.column({ width = COL_MEM, align = "stretch" }, {
+		ui.column({ width = COL_MEM, align = "stretch", tooltip = if container.memCache then tostring(container.memUsage) .. " (" .. tostring(container.memCache) .. " cache)" else nil }, {
 			kit.usageBar("", mem / 100, string.format("%.0f%%", mem), theme.warn()),
 		}),
 		ui.row({ width = COL_ACTIONS, gap = 2, align = "center" }, {
