@@ -92,9 +92,10 @@ function M.muted(): string
 	return mix(onSurfaceBase(), surfaceBase(), 0.35)
 end
 
--- Texto tenue / bordes
+-- Texto tenue / bordes.
+-- El rol `outline` se retiró en la API 43: el que queda es `outline_variant`.
 function M.dim(): string
-	local base = rol("outline")
+	local base = rol("outline_variant")
 	if base then
 		return base
 	end
@@ -131,6 +132,49 @@ function M.border(): string
 		return base
 	end
 	return mix(surfaceBase(), onSurfaceBase(), 0.22)
+end
+
+-- Un rol crudo del tema: nil si el tema no lo define.
+function M.role(name: string): string?
+	return rol(name)
+end
+
+-- Un rol con alpha, como texto: "primary/0.25". Nunca un hex.
+function M.alpha(name: string, alpha: number): string
+	local value = math.max(0, math.min(1, alpha))
+	return string.format("%s/%.2f", name, value)
+end
+
+-- El fondo de la ventana: el rol `surface` del tema.
+function M.background(): string
+	return rol("surface") or surfaceBase()
+end
+
+-- La superficie elevada (cabeceras, menús): `surface_container_high`.
+function M.elevated(): string
+	local base = rol("surface_container_high")
+	if base then
+		return base
+	end
+	return mix(surfaceBase(), onSurfaceBase(), 0.07)
+end
+
+-- La superficie de lo seleccionado: `primary_container`.
+function M.selected(): string
+	local base = rol("primary_container")
+	if base then
+		return base
+	end
+	return M.chip()
+end
+
+-- El fondo de un error: `error_container`.
+function M.errorContainer(): string
+	local base = rol("error_container")
+	if base then
+		return base
+	end
+	return mix(surfaceBase(), M.danger(), 0.18)
 end
 
 -- Acento del tema (lo que el shell usa para "selected")

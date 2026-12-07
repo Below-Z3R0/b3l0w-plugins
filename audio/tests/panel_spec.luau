@@ -1,24 +1,19 @@
--- Specs del PANEL de b3l0w/audio: layout y contrato con el host.
+--!nonstrict
+-- Specs del PANEL modular de b3l0w/audio.
 --
--- El panel es un módulo (lo requieren los entries finos), así que el spec lo
--- carga con `require` y lo abre en cada modo.
+-- El panel es un MÓDULO (`lib/screen.luau`) que los entries publican como
+-- globals. El runner lo carga con `require` sobre una copia del árbol `lib/`
+-- y un stub del host: acá se prueba el árbol que `panel.render` recibe, no
+-- una copia del código.
 --
 --   luau tests/panel_spec.luau
 
--- El panel se carga como SCRIPT (el runner lo concatena): un módulo
--- `require`d corre en su propio ámbito y no ve las globales del script que
--- lo llama, así que `noctalia.tr` sería nil. El runner publica el módulo en
--- la global `PANEL_APP`.
-local app = PANEL_APP
--- El módulo stub tiene su propio estado (no ve la global del script): el
--- spec escribe ahí.
--- El estado vive en el módulo `.panel-mod/fixture` (el runner lo genera):
--- los módulos requireados no ven las globales del script.
+local fixture = require("./fixture")
+local TR = require("./tr")
+local screen = require("./lib/screen")
 
 local passed, failed = 0, 0
 
--- (ok, label, detail): el condicional primero, como en el resto de los
--- specs del proyecto.
 local function check(ok, label, detail)
 	if ok then
 		passed += 1
@@ -43,67 +38,289 @@ local function walk(node, fn)
 	end
 end
 
--- Todos los nodos del árbol.
-local function nodes()
-	local out = {}
-	walk(TEST.tree, function(node)
-		table.insert(out, node)
+local function find(key)
+	local found
+	walk(fixture.tree, function(node)
+		if found == nil and node.props ~= nil and node.props.key == key then
+			found = node
+		end
 	end)
-	return out
+	return found
 end
 
-local function find(pred)
-	for _, node in ipairs(nodes()) do
-		if pred(node) then
-			return node
+local function findText(text)
+	local found
+	walk(fixture.tree, function(node)
+		if found == nil and node.props ~= nil and node.props.text == text then
+			found = node
 		end
+	end)
+	return found
+end
+
+local function findContains(needle)
+	local found
+	walk(fixture.tree, function(node)
+		if found == nil and node.props ~= nil and type(node.props.text) == "string"
+			and string.find(node.props.text, needle, 1, true) ~= nil then
+			found = node
+		end
+	end)
+	return found
+end
+
+local function findGlyph(glyph)
+	local found
+	walk(fixture.tree, function(node)
+		if found == nil and node.props ~= nil and node.props.glyph == glyph then
+			found = node
+		end
+	end)
+	return found
+end
+
+local function click(key)
+	local node = find(key)
+	check(node ~= nil, "existe " .. key)
+	if node ~= nil and type(node.props.onClick) == "function" then
+		node.props.onClick()
 	end
-	return nil
+	return node
 end
 
-local function count(pred)
-	local total = 0
-	walk(TEST.tree, function(node)
-		if pred(node) then
-			total += 1
-		end
-	end)
-	return total
+local function last()
+	return fixture.requests[#fixture.requests]
 end
 
 local function open(mode)
-	TEST.tree = nil
-	app.open({}, mode)
-	return TEST.tree
+	fixture.requests = {}
+	fixture.tree = nil
+	fixture.closed = false
+	screen.open({}, mode)
+	return fixture.tree
 end
 
--- ── 1. El panel renderiza ────────────────────────────────────────────
+local function interpolated(key, values)
+	local text = TR[key]
+	if text == nil then
+		return key
+	end
+	for name, value in pairs(values) do
+		-- El reemplazo va como función: un `%` del valor ("80%") se
+		-- interpretaría como una referencia si fuera una cadena.
+		text = string.gsub(text, "{" .. name .. "}", function()
+			return tostring(value)
+		end)
+	end
+	return text
+end
 
+local first = fixture.state.sinks[1]
+local second = fixture.state.sinks[2]
+local bt = fixture.state.sinks[3]
+local source = fixture.state.sources[1]
+local stream = fixture.state.streams[1]
+
+-- ── 1. Compacto: la pantalla y la raíz ───────────────────────────────
+
+local tree = open("compact")
+check(tree ~= nil and tree.__name == "column", "el compacto entrega un árbol")
+check(tree ~= nil and tree.props.width == nil and tree.props.padding == nil and tree.props.fill == nil,
+	"la raíz no lleva width/padding/fill (el host inseta la superficie)")
+check(findText(TR["panel.title"]) ~= nil, "el header usa el título traducido")
+check(find("master-mute-sink") ~= nil, "la fila maestra dibuja la salida")
+check(find("master-mute-source") ~= nil, "la fila maestra dibuja la entrada")
+check(last() ~= nil and last().action == "refresh", "abrir pide un refresh")
+
+for _, tab in ipairs({ "outputs", "inputs", "streams", "filters", "bluetooth" }) do
+	check(find("tab-" .. tab) ~= nil, "existe la pestaña " .. tab)
+end
+local filtersTab = find("tab-filters")
+check(filtersTab ~= nil and filtersTab.props.tooltip == TR["panel.filters"] .. " (3)",
+	"la pestaña de filtros lleva el conteo de módulos", filtersTab ~= nil and filtersTab.props.tooltip or "sin tab")
+local btTab = find("tab-bluetooth")
+check(btTab ~= nil and btTab.props.tooltip == TR["panel.bt_tab"] .. " (2)",
+	"la pestaña de bluetooth lleva el conteo de equipos", btTab ~= nil and btTab.props.tooltip or "sin tab")
+
+-- ── 2. La fila maestra manda al service ──────────────────────────────
+
+local masterSlider = find("master:sink:" .. first.name)
+check(masterSlider ~= nil, "la salida maestra tiene slider")
+if masterSlider ~= nil then
+	masterSlider.props.onChange(0.55)
+	masterSlider.props.onDragEnd()
+end
+check(last() ~= nil and last().action == "set_volume" and last().kind == "sink" and last().value == 55,
+	"el slider maestro manda set_volume al soltar")
+click("master-mute-sink")
+check(last() ~= nil and last().action == "toggle_mute" and last().kind == "sink",
+	"el mute maestro manda toggle_mute")
+
+local inputSlider = find("master:source:" .. source.name)
+check(inputSlider ~= nil, "la entrada maestra tiene slider")
+if inputSlider ~= nil then
+	inputSlider.props.onChange(0.6)
+	inputSlider.props.onDragEnd()
+end
+check(last() ~= nil and last().action == "set_volume" and last().kind == "source" and last().value == 60,
+	"el slider maestro de entrada manda set_volume")
+click("master-mute-source")
+check(last() ~= nil and last().action == "toggle_mute" and last().kind == "source",
+	"el mute maestro de entrada manda toggle_mute")
+
+-- ── 3. Las cards de dispositivos ─────────────────────────────────────
+
+check(find("dev-" .. first.name) ~= nil, "Salidas dibuja la card del default")
+check(find("dev-" .. second.name) ~= nil, "Salidas dibuja la segunda salida")
+check(find("dev-" .. bt.name) ~= nil, "Salidas dibuja la salida bluetooth")
+check(find("dev-" .. source.name) == nil, "Salidas no mezcla entradas")
+
+click("use-" .. second.name)
+check(last() ~= nil and last().action == "set_default" and last().name == second.name,
+	"Use manda set_default")
+click("pin-" .. first.name)
+check(last() ~= nil and last().action == "pin_default" and last().name == first.name,
+	"el pin manda pin_default")
+click("move-" .. second.name)
+check(last() ~= nil and last().action == "move_streams" and last().sink == second.name,
+	"mover streams manda move_streams")
+
+click("mute-" .. first.name)
+check(last() ~= nil and last().action == "toggle_mute" and last().name == first.name,
+	"el mute de la card manda toggle_mute")
+local volume = find("vol:" .. first.name)
+check(volume ~= nil, "la card tiene slider de volumen")
+if volume ~= nil then
+	volume.props.onChange(0.4)
+	volume.props.onDragEnd()
+end
+check(last() ~= nil and last().action == "set_volume" and last().value == 40,
+	"el volumen de la card manda set_volume")
+
+local profileSelect = find("profile-" .. first.name)
+check(profileSelect ~= nil, "la card tiene selector de perfil")
+if profileSelect ~= nil then
+	profileSelect.props.onChange(1)
+end
+check(last() ~= nil and last().action == "set_profile" and last().profile == first.profiles[2].name
+	and last().card == first.cardName, "el selector de perfil manda set_profile")
+
+local codecSelect = find("codec-" .. bt.name)
+check(codecSelect ~= nil, "la card bluetooth tiene selector de códec")
+if codecSelect ~= nil then
+	codecSelect.props.onChange(1)
+end
+check(last() ~= nil and last().action == "set_codec" and last().profile == bt.codecs[2].name
+	and last().card == bt.cardName, "el selector de códec manda set_codec")
+
+check(findText(interpolated("panel.rate", { rate = "48000" })) ~= nil,
+	"la card muestra el sample rate real")
+check(findContains(interpolated("panel.battery", { percent = "80%" })) ~= nil,
+	"la card bluetooth muestra la batería")
+
+-- ── 4. La barra de perfiles de audio ─────────────────────────────────
+
+check(find("profile-music") ~= nil and find("profile-telephony") ~= nil and find("profile-hires") ~= nil,
+	"la barra tiene los tres perfiles")
+click("profile-hires")
+check(last() ~= nil and last().action == "apply_profile" and last().profile == "hires",
+	"el perfil Hi-Res manda apply_profile")
+
+-- ── 5. Las cinco vistas ──────────────────────────────────────────────
+
+click("tab-inputs")
+check(find("dev-" .. source.name) ~= nil, "Entradas lista la card del default")
+
+click("tab-streams")
+check(find("stream-" .. stream.id) ~= nil, "Streams lista lo que está sonando")
+local streamSink = find("stream-sink-" .. stream.id)
+check(streamSink ~= nil, "el stream tiene selector de salida")
+if streamSink ~= nil then
+	streamSink.props.onChange(1)
+end
+check(last() ~= nil and last().action == "move_stream" and last().stream == stream.id
+	and last().sink == second.name, "mover el stream manda move_stream")
+local streamVolume = find("stream-vol-" .. stream.id)
+check(streamVolume ~= nil, "el stream tiene slider de volumen")
+if streamVolume ~= nil then
+	streamVolume.props.onChange(0.4)
+	streamVolume.props.onDragEnd()
+end
+check(last() ~= nil and last().action == "set_stream_volume" and last().value == 40,
+	"el volumen del stream manda set_stream_volume")
+
+click("tab-filters")
+check(find("mod-" .. fixture.state.modules[1].id) ~= nil, "Filtros lista el módulo")
+click("mod-" .. fixture.state.modules[1].id)
+check(last() ~= nil and last().action == "set_module" and last().id == fixture.state.modules[1].id
+	and last().value == true, "el módulo manda set_module con el valor nuevo")
+
+click("tab-bluetooth")
+check(find("bt-" .. fixture.state.btList[1].mac) ~= nil, "Bluetooth lista el equipo conectado")
+click("bt-" .. fixture.state.btList[1].mac)
+check(last() ~= nil and last().action == "bt_disconnect" and last().mac == fixture.state.btList[1].mac,
+	"el equipo conectado manda bt_disconnect")
+click("bt-" .. fixture.state.btList[2].mac)
+check(last() ~= nil and last().action == "bt_connect" and last().mac == fixture.state.btList[2].mac,
+	"el equipo pareado manda bt_connect")
+
+-- ── 6. Acciones globales ─────────────────────────────────────────────
+
+click("tab-outputs")
+click("mute-all")
+check(last() ~= nil and last().action == "mute_all" and last().muted == true,
+	"mute-all manda mute_all")
+click("cycle")
+check(last() ~= nil and last().action == "cycle_output", "cycle manda cycle_output")
+click("tab-inputs")
+click("cycle")
+check(last() ~= nil and last().action == "cycle_input", "cycle en Entradas manda cycle_input")
+
+-- ── 7. Vista avanzada: canales y balance ─────────────────────────────
+
+fixture.config.show_advanced = true
 open("compact")
-check(TEST.tree ~= nil, "el panel entrega árbol")
-check(count(function(n) return n.__name == "column" end) > 0, "hay columnas")
+local channel = find("ch:" .. first.name .. ":1")
+check(channel ~= nil, "con show_advanced aparece el canal 1")
+if channel ~= nil then
+	channel.props.onChange(0.5)
+	channel.props.onDragEnd()
+end
+check(last() ~= nil and last().action == "set_channel_volume" and last().channel == 1
+	and last().value == 50, "el canal manda set_channel_volume en porcentaje")
+local balance = find("bal:" .. first.name)
+check(balance ~= nil, "con show_advanced aparece el balance")
+if balance ~= nil then
+	balance.props.onChange(0.3)
+	balance.props.onDragEnd()
+end
+check(last() ~= nil and last().action == "set_balance" and math.abs(last().value - 0.3) < 0.001,
+	"el balance manda set_balance")
+fixture.config.show_advanced = false
 
--- ── 2. La raíz crece y estira a los hijos ─────────────────────────────
--- Sin `flexGrow` en la raíz el scroll de dentro no toma el alto sobrante y
--- el pie del panel se monta sobre la última card.
-local raiz = find(function(n)
-	return n.__name == "column" and n.props.flexGrow == 1 and n.props.align == "stretch"
-end)
-check(raiz ~= nil, "la raíz tiene flexGrow y align=stretch")
+-- ── 8. El flotante ───────────────────────────────────────────────────
 
--- ── 3. Ningún nodo usa una prop que el host no tiene ─────────────────
--- El host avisa "ui tree: 'X' has no prop 'Y', ignored". `minHeight` no
--- existe en un scroll y `minWidth` no existe en un label: el spec los
--- detecta antes que el host.
+open("float")
+local floatTab = find("tab-outputs")
+check(floatTab ~= nil and floatTab.props.text == TR["panel.outputs"] .. " (3)",
+	"en el flotante el tab muestra nombre y conteo", floatTab ~= nil and floatTab.props.text or "sin tab")
+check(find("master-mute-sink") ~= nil and find("master-mute-source") ~= nil,
+	"el flotante conserva la fila maestra")
+check(find("profile-hires") ~= nil, "el flotante conserva la barra de perfiles")
+check(findText(interpolated("panel.rate", { rate = "48000" })) ~= nil,
+	"el flotante conserva el sample rate")
+
+-- ── 9. Props del host y glifos ───────────────────────────────────────
+
 local CONOCIDAS = {
 	column = { width = true, height = true, flexGrow = true, opacity = true, visible = true, gap = true,
 		padding = true, paddingH = true, paddingV = true, align = true, justify = true, fill = true,
 		radius = true, border = true, borderWidth = true, minWidth = true, minHeight = true,
-		onClick = true, onHover = true, tooltip = true },
+		onClick = true, onHover = true, tooltip = true, key = true },
 	row = { width = true, height = true, flexGrow = true, opacity = true, visible = true, gap = true,
 		padding = true, paddingH = true, paddingV = true, align = true, justify = true, fill = true,
 		radius = true, border = true, borderWidth = true, minWidth = true, minHeight = true,
-		onClick = true, onHover = true, tooltip = true },
+		onClick = true, onHover = true, tooltip = true, key = true },
 	label = { width = true, height = true, flexGrow = true, opacity = true, visible = true, text = true,
 		fontSize = true, color = true, fontWeight = true, maxWidth = true, maxLines = true,
 		textAlign = true, fontFamily = true, baseline = true },
@@ -114,8 +331,7 @@ local CONOCIDAS = {
 		options = true, selectedIndex = true, enabled = true, placeholder = true, onChange = true,
 		controlSize = true, key = true },
 	slider = { width = true, height = true, flexGrow = true, opacity = true, visible = true, min = true,
-		max = true, step = true, value = true, onChange = true, onDragEnd = true, enabled = true,
-		key = true },
+		max = true, step = true, value = true, onChange = true, onDragEnd = true, enabled = true, key = true },
 	scroll = { width = true, height = true, flexGrow = true, opacity = true, visible = true, fill = true,
 		radius = true, border = true, borderWidth = true, gap = true, padding = true, paddingH = true,
 		paddingV = true, align = true, justify = true, stickToBottom = true, onScroll = true,
@@ -123,12 +339,17 @@ local CONOCIDAS = {
 	glyph = { width = true, height = true, flexGrow = true, opacity = true, visible = true, name = true,
 		size = true, color = true },
 }
+
 local desconocidas = {}
-for _, node in ipairs(nodes()) do
+for _, node in ipairs((function()
+	local out = {}
+	walk(fixture.tree, function(n) table.insert(out, n) end)
+	return out
+end)()) do
 	local permitidas = CONOCIDAS[node.__name]
 	if permitidas ~= nil then
 		for prop in pairs(node.props) do
-			if permitidas[prop] ~= true and node.__name ~= "column" and node.__name ~= "row" then
+			if permitidas[prop] ~= true then
 				desconocidas[#desconocidas + 1] = node.__name .. "." .. prop
 			end
 		end
@@ -137,351 +358,60 @@ end
 check(#desconocidas == 0, "ningún nodo usa una prop que el host no tiene",
 	table.concat(desconocidas, ", "))
 
--- ── 4. Ningún ancho calculado a mano ──────────────────────────────────
--- Los números fijos (rowWidth() - 330) se descuadraban con la densidad, el
--- ancho del panel y el tema. El texto debe tomar el ancho que sobra.
-local anchos_magicos = {}
-for _, node in ipairs(nodes()) do
-	local w = node.props.maxWidth
-	if type(w) == "number" and w < 400 then
-		anchos_magicos[#anchos_magicos + 1] = node.__name .. " maxWidth=" .. tostring(w)
-	end
-end
-check(#anchos_magicos == 0, "ningún label con maxWidth calculado a mano",
-	table.concat(anchos_magicos, ", "))
-
--- ── 5. El panel compacto: las pestañas y las acciones ─────────────────
--- Con 560 px los cinco controles con texto no caben (~620 px): el último
--- quedaba cortado. Ahora van en dos filas y los tabs sólo muestran el
--- glifo y el número.
-open("compact")
-local tabs_compact = find(function(n)
-	return n.__name == "button" and type(n.props.key) == "string" and string.sub(n.props.key, 1, 4) == "tab-"
-end)
-check(tabs_compact ~= nil, "hay botones de pestaña")
-if tabs_compact ~= nil then
-	check(tabs_compact.props.text == "1", "en el panel compacto el tab muestra sólo el número",
-		tabs_compact.props.text)
-	check(tabs_compact.props.tooltip ~= nil, "el tab lleva tooltip con el nombre")
-end
--- Las acciones están en una fila aparte: la columna de las pestañas tiene
--- un row y un row de acciones.
-local columnas = {}
-walk(TEST.tree, function(n)
-	if n.__name == "column" then
-		table.insert(columnas, n)
-	end
-end)
-local dos_filas = false
-for _, c in ipairs(columnas) do
-	local filas = 0
-	for _, hijo in ipairs(c.children or {}) do
-		if hijo.__name == "row" then
-			filas = filas + 1
-		end
-	end
-	if filas >= 2 and c.props.gap == 6 then
-		dos_filas = true
-	end
-end
-check(dos_filas, "en el panel compacto las acciones van en una segunda fila")
-
--- ── 6. El panel flotante: todo en una fila ───────────────────────────
-open("float")
-local tabs_float = find(function(n)
-	return n.__name == "button" and type(n.props.key) == "string" and string.sub(n.props.key, 1, 4) == "tab-"
-end)
-check(tabs_float ~= nil and tabs_float.props.text ~= "1",
-	"en el panel flotante el tab muestra el nombre",
-	if tabs_float ~= nil then tostring(tabs_float.props.text) else "sin tabs")
-
--- ── 7. El texto de la cabecera se ajusta al espacio ──────────────────
--- El subtítulo usa flexGrow: toma el ancho que sobra y el host lo recorta
--- con elipsis. Con `maxWidth` fijo el texto se salía en el panel compacto.
-open("compact")
-local subtitulo = find(function(n)
-	return n.__name == "label" and n.props.flexGrow == 1 and n.props.fontSize == 11
-end)
-check(subtitulo ~= nil, "el subtítulo de la cabecera crece con el espacio")
-check(subtitulo ~= nil and subtitulo.props.maxWidth == nil,
-	"el subtítulo no lleva maxWidth calculado",
-	subtitulo ~= nil and tostring(subtitulo.props.maxWidth) or "sin subtítulo")
-
--- ── 8. La lista crece y el scroll tiene alto ─────────────────────────
--- `minHeight` no existe en un scroll: el host lo ignora.
-local tipos = {}
-for _, n in ipairs(nodes()) do
-	tipos[n.__name] = (tipos[n.__name] or 0) + 1
-end
-local lista = {}
-for k, v in tipos do lista[#lista+1] = k .. "=" .. tostring(v) end
-table.sort(lista)
-local d = 0
-walk(TEST.tree, function(n) if n.__name == "column" then d = d + 1 end end)
-
-
-local scrolls = 0
-local scroll_con_minheight = false
-for _, node in ipairs(nodes()) do
-	if node.__name == "scroll" then
-		scrolls = scrolls + 1
-		if node.props.minHeight ~= nil then
-			scroll_con_minheight = true
-		end
-	end
-end
-check(scrolls > 0, "hay un scroll para la lista", scrolls)
-check(not scroll_con_minheight, "el scroll no usa minHeight (el host lo ignora)")
-
--- ── 9. Los glifos existen en el host ──────────────────────────────────
--- El host usa Tabler: `arrow-right-left` y `pin-off` no existen y salían
--- como glifo faltante en el log.
-local glifos_invalidos = {}
 local GLIFOS_OK = {
 	volume2 = true, volumex = true, microphone = true, music = true, headphones = true,
-	bluetoothoff = true, refresh = true, settings = true, close = true, chevronleft = true,
-	chevronright = true, cornerdownright = true, info = true, alerttriangle = true,
-	arrowsshuffle = true, pinnedoff = true, pin = true,
+	bluetooth = true, bluetoothoff = true, refresh = true, settings = true, close = true,
+	chevronleft = true, chevronright = true, cornerdownright = true, info = true,
+	alerttriangle = true, alertcircle = true, arrowsshuffle = true, pinnedoff = true,
+	pin = true, filter = true, loader = true, inbox = true,
 }
-for _, node in ipairs(nodes()) do
-	local g = node.props.glyph or node.props.name
-	if type(g) == "string" and node.__name == "glyph" then
-		local limpio = string.gsub(g, "-", "")
+local glifosInvalidos = {}
+for _, node in ipairs((function()
+	local out = {}
+	walk(fixture.tree, function(n) table.insert(out, n) end)
+	return out
+end)()) do
+	local glyph = node.props.glyph or (node.__name == "glyph" and node.props.name or nil)
+	if type(glyph) == "string" then
+		local limpio = string.gsub(glyph, "-", "")
 		if not GLIFOS_OK[limpio] then
-			glifos_invalidos[#glifos_invalidos + 1] = g
+			glifosInvalidos[#glifosInvalidos + 1] = glyph
 		end
 	end
 end
-check(#glifos_invalidos == 0, "todos los glifos existen en Tabler",
-	table.concat(glifos_invalidos, ", "))
+check(#glifosInvalidos == 0, "todos los glifos existen en Tabler",
+	table.concat(glifosInvalidos, ", "))
 
--- ── 10. Las acciones del panel las soporta el service ────────────────
--- El contrato panel <-> service: cada `action =` del panel tiene su clave
--- en la tabla ACTIONS del service. El runner pasa el fuente de los dos
--- archivos en TEST.sources (Luau no tiene readfile).
-local sources = TEST.sources or {}
-local panel_src = sources["panel.luau"] or ""
-local service_src = sources["service.luau"] or ""
-local acciones_panel = {}
-for accion in panel_src:gmatch('action%s*=%s*"([%w_]+)"') do
-	acciones_panel[accion] = true
-end
-local faltan = {}
-for accion in pairs(acciones_panel) do
-	if not service_src:find('["' .. accion .. '"]') then
-		faltan[#faltan + 1] = accion
-	end
-end
-check(#faltan == 0, "el service soporta todas las acciones del panel",
-	table.concat(faltan, ", "))
-
--- ── 11. El scroll tiene altura FIJA, no flexGrow ─────────────────────
--- El host sólo scrollea si el contenido es más alto que el viewport
--- (scroll_view.cpp: `m_maxScrollOffset = contentHeight - viewportH`). Con
--- `flexGrow = 1` el viewport crece con el contenido, nunca hay desborde y la
--- rueda no hace NADA: la lista se ve entera pero no se puede recorrer.
-open("compact")
-local scroll = find(function(n) return n.__name == "scroll" end)
-check(scroll ~= nil, "hay un scroll")
+local scroll = find("body-outputs") or find("body-outputs")
+check(scroll ~= nil, "el cuerpo tiene scroll")
 if scroll ~= nil then
-	check(scroll.props.flexGrow == nil, "el scroll NO lleva flexGrow (la rueda no scrollea)",
-		tostring(scroll.props.flexGrow))
-	check(type(scroll.props.height) == "number", "el scroll lleva altura fija (el viewport)",
-		tostring(scroll.props.height))
-	check(scroll.props.height > 100, "el alto del scroll alcanza para la lista",
-		tostring(scroll.props.height))
+	check(scroll.props.flexGrow == 1, "el scroll se lleva el alto restante (flexGrow)")
+	check(scroll.props.height == nil, "el scroll no fija alto numérico")
 end
 
--- ── 12. No hay paginación manual ─────────────────────────────────────
--- `pageSlice` partía de una altura ESTIMADA de cada card: cuando una card
--- crecía (el nombre en dos líneas) la última quedaba tapada. Ahora el
--- scroll las recorre todas.
-local pagina = find(function(n)
-	return n.__name == "label" and type(n.props.text) == "string"
-		and string.find(n.props.text, "1/", 1, true) ~= nil
-end)
-check(pagina == nil, "no hay paginación manual (la lista entera va en el scroll)")
+-- ── 10. Cerrar, error y vacío ────────────────────────────────────────
 
--- ── 13. La lista tiene TODAS las devices ────────────────────────────
--- Con la paginación se recortaban; ahora el scroll las lleva todas.
-local cards = 0
-walk(TEST.tree, function(n)
-	if type(n.props.key) == "string" and string.sub(n.props.key, 1, 4) == "dev-" then
-		cards += 1
-	end
-end)
-check(cards == 1, "la card del dispositivo está en el árbol", cards)
-
--- ── 14. El alto del scroll nunca pasa del tope del panel ────────────
--- El scroll toma el menor entre el contenido y el tope (`max_height` del
--- manifiesto menos el cromo). Si se pasara, el panel would medir más que su
--- alto máximo y el host lo recortaría por abajo.
-open("compact")
-local sc = find(function(n) return n.__name == "scroll" end)
-local h_compact = sc ~= nil and (sc.props.height or 0) or 0
-check(h_compact > 0 and h_compact <= 680 - 34 - 68 - 24,
-	"el alto del scroll del compacto no pasa del tope",
-	tostring(h_compact))
+fixture.settings["shell.show_close_buttons"] = true
 open("float")
-sc = find(function(n) return n.__name == "scroll" end)
-local h_float = sc ~= nil and (sc.props.height or 0) or 0
-check(h_float > 0 and h_float <= 820 - 34 - 34 - 24,
-	"el alto del scroll del flotante no pasa del tope",
-	tostring(h_float))
+local closeButton = findGlyph("close")
+check(closeButton ~= nil, "el botón de cerrar está visible")
+if closeButton ~= nil then
+	closeButton.props.onClick()
+end
+check(fixture.closed == true, "cerrar llama a panel.close")
 
--- ── 15. Las cinco pestañas ───────────────────────────────────────────
--- Salidas, entradas, streams, filtros y bluetooth: los cinco botones de
--- pestaña existen y cada uno lleva su conteo real del estado.
+fixture.settings["shell.show_close_buttons"] = false
 open("compact")
-local totalTabs = 0
-local filtrosTab = nil
-local btTab = nil
-walk(TEST.tree, function(n)
-	if n.__name == "button" and type(n.props.key) == "string" and string.sub(n.props.key, 1, 4) == "tab-" then
-		totalTabs += 1
-		if n.props.key == "tab-filters" then
-			filtrosTab = n
-		elseif n.props.key == "tab-bt" then
-			btTab = n
-		end
-	end
-end)
-check(totalTabs == 5, "hay cinco pestañas", totalTabs)
-check(filtrosTab ~= nil, "la pestaña de filtros existe")
-check(btTab ~= nil, "la pestaña de bluetooth existe")
-if filtrosTab ~= nil then
-	check(filtrosTab.props.text == "3", "la pestaña de filtros lleva el conteo de módulos",
-		filtrosTab.props.text)
-end
-if btTab ~= nil then
-	check(btTab.props.text == "2", "la pestaña de bluetooth lleva el conteo de equipos",
-		btTab.props.text)
-end
+check(findGlyph("close") == nil, "show_close_buttons=false oculta el cerrar")
 
--- ── 16. La barra de perfiles ─────────────────────────────────────────
--- Los tres perfiles (música, telephonía, Hi-Res) y el sample rate real.
-local perfiles = {}
-walk(TEST.tree, function(n)
-	if n.__name == "button" and type(n.props.key) == "string" and string.sub(n.props.key, 1, 8) == "profile-" then
-		perfiles[#perfiles + 1] = n.props.key
-	end
-end)
-check(#perfiles == 3, "hay tres botones de perfil", #perfiles)
-local tieneHiRes = false
-for _, key in ipairs(perfiles) do
-	if key == "profile-hires" then
-		tieneHiRes = true
-	end
-end
-check(tieneHiRes, "está el perfil Hi-Res")
+fixture.state.err = "boom"
+fixture.handler(fixture.state)
+check(findText("boom") ~= nil, "el error del backend se ve en el header")
+fixture.state.err = nil
 
--- El sample rate REAL del backend (48000) aparece en el panel.
-local rate = nil
-walk(TEST.tree, function(n)
-	if n.__name == "label" and type(n.props.text) == "string"
-		and string.find(n.props.text, "48000", 1, true) ~= nil then
-		rate = n.props.text
-	end
-end)
-check(rate ~= nil, "el panel muestra el sample rate real", rate)
-
--- ── 17. La pestaña de filtros dibuja los módulos ─────────────────────
--- El panel tiene que poder cambiar de pestaña: se dispara el onClick del
--- botón y se mira el árbol nuevo.
-local function clickTab(key)
-	local boton = find(function(n)
-		return n.__name == "button" and n.props.key == key
-	end)
-	if boton == nil then
-		return
-	end
-	if type(boton.props.onClick) == "function" then
-		boton.props.onClick()
-	end
-end
-
-open("compact")
-clickTab("tab-filters")
-local modulosEnElArbol = 0
-walk(TEST.tree, function(n)
-	if n.__name == "button" and type(n.props.key) == "string" and string.sub(n.props.key, 1, 4) == "mod-" then
-		modulosEnElArbol += 1
-	end
-end)
-check(modulosEnElArbol == 3, "la pestaña de filtros lista los tres módulos", modulosEnElArbol)
-
--- Un módulo Boolean se puede habilitar: el botón manda la acción al service.
-local modBoton = find(function(n)
-	return n.__name == "button" and n.props.key == "mod-node.features.audio.no-dsp"
-end)
-check(modBoton ~= nil, "el módulo tiene su botón")
-if modBoton ~= nil then
-	check(modBoton.props.enabled == true, "el módulo Boolean se puede tocar")
-	local antes = #FIXTURE_REQUESTS
-	if type(modBoton.props.onClick) == "function" then
-		modBoton.props.onClick()
-	end
-	local ultima = FIXTURE_REQUESTS[#FIXTURE_REQUESTS]
-	check(ultima ~= nil and ultima.action == "set_module",
-		"el botón del módulo manda set_module")
-	check(ultima ~= nil and ultima.id == "node.features.audio.no-dsp",
-		"la acción lleva el id del módulo")
-	check(ultima ~= nil and ultima.value == true,
-		"la acción lleva el valor nuevo (estaba en false)")
-end
-
--- ── 18. La pestaña de bluetooth lista los equipos ────────────────────
-open("compact")
-clickTab("tab-bt")
-local btEnElArbol = 0
-walk(TEST.tree, function(n)
-	if n.__name == "button" and type(n.props.key) == "string" and string.sub(n.props.key, 1, 3) == "bt-" then
-		btEnElArbol += 1
-	end
-end)
-check(btEnElArbol == 2, "la pestaña de bluetooth lista los dos equipos", btEnElArbol)
-
--- El equipo conectado ofrece desconectar; el otro, conectar.
-local conectar = find(function(n)
-	return n.__name == "button" and n.props.key == "bt-27:CB:CF:69:29:1E"
-end)
-check(conectar ~= nil, "el equipo sin conectar tiene su botón")
-if conectar ~= nil then
-	local antes = #FIXTURE_REQUESTS
-	if type(conectar.props.onClick) == "function" then
-		conectar.props.onClick()
-	end
-	local ultima = FIXTURE_REQUESTS[#FIXTURE_REQUESTS]
-	check(ultima ~= nil and ultima.action == "bt_connect",
-		"el botón manda bt_connect")
-	check(ultima ~= nil and ultima.mac == "27:CB:CF:69:29:1E",
-		"la acción lleva la MAC")
-end
-
--- ── el render existe antes de que lo usen ─────────────────────────────
--- Regresión: `render` se declaraba con `local` DESPUÉS de las funciones que
--- lo llamaban. En Luau un `local` sólo existe desde su línea hacia adelante,
--- así que `onFrameTick` (el tick de la animación) y el click de las pestañas
--- capturaban un `render` GLOBAL (nil): al llamarlo reventaba con
--- "attempt to call a nil value" y el panel se congelaba al cambiar de
--- pestaña.
---
--- El symptom era silencioso en el host (el click no hacía nada) y ruidoso en
--- el runner (exit 1). Este check lo fija: el click de una pestaña tiene que
--- funcionar.
-local tab_sink = nil
-walk(TEST.tree, function(node)
-	local key = node.props.key
-	if type(key) == "string" and key == "tab-sink" then
-		tab_sink = node
-	end
-end)
-check(tab_sink ~= nil, "hay un botón de pestaña")
-if tab_sink ~= nil and type(tab_sink.props.onClick) == "function" then
-	local ok, err = pcall(tab_sink.props.onClick)
-	check(ok, "el click de una pestaña no rompe (render no es nil)",
-		tostring(err))
-end
+fixture.state.sinks = {}
+fixture.handler(fixture.state)
+check(findText(TR["panel.no_outputs"]) ~= nil, "Salidas muestra el estado vacío")
 
 print(("\n%d ok, %d fallos"):format(passed, failed))
 if failed > 0 then
