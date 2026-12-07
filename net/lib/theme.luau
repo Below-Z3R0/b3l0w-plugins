@@ -93,6 +93,9 @@ function M.muted(): string
 end
 
 -- Texto tenue / bordes
+--
+-- `outline` sigue siendo el rol vigente para la captura de paridad de esta
+-- API: el cambio a `outline_variant` viene en el bloque de tema nuevo.
 function M.dim(): string
 	local base = rol("outline")
 	if base then
@@ -161,6 +164,41 @@ function M.isDark(): boolean
 		return noctalia.isDarkMode()
 	end)
 	return ok and valor == true
+end
+
+-- Rol con alfa ("surface_container/0.50"): el host resuelve el rol y el alfa.
+function M.alpha(role: string, value: number): string
+	local bounded = if value ~= value then 0 else math.max(0, math.min(1, value))
+	return string.format("%s/%.2f", role, bounded)
+end
+
+-- Fondo de un ítem seleccionado: el contenedor del primario o, si el tema
+-- no lo declara, el acento mezclado con la superficie.
+function M.selected(): string
+	local base = rol("primary_container")
+	if base then
+		return base
+	end
+	return mix(surfaceBase(), M.accent(), 0.18)
+end
+
+-- Fondo de un aviso de error: el contenedor del error o el error mezclado
+-- con la superficie si el tema no lo declara.
+function M.errorContainer(): string
+	local base = rol("error_container")
+	if base then
+		return base
+	end
+	return mix(surfaceBase(), M.danger(), 0.18)
+end
+
+-- Fondo de la superficie del panel: la que dibuja la shell.
+function M.background(): string
+	local base = rol("surface")
+	if base then
+		return base
+	end
+	return surfaceBase()
 end
 
 return M
