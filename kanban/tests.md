@@ -7,7 +7,7 @@ cd kanban && bash tests/run.sh
 ```
 
 El runner compila todos los `.luau` (sin `tests/`), inlinea los módulos y corre
-los 10 specs de Luau más el check de ajustes muertos (shell). Imprime el detalle
+los 13 specs de Luau más el check de ajustes (shell). Imprime el detalle
 de cada check y una línea final `TOTAL: <ok> ok, <fallidos> fallidos`; sale con
 1 si alguno falla.
 
@@ -18,12 +18,32 @@ end)()` y cada `require("./x.luau")` se reescribe al alias ya inlineado
 conservan su inliner (`inline_modulo`), que además embebe `lib/github.luau`
 como `gh_mod`.
 
-Para `service_service_spec.luau` el runner inlinea los nueve módulos y
-`service.luau` (con sus `require` reemplazados por los locales ya inlineados)
-después de `tests/service_prelude.luau`, un host de Noctalia observable. Así el
-spec entra por `onIpc`, el punto real de IPC, y no por una copia de la lógica.
+Para `service_service_spec.luau` el runner inlinea los doce módulos (incluye
+`prefs`, `settings_schema` y `service/settings`) y `service.luau` (con sus
+`require` reemplazados por los locales ya inlineados) después de
+`tests/service_prelude.luau`, un host de Noctalia observable. Así el spec entra
+por `onIpc`, el punto real de IPC, y no por una copia de la lógica.
 El reloj del spec de `state` se stubea con un `local os` que el módulo resuelve
 léxicamente (`os` es readonly en Luau); no se usa `os.time` real.
+
+## Matriz de la fase 5a (overrides de ajustes)
+
+La fase 5a dejó el backend del panel de ajustes: `getConfig` es de sólo lectura,
+así que los cambios del usuario viven en `pluginDataDir/settings.json`; `prefs`
+resuelve `override > getConfig > default`; `settings` valida contra el esquema
+generado de los 88 ajustes y publica `keys.prefs`. El panel visual es la 5b.
+
+| Spec | Módulo / superficie | Checks | Qué cubre en la fase 5a |
+|---|---|---:|---|
+| `tests/prefs_spec.luau` | `lib/prefs.luau` | 26 | precedencia override > host > default, `set_overrides` copia, `bool`/`int`/`string`, `is_overridden` y `overrides()` |
+| `tests/service_settings_spec.luau` | `lib/service/settings.luau` + esquema | 38 | `set`/`reset`/`reset_all`, rechazo de clave/tipo/rango/opción, no guardar un valor igual al host, load de JSON roto, publicación de `keys.prefs` y 88 claves / 11 secciones |
+| `tests/service_service_spec.luau` | `service.luau` por `onIpc` | 34 | además de las acciones: `set_pref` publica el override y `reset_pref` lo quita |
+| `tests/settings_check.sh` | `plugin.toml` vs `kanban/**.luau` | 85 | 84 lectores + el esquema generado contra el manifiesto (`tools/gen_settings_schema.py --check`) |
+
+**Total actual: 508 checks** (441 de las fases 1-4 + 26 de `prefs` + 38 de
+`settings` + 2 de integración en `service` + 1 del esquema). Estado real:
+`TOTAL: 508 ok, 0 fallidos`, exit 0.
+
 
 ## Matriz de la fase 4 (settings de datos)
 
@@ -106,6 +126,9 @@ siguiente) y no sólo con el arnés.
 | `view` | `service` (tab + nonce; payload roto/no-tabla; watcher) |
 | `refresh_notifications` | `requests` (despacha el refresco) + `service` (encola la lectura de notificaciones) |
 | `open` con `mark_read` | `requests` (marca antes de abrir) + `service` (PATCH del hilo y después el `xdg-open`) |
+| `set_pref` | `settings` (valida y guarda) + `service` (publica `keys.prefs`) |
+| `reset_pref` | `settings` (quita el override) + `service` |
+| `reset_all_prefs` | `settings` (vacía `settings.json` y publica) |
 
 ## Verificación visual (fase 3)
 

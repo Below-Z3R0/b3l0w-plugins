@@ -171,6 +171,26 @@ que van a la Fase 5 con el panel de ajustes.
   exit 0. Los 126 checks nuevos cubren el historial, la acción nueva, el
   `mark_read` y los chips de repos; el check de ajustes muertos suma 84.
 
+## Fase 5a — overrides de ajustes
+
+- **`getConfig` es de sólo lectura.** Los cambios del usuario se guardan en
+  `pluginDataDir/settings.json`; `lib/prefs.luau` resuelve
+  `override > getConfig > default`, y el service publica los overrides en
+  `keys.prefs`. El panel los aplica en su propia copia antes de renderizar.
+- **El esquema no se escribe a mano.** `lib/settings_schema.luau` sale de
+  `plugin.toml` con `tools/gen_settings_schema.py`; `tests/settings_check.sh`
+  corre `--check` y falla si las 88 claves se desincronizan. Las 4 knobs de
+  diseño (P1–P4) siguen `PENDIENTE` hasta la 5b.
+- **Acciones nuevas:** `set_pref`, `reset_pref`, `reset_all_prefs`; validan
+  clave/tipo/rango/opciones antes de escribir y no guardan un valor igual al
+  host. `service_service_spec` lo verifica por `onIpc`.
+- **Incidente:** MiniMax cortó a las 73 llamadas (HTTP 429); el parcial se
+  rescató de `stash@{0}`, se arreglaron dos stubs del arnés (captura de
+  `publishPrefs` y orden de `prefs` en el bundle) y se cerró localmente.
+- **El arnés quedó verde.** `bash tests/run.sh` → **TOTAL: 508 ok, 0 fallidos**,
+  exit 0; el check de ajustes quedó en 85 (84 lectores + esquema) y los 4
+  pendientes de diseño no bloquean.
+
 ### Verificado sano (fase 3)
 
 - **El tablero (compacto y flotante) no recorta.** Columnas con su scroll
