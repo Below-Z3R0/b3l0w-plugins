@@ -229,6 +229,109 @@ fire(keys.netcheck, NETCHECK_REPORT)
 ok(findByKey(captured.tree, "nc-card") ~= nil, "netcheck: la card del netcheck está")
 ok(findByKey(captured.tree, "relay-banner") ~= nil, "netcheck: el banner de relay está")
 
+-- ── el netcheck trabado ──────────────────────────────────────────────────
+--
+-- El servicio publica `{running = true}` cuando arranca el comando y el
+-- reporte cuando termina. Si el comando no vuelve, el estado queda en
+-- `running` para siempre: el panel mostraba "midiendo…" eternamente. Un
+-- `running` vencido se lee como el último reporte que sí terminó.
+local FRESCO = { running = true, at = os.time() }
+local VENCIDO = { running = true, at = os.time() - 3600 }
+
+screen.open(nil, "compact")
+fire(keys.state, baseState())
+fire(keys.netcheck, NETCHECK_REPORT)
+fire(keys.netcheck, FRESCO)
+ok(hasText(captured.tree, "panel.ts.netcheck_running"), "netcheck: un running fresco muestra que mide")
+
+-- Vencido con un reporte previo: se muestra ese reporte, no el skeleton.
+screen.open(nil, "compact")
+fire(keys.state, baseState())
+fire(keys.netcheck, NETCHECK_REPORT)
+fire(keys.netcheck, VENCIDO)
+ok(
+	not hasText(captured.tree, "panel.ts.netcheck_running"),
+	"netcheck: un running vencido no muestra el skeleton eterno"
+)
+ok(
+	hasText(captured.tree, "panel.ts.netcheck_title"),
+	"netcheck: un running vencido muestra el último reporte"
+)
+
+-- Vencido sin reporte previo: el botón para volver a medir, sin skeleton.
+screen.open(nil, "compact")
+fire(keys.state, baseState())
+fire(keys.netcheck, VENCIDO)
+ok(
+	not hasText(captured.tree, "panel.ts.netcheck_running"),
+	"netcheck: sin reporte previo tampoco queda el skeleton"
+)
+ok(
+	hasText(captured.tree, "panel.ts.netcheck"),
+	"netcheck: sin reporte previo queda el botón para medir"
+)
+
+-- ── la métrica de pares ───────────────────────────────────────────────────
+--
+-- El header y la métrica tienen que decir lo mismo: el panel mostraba
+-- "2/2" arriba y "0/2" abajo porque cada uno contaba por su cuenta.
+screen.open(nil, "compact")
+fire(keys.state, baseState({
+	ts = {
+		ok = true,
+		running = true,
+		backend = "Running",
+		counts = { total = 2, online = 1, relayed = 0 },
+		self = { hostname = "b3low", ip4 = "100.64.0.1", online = true, direct = true, health = {} },
+		peers = {
+			{ key = "p1", id = "n1", name = "nuc", ip4 = "100.64.0.2", os = "linux", online = true, relayed = false, relay = "", cur = "" },
+			{ key = "p2", id = "n2", name = "phone", ip4 = "100.64.0.3", os = "android", online = false, relayed = false, relay = "", cur = "1.2.3.4:41641" },
+		},
+	},
+}))
+ok(hasText(captured.tree, "1/2"), "métrica: los pares online van como online/total")
+eq(screen.geometry().peers.online, 1, "métrica: el header y la métrica leen la misma fuente")
+eq(screen.geometry().peers.total, 2, "métrica: el total viene de la misma fuente")
+
+-- ── el HTTP de Sunshine ───────────────────────────────────────────────────
+--
+-- El código crudo ("401", "000") era el defecto 8: el panel lo muestra
+-- traducido y con el sentido de cada respuesta.
+local function sunHttp(http)
+	screen.open("sunshine", "compact")
+	fire(keys.state, baseState({
+		sun = {
+			state = "active",
+			substate = "running",
+			failed = false,
+			ports = { count = 4, expected = 4, list = { "47984", "47989", "47990", "48010" } },
+			http = http,
+			http_ok = http == "401" or http == "307",
+			nrestarts = 0,
+			established = 0,
+			encoder = { kind = "vaapi", h264 = "vaapi", hevc = "vaapi" },
+			conf = { encoder = "vaapi", capture = "wlr", output = "eDP-1" },
+			outputs = { "eDP-1" },
+			output_ok = true,
+			warnings = {},
+			session = { at = os.time(), stamp = "hoy 10:00" },
+		},
+	}))
+	return captured.tree
+end
+
+local tree401 = sunHttp("401")
+ok(not hasText(tree401, "401"), "http: el 401 no sale crudo")
+ok(hasText(tree401, "panel.sun.http_auth"), "http: el 401 dice que requiere auth")
+ok(hasText(tree401, "panel.sun.no_response") == false, "http: el 401 no es 'sin respuesta'")
+
+local tree000 = sunHttp("000")
+ok(hasText(tree000, "panel.sun.no_response"), "http: el 000 dice que no hubo respuesta")
+
+local tree200 = sunHttp("200")
+ok(hasText(tree200, "panel.sun.http_up"), "http: un 2xx dice que el panel respondió")
+ok(not hasText(tree200, "200"), "http: un 2xx no sale crudo")
+
 -- ── loading / empty / error ──────────────────────────────────────────────
 
 -- Loading: sin datos todavía, el cuerpo muestra el esqueleto.

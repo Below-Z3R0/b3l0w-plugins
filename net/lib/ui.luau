@@ -105,17 +105,26 @@ function M.iconButton(glyph: string, tooltip: string, onClick: () -> (), opts: a
 end
 
 -- Una etiqueta corta tipo pastilla.
+--
+-- El fondo es OPACO (`surface_container_high`): con alfa 0.6 el chip se
+-- fundía con la card en tema claro y el texto encima perdía contraste. El
+-- color del texto lo garantiza el tema (el que se pasa ya viene ajustado
+-- al umbral contra la superficie donde se dibuja).
 function M.chip(text: string, color: string?, opts: any?): any
 	local p = type(opts) == "table" and opts or {}
+	-- El alto es el de la fila que lo hospeda (`chipsH`), no el que sale de
+	-- sumar padding a mano: una pastilla de 16 px con letra de 10 se leía
+	-- como una etiqueta suelta y no como un chip.
 	return ui.row({
 		paddingH = tokens.space.sm,
-		paddingV = 2,
+		paddingV = 0,
+		height = tokens.layout.chipsH,
 		gap = tokens.space.xs,
 		align = "center",
-		fill = theme.alpha("surface_container_high", 0.6),
+		fill = theme.chip(),
 		radius = tokens.radius.pill,
 	}, {
-		ui.label({ text = text, fontSize = tokens.font.micro, color = color or theme.muted(), maxLines = 1 }),
+		ui.label({ text = text, fontSize = tokens.font.small, color = color or theme.muted(), maxLines = 1 }),
 	})
 end
 
@@ -356,15 +365,6 @@ function M.tabs(items: { { value: string, label: string } }, active: string, onS
 		}))
 	end
 	return ui.row({ gap = tokens.space.xs, align = "center" }, buttons)
-end
-
--- El paginador de la lista de pares: deshabilitado en los extremos.
-function M.pager(page: number, total: number, onPrev: () -> (), onNext: () -> ()): any
-	return ui.row({ gap = tokens.space.sm, align = "center", justify = "center" }, {
-		ui.button({ glyph = "chevron-left", variant = "ghost", enabled = page > 1, onClick = onPrev }),
-		ui.label({ text = tostring(page) .. " / " .. tostring(total), fontSize = tokens.font.small, color = theme.muted() }),
-		ui.button({ glyph = "chevron-right", variant = "ghost", enabled = page < total, onClick = onNext }),
-	})
 end
 
 return M

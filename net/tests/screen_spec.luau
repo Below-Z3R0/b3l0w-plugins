@@ -243,6 +243,15 @@ eq(body.props.gap, size.COLUMN_GAP, "flotante: el gap entre columnas")
 -- El footer del flotante sí tiene lugar para la nota de sólo lectura.
 ok(hasText(captured.tree.children[4], "panel.readonly"), "flotante: el footer conserva la nota de sólo lectura")
 
+-- ── el header y la métrica, una sola fuente ───────────────────────────────
+--
+-- El subtítulo del header y la métrica de la vista se contradecían: el
+-- header contaba los pares online y la métrica los totales. Ahora ambos
+-- leen la misma fuente, así que el spec lo fija.
+eq(screen.geometry().peers.online, 1, "header: los pares online vienen de la fuente común")
+eq(screen.geometry().peers.total, 2, "header: el total de pares viene de la fuente común")
+eq(screen.geometry().peers.relayed, 1, "header: los pares por relay vienen de la fuente común")
+
 -- ── el modo float ignora las teclas de pestaña ───────────────────────────
 
 local floatFocus = screen.geometry().focus
