@@ -44,11 +44,7 @@
     "show_battery": {
       "label": "Batería de Bluetooth",
       "desc": "Muestra el porcentaje de batería de los dispositivos Bluetooth que lo informan."
-    },
-    "settings.layout_mode.label": "Layout",
-    "settings.layout_mode.desc": "Automático: el host mide el panel y el contenido se ajusta. Fijo: el plugin pide un ancho explícito.",
-    "settings.layout_mode.auto": "Automático",
-    "settings.layout_mode.fixed": "Fijo"
+    }
   },
   "panel": {
     "title": "Audio",
@@ -84,9 +80,7 @@
     "cycle_tip": "Pasa al siguiente dispositivo de esta lista",
     "move_here": "Mover streams",
     "move_here_tip": "Mueve todo lo que está sonando a esta salida",
-    "page_of": "Página {page} de {pages}",
     "hint": "Click derecho en el ícono: siguiente salida · rueda: volumen",
-    "backend_pactl": "Sólo con pactl: no se encontró wpctl",
     "unknown_action": "Acción desconocida: {action}",
     "streams_tab": "Streams",
     "no_streams": "No hay ninguna aplicación sonando ahora",
@@ -95,7 +89,6 @@
     "bt_none": "Sin dispositivo Bluetooth conectado",
     "bt_none_hint": "El selector de códec aparece cuando hay un auricular conectado",
     "pinned": "fijado",
-    "pinned_now": "Default fijado en {name}",
     "pin_tip": "Fija esta salida para que WirePlumber no la cambie al conectar un Bluetooth",
     "unpin_tip": "Suelta el default fijado",
     "bt_no_codec": "El dispositivo conectado no expone perfiles A2DP",
@@ -106,8 +99,6 @@
     "profile_hint": "El perfil define el rol del stream y el sample rate",
     "rate": "{rate} Hz",
     "latency": "latencia {latency}",
-    "latency_none": "sin latencia",
-    "channels": "Canales",
     "balance": "Balance",
     "channel_left": "I",
     "channel_right": "D",
@@ -124,7 +115,9 @@
     "bt_disconnect": "Desconectar",
     "bt_paired": "pareado",
     "bt_connected": "conectado",
-    "bt_unpaired": "sin parear"
+    "bt_unpaired": "sin parear",
+    "master_output": "Salida",
+    "master_input": "Entrada"
   },
   "widget": {
     "output": "Salida",
@@ -135,7 +128,6 @@
   },
   "service": {
     "switched": "{what}: {name}",
-    "codec": "códec",
     "all_devices": "todos los dispositivos",
     "muted": "silenciados",
     "unmuted": "activados",
@@ -172,10 +164,6 @@
       "no_fallback": "No hay otro dispositivo de salida: cambiar el códec dejaría el audio sin destino"
     }
   },
-  "settings.layout_mode.label": "Layout",
-  "settings.layout_mode.desc": "Automático: el host mide el panel y el contenido se ajusta. Fijo: el plugin pide un ancho explícito.",
-  "settings.layout_mode.auto": "Automático",
-  "settings.layout_mode.fixed": "Fijo",
   "settings.default_profile.label": "Perfil de audio por defecto",
   "settings.default_profile.desc": "Perfil que se aplica al cambiar de salida: fija el rol del stream y el sample rate pedido al backend.",
   "settings.default_profile.music": "Música",

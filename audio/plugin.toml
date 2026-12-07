@@ -16,16 +16,21 @@
 #   2. batería del auricular (upower, respaldo sysfs) al lado del dispositivo;
 #   3. acciones rápidas: mover los streams al sink elegido y mute de todo;
 #   4. slider de volumen por dispositivo y marca visual del default.
+#
+# El frente es modular: `lib/screen.luau` (núcleo) + `lib/views/*` (vistas);
+# los entries `panel.luau` y `float.luau` son wrappers finos que pasan el modo
+# al montar.
 
 id = "b3l0w/audio"
 name = "b3l0w Audio"
-version = "1.0.0"
-plugin_api = 43
+version = "2.0.0"
+plugin_api = 56
 description_key = "plugin.description"
 author = "b3l0w"
 license = "MIT"
 icon = "volume-2"
-dependencies = ["pactl", "wpctl", "bluetoothctl", "busctl", "pw-metadata", "pw-dump"]
+# `pw-dump` ya no se usa: el códec real se lee con `wpctl inspect <id>`.
+dependencies = ["pactl", "wpctl", "bluetoothctl", "busctl", "pw-metadata"]
 tags = ["audio", "bar", "panel", "service", "system", "utility", "bluetooth"]
 
 # ── Barra ────────────────────────────────────────────────────────────────────
@@ -57,6 +62,7 @@ options = [
   { value = "float", label_key = "settings.panel_mode.float" },
 ]
 
+# El desvanecido de las filas al cambiar de pestaña: lo usa `lib/screen.luau`.
 [[setting]]
 key = "animations"
 type = "bool"
@@ -64,6 +70,8 @@ label_key = "settings.animations.label"
 description_key = "settings.animations.desc"
 default = true
 
+# La densidad: la usan las vistas (`tokens.densityFor`) para el alto de fila,
+# el espaciado y el padding de las cards.
 [[setting]]
 key = "density"
 type = "select"
@@ -116,7 +124,7 @@ label_key = "settings.show_battery.label"
 description_key = "settings.show_battery.desc"
 default = true
 
-# ── Perfil de audio ───────────────────────────────────────────────────────
+# ── Perfil de audio ──────────────────────────────────────────────────────────
 # El perfil que se aplica al cambiar de salida: fija el rol del stream y el
 # sample rate pedido al backend.
 
@@ -132,9 +140,9 @@ options = [
   { value = "hires", label_key = "settings.default_profile.hires" },
 ]
 
-# ── Vista avanzada ───────────────────────────────────────────────────────
-# Los controles finos (volumen por canal, balance, latencia, filtros) están
-# ocultos por defecto: con la vista simple el panel es más corto.
+# ── Vista avanzada ──────────────────────────────────────────────────────────
+# Los controles finos (volumen por canal, balance y latencia) están ocultos por
+# defecto: con la vista simple el panel es más corto.
 
 [[setting]]
 key = "show_advanced"
@@ -153,18 +161,17 @@ entry = "service.luau"
 id = "widget"
 entry = "widget.luau"
 
-# Dos paneles con el mismo entry: el host es dueño del tamaño, así que el modo
-# compacto/flotante se resuelve abriendo uno u otro desde el widget.
+# Dos paneles con el mismo núcleo (`lib/screen.luau`): el host es dueño del
+# tamaño, así que el modo compacto/flotante se resuelve abriendo uno u otro
+# desde el widget.
 [[panel]]
 id = "panel"
-entry = "panel_compact.luau"
-width = 560
-# `height = "content"`: el alto lo pone el contenido, hasta `max_height`.
-# Con altura fija (680) el panel tenía 400 px de hueco muerto abajo cuando
-# había un solo dispositivo, y había que calcular a mano el alto útil para
-# la lista. Con "content" el panel se ajusta a lo que dibuja.
-height = "content"
-max_height = 680
+entry = "panel.luau"
+width = 640
+# Alto fijo al tope del modo: con `height = "content"` el host medía el
+# primer hijo del scroll y el panel quedaba corto. Con `max_height` el host
+# exige `height = "content"`, así que se fija sólo el alto.
+height = 720
 placement = "attached"
 position = "top_right"
 open_near_click = true
@@ -173,8 +180,7 @@ open_near_click = true
 id = "float"
 entry = "float.luau"
 width = 1120
-height = "content"
-max_height = 820
+height = 820
 # `attached` (layer-shell) y no `floating`: con `floating` el panel abre
 # como toplevel normal y queda DETRÁS de una ventana maximizada. Con
 # layer-shell se pinta en la capa superior, siempre arriba.
@@ -183,14 +189,3 @@ placement = "attached"
 # `center` no lo es y el panel queda pegado a la barra en vez de centrado.
 position = "top_right"
 open_near_click = true
-
-[[setting]]
-key = "layout_mode"
-type = "select"
-label_key = "settings.layout_mode.label"
-description_key = "settings.layout_mode.desc"
-default = "auto"
-options = [
-  { value = "auto", label_key = "settings.layout_mode.auto" },
-  { value = "fixed", label_key = "settings.layout_mode.fixed" },
-]

@@ -44,11 +44,7 @@
     "show_battery": {
       "label": "Bluetooth battery",
       "desc": "Show the battery percentage of Bluetooth devices that report it."
-    },
-    "settings.layout_mode.label": "Layout",
-    "settings.layout_mode.desc": "Automatic: the host measures the panel and the content fits it. Fixed: the plugin asks for an explicit width.",
-    "settings.layout_mode.auto": "Automatic",
-    "settings.layout_mode.fixed": "Fixed"
+    }
   },
   "panel": {
     "title": "Audio",
@@ -84,9 +80,7 @@
     "cycle_tip": "Switch to the next device of this list",
     "move_here": "Move streams",
     "move_here_tip": "Move every playing stream to this output",
-    "page_of": "Page {page} of {pages}",
     "hint": "Right click the icon: next output · wheel: volume",
-    "backend_pactl": "Running on pactl only: wpctl was not found",
     "unknown_action": "Unknown action: {action}",
     "streams_tab": "Streams",
     "no_streams": "No application is playing right now",
@@ -95,7 +89,6 @@
     "bt_none": "No Bluetooth device connected",
     "bt_none_hint": "Codec selection appears when a headset is connected",
     "pinned": "pinned",
-    "pinned_now": "Default pinned to {name}",
     "pin_tip": "Pin this output so WirePlumber keeps it when a Bluetooth device connects",
     "unpin_tip": "Release the pinned default",
     "bt_no_codec": "The connected device exposes no A2DP profiles",
@@ -106,8 +99,6 @@
     "profile_hint": "A profile sets the stream role and the sample rate",
     "rate": "{rate} Hz",
     "latency": "latency {latency}",
-    "latency_none": "no latency",
-    "channels": "Channels",
     "balance": "Balance",
     "channel_left": "L",
     "channel_right": "R",
@@ -124,7 +115,9 @@
     "bt_disconnect": "Disconnect",
     "bt_paired": "paired",
     "bt_connected": "connected",
-    "bt_unpaired": "not paired"
+    "bt_unpaired": "not paired",
+    "master_output": "Output",
+    "master_input": "Input"
   },
   "widget": {
     "output": "Output",
@@ -135,7 +128,6 @@
   },
   "service": {
     "switched": "{what}: {name}",
-    "codec": "codec",
     "all_devices": "all devices",
     "muted": "muted",
     "unmuted": "unmuted",
@@ -172,10 +164,6 @@
       "no_fallback": "There is no other output device: changing the codec would leave the audio nowhere"
     }
   },
-  "settings.layout_mode.label": "Layout",
-  "settings.layout_mode.desc": "Automatic: the host measures the panel and the content fits it. Fixed: the plugin asks for an explicit width.",
-  "settings.layout_mode.auto": "Automatic",
-  "settings.layout_mode.fixed": "Fixed",
   "settings.default_profile.label": "Default audio profile",
   "settings.default_profile.desc": "Profile applied when you switch output: it sets the stream role and the sample rate asked to the backend.",
   "settings.default_profile.music": "Music",

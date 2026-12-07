@@ -4,21 +4,20 @@
 -- `onOpen`, y deducirlo del setting `panel_mode` daba anchos incorrectos
 -- cuando se abría este entry desde el launcher.
 
-local app = require("./panel.luau")
+local screen = require("./lib/screen.luau")
 
 function onOpen(context: any): ()
-	app.open(context, "float")
+	screen.open(context, "float")
 end
 
 function onClose(): ()
-	app.close()
+	screen.close()
 end
 
 function onConfigChanged(): ()
-	app.configChanged()
+	screen.configChanged()
 end
 
 function onFrameTick(delta: number): ()
-	app.frameTick(delta)
+	screen.frameTick(delta)
 end
-
