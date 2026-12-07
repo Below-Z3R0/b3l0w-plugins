@@ -21,6 +21,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 SALIDA_PURE = RAIZ / ".pure-spec.luau"
 SALIDA_SERVICE = RAIZ / ".service-spec.luau"
 SALIDA_SHELL = RAIZ / ".shell-spec.luau"
+SALIDA_ENTRIES = RAIZ / ".entries-spec.luau"
 
 REQUIRES = re.compile(r'^local [A-Za-z_][A-Za-z0-9_]* = require\("[^"]*"\)\n', re.MULTILINE)
 REQUIRE_LINE = re.compile(r'^local [A-Za-z_][A-Za-z0-9_]* = require\("([^"]+)"\)$', re.MULTILINE)
@@ -59,6 +60,17 @@ def entrada(ruta):
     """El entry del plugin: no devuelve tabla, define hooks globales."""
     cuerpo = (RAIZ / ruta).read_text(encoding="utf-8")
     return REQUIRES.sub("", cuerpo)
+
+
+def captura_watcher(clave, nombre):
+    """Deja el último watcher registrado para `clave` en una global.
+
+    Mini, widget y engine observan la misma clave del player: sin esto el
+    spec no puede pedirle a una superficie puntual que se repinte.
+    """
+    return (
+        f"{nombre} = WATCHER_LISTS[{clave}][#WATCHER_LISTS[{clave}]]\n"
+    )
 
 
 def libs_puras():
@@ -100,6 +112,47 @@ def shell(stub):
     SALIDA_SHELL.write_text("\n".join(partes), encoding="utf-8")
 
 
+def entradas(stub):
+    """Chunk adversarial: engine + service + las dos superficies.
+
+    El engine y el service comparten el estado (VALUES) y el stub; las
+    entradas mini/widget definen hooks globales (`render`, `onOpen`,
+    `onClick`) y registran su watcher del player. Por eso el chunk captura
+    el watcher de cada superficie por separado: los tres observan la misma
+    clave y el spec tiene que poder repintar uno sin tocar los otros.
+    """
+    partes = [stub]
+    partes.extend(libs_puras())
+    for ruta, nombre in (
+        ("lib/anim.luau", "anim"),
+        ("lib/layout.luau", "layout"),
+        ("lib/prefs.luau", "prefs"),
+        ("lib/theme.luau", "theme"),
+        ("lib/ui.luau", "kit"),
+        ("lib/sidebar.luau", "sidebar"),
+        ("lib/playerbar.luau", "playerbar"),
+    ):
+        partes.append(modulo_servicio(ruta, nombre))
+    for vista in ("feed", "search", "queue", "settings", "library", "discover"):
+        partes.append(modulo_servicio(f"lib/screen/views/{vista}.luau", vista))
+    partes.append(modulo_servicio("lib/screen/chrome.luau", "chrome"))
+    partes.append(modulo_servicio("lib/screen/content.luau", "content"))
+    partes.append(modulo_servicio("lib/screen/engine.luau", "engine"))
+    for ruta, nombre in (
+        ("lib/service/state.luau", "state"),
+        ("lib/service/feeds.luau", "feeds"),
+        ("lib/service/playback.luau", "playback"),
+        ("lib/service/actions.luau", "actions"),
+    ):
+        partes.append(modulo_servicio(ruta, nombre))
+    partes.append(entrada("mini.luau"))
+    partes.append(captura_watcher("keys.state.player", "MINI_WATCHER"))
+    partes.append(entrada("widget.luau"))
+    partes.append(captura_watcher("keys.state.player", "WIDGET_WATCHER"))
+    partes.append((RAIZ / "tests" / "spec_adversarial.luau").read_text(encoding="utf-8"))
+    SALIDA_ENTRIES.write_text("\n".join(partes), encoding="utf-8")
+
+
 def main():
     valida_requires()
     stub = (RAIZ / "tests" / "host_stub.luau").read_text(encoding="utf-8")
@@ -120,6 +173,7 @@ def main():
     SALIDA_SERVICE.write_text("\n".join(servicio), encoding="utf-8")
 
     shell(stub)
+    entradas(stub)
 
 
 if __name__ == "__main__":
