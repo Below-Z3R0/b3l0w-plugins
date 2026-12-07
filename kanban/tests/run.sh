@@ -57,6 +57,7 @@ inline_front() {
 		-e '1{/^--!/d;}' \
 		-e 's|require\("\./views/([a-z_]+)\.luau"\)|mod_views_\1|g' \
 		-e 's|require\("\./lib/([a-z_]+)\.luau"\)|mod_\1|g' \
+		-e 's|require\("\./settings_schema\.luau"\)|mod_schema|g' \
 		-e 's|require\("\./([a-z_]+)\.luau"\)|mod_\1|g' \
 		"$fuente"
 	printf '\nend)()\n'
@@ -158,6 +159,7 @@ armar_front selectors_spec.luau \
 
 armar_front screen_spec.luau \
 	lib/prefs.luau mod_prefs \
+	lib/settings_schema.luau mod_schema \
 	lib/tokens.luau mod_tokens \
 	lib/theme.luau mod_theme \
 	lib/layout.luau mod_layout \
@@ -177,6 +179,7 @@ armar_front screen_spec.luau \
 	lib/views/repo_picker.luau mod_views_repo_picker \
 	lib/views/create.luau mod_views_create \
 	lib/views/state.luau mod_views_state \
+	lib/views/settings.luau mod_views_settings \
 	lib/screen.luau mod_screen \
 	panel_compact.luau mod_entry_compact \
 	float.luau mod_entry_float
