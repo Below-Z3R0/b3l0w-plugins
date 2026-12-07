@@ -24,7 +24,7 @@ end
 
 function M.panel_id(plugin: string): string
 	local mode = M.panel_mode()
-	local name = keys.M.panel[mode] or keys.M.panel.panel
+	local name = keys.panel[mode] or keys.panel.panel
 	return plugin .. ":" .. name
 end
 
