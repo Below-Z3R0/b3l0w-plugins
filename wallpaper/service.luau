@@ -71,6 +71,8 @@ local S = {
 		output = nil :: string?,
 		since = nil :: number?,
 		fps = nil :: number?,
+		-- Compat de la escena en pantalla (`partial`/`unsupported` avisan).
+		compat = nil :: any,
 		graceUntil = 0 :: number,
 	},
 	lastNonce = nil :: string?,
@@ -213,6 +215,7 @@ local function status_signature(): string
 		tostring(S.status.output),
 		tostring(S.status.since),
 		tostring(S.status.fps),
+		tostring(type(S.status.compat) == "table" and S.status.compat.state or nil),
 		tostring(cycle.active == true),
 		tostring(cycle.minutes),
 		tostring(cycle.order),
@@ -246,6 +249,7 @@ local function publish_status()
 		output = S.status.output,
 		since = S.status.since,
 		fps = S.status.fps,
+		compat = S.status.compat,
 		cycle = cycle_lib.status(S.state.cycle),
 		-- El estado de Wallhaven viaja acá: paginación, spinner y error.
 		wallhaven = {
@@ -700,6 +704,7 @@ local function mark_running(item: any, output: string, fps: number?)
 	S.status.since = now()
 	S.status.fps = fps
 	S.status.paused = false
+	S.status.compat = item.compat
 	S.status.graceUntil = now() + STATUS_GRACE_MS
 end
 
@@ -730,6 +735,7 @@ local function stop(output: string?)
 	S.status.paused = false
 	S.status.running = false
 	S.status.kind = nil
+	S.status.compat = nil
 	-- `last` es lo que el arranque usa para relanzar: si queda puesto, al
 	-- recargar el shell el wallpaper vuelve solo.
 	S.state.last = { id = nil, output = nil }
@@ -994,6 +1000,7 @@ local function poll_status()
 			S.status.output = mapped.output or S.status.output
 			S.status.since = mapped.since or S.status.since
 			S.status.fps = mapped.fps or S.status.fps
+			S.status.compat = mapped.compat or S.status.compat
 		elseif S.status.kind == "process" then
 			-- Lo que corría ya no está: se limpia salvo que estemos dentro de
 			-- la ventana de gracia de un apply recién lanzado.
@@ -1005,6 +1012,7 @@ local function poll_status()
 				S.status.since = nil
 				S.status.fps = nil
 				S.status.kind = nil
+				S.status.compat = nil
 			end
 		end
 		publish_status()
@@ -1461,6 +1469,12 @@ local ACTIONS: { [string]: (any) -> () } = {
 	report = act_report,
 	set_theme = function(req)
 		S.state.sync_colors = req.enabled ~= false
+		save()
+		publish_store()
+	end,
+	-- Borde de aviso de compatibilidad en las cards (`compat` partial/unsupported).
+	set_compat_warning = function(req)
+		S.state.show_compat_warning = req.enabled ~= false
 		save()
 		publish_store()
 	end,

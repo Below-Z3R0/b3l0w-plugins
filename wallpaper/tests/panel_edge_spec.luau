@@ -271,9 +271,16 @@ abrir("compact", 1500, "panel")
 eq(celdasCarousel(), 5, "carousel 1 item: 5 slots dibujados")
 eq(placeholders(), 4, "carousel 1 item: 4 placeholders repiten el extremo")
 check(hayTexto("1/1"), "carousel 1 item: progreso 1/1")
+-- La barra sólo va en flotante (PR #17); en compacto queda el contador.
+check(contar("progress", function(node)
+	return node.props.progress ~= nil
+end) == 0, "carousel 1 item: sin barra en compacto")
+TEST.reset()
+TEST.catalog = { items = { { id = "solo", title = "Uno", thumb = "/tmp/x.jpg" } } }
+abrir("float", 1500, "float")
 check(contar("progress", function(node)
 	return node.props.progress == 0
-end) == 1, "carousel 1 item: barra en 0 sin dividir por cero")
+end) == 1, "carousel 1 item (flotante): barra en 0 sin dividir por cero")
 
 TEST.reset()
 TEST.catalog = { items = {
