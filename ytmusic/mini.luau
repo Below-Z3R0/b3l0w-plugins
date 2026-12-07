@@ -9,6 +9,7 @@ local keys = require("./lib/keys.luau")
 local nonce = require("./lib/nonce.luau")
 local size = require("./lib/panel_size.luau")
 local theme = require("./lib/theme.luau")
+local tokens = require("./lib/tokens.luau")
 
 local PLAYER_KEY = keys.state.player
 local REQUEST_KEY = keys.state.request
@@ -68,11 +69,11 @@ local function build(): any
 		thumbPath = player.thumb
 	end
 	if type(thumbPath) == "string" and thumbPath ~= "" then
-		cover = ui.image({ path = thumbPath, width = 160, height = 160, radius = 12, fit = "cover" })
+		cover = ui.image({ path = thumbPath, width = tokens.layout.miniCover, height = tokens.layout.miniCover, radius = 12, fit = "cover" })
 	else
 		cover = ui.column({
-			width = 160,
-			height = 160,
+			width = tokens.layout.miniCover,
+			height = tokens.layout.miniCover,
 			radius = 12,
 			align = "center",
 			justify = "center",

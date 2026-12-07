@@ -4,6 +4,8 @@
 -- Es una vista pura: recibe el contexto `C` y devuelve el nodo. No llama a
 -- `panel.render` (eso es del engine) ni requiere el engine.
 
+local kit = require("../../ui.luau")
+
 local M: any = {}
 
 -- Una fila del feed: portada, título, subtítulo y la acción de play.
@@ -63,27 +65,33 @@ local function feedRow(C: any, item: any, index: number): any
 	}, children)
 end
 
--- El estado vacío de un feed: cargando, con error o sin resultados.
+-- El estado vacío de un feed: carga, error o vacío, con el kit del contrato.
+-- La cola tiene su propio copy y su reintento (`action = "queue"`); el resto
+-- usa el vacío genérico.
 function M.emptyState(C: any, kind: string): any
 	local status = C.statusTable()
 	local data = C.feedTable(kind)
-	local message = C.t("panel.empty")
 	if data.loading == true or status.busy == true then
-		message = C.t("panel.loading")
-	elseif type(data.error) == "string" and data.error ~= "" then
-		message = data.error
+		return kit.loadingState({ text = C.t("panel.loading") })
 	end
+	local retry = ui.button({
+		text = C.t("panel.retry"),
+		controlSize = "sm",
+		variant = "secondary",
+		onClick = function()
+			C.send({ action = kind })
+		end,
+	})
+	if type(data.error) == "string" and data.error ~= "" then
+		return ui.column({ padding = 24, align = "center", gap = 8 }, {
+			kit.errorState(data.error, { padding = 0 }),
+			retry,
+		})
+	end
+	local message = if kind == "queue" then C.t("panel.queue_empty") else C.t("panel.empty")
 	return ui.column({ padding = 24, align = "center", gap = 8 }, {
-		ui.glyph({ name = "music", size = 26, color = C.theme.dim() }),
-		ui.label({ text = message, fontSize = 13, color = C.theme.muted(), maxLines = 3, textAlign = "center" }),
-		ui.button({
-			text = C.t("panel.retry"),
-			controlSize = "sm",
-			variant = "secondary",
-			onClick = function()
-				C.send({ action = kind })
-			end,
-		}),
+		kit.emptyState(message, { padding = 0 }),
+		retry,
 	})
 end
 
@@ -98,7 +106,7 @@ function M.build(C: any, props: any): any
 
 	if #items == 0 then
 		table.insert(children, M.emptyState(C, kind))
-		return ui.column({ gap = 6, height = C.listHeight(), align = "stretch" }, children)
+		return ui.column({ gap = C.feedGap, height = C.listHeight(), align = "stretch" }, children)
 	end
 
 	local perPage = C.pageSize()
@@ -115,7 +123,7 @@ function M.build(C: any, props: any): any
 	table.insert(children, ui.scroll(C.layout.merge({
 		width = C.layout.row(C.rowW()),
 		key = kind .. "-scroll",
-		gap = 6,
+		gap = C.feedGap,
 		align = "center",
 	}, C.layout.scrollExtra(C.exactListHeight())), rows))
 
@@ -130,7 +138,7 @@ function M.build(C: any, props: any): any
 			enabled = page > 1,
 			onClick = function()
 				C.S.pages[kind] = page - 1
-				C.S.anim.t = if C.prefs.animations() then 0 else 1
+				C.restartAnim()
 				C.render()
 			end,
 		}),
@@ -146,7 +154,7 @@ function M.build(C: any, props: any): any
 			enabled = page < pages,
 			onClick = function()
 				C.S.pages[kind] = page + 1
-				C.S.anim.t = if C.prefs.animations() then 0 else 1
+				C.restartAnim()
 				C.render()
 			end,
 		}),
@@ -161,7 +169,7 @@ function M.build(C: any, props: any): any
 			end,
 		}),
 	}))
-	return ui.column({ gap = 6, align = "stretch" }, children)
+	return ui.column({ gap = C.feedGap, align = "stretch" }, children)
 end
 
 return M
