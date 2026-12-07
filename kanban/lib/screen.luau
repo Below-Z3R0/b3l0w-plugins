@@ -31,6 +31,8 @@ local S = {
 	-- El panel de ajustes pide confirmación antes de borrar todos los
 	-- overrides: el primer click arma el botón, el segundo manda la acción.
 	settingsArmed = false,
+	-- Página del panel de ajustes (la del tablero vive en `page`).
+	settingsPage = 1,
 	form = { title = "", body = "", labels = "" },
 	followLimit = 0,
 	anim = { t = 1, from = 0, to = 0, ms = 220 },
@@ -298,6 +300,7 @@ function M.open(_context: any, mode: string?): ()
 	S.page = 1
 	S.repoQuery = ""
 	S.settingsArmed = false
+	S.settingsPage = 1
 	S.renderStamp = 0
 	applyPrefs(noctalia.state.get(keys.prefs))
 	S.anim.t = if prefs.animations() then 0 else 1
