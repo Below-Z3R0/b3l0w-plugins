@@ -21,6 +21,8 @@ local SNAP = { status = nil, board = nil, meta = nil, feed = nil }
 local S = {
 	mode = "compact",
 	open = false,
+	-- Overrides de los ajustes: los publica el service en `keys.prefs`.
+	prefs = {},
 	tab = "board", screen = "board", search = "", assignee = "all", label = "all",
 	staleOnly = false, notifFilter = "", activityTab = "prs", activityState = "all",
 	feedFilter = "all", page = 1, hovered = nil, requests = 0, renderStamp = 0,
@@ -43,6 +45,18 @@ local function status(): any return snap("status", keys.status) end
 local function board(): any return snap("board", keys.board) end
 local function meta(): any return snap("meta", keys.meta) end
 local function feed(): any return snap("feed", keys.feed) end
+
+-- El service manda los overrides en `keys.prefs`: se aplican al `prefs` del
+-- front antes de renderizar para que el valor efectivo sea el mismo en los
+-- dos lados (el service y el panel son VMs distintas).
+local function applyPrefs(value: any): ()
+	if type(value) == "table" then
+		S.prefs = value
+	else
+		S.prefs = {}
+	end
+	prefs.set_overrides(S.prefs)
+end
 
 local function send(payload: any): ()
 	S.requests += 1
@@ -276,6 +290,7 @@ function M.open(_context: any, mode: string?): ()
 	S.page = 1
 	S.repoQuery = ""
 	S.renderStamp = 0
+	applyPrefs(noctalia.state.get(keys.prefs))
 	S.anim.t = if prefs.animations() then 0 else 1
 	panel.setNeedsFrameTick(true)
 	render()
@@ -356,6 +371,13 @@ watch("status", keys.status)
 watch("board", keys.board)
 watch("meta", keys.meta)
 watch("feed", keys.feed)
+
+noctalia.state.watch(keys.prefs, function(value: any)
+	applyPrefs(value)
+	if S.open then
+		render()
+	end
+end)
 
 noctalia.state.watch(keys.screen, function(value: any)
 	if type(value) ~= "table" then

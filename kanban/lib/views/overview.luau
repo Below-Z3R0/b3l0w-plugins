@@ -6,6 +6,7 @@ local M = {}
 function M.build(C: any): any
 	local tokens, selectors = C.tokens, C.selectors
 	local size = C.panelSize
+	local prefs = C.prefs
 	local T, S, send = C.tr, C.S, C.send
 
 	local function palette(name: string): { string }
@@ -19,7 +20,7 @@ function M.build(C: any): any
 	local function heatColor(level: number): string
 		local mode = tokens.cfg("heatmap_color_mode", "noctalia")
 		if mode == "custom" then
-			local custom = tostring(noctalia.getConfig("heatmap_custom_level_" .. tostring(level)) or "")
+			local custom = tostring(prefs.get("heatmap_custom_level_" .. tostring(level), "") or "")
 			if string.match(custom, "^#%x%x%x%x%x%x$") then
 				return custom
 			end

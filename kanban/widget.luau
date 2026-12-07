@@ -20,7 +20,7 @@ local function statusTable(): { [string]: any }
 end
 
 local function glyphName(): string
-	local value = noctalia.getConfig("glyph")
+	local value = prefs.get("glyph", nil)
 	if type(value) == "string" and value ~= "" then
 		return value
 	end
@@ -28,7 +28,7 @@ local function glyphName(): string
 end
 
 local function displayMode(): string
-	local value = noctalia.getConfig("bar_display_mode")
+	local value = prefs.get("bar_display_mode", nil)
 	if value == "icon" or value == "count" then
 		return value
 	end
@@ -80,6 +80,14 @@ end
 
 noctalia.state.watch(keys.status, function(value: any)
 	SNAP.status = value
+	paint()
+end)
+
+-- El widget es otra VM: los overrides los publica el service en `keys.prefs`.
+noctalia.state.watch(keys.prefs, function(value: any)
+	if type(value) == "table" then
+		prefs.set_overrides(value)
+	end
 	paint()
 end)
 

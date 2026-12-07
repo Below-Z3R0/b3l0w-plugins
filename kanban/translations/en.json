@@ -499,6 +499,25 @@
     "starred_repository_limit": {
       "desc": "Maximum number of recently starred repositories checked for releases.",
       "label": "Following · Starred repositories to scan"
+    },
+    "title": "Settings",
+    "host": "Host settings",
+    "reset": "Reset",
+    "reset_all": "Reset all",
+    "overridden": "Overridden",
+    "saved": "Saved",
+    "section": {
+      "general": "General",
+      "panels": "Panels",
+      "notifications": "Notifications",
+      "activity": "Activity",
+      "feed": "Feed",
+      "appearance": "Appearance",
+      "heatmap": "Heatmap",
+      "repositories": "Repositories",
+      "overview": "Overview",
+      "board": "Board",
+      "advanced": "Advanced"
     }
   },
   "status": {

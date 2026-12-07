@@ -2,6 +2,11 @@
 -- Tokens de b3l0w/kanban: cada número de la UI tiene nombre y unidad.
 -- Los lectores de `appearance_*` viven acá para que ninguna vista llame
 -- `getConfig` ni escriba un literal de geometría.
+--
+-- Los lectores pasan por `prefs`: un override del panel gana sobre el
+-- ajuste del host, y el ajuste del host sobre el default.
+
+local prefs = require("./prefs.luau")
 
 local M = {}
 
@@ -72,7 +77,7 @@ M.list = { CARD_H = 58, PAD = 10, REPO_CARD_H = 114 }
 -- ── lectores de configuración ────────────────────────────────────────
 
 function M.cfg(key: string, fallback: any): any
-	local value = noctalia.getConfig(key)
+	local value = prefs.get(key, nil)
 	if value == nil or value == "" then
 		return fallback
 	end
@@ -80,11 +85,11 @@ function M.cfg(key: string, fallback: any): any
 end
 
 function M.int(key: string, fallback: number, low: number, high: number): number
-	return math.clamp(tonumber(noctalia.getConfig(key)) or fallback, low, high)
+	return prefs.int(key, fallback, low, high)
 end
 
 function M.bool(key: string, fallback: boolean): boolean
-	local value = noctalia.getConfig(key)
+	local value = prefs.get(key, nil)
 	if type(value) == "boolean" then
 		return value
 	end
@@ -155,9 +160,9 @@ end
 -- La misma fuente que el núcleo: `animations` manda y `appearance_animations`
 -- queda como fallback (el ajuste viejo sigue funcionando).
 function M.animations(): boolean
-	local value = noctalia.getConfig("animations")
+	local value = prefs.get("animations", nil)
 	if value == nil then
-		value = noctalia.getConfig("appearance_animations")
+		value = prefs.get("appearance_animations", nil)
 	end
 	return value ~= false
 end
@@ -187,7 +192,7 @@ function M.showAssignees(): boolean
 end
 
 function M.glyphName(): string
-	local value = noctalia.getConfig("glyph")
+	local value = prefs.get("glyph", nil)
 	if type(value) == "string" and value ~= "" then
 		return value
 	end

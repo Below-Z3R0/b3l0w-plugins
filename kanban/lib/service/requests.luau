@@ -70,6 +70,23 @@ local function handle(deps, req: any): ()
 		deps.actions.openUrl(tostring(req.url or ""))
 	elseif action == "refresh_notifications" then
 		deps.feeds.refreshNotifications()
+	elseif action == "set_pref" then
+		-- Un override de ajuste: valida contra el esquema antes de escribir.
+		local key = tostring(req.key or "")
+		local ok, err = deps.settings.set(key, req.value)
+		if not ok then
+			deps.host.log("[b3l0w-kanban] set_pref rechazado: " .. tostring(err))
+			deps.host.notifyError("Kanban", tostring(err))
+		end
+	elseif action == "reset_pref" then
+		local key = tostring(req.key or "")
+		local ok, err = deps.settings.reset(key)
+		if not ok then
+			deps.host.log("[b3l0w-kanban] reset_pref rechazado: " .. tostring(err))
+			deps.host.notifyError("Kanban", tostring(err))
+		end
+	elseif action == "reset_all_prefs" then
+		deps.settings.reset_all()
 	elseif action == "mark_read" then
 		deps.actions.markRead(tostring(req.id or ""), false)
 	elseif action == "mark_all_read" then
