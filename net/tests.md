@@ -10,9 +10,9 @@ los procesos quedan pendientes hasta que el spec los termina, y el decoder puede
 
 ```bash
 cd net
-./tests/run.sh              # 1025 checks (todo)
+./tests/run.sh              # 1023 checks (todo)
 ./tests/run.sh screen       # 443 checks (render: pantalla + vistas)
-./tests/run.sh pure         # 722 checks (sin host: geometría, store, i18n, tema)
+./tests/run.sh pure         # 720 checks (sin host: geometría, store, i18n, tema)
 ./tests/run.sh service      # 245 checks (service + store con host falso + regresiones)
 ```
 
@@ -23,7 +23,7 @@ rojos quedaron como regresión (P1 watchdog, P2 ping, P3 `onIpc`, P4 probe).
 
 | Archivo | Modo | Qué cubre | Checks | Estado |
 |---|---|---|---|---|
-| `tests/design_spec.luau` | `all`, `pure` | `tokens`, `theme` (contraste por ratio, claro y oscuro), `layout`, `ui`, `prefs` | 273 | verde |
+| `tests/design_spec.luau` | `all`, `pure` | `tokens`, `theme` (contraste por ratio, claro y oscuro), `layout`, `ui`, `prefs` | 270 | verde |
 | `tests/panel_size_spec.luau` | `all`, `pure` | escalera de anchos/altos, `clampNumber`, `peerPageSize` | 77 | verde |
 | `tests/store_spec.luau` | `all`, `pure` | `load`/`save`/`copy`, snapshot versionado, R01/R02 | 36 | verde |
 | `tests/service_spec.luau` | `all`, `service` | el service real: 7 claves de state, 12 acciones, snapshot v1 | 97 | verde |
@@ -144,7 +144,7 @@ campo de texto libre. El hueco es alcanzable por otro módulo que hable el mismo
 
 | Defecto | Qué se midió antes | Qué se midió ahora | Evidencia |
 |---|---|---|---|
-| Contraste del tema claro | 6 asserts de hex exacto (`muted #6E6A86`, `dim #9893A5`, …) que el WIP ya no cumplía | ratios: texto ≥ 4.5, terciario ≥ 3.5, contra la superficie real, en claro y en oscuro | `design_spec` (273 checks) + bloque `tema` del runner |
+| Contraste del tema claro | 6 asserts de hex exacto (`muted #6E6A86`, `dim #9893A5`, …) que el WIP ya no cumplía | ratios: texto ≥ 4.5, terciario ≥ 3.5, contra la superficie real, en claro y en oscuro | `design_spec` (270 checks) + bloque `tema` del runner |
 | Mezcla del `muted` | paso fijo del 4 %: se estancaba en `#635E85` (4.39:1) por redondeo entero | barrido de 64 pasos: `#615D7F` (4.506:1) | `theme.solveMix` |
 | Netcheck trabado | `running` para siempre → skeleton eterno | `running` vencido → último reporte, o botón para medir | `views_spec` |
 | Métrica vs subtítulo | "2/2" arriba y "0/2" abajo: dos fuentes | una sola (`peerCounts`), verificado en vivo: "0/2" en los dos | `screen_spec` + `views_spec` + captura |
