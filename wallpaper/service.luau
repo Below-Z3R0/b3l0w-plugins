@@ -1,23 +1,35 @@
 --!strict
--- Service entry: es el único dueño de los procesos `linux-wallpaperengine`.
--- El panel solo publica requests por `noctalia.state`; acá se ejecutan.
+-- Service entry: orquestador del plugin.
 --
--- No devuelve tabla: el host resuelve los callbacks `update`, `onConfigChanged`
--- y `onIpc` como globales de este script.
+-- Es el único que habla con el panel por `noctalia.state` y el único que
+-- decide *qué* aplicar. Los procesos y la red son del CLI `b3l0w we`
+-- (`lib/sources/*` arma las consultas, `lib/playback` lanza y detiene); acá
+-- quedan el estado, el IPC, la publicación, los throttles y las acciones.
+--
+-- El contrato con el panel viejo no cambia: `wes_status`, `wes_catalog`,
+-- `wes_store`, `wes_request` y `wes_nav`, más `panel_entry` por archivo.
+--
+-- No devuelve tabla: el host resuelve `update`, `onConfigChanged` y `onIpc`
+-- como globales de este script.
 
 local util = require("./lib/util.luau")
-local catalog = require("./lib/catalog.luau")
 local engine = require("./lib/engine.luau")
 local store = require("./lib/store.luau")
 local gpuprobe = require("./lib/gpuprobe.luau")
-local local_src = require("./lib/local.luau")
-local wh = require("./lib/wallhaven.luau")
 local panel_size = require("./lib/panel_size.luau")
+local cycle_lib = require("./lib/cycle.luau")
+local outputs_lib = require("./lib/outputs.luau")
+local probe = require("./lib/probe.luau")
+local playback = require("./lib/playback.luau")
+local src_engine = require("./lib/sources/engine.luau")
+local src_local = require("./lib/sources/local.luau")
+local src_wh = require("./lib/sources/wallhaven.luau")
+local thumbs_service = require("./lib/service/thumbs.luau")
+local wallhaven_service = require("./lib/service/wallhaven.luau")
 
--- Dónde se publica qué entrada de panel hay que abrir (lo leen otros plugins).
+-- Mapa base→real que leen otros plugins desde el disco.
 local PANEL_ENTRY_FILE = "~/.local/state/noctalia/panel-entries.json"
-
-local BIN = "linux-wallpaperengine"
+local PANEL_ENTRY_ID = "b3l0w/wallpaper:panel"
 
 local STATUS_KEY = "wes_status"
 local CATALOG_KEY = "wes_catalog"
@@ -25,32 +37,46 @@ local STORE_KEY = "wes_store"
 local REQUEST_KEY = "wes_request"
 
 local TICK_MS = 500
--- Cuántos wallpapers de Wallhaven se acumulan como máximo (24 por página).
--- Por defecto 1200; el ajuste `wallhaven_max` permite llegar a las ~2.400 que
--- devuelve la API para una búsqueda amplia, como el plugin de la casa.
-local WALLHAVEN_CAP = 1200
-
-local LOCAL_RESCAN_MS = 30000
+-- El catálogo no cambia cada tick: escanear cada 500 ms reventaba el
+-- presupuesto de 25 ms por callback.
+local CATALOG_TICK_MS = 1000
+local RESCAN_MS = 30000
+local THUMBS_TICK_MS = 5000
 local SAVE_DEBOUNCE_MS = 1500
+local STATUS_MS = playback.STATUS_MS
+-- Después de aplicar se le da al CLI una ventana antes de creerle que no hay
+-- nada corriendo: `apply` es asíncrono y el primer `status` puede llegar antes.
+local STATUS_GRACE_MS = 4000
+
+local LOCAL_MAX = src_local.MAX_ITEMS
 
 type Proc = { id: string, output: string }
 
 local S = {
 	dataDir = nil :: string?,
 	state = store.defaults(),
-	catalogItems = {} :: { any },
-	catalogStamp = nil :: number?,
-	catalogRoot = nil :: string?,
+	items = {} :: { any },
+	itemsStamp = 0 :: number,
+	itemsRoot = "" :: string,
+	itemsError = nil :: string?,
+	scanToken = 0 :: number,
+	publishSign = nil :: string?,
 	procs = {} :: { [string]: Proc },
 	status = {
 		running = false,
+		paused = false,
+		kind = nil :: string?,
 		id = nil :: string?,
 		title = nil :: string?,
 		output = nil :: string?,
 		since = nil :: number?,
 		fps = nil :: number?,
+		-- Compat de la escena en pantalla (`partial`/`unsupported` avisan).
+		compat = nil :: any,
+		graceUntil = 0 :: number,
 	},
 	lastNonce = nil :: string?,
+	statusSign = nil :: string?,
 	dirtyAt = 0 :: number,
 	cycle = { index = 0, nextAt = 0 :: number },
 	wallhaven = {
@@ -58,13 +84,15 @@ local S = {
 		page = 1,
 		lastPage = 1,
 		loading = false,
+		pending = nil :: number?,
+		hasMore = false,
+		-- Páginas que faltan del lote pedido por `wallhaven_more`.
+		batch = 0,
+		error = nil :: string?,
 		seq = 0,
-		-- El error de la búsqueda viaja al panel: antes una búsqueda fallida se
-		-- veía como una pantalla vacía, sin explicación de por qué.
-		-- OJO: `S.wallhaven` todavía no existe mientras se construye esta tabla
-		-- (es la propia tabla que lo define): leerlo acá es indexar nil y el
-		-- entry muere con "call to 'chunk' failed" en la línea del error.
-		error = nil,
+		retries = 0,
+		at = 0 :: number,
+		nextAt = 0 :: number,
 		filters = {
 			query = "",
 			purity = "sfw",
@@ -82,14 +110,20 @@ local S = {
 		restore = {} :: { [string]: string },
 		results = {} :: { [string]: any },
 	},
+	thumbCache = nil :: { [string]: boolean }?,
+	thumbCacheAt = 0 :: number,
+	thumbCachePending = false,
+	catalogTickAt = 0 :: number,
+	thumbsAt = 0 :: number,
+	statusAt = 0 :: number,
 }
 
 local function now(): number
 	return noctalia.nowMs()
 end
 
--- Trazas de diagnóstico. Apagadas salvo que el modo debug esté activo: el log
--- del host es uno solo para todos los plugins y el ruido tapa los errores.
+-- Trazas de diagnóstico: el log del host es uno solo para todos los plugins,
+-- así que el ruido tapa los errores reales.
 local function dbg(event: string, data: any?)
 	if not (type(S.state) == "table" and S.state.debug == true) then
 		return
@@ -111,17 +145,21 @@ local function setting(key: string, fallback: any): any
 	return value
 end
 
--- El ajuste `debug` del manifiesto es el valor inicial; en cuanto el usuario usa
--- el interruptor del panel, el store manda y queda persistido.
+-- Comilla simple para los comandos de shell que arma el service (listados y
+-- señales); todo lo demás pasa por el CLI, que cita sus propios argumentos.
+local function quote(value: string): string
+	return "'" .. tostring(value):gsub("'", "'\\''") .. "'"
+end
+
+-- El ajuste `debug` del manifiesto es el valor inicial; después manda el store.
 local function seed_debug()
 	if S.state.debug == nil then
 		S.state.debug = setting("debug", false) == true
 	end
 end
 
--- Primer arranque: la vista inicial sale de los ajustes del manifiesto. Después
--- manda el store (lo que el usuario elige en Opciones), que es donde vive la
--- verdad; si no, cambiar `default_view` en el manifiesto no hacía nada.
+-- Primer arranque: la vista inicial sale de los ajustes del manifiesto; el
+-- store es dueño de lo que el usuario elige en Opciones.
 local function seed_view()
 	local mode = tostring(setting("default_view", "carousel"))
 	if mode == "grid" or mode == "carousel" then
@@ -133,63 +171,109 @@ local function seed_view()
 	end
 end
 
-local function wallhaven_cap(): number
-	-- Lo elegido en el panel manda sobre el ajuste del host.
-	local value = tonumber(S.state.wallhaven_max) or tonumber(setting("wallhaven_max", 1200)) or 1200
-	return math.max(24, math.min(2400, math.floor(value)))
+-- Filtros guardados: sin sembrarlos al arrancar, la búsqueda empezaba siempre
+-- en los valores por defecto y el panel mostraba otra cosa.
+local function seed_wallhaven_filters()
+	local guardados = S.state.wallhaven_filters
+	if type(guardados) ~= "table" then
+		return
+	end
+	local filters = S.wallhaven.filters
+	for _, campo in ipairs({ "query", "purity", "categories", "sorting", "order", "ratios", "res", "resmode" }) do
+		if type(guardados[campo]) == "string" then
+			filters[campo] = guardados[campo]
+		end
+	end
+	if tonumber(guardados.page) then
+		S.wallhaven.page = math.max(1, math.floor(tonumber(guardados.page)))
+	end
+end
+
+local function sync_colors(): boolean
+	if S.state.sync_colors == false then
+		return false
+	end
+	return setting("sync_colors", true) ~= false
 end
 
 -- ── publicación hacia el panel ────────────────────────────────────────────────
 
+-- Firma de todo lo que viaja en `wes_status`: si no cambió, no se publica.
+-- El sondeo es cada 2 s, pero un `state.set` idéntico hace re-renderizar al
+-- panel y al widget sin motivo (F3a-05).
+local function status_signature(): string
+	local cycle = S.state.cycle or {}
+	local done = 0
+	for _ in pairs(S.probe.results) do
+		done = done + 1
+	end
+	return table.concat({
+		tostring(S.status.running == true),
+		tostring(S.status.paused == true),
+		tostring(S.status.id),
+		tostring(S.status.title),
+		tostring(S.status.output),
+		tostring(S.status.since),
+		tostring(S.status.fps),
+		tostring(type(S.status.compat) == "table" and S.status.compat.state or nil),
+		tostring(cycle.active == true),
+		tostring(cycle.minutes),
+		tostring(cycle.order),
+		tostring(#(cycle.ids or {})),
+		tostring(S.wallhaven.page),
+		tostring(S.wallhaven.lastPage),
+		tostring(S.wallhaven.loading == true),
+		tostring(S.wallhaven.error),
+		tostring(S.wallhaven.pending),
+		tostring(S.wallhaven.hasMore == true),
+		tostring(S.probe.phase),
+		tostring(S.probe.id),
+		tostring(done),
+	}, "|")
+end
+
 local function publish_status()
-	local cycle = S.state.cycle
-	S.status.running = next(S.procs) ~= nil
+	local sign = status_signature()
+	if sign == S.statusSign then
+		return
+	end
+	S.statusSign = sign
+	S.status.running = S.status.running == true
 	noctalia.state.set(STATUS_KEY, {
 		running = S.status.running,
-		-- `paused` no se publicaba: el panel lo leía siempre como false y la
-		-- tecla `p` mandaba `pause` para siempre (no había forma de reanudar).
+		-- `paused` tiene que publicarse: sin él la tecla `p` mandaba `pause`
+		-- para siempre y no había forma de reanudar.
 		paused = S.status.paused == true,
 		id = S.status.id,
 		title = S.status.title,
 		output = S.status.output,
 		since = S.status.since,
 		fps = S.status.fps,
-		cycle = {
-			active = cycle.active == true,
-			minutes = cycle.minutes,
-			order = cycle.order,
-			count = #(cycle.ids or {}),
-		},
-		-- El estado de Wallhaven se publica desde S: antes se publicaba un
-		-- bloque literal con valores por defecto, así que la paginación, el
-		-- spinner de carga y el error de búsqueda nunca llegaban al panel.
+		compat = S.status.compat,
+		cycle = cycle_lib.status(S.state.cycle),
+		-- El estado de Wallhaven viaja acá: paginación, spinner y error.
 		wallhaven = {
-		page = S.wallhaven.page,
-		lastPage = S.wallhaven.lastPage,
-		loading = S.wallhaven.loading == true,
-		error = S.wallhaven.error,
-		pending = S.wallhaven.pending,
-		filters = {
-			query = S.wallhaven.filters.query,
-			purity = S.wallhaven.filters.purity,
-			categories = S.wallhaven.filters.categories,
-			sorting = S.wallhaven.filters.sorting,
+			page = S.wallhaven.page,
+			lastPage = S.wallhaven.lastPage,
+			loading = S.wallhaven.loading == true,
+			error = S.wallhaven.error,
+			pending = S.wallhaven.pending,
+			has_more = S.wallhaven.hasMore == true,
+			filters = {
+				query = S.wallhaven.filters.query,
+				purity = S.wallhaven.filters.purity,
+				categories = S.wallhaven.filters.categories,
+				sorting = S.wallhaven.filters.sorting,
+			},
 		},
-	},
-	probe = { phase = S.probe.phase, id = S.probe.id, done = S.probe.results },
+		probe = { phase = S.probe.phase, id = S.probe.id, done = S.probe.results },
 	})
 end
 
--- ── Qué entrada de panel abrir ───────────────────────────────────────────
--- El host ancla un panel `attached` a la barra DESDE DONDE SE ABRE: el
--- `sourceBarName` sólo viaja cuando la apertura viene de un widget. Cerrar y
--- reabrir el panel desde la CLI para cambiar de ancho perdía esa barra y el
--- panel terminaba en la barra por defecto — que es justo lo que no quería
--- quien lo abre desde una hover zone de la barra de abajo.
---
--- Por eso el plugin no cambia de entrada a la fuerza: publica este mapa y el
--- que abre (widget, hover zone, cualquier otro) resuelve la entrada con él.
--- La convención es una sola: `panel_entry`, un mapa id-base → id-real.
+-- Qué entrada de panel abrir. El host ancla el panel a la barra desde donde se
+-- abre, así que el plugin no cambia de entrada a la fuerza: publica el mapa y
+-- quien abre (widget, hover zone, otro plugin) resuelve con él.
+-- El archivo se MERGEA: pisarlo borraba las entradas de otros plugins.
 local function publish_panel_entry()
 	local view = S.state.view or {}
 	local carousel = view.carousel or {}
@@ -207,13 +291,23 @@ local function publish_panel_entry()
 	end
 	local entrada = panel_size.entryFor(ancho)
 	dbg("panel_entry", { ancho = ancho, entry = entrada })
-	-- Dos destinos: `state` para el panel y el widget de este plugin, y un
-	-- archivo para los otros plugins. `noctalia.state` NO se comparte entre
-	-- plugins, y quien abre el panel casi siempre es otro plugin (una hover
-	-- zone), así que sin el archivo no hay forma de que acierte la entrada.
-	local mapa = { ["b3l0w/wallpaper:panel"] = entrada }
+	local mapa = { [PANEL_ENTRY_ID] = entrada }
 	noctalia.state.set("panel_entry", mapa)
-	local texto = noctalia.json.encode(mapa)
+
+	local merged: { [string]: any } = {}
+	local previo = noctalia.readFile(PANEL_ENTRY_FILE)
+	if type(previo) == "string" and previo ~= "" then
+		local ok, decoded = pcall(function()
+			return noctalia.json.decode(previo)
+		end)
+		if ok and type(decoded) == "table" then
+			merged = decoded
+		end
+	end
+	for key, value in pairs(mapa) do
+		merged[key] = value
+	end
+	local texto = noctalia.json.encode(merged)
 	if type(texto) == "string" then
 		noctalia.writeFile(PANEL_ENTRY_FILE, texto)
 	end
@@ -225,18 +319,25 @@ local function publish_store()
 end
 
 local function publish_catalog()
-	-- Traza útil: qué fuente está publicada y cuántos items, sin spam (sólo
-	-- cuando cambia la firma).
-	local firma = tostring(S.state.source or "engine") .. ":" .. tostring(#S.catalogItems)
-	if S.publishedFirma ~= firma then
-		S.publishedFirma = firma
+	local source_name = tostring(S.state.source or "engine")
+	local firma = source_name .. ":" .. tostring(#S.items) .. ":" .. tostring(S.itemsError or "")
+	if S.publishSign ~= firma then
+		S.publishSign = firma
 		noctalia.log("[publish] " .. firma)
 	end
-	dbg("publish", { source = tostring(S.state.source), items = #S.catalogItems })
+	dbg("publish", { source = source_name, items = #S.items })
+	-- Superset del shape viejo: el panel lee `items`; el resto documenta el
+	-- estado de la carga para el panel nuevo y para el reporte.
 	noctalia.state.set(CATALOG_KEY, {
-		items = S.catalogItems,
-		ts = S.catalogStamp or 0,
-		root = S.catalogRoot,
+		items = S.items,
+		source = source_name,
+		ts = S.itemsStamp,
+		root = S.itemsRoot,
+		error = S.itemsError,
+		loading = S.wallhaven.loading == true,
+		page = S.wallhaven.page,
+		last_page = S.wallhaven.lastPage,
+		has_more = S.wallhaven.hasMore == true,
 		wallhaven = {
 			page = S.wallhaven.page,
 			lastPage = S.wallhaven.lastPage,
@@ -248,6 +349,7 @@ local function save()
 	S.dirtyAt = now()
 end
 
+-- Debounce: un arrastre del slider no escribe state.json cien veces.
 local function flush()
 	if S.dirtyAt == 0 or now() - S.dirtyAt < SAVE_DEBOUNCE_MS then
 		return
@@ -258,41 +360,44 @@ local function flush()
 	end
 end
 
--- ── catálogo ─────────────────────────────────────────────────────────────────
-
--- Aplicar no puede depender de qué fuente está mirando el panel: si el usuario
--- cambia de fuente (o el service acaba de arrancar y no escaneó nada), el id no
--- está en el catálogo aunque la ruta exista. Se reconstruye el item mínimo.
-local function item_from_id(id: string): any?
-	if string.sub(id, 1, 1) ~= "/" then
-		return nil
-	end
-	local lower = string.lower(id)
-	local name = string.match(id, "([^/]+)$") or id
-	local title = string.gsub(string.gsub(name, "%.[^.]+$", ""), "[/_%-]", " ")
-	for _, ext in ipairs({ ".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v" }) do
-		if string.sub(lower, -#ext) == ext then
-			return { id = id, file = id, type = "video", title = title }
-		end
-	end
-	for _, ext in ipairs({ ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".avif", ".gif", ".tif", ".tiff" }) do
-		if string.sub(lower, -#ext) == ext then
-			return { id = id, file = id, type = "image", title = title }
-		end
-	end
-	return nil
-end
+-- ── resolución de items ──────────────────────────────────────────────────────
 
 local function find_item(id: string): any?
-	for _, item in ipairs(S.catalogItems) do
-		if item.id == id then
+	for _, item in ipairs(S.items) do
+		if type(item) == "table" and item.id == id then
 			return item
 		end
 	end
 	return nil
 end
 
--- Fuente activa: engine (workshop), images o videos (carpetas locales).
+-- Aplicar no puede depender de la fuente abierta: primero el catálogo, después
+-- la ruta suelta (imagen/video local) y por último el workshop por id.
+local function resolve_item(id: string, cb: (item: any?) -> ()): ()
+	local found = find_item(id)
+	if found then
+		cb(found)
+		return
+	end
+	local from_path = src_local.from_path(id)
+	if from_path then
+		cb(from_path)
+		return
+	end
+	if string.match(id, "^%d+$") then
+		src_engine.info(id, function(item: any?, err: string?)
+			if err then
+				dbg("resolve-miss", { id = id, err = err })
+			end
+			cb(item)
+		end)
+		return
+	end
+	cb(nil)
+end
+
+-- ── fuentes: catálogo ───────────────────────────────────────────────────────
+
 local function source(): string
 	local value = S.state.source
 	if value == "images" or value == "videos" or value == "wallhaven" then
@@ -307,8 +412,6 @@ local function local_dir(kind: string): string
 	if type(value) ~= "string" or value == "" then
 		return ""
 	end
-	-- El setting guarda la ruta tal cual la escribió el usuario: expandPath es
-	-- lo que convierte "~/Pictures" en una ruta que listDir puede abrir.
 	return noctalia.expandPath(value)
 end
 
@@ -316,329 +419,80 @@ local function wallhaven_dir(): string
 	return (S.dataDir or "/tmp") .. "/wallhaven"
 end
 
--- Descarga las miniaturas que falten, de a una: la API no deja pedir varias y
--- el panel necesita rutas locales porque ui.image no carga URLs.
-local function wallhaven_thumbs()
-	-- Cada miniatura que llega republica el catálogo y obliga al panel a
-	-- re-renderizar: con 24 items eso era un re-render por imagen. Se publica
-	-- cada 4 descargas.
-	local pending = 0
-	for _, item in ipairs(S.wallhaven.items) do
-		if item.thumb == nil and type(item.thumb_url) == "string" then
-			local dest = wallhaven_dir() .. "/thumb-" .. item.id .. ".jpg"
-			if noctalia.fileExists(dest) then
-				item.thumb = dest
-			else
-				noctalia.download(item.thumb_url, dest, function(ok)
-					if ok then
-						item.thumb = dest
-						pending = pending + 1
-						if pending % 4 == 0 and source() == "wallhaven" then
-							publish_catalog()
-						end
-					end
-				end)
-			end
-		end
+-- Carpeta donde se guarda la imagen bajada de Wallhaven.
+local function download_dir(): string
+	local chosen = setting("download_dir", "")
+	if type(chosen) == "string" and chosen ~= "" then
+		return noctalia.expandPath(chosen)
 	end
-	publish_catalog()
+	return wallhaven_dir()
 end
 
-local function wallhaven_fetch(page_override: number?, append: boolean?)
-	dbg("wallhaven-fetch", { page = tostring(page_override), append = tostring(append) })
-	-- La ruta viene de pluginDataDir, no del usuario: no hace falta escaparla.
-	noctalia.runAsync("mkdir -p '" .. wallhaven_dir() .. "'", nil, 3000)
+-- Dominio thumbs (carpeta, ruta estable, caché del listado y frames de video).
+-- El service sigue siendo el dueño del host y del estado: el módulo recibe
+-- `S` y las publicaciones por `deps`.
+local thumbs_svc = thumbs_service.make({
+	S = S,
+	source = source,
+	now = now,
+	quote = quote,
+	publish_catalog = publish_catalog,
+})
 
-	-- Secuencia: si el usuario cambia de filtro mientras hay un pedido en vuelo,
-	-- la respuesta vieja se descarta en vez de pisar la nueva (y en vez de
-	-- bloquear el cambio, que era lo que pasaba con el flag `loading`).
-	S.wallhaven.seq = S.wallhaven.seq + 1
-	local seq = S.wallhaven.seq
-	local page = page_override or S.wallhaven.page
-	local filters = S.wallhaven.filters
-	-- Con orden por relevancia y sin texto, la API devuelve vacía la primera
-	-- página: el oficial pide page+1 y descuenta una del total.
-	local relevance_no_query = filters.sorting == "relevance"
-		and (type(filters.query) ~= "string" or filters.query == "")
-	local api_page = page + (relevance_no_query and 1 or 0)
-	local url = wh.build_url({
-		page = api_page,
-		query = filters.query,
-		purity = filters.purity,
-		categories = filters.categories,
-		sorting = filters.sorting,
-		order = filters.order,
-		atleast = filters.atleast,
-		res = filters.res,
-		resmode = filters.resmode,
-		ratios = filters.ratios,
-	})
-
-	local ok = noctalia.http({
-		url = url,
-		headers = wh.headers(setting("wallhaven_api_key", "")),
-	}, function(response)
-		if seq ~= S.wallhaven.seq then
-			return
-		end
-		S.wallhaven.loading = false
-		local body = type(response) == "table" and (response.body or response.text) or nil
-		local data, err, lastPage = wh.parse(body)
-		if not data then
-			S.wallhaven.error = err
-			-- El error se guardaba pero no llegaba a nadie: la búsqueda
-			-- fallaba y el panel mostraba una pantalla vacía sin explicación.
-			publish_status()
-			-- Reintentar la misma página: la API corta por ritmo y la carga se
-			-- quedaba a mitad de camino sin avisar.
-			local tries = (S.wallhaven.retries or 0) + 1
-			S.wallhaven.retries = tries
-			if tries <= 3 and source() == "wallhaven" then
-				S.wallhaven.pending = page
-				S.wallhaven.nextAt = now() + 4000 * tries
-			end
-			noctalia.log("[wallhaven] " .. tostring(err))
-			-- Publicar solo si el usuario está mirando wallhaven: una respuesta
-			-- tardía no puede reemplazar el catálogo de otra fuente.
-			if source() == "wallhaven" then
-				S.catalogItems = S.wallhaven.items
-				publish_catalog()
-			end
-			return
-		end
-		S.wallhaven.error = nil
-		S.wallhaven.retries = 0
-		if relevance_no_query then
-			lastPage = math.max(1, lastPage - 1)
-		end
-		S.wallhaven.lastPage = lastPage
-		-- El total de páginas recién se conoce con la respuesta: se refleja acá
-		-- (publicando cada tanto, no en cada página).
-		local published = S.state.wallhaven_filters
-		if published then
-			published.page = page
-			published.last_page = lastPage
-			if page % 5 == 0 or page >= lastPage then
-				publish_store()
-			end
-		end
-		local fresh = wh.to_items(data)
-		if append and #S.wallhaven.items > 0 then
-			-- Los páginas siguientes se suman: la lista queda con todas las que
-			-- trajo la búsqueda, no sólo las 24 de la primera.
-			local known: { [string]: boolean } = {}
-			for _, item in ipairs(S.wallhaven.items) do
-				known[item.id] = true
-			end
-			for _, item in ipairs(fresh) do
-				if not known[item.id] then
-					known[item.id] = true
-					S.wallhaven.items[#S.wallhaven.items + 1] = item
-				end
-			end
-		else
-			S.wallhaven.items = fresh
-		end
-		noctalia.log(string.format(
-			"[wallhaven] %d items, página %d/%d (%s/%s/%s ord=%s min=%s ratio=%s q=%s)",
-			#S.wallhaven.items, page, lastPage, filters.purity, filters.categories, filters.sorting,
-			tostring(filters.order or "desc"),
-			(filters.resmode == "exact" and "res=" or "min=") .. tostring(filters.res or "-"),
-			tostring(filters.ratios or "any"), tostring(filters.query or "")
-		))
-		if source() == "wallhaven" then
-			S.catalogItems = S.wallhaven.items
-			publish_catalog()
-		end
-		wallhaven_thumbs()
-
-		-- Seguir trayendo páginas hasta el tope, sin bloquear: cada respuesta
-		-- agenda la siguiente y update() la dispara.
-		if source() == "wallhaven" and #S.wallhaven.items < wallhaven_cap() and page < lastPage then
-			S.wallhaven.pending = page + 1
-		else
-			S.wallhaven.pending = nil
-		end
-	end)
-
-	if not ok and seq == S.wallhaven.seq then
-		S.wallhaven.loading = false
-		S.wallhaven.error = "no se pudo iniciar la petición"
-	end
-end
-
--- Miniaturas de videos locales: mpvpaper no deja pedir un frame, así que se
--- delega al CLI (`b3l0w we still`), que usa ffmpeg y tarda ~0.4 s por video.
--- El resultado se cachea por ruta para no repetirlo en cada escaneo.
--- Comilla simple para los comandos de shell. Va antes de su primer uso:
--- el listado de miniaturas lo necesita y el auditor exige que no se use una
--- función declarada más abajo.
-local function quote(value: string): string
-	return "'" .. tostring(value):gsub("'", "'\\''") .. "'"
-end
-
-local function video_thumb_path(path: string): string
-	local hash = 5381
-	for index = 1, #path do
-		hash = (hash * 33 + string.byte(path, index)) % 4294967296
-	end
-	return (S.dataDir or "/tmp") .. "/thumbs/v-" .. string.format("%x", hash) .. ".jpg"
-end
-
--- Reengancha las miniaturas ya generadas: el catálogo se recrea en cada
--- escaneo y los items nuevos vienen sin `thumb`.
--- Umbriel no repinta una superficie de fondo que ya existe: cambiarle la imagen
--- con `setWallpaper` deja el valor nuevo pero en pantalla sigue la anterior. Se
--- destruye y se recrea la superficie, que es lo único que la hace pintar otra
--- vez desde el plugin.
-local function repaint(target: string, path: string?)
-	if path then
-		noctalia.setWallpaper(target, path)
-	end
-	noctalia.setWallpaperEnabled(target, false)
-	noctalia.runAsync("sleep 0.12", function()
-		noctalia.setWallpaperEnabled(target, true)
-	end)
-end
-
-local function apply_cached_thumbs(kind: string, lista: { any }?)
-	-- Una imagen ya es su propia miniatura: acá no hay nada que reenganchar y
-	-- recorrer 400 items en el callback se come el presupuesto de CPU.
-	if kind == "images" then
-		return
-	end
-	local dir = (S.dataDir or "/tmp") .. "/thumbs"
-	-- El listado se guarda 15 s: escanear la carpeta en cada pasada era trabajo
-	-- repetido sobre el mismo contenido.
-	--
-	-- `listDir` es una llamada al host y con 97 miniaturas se comía el
-	-- presupuesto de CPU del callback: el host mataba el service con
-	-- "exceeded its CPU budget" y el escaneo del engine no terminaba.
-	-- Ahora el listado se pide por shell (fuera del hilo del service) y se
-	-- cachea; mientras no llegue, las miniaturas se enganchan en el próximo
-	-- Escaneo de carpetas locales por el CLI Go.
---
--- Recorrer ~/Pictures en Luau se comía el presupuesto de 25 ms por callback: el
--- host mataba el service a timeouts, el catálogo quedaba vacío y desde ahí
--- ningún wallpaper se aplicaba (find_item no encontraba nada). El CLI lo hace en
--- milisegundos, fuera del hilo del service.
-
--- barrido.
-	local cache = S.thumbCache
-	if not cache or now() - (S.thumbCacheAt or 0) > 15000 then
-		if S.thumbCachePending then
-			return
-		end
-		S.thumbCachePending = true
-		noctalia.runAsync("ls -1 " .. quote(dir) .. " 2>/dev/null", function(result: any)
-			S.thumbCachePending = false
-			S.thumbCacheAt = now()
-			if type(result) ~= "table" or type(result.stdout) ~= "string" then
-				return
-			end
-			local nuevo: { [string]: boolean } = {}
-			for line in string.gmatch(result.stdout, "[^\n]+") do
-				local name = line:gsub("^%s+", ""):gsub("%s+$", "")
-				if name ~= "" then
-					nuevo[name] = true
-				end
-			end
-			S.thumbCache = nuevo
-			-- El listado llegó tarde: se engancha ahora, sin volver a escanear.
-			apply_cached_thumbs(kind, lista)
-		end)
-		return
-	end
-	for _, item in ipairs(lista or S.catalogItems) do
-		if item.thumb == nil then
-			local source_path = item.file
-			if kind == "engine" and type(item.preview) == "string" then
-				source_path = item.preview
-			end
-			if type(source_path) == "string" and source_path ~= "" then
-				local base = string.match(video_thumb_path(source_path), "([^/]+)$")
-				if base and cache[base] then
-					item.thumb = dir .. "/" .. base
-				end
-			end
-		end
-	end
-end
-
+-- Escaneo de carpetas locales: catálogo primero y miniaturas después, para que
+-- la lista aparezca antes de que ffmpeg termine.
 local function scan_local(kind: string, dir: string, depth: number)
-	S.scanToken = (S.scanToken or 0) + 1
+	S.scanToken = S.scanToken + 1
 	local token = S.scanToken
-	-- Reservar ANTES de lanzar el CLI: `ensure_catalog` corre cada 500 ms y sin
-	-- esto veía la carpeta vieja, lanzaba otro escaneo y descartaba el anterior
-	-- por token. Resultado: el catálogo podía tardar 8 s en aparecer.
-	S.catalogRoot = dir
-	S.catalogStamp = now()
-	local cli_kind = (kind == "videos") and "video" or "image"
-	local sort = tostring(S.state.local_sort or "name")
-	local base = "b3l0w we scan --kind " .. cli_kind .. " --sort " .. sort
-		.. " --max 400 --depth " .. tostring(depth)
-		.. " --json --dir " .. quote(dir)
-	local thumbs = (S.dataDir or "/tmp") .. "/thumbs"
+	-- Reservar ANTES de lanzar el CLI: `ensure_catalog` corre cada segundo y sin
+	-- esto veía la carpeta vieja y descartaba el escaneo en curso.
+	S.itemsRoot = dir
+	S.itemsStamp = now()
+	local base = {
+		kind = kind,
+		dir = dir,
+		sort = tostring(S.state.local_sort or "name"),
+		depth = depth,
+		max = LOCAL_MAX,
+	}
 
-	local function publicar(items: any)
-		dbg("scan", { kind = kind, items = #items, dir = dir })
-		S.catalogItems = items
-		S.catalogRoot = dir
-		S.catalogStamp = now()
-		noctalia.log(string.format("[%s] %d items en %s", kind, #S.catalogItems, dir == "" and "(sin carpeta)" or dir))
-		publish_catalog()
-	end
-
-	-- Fase 1: catálogo ya. Las miniaturas de imágenes tardan ~4 s la primera vez
-	-- (ffmpeg sobre PNG 4K) y no pueden bloquear la lista.
-	noctalia.runAsync(base, function(result: any)
+	src_local.scan(base, function(items: { any }?, err: string?)
 		if S.scanToken ~= token then
 			return
 		end
-		local items = nil
-		if type(result) == "table" and type(result.stdout) == "string" then
-			items = noctalia.json.decode(result.stdout)
-		end
-		if type(items) ~= "table" then
-			items = local_src.scan(dir, kind, 120, math.min(depth, 1))
-			publicar(items)
+		if err or items == nil then
+			S.itemsError = err or "escaneo fallido"
+			S.items = {}
+			noctalia.log("[scan] " .. tostring(err))
+			publish_catalog()
 			return
 		end
-		if kind == "images" then
-			apply_cached_thumbs("images", items)
-		end
-		publicar(items)
+		S.itemsError = nil
+		thumbs_svc.apply_cached_thumbs("images", items)
+		S.items = items
+		S.itemsRoot = dir
+		S.itemsStamp = now()
+		dbg("scan", { kind = kind, items = #items, dir = dir })
+		noctalia.log(string.format("[%s] %d items en %s", kind, #items, dir == "" and "(sin carpeta)" or dir))
+		publish_catalog()
 
-		-- Fase 2: miniaturas (sólo imágenes). Al terminar se republica el mismo
-		-- catálogo con los `thumb` puestos.
 		if kind ~= "images" then
 			return
 		end
-		noctalia.runAsync(base .. " --thumbs " .. quote(thumbs), function(second: any)
-			if S.scanToken ~= token then
+		-- Fase 2: miniaturas de imágenes (la primera vez tardan ~4 s cada una).
+		local con_thumbs = {
+			kind = kind,
+			dir = dir,
+			sort = base.sort,
+			depth = depth,
+			max = LOCAL_MAX,
+			thumbs = thumbs_svc.thumbs_dir(),
+		}
+		src_local.scan(con_thumbs, function(generated: { any }?, second_err: string?)
+			if S.scanToken ~= token or second_err or generated == nil then
 				return
 			end
-			local hechas = nil
-			if type(second) == "table" and type(second.stdout) == "string" then
-				hechas = noctalia.json.decode(second.stdout)
-			end
-			if type(hechas) ~= "table" then
-				return
-			end
-			local mapa: { [string]: string } = {}
-			for _, entry in ipairs(hechas) do
-				if type(entry) == "table" and type(entry.id) == "string" and type(entry.thumb) == "string" then
-					mapa[entry.id] = entry.thumb
-				end
-			end
-			local puestas = 0
-			for _, item in ipairs(S.catalogItems) do
-				local found = mapa[item.id]
-				if found and found ~= "" then
-					item.thumb = found
-					puestas = puestas + 1
-				end
-			end
+			local puestas = src_local.with_thumbs(S.items, generated)
 			if puestas > 0 then
 				noctalia.log(string.format("[images] %d miniaturas", puestas))
 				publish_catalog()
@@ -647,72 +501,81 @@ local function scan_local(kind: string, dir: string, depth: number)
 	end)
 end
 
--- Escaneo del Workshop por el CLI. El mismo recorrido en Luau medía 26-30 ms
--- fríos contra un presupuesto de 25 ms por callback: `set_source` moría a mitad
--- y la fuente no cambiaba. En Go tarda 2 ms y trae también las propiedades.
-local function scan_engine(force: boolean)
-	local root = catalog.find_root()
-	if root == nil then
-		S.catalogItems = {}
-		S.catalogRoot = ""
-		publish_catalog()
-		return
+-- Catálogo del Workshop. El recorrido en Luau medía 26-30 ms fríos contra un
+-- presupuesto de 25 ms: `set_source` moría a mitad. El CLI tarda 2 ms.
+-- Root del workshop: el ajuste `engine_root` manda; si no, se resuelve como
+-- el viejo (`~/.local/share/Steam/...`) y el CLI auto-detecta como último
+-- recurso (F3a-12).
+local function engine_root(): string?
+	local configured = setting("engine_root", "")
+	if type(configured) == "string" and configured ~= "" then
+		return noctalia.expandPath(configured)
 	end
-	local stamp = S.catalogStamp or 0
-	if not force and root == (S.catalogRoot or "") and (now() - stamp) < LOCAL_RESCAN_MS then
-		return
-	end
-	S.scanToken = (S.scanToken or 0) + 1
-	local token = S.scanToken
-	dbg("scan-engine", { root = root, force = tostring(force) })
-	S.catalogRoot = root
-	S.catalogStamp = now()
+	return src_engine.find_root()
+end
 
-	noctalia.runAsync("b3l0w we list --json --root " .. quote(root), function(result: any)
-		dbg("scan-callback", { token = tostring(token), actual = tostring(S.scanToken), tipo = type(result) })
+local function scan_engine(force: boolean)
+	if not force and now() - S.itemsStamp < RESCAN_MS then
+		return
+	end
+	S.scanToken = S.scanToken + 1
+	local token = S.scanToken
+	local root = engine_root()
+	dbg("scan-engine", { force = tostring(force), root = tostring(root) })
+	S.itemsRoot = root or ""
+	S.itemsStamp = now()
+
+	src_engine.fetch(root, function(items: { any }?, err: string?)
 		if S.scanToken ~= token then
 			return
 		end
-		local items = nil
-		if type(result) == "table" and type(result.stdout) == "string" then
-			items = noctalia.json.decode(result.stdout)
+		if err or items == nil then
+			S.itemsError = err or "catálogo inaccesible"
+			S.items = {}
+			noctalia.log("[engine] " .. tostring(err))
+			publish_catalog()
+			return
 		end
-		local origen = "CLI"
-		if type(items) ~= "table" then
-			-- Sin CLI: respaldo en Luau, acotado para no romper el presupuesto.
-			origen = "respaldo Luau"
-			local fallback = catalog.scan(root)
-			items = {}
-			for index, item in ipairs(fallback.items) do
-				if index > 120 then
-					break
-				end
-				items[index] = item
-			end
-			noctalia.log("[engine] el CLI no respondió; se usa el respaldo en Luau")
-		end
-		S.catalogItems = items
-		apply_cached_thumbs("engine", items)
+		S.itemsError = nil
+		S.items = items
+		S.itemsStamp = now()
+		thumbs_svc.apply_cached_thumbs("engine", items)
 		publish_catalog()
-		-- El origen va en el log: decía "desde el CLI" aunque vino del respaldo.
-		noctalia.log(string.format("[engine] %d items desde %s", #items, origen))
+		noctalia.log(string.format("[engine] %d items", #items))
 	end)
 end
 
+-- Dominio Wallhaven (tope, miniaturas a disco, paginación y pedido de página).
+-- Los `act_*` de IPC quedan acá y llaman `wallhaven_svc.fetch/has_more/cap`.
+local wallhaven_svc = wallhaven_service.make({
+	S = S,
+	src_wh = src_wh,
+	setting = setting,
+	source = source,
+	now = now,
+	quote = quote,
+	dbg = dbg,
+	publish_catalog = publish_catalog,
+	publish_status = publish_status,
+	publish_store = publish_store,
+	wallhaven_dir = wallhaven_dir,
+})
+
 local function ensure_catalog(force: boolean)
 	local kind = source()
+
 	if kind == "wallhaven" then
 		if #S.wallhaven.items == 0 then
-			-- Sin ventana de reintento: si el flag `loading` quedó en true por un
-			-- pedido que nunca volvió, la fuente no cargaba nunca más.
-			if now() - (S.wallhaven.at or 0) > 3000 then
+			-- Sin ventana de reintento: si el pedido nunca volvió, la fuente no
+			-- cargaba nunca más.
+			if now() - S.wallhaven.at > 3000 then
 				S.wallhaven.at = now()
-				wallhaven_fetch()
+				wallhaven_svc.fetch()
 			end
-		elseif S.catalogItems ~= S.wallhaven.items then
-			-- Volver a wallhaven con resultados ya cargados: se republica lo que
+		elseif S.items ~= S.wallhaven.items then
+			-- Volver a wallhaven con resultados cargados: se republica lo que
 			-- hay en vez de dejar el catálogo de la fuente anterior.
-			S.catalogItems = S.wallhaven.items
+			S.items = S.wallhaven.items
 			publish_catalog()
 		end
 		return
@@ -720,14 +583,11 @@ local function ensure_catalog(force: boolean)
 
 	if kind ~= "engine" then
 		local dir = local_dir(kind)
-		-- update() corre cada 500 ms: sin esta ventana se reescanearía la
+		-- `update` corre cada 500 ms: sin esta ventana se reescanearía la
 		-- carpeta dos veces por segundo para nada.
-		local stamp = S.catalogStamp or 0
-		local fresh = force or dir ~= (S.catalogRoot or "") or (now() - stamp) > LOCAL_RESCAN_MS
+		local fresh = force or dir ~= S.itemsRoot or (now() - S.itemsStamp) > RESCAN_MS
 		if fresh then
 			local depth = tonumber(setting("scan_depth", 2)) or 2
-			S.catalogRoot = dir
-			S.catalogStamp = now()
 			scan_local(kind, dir, depth)
 		end
 		return
@@ -736,79 +596,15 @@ local function ensure_catalog(force: boolean)
 	scan_engine(force)
 end
 
--- ── procesos ─────────────────────────────────────────────────────────────────
---
--- `runAsync` con argv no deja el proceso desprendido; el patrón que funciona en
--- esta shell es un comando de shell con `&` y el PID anotado en un archivo, que
--- además permite matar exactamente ese proceso y no otro.
+-- ── salidas ─────────────────────────────────────────────────────────────────
 
-local function pid_path(output: string): string
-	return (S.dataDir or "/tmp") .. "/pid-" .. output .. ".pid"
-end
-
-
--- `pkill -f` matchea también la shell que corre el comando, porque su propia
--- línea de comandos contiene el patrón: con `&` en la misma línea eso la mata
--- antes de lanzar nada. Se listan los PIDs y se excluye el de la shell.
-local function kill_matching(pattern: string): string
-	return "for p in $(pgrep -f " .. quote(pattern) .. " 2>/dev/null); do "
-		.. "[ \"$p\" = \"$$\" ] || kill -9 \"$p\" 2>/dev/null; done; true"
-end
-
-local function read_pid(output: string): number?
-	local raw = noctalia.readFile(pid_path(output))
-	if not raw then
-		return nil
-	end
-	return tonumber(noctalia.string.trim(raw))
-end
-
-local function is_alive(pid: number): boolean
-	return noctalia.fileExists("/proc/" .. tostring(pid))
-end
-
--- Regla dura: un solo wallpaper vivo. Antes de aplicar cualquiera (motor,
--- video, imagen o wallhaven) se barren TODOS los motores y reproductores: si
--- quedara uno viejo habría dos wallpapers compitiendo por la GPU.
--- Barre los motores huérfanos (los que quedaron sin pidfile, de una versión
--- anterior o de otro plugin). NO puede matar los de otra salida: con
--- `output = "*"` se aplica en varios monitores y el sweep del segundo
--- mataba lo que se acababa de lanzar en el primero.
-local function sweep_all(keep: { [string]: boolean }?)
-	local keep_patterns: { string } = {}
-	if type(keep) == "table" then
-		for output in pairs(keep) do
-			keep_patterns[#keep_patterns + 1] = output
-		end
-	end
-	local parts: { string } = {}
-	for _, pattern in ipairs({ "[l]inux-wallpaperengine", "[m]pvpaper" }) do
-		-- Con keep: se|match el proceso salvo que su --screen-root sea una de
-		-- las salidas que hay que preservar.
-		if #keep_patterns == 0 then
-			parts[#parts + 1] = kill_matching(pattern)
-		else
-			local guards: { string } = {}
-			for _, output in ipairs(keep_patterns) do
-				guards[#guards + 1] = "ps -eo args= | grep -F -- '--screen-root " .. output .. "' | grep -qv grep"
-			end
-			parts[#parts + 1] = "for p in $(pgrep -f '" .. pattern .. "' 2>/dev/null); do "
-				.. "alive=1; "
-				.. table.concat(guards, "; ") .. " && alive=0; "
-				.. "[ \"$alive\" = 1 ] && kill \"$p\" 2>/dev/null; done; true"
-		end
-	end
-	noctalia.runAsync(table.concat(parts, "; "), nil, 5000)
-end
-
--- Salida sobre la que actuar cuando no hay foco de ventana: dentro de un
--- callback asíncrono `focusedOutputName()` puede venir vacío.
+-- Dentro de un callback asíncrono `focusedOutputName()` puede venir vacío.
 local function current_output(): string?
 	local focused = noctalia.focusedOutputName()
 	if focused then
 		return focused
 	end
-	if type(S.status.output) == "string" then
+	if type(S.status.output) == "string" and S.status.output ~= "*" then
 		return S.status.output
 	end
 	local lastApplied = S.state.last
@@ -822,309 +618,102 @@ local function current_output(): string?
 	return nil
 end
 
-local function stop_on(output: string)
-	local pid = read_pid(output)
-	noctalia.removeFile(pid_path(output))
-	S.procs[output] = nil
+-- ── aplicar / detener ──────────────────────────────────────────────────────
 
-	-- Siempre se barre la línea de comandos además del PID: un proceso lanzado por
-	-- una versión anterior (o por otro plugin) no deja pidfile y si sobrevive
-	-- duplica el render, que es lo que satura el GPU.
-	local sweep = kill_matching("[l]inux-wallpaperengine.*--screen-root " .. output) .. "; "
-		.. kill_matching("[m]pvpaper.*" .. output)
-
-	if pid and is_alive(pid) then
-		-- linux-wallpaperengine ignora SIGTERM: se le da una ventana y se escala.
-		noctalia.runAsync(string.format(
-			"kill %d 2>/dev/null; n=0; while kill -0 %d 2>/dev/null && [ $n -lt 10 ]; do sleep 0.2; n=$((n+1)); done; kill -9 %d 2>/dev/null; %s",
-			pid, pid, pid, sweep
-		), nil, 6000)
-	else
-		noctalia.runAsync(sweep, nil, 4000)
+-- Opciones del motor: base del plugin (30 fps, sin interacción con el mouse),
+-- ajuste `engine_fps` del manifiesto, defaults del usuario y override del
+-- wallpaper, en ese orden. Los flags de pausa retirados no viajan nunca, ni
+-- siquiera desde un state.json viejo.
+local function options_for(id: string): engine.Opts
+	local base: engine.Opts = {
+		fps = engine.base_fps(setting("engine_fps", engine.FPS_DEFAULT)),
+		disable_mouse = true,
+	}
+	local overrides = S.state.overrides or {}
+	local defaults = engine.resolve(base, S.state.defaults or {})
+	local opts = engine.resolve(defaults, overrides[id])
+	-- Un override roto (fps 241, tipo basura) se descarta en `resolve` y no
+	-- debe arrastrar el default del usuario: se repone lo que ya valía antes
+	-- del override y, si tampoco estaba, la base del plugin.
+	for key, value in pairs(defaults) do
+		if opts[key] == nil then
+			opts[key] = value
+		end
 	end
+	opts = engine.fill_base(opts)
+	opts.no_fullscreen_pause = nil
+	opts.fullscreen_pause_only_active = nil
+	return opts
 end
 
--- Reemplazo atómico: matar y relanzar en el mismo comando de shell. Si se
--- hicieran como dos runAsync separados, el barrido del stop puede alcanzar al
--- proceso que acaba de arrancar y el wallpaper queda sin superficie.
--- Lanza un cliente de wallpaper: barre TODO motor/reproductor vivo, desprende
--- el nuevo con setsid (sin él el host mata el grupo al terminar runAsync) y
--- anota su PID. Motor y video comparten este único camino.
-local function spawn(argv: string, output: string): boolean
-	-- El comando termina en `& echo $! > pid`: el shell sale 0 aunque el binario
-	-- no exista, así que `runAsync == true` sólo decía "se despachó". Con un
-	-- motor inexistente el panel decía "aplicado" y no había nada en pantalla.
-	-- `commandExists` está en la API del host (luau_host.cpp: luau_commandExists).
-	local binario = argv:match("^setsid nohup ([%w%-_]+)")
-	if binario and not noctalia.commandExists(binario) then
-		noctalia.notifyError(noctalia.tr("panel.apply_failed"))
-		dbg("spawn-missing", { binary = binario })
-		return false
-	end
-	local pid = read_pid(output)
-	local kill = kill_matching("[l]inux-wallpaperengine") .. "; " .. kill_matching("[m]pvpaper")
-	if pid and is_alive(pid) then
-		kill = string.format(
-			"kill %d 2>/dev/null; n=0; while kill -0 %d 2>/dev/null && [ $n -lt 10 ]; do sleep 0.2; n=$((n+1)); done; kill -9 %d 2>/dev/null; %s",
-			pid, pid, pid, kill
-		)
-	end
-	local cmd = argv
-		.. " > " .. quote((S.dataDir or "/tmp") .. "/engine.log") .. " 2>&1 & echo $! > " .. quote(pid_path(output))
-	dbg("spawn", { output = output, argv = argv:sub(1, 160) })
-	local ok = noctalia.runAsync(kill .. "; sleep 0.3; " .. cmd, nil, 8000) == true
-	dbg("spawn-result", { output = output, ok = tostring(ok) })
-	return ok
+-- Opciones de reproducción de video: el mismo conjunto que expone el plugin
+-- oficial de mpvpaper, tomado de los ajustes.
+local function video_options(): any
+	return {
+		loop = setting("video_loop", true) ~= false,
+		mute = setting("video_mute", true) ~= false,
+		hwdec = setting("video_hwdec", true) ~= false,
+		extra = setting("video_options", ""),
+	}
 end
 
--- Deja el estado de "esto está en pantalla" y devuelve true.
-local function mark_running(item: any, output: string, fps: number?): boolean
-	S.procs[output] = { id = item.id, output = output }
+-- Lanza un item en una salida. No toca `last` ni publica: lo usan apply, el
+-- relanzamiento y la medición de GPU. `on_done(ok)` corre en el callback del
+-- CLI para que nadie marque "aplicado" antes del resultado (F3a-04).
+local function launch(item: any, output: string, opts: engine.Opts?, on_done: ((ok: boolean) -> ())?): ()
+	local req = {
+		item = item,
+		output = output,
+		opts = opts or options_for(item.id),
+		props = (S.state.properties or {})[item.id],
+		video = video_options(),
+		images_dir = download_dir(),
+	}
+	playback.apply(req, function(ok: boolean, err: string?)
+		if ok then
+			-- La paleta sólo tiene sentido para lo que corre en el motor.
+			if item.type ~= "image" and item.type ~= "wallhaven" then
+				playback.palette(output, item, sync_colors())
+			end
+			if on_done then
+				on_done(true)
+			end
+			return
+		end
+		dbg("apply-failed", { id = item.id, output = output, err = err })
+		noctalia.notifyError(noctalia.tr("panel.apply_failed"), tostring(item.title or item.id))
+		if on_done then
+			on_done(false)
+		end
+	end)
+end
+
+-- Deja el estado de "esto está en pantalla".
+local function mark_running(item: any, output: string, fps: number?)
+	-- Proceso = motor o mpvpaper; imagen y wallhaven los pinta el host y no
+	-- entran a `S.procs` (no hay PID que pausar ni que restaurar).
+	local process = item.type ~= "image" and item.type ~= "wallhaven"
+	if process then
+		S.procs[output] = { id = item.id, output = output }
+	end
+	S.status.kind = process and "process" or "image"
+	S.status.running = process
 	S.status.id = item.id
 	S.status.title = item.title
 	S.status.output = output
 	S.status.since = now()
 	S.status.fps = fps
-	return true
+	S.status.paused = false
+	S.status.compat = item.compat
+	S.status.graceUntil = now() + STATUS_GRACE_MS
 end
 
-local function launch(item: any, output: string, opts: any): boolean
-	local parts: { string } = {
-		"setsid nohup linux-wallpaperengine",
-		"--screen-root " .. quote(output),
-		"--bg " .. quote(item.id),
-	}
-	for _, arg in ipairs(engine.to_argv(opts)) do
-		parts[#parts + 1] = quote(arg)
-	end
-	-- Propiedades propias del wallpaper (equivalente al "Configurar" del panel
-	-- oficial): se suman después de las opciones globales.
-	for _, arg in ipairs(engine.properties_argv(S.state.properties[item.id])) do
-		parts[#parts + 1] = quote(arg)
-	end
-
-	if not spawn(table.concat(parts, " "), output) then
-		noctalia.notifyError(noctalia.tr("panel.apply_failed"), item.title)
-		return false
-	end
-	return mark_running(item, output, opts.fps)
-end
-
--- Video local: mpvpaper en la capa de fondo. Mismo patrón de proceso que el
--- motor (nohup + pidfile) porque runAsync con argv no desprende el proceso.
-
-
-local function video_thumbs()
-	local kind = source()
-	if kind ~= "videos" and kind ~= "engine" then
-		return
-	end
-	local dir = (S.dataDir or "/tmp") .. "/thumbs"
-	noctalia.runAsync("mkdir -p " .. quote(dir), nil, 3000)
-
-	local started = 0
-	local changed = false
-	for _, item in ipairs(S.catalogItems) do
-		-- Video local: el archivo. Workshop: el preview GIF, que animado en cada
-		-- tarjeta cuesta caro; w-engine lo congela a JPEG y acá igual.
-		local path = item.file
-		if kind == "engine" and item.thumb == nil and type(item.preview) == "string" then
-			path = item.preview
-		end
-		if type(path) == "string" and item.thumb == nil and path ~= "" then
-			local dest = video_thumb_path(path)
-			if noctalia.fileExists(dest) then
-				item.thumb = dest
-				changed = true
-			elseif started < 4 then
-				started = started + 1
-				local target = item
-				noctalia.runAsync(
-					"b3l0w we still --file " .. quote(path) .. " --out " .. quote(dest),
-					function(result: any)
-						local code = type(result) == "table" and result.exitCode or -1
-						if noctalia.fileExists(dest) then
-							target.thumb = dest
-							publish_catalog()
-						else
-							noctalia.log("[thumbs] FALLO code=" .. tostring(code) .. " err=" .. string.sub(tostring(type(result) == "table" and (result.stderr or "") or ""), 1, 160))
-						end
-					end
-				)
-			end
-		end
-	end
-	if changed then
-		publish_catalog()
-	end
-end
-
-local function launch_video(item: any, output: string): boolean
-	-- Opciones de reproducción: mismo conjunto que expone el plugin oficial de
-	-- mpvpaper, tomadas de los ajustes para no hardcodear el comportamiento.
-	local opts: { string } = {}
-	if setting("video_loop", true) ~= false then
-		opts[#opts + 1] = "loop"
-	end
-	if setting("video_mute", true) ~= false then
-		opts[#opts + 1] = "--no-audio"
-	end
-	if setting("video_hwdec", true) ~= false then
-		opts[#opts + 1] = "--hwdec=auto-safe"
-	end
-	local extra = setting("video_options", "")
-	if type(extra) == "string" then
-		local clean = (extra:gsub("'", ""))
-		if clean ~= "" then
-			opts[#opts + 1] = clean
-		end
-	end
-	local cmd = "setsid nohup mpvpaper -l background -o '" .. table.concat(opts, " ") .. "' "
-		.. quote(output) .. " " .. quote(item.file)
-
-	if not spawn(cmd, output) then
-		noctalia.notifyError(noctalia.tr("panel.apply_failed"), item.title)
-		return false
-	end
-	return mark_running(item, output)
-end
-
-local function options_for(id: string): any
-	local overrides = S.state.overrides or {}
-	return engine.resolve(S.state.defaults or {}, overrides[id])
-end
-
--- El generador de paleta de Noctalia trabaja sobre una imagen: se le pasa el
--- preview del wallpaper y se apaga la superficie para que no tape la animación.
-local function sync_palette(output: string, item: any)
-	-- Preferencia elegida en el panel; si no hay, el ajuste del host.
-	if S.state.sync_colors == false or setting("sync_colors", true) == false then
-		return
-	end
-	local still = item.thumb or item.preview
-	if not still then
-		return
-	end
-	noctalia.setWallpaper(output, still)
-	noctalia.setWallpaperEnabled(output, false)
-end
-
--- Quedó aplicado: estado en pantalla + última elección + persistencia. Estaba
--- copiado en las cuatro ramas de apply (wallhaven, imagen, video y motor).
+-- Quedó aplicado: estado en pantalla + última elección + persistencia.
 local function mark_applied(item: any, target: string, fps: number?)
-	S.status.id = item.id
-	S.status.title = item.title
-	S.status.output = target
-	S.status.since = now()
-	S.status.fps = fps
+	mark_running(item, target, fps)
 	S.state.last = { id = item.id, output = target }
 	save()
 	publish_status()
-end
-
-local function apply(id: string, output: string?, force: boolean?, preserve: { [string]: boolean }?)
-	-- Buscar en el catálogo actual, después por la ruta (imágenes y videos) y
-	-- por último en el workshop: aplicar no puede depender de la vista abierta.
-	local item = find_item(id) or item_from_id(id) or catalog.find_by_id(id)
-	if not item then
-		noctalia.notifyError(noctalia.tr("panel.missing_item"), id)
-		return
-	end
-
-	-- "*" = todas las salidas (lo que hace `setWallpaper(path)` sin conector).
-	if output == "*" then
-		local ok = true
-		-- `apply` toma el id y resuelve el item por su cuenta; se propaga la
-		-- misma bandera de forzado para no duplicar el lanzamiento.
-		-- Cada iteración barre los motores: sin preservar las salidas ya
-		-- aplicadas, el segundo monitor mataba lo del primero.
-		local preserve: { [string]: boolean } = {}
-		for _, entry in ipairs(noctalia.outputs()) do
-			preserve[entry.name] = true
-			ok = apply(item.id, entry.name, force, preserve) and ok
-		end
-		S.status.output = "*"
-		publish_status()
-		return ok
-	end
-
-	local target = output or current_output()
-	if not target then
-		noctalia.notifyError(noctalia.tr("panel.apply_failed"), item.title)
-		return
-	end
-
-	local blocked = store.is_blocked(S.state, id)
-	if blocked and not force then
-		noctalia.notifyError(noctalia.tr("gpu.blocked", { name = item.title }))
-		return
-	end
-
-	-- Wallhaven: la imagen se baja primero; ui.image y setWallpaper necesitan
-	-- una ruta local, no una URL.
-	if item.type == "wallhaven" then
-		if type(item.full) ~= "string" then
-			noctalia.notifyError(noctalia.tr("panel.apply_failed"), item.title)
-			return
-		end
-		-- Carpeta de descargas: si el usuario eligió una, se usa esa; si no, la
-		-- carpeta de datos del plugin.
-		local chosen = setting("download_dir", "")
-		local base = wallhaven_dir()
-		if type(chosen) == "string" and chosen ~= "" then
-			base = noctalia.expandPath(chosen)
-			noctalia.runAsync("mkdir -p " .. quote(base), nil, 3000)
-		end
-		local dest = base .. "/" .. item.id .. "." .. wh.extension(item)
-		local function use(path: string)
-			stop_on(target)
-			sweep_all(preserve)
-			noctalia.setWallpaper(target, path)
-			noctalia.setWallpaperEnabled(target, true)
-			mark_applied(item, target)
-		end
-		if noctalia.fileExists(dest) then
-			use(dest)
-			return
-		end
-		noctalia.download(item.full, dest, function(ok)
-			if ok then
-				use(dest)
-			else
-				noctalia.notifyError(noctalia.tr("panel.apply_failed"), item.title)
-			end
-		end)
-		return
-	end
-
-	-- Imagen local: se le pasa la ruta directo al host y no corre ningún motor.
-	if item.type == "image" then
-		stop_on(target)
-		sweep_all(preserve)
-		repaint(target, item.file)
-		mark_applied(item, target)
-		return
-	end
-
-	-- Video local: lo reproduce mpvpaper, no el motor.
-	if item.type == "video" and string.sub(id, 1, 1) == "/" then
-		if not launch_video(item, target) then
-			return
-		end
-		mark_applied(item, target)
-		return
-	end
-
-	local opts = options_for(id)
-	if not launch(item, target, opts) then
-		return
-	end
-
-	sync_palette(target, item)
-	-- Un wallpaper nuevo arranca reproduciendo: si venía pausado, el estado
-	-- viejo dejaba al panel creyendo que seguía congelado.
-	S.status.paused = false
-	mark_applied(item, target, opts.fps)
 end
 
 local function stop(output: string?)
@@ -1133,21 +722,90 @@ local function stop(output: string?)
 		return
 	end
 	dbg("stop", { output = target })
-	stop_on(target)
-	-- Sin motor no queda ninguna superficie de fondo: se devuelve el wallpaper
-	-- propio de Noctalia para no dejar la salida vacía.
+	playback.stop(target)
+	S.procs[target] = nil
+	-- Sin proceso no queda superficie: se devuelve el wallpaper propio de
+	-- Noctalia para no dejar la salida vacía.
 	noctalia.setWallpaperEnabled(target, true)
 	S.status.id = nil
 	S.status.title = nil
 	S.status.output = nil
 	S.status.since = nil
+	S.status.fps = nil
 	S.status.paused = false
-	-- `last` es lo que el arranque usa para relanzar el wallpaper: si queda
-	-- puesto, al recargar el shell el wallpaper vuelve solo.
+	S.status.running = false
+	S.status.kind = nil
+	S.status.compat = nil
+	-- `last` es lo que el arranque usa para relanzar: si queda puesto, al
+	-- recargar el shell el wallpaper vuelve solo.
 	S.state.last = { id = nil, output = nil }
 	save()
 	publish_store()
 	publish_status()
+end
+
+-- Relanza lo que está en pantalla para que tome las opciones nuevas.
+-- Recorre los procesos vivos: cada salida con SU id (dos monitores pueden
+-- tener wallpapers distintos). `S.status.output` puede ser "*": se expande a
+-- las salidas reales, porque "*" no es un nombre y `--output '*'` no arranca
+-- en ningún monitor (F3a-02, F3a-07).
+local function restart_running()
+	local jobs = outputs_lib.jobs(S.procs, S.status, noctalia.outputs())
+	for _, job in ipairs(jobs) do
+		local id, output = job.id, job.output
+		resolve_item(id, function(item: any?)
+			if item == nil then
+				return
+			end
+			launch(item, output, options_for(id))
+		end)
+	end
+end
+
+local function apply(id: string, output: string?, force: boolean?)
+	if type(id) ~= "string" or id == "" then
+		return
+	end
+	resolve_item(id, function(item: any?)
+		if item == nil then
+			noctalia.notifyError(noctalia.tr("panel.missing_item"), id)
+			return
+		end
+
+		if store.is_blocked(S.state, id) and not force then
+			noctalia.notifyError(noctalia.tr("gpu.blocked", { name = tostring(item.title or id) }))
+			return
+		end
+
+		-- "*" = todas las salidas (lo que hace `setWallpaper` sin conector).
+		if output == "*" then
+			local opts = options_for(id)
+			for _, entry in ipairs(noctalia.outputs()) do
+				local target = entry.name
+				launch(item, target, opts, function(ok: boolean)
+					if ok then
+						mark_applied(item, target, opts.fps)
+					end
+				end)
+			end
+			S.status.output = "*"
+			publish_status()
+			return
+		end
+
+		local target = output or current_output()
+		if not target then
+			noctalia.notifyError(noctalia.tr("panel.apply_failed"), tostring(item.title or id))
+			return
+		end
+
+		local opts = options_for(id)
+		launch(item, target, opts, function(ok: boolean)
+			if ok then
+				mark_applied(item, target, opts.fps)
+			end
+		end)
+	end)
 end
 
 -- ── ciclo ────────────────────────────────────────────────────────────────────
@@ -1158,41 +816,43 @@ local function cycle_ids(): { string }
 		return ids
 	end
 	local all: { string } = {}
-	for _, item in ipairs(S.catalogItems) do
-		all[#all + 1] = item.id
+	for _, item in ipairs(S.items) do
+		if type(item) == "table" and type(item.id) == "string" then
+			all[#all + 1] = item.id
+		end
 	end
 	return all
 end
 
-local function pick_next(ids: { string }): string?
-	if #ids == 0 then
-		return nil
-	end
-	if (S.state.cycle.order or "sequential") == "random" then
-		return ids[math.random(#ids)]
-	end
-	S.cycle.index = (S.cycle.index % #ids) + 1
-	return ids[S.cycle.index]
-end
-
 local function cycle_tick()
 	local cycle = S.state.cycle
-	if not cycle.active then
+	if cycle == nil or cycle.active ~= true then
 		return
 	end
-
-	if now() < S.cycle.nextAt then
+	if not cycle_lib.due(now(), S.cycle.nextAt) then
 		return
 	end
-
-	local ids = cycle_ids()
-	local nextId = pick_next(ids)
-	if not nextId then
+	local next_id, index = cycle_lib.next(cycle_ids(), S.cycle.index, cycle.order, math.random)
+	S.cycle.index = index
+	if next_id == nil then
 		return
 	end
+	apply(next_id, nil, false)
+	S.cycle.nextAt = now() + cycle_lib.interval_ms(cycle.minutes)
+	publish_status()
+end
 
-	apply(nextId, nil, false)
-	S.cycle.nextAt = now() + math.max(1, tonumber(cycle.minutes) or 15) * 60000
+local function cycle_set(ids: { string }?, minutes: any, order: any, active: boolean)
+	local cycle = S.state.cycle
+	cycle.ids = cycle_lib.sanitize_ids(ids or cycle.ids or {})
+	cycle.minutes = cycle_lib.minutes(minutes, cycle.minutes)
+	cycle.order = cycle_lib.order(order)
+	cycle.active = active
+	S.cycle.index = 0
+	if active then
+		cycle_tick()
+	end
+	save()
 	publish_status()
 end
 
@@ -1200,38 +860,29 @@ end
 
 local function probe_finish()
 	local id = S.probe.id
-	local result = S.probe.results[id or ""]
+	local result = id and S.probe.results[id] or nil
+	local threshold = probe.threshold(setting("gpu_threshold", probe.DEFAULT_THRESHOLD))
 
-	if result then
-		local threshold = tonumber(setting("gpu_threshold", 85)) or 85
-		local verdict = gpuprobe.classify(result, threshold)
-		if verdict == "heavy" then
-			S.state = store.block(S.state, id, result, "gpu")
-			noctalia.notify(noctalia.tr("gpu.marked"), noctalia.tr("gpu.marked_body", {
-				busy = tostring(math.floor(result.busy_pct)),
-			}))
-			save()
-			publish_store()
-		end
+	if result and probe.heavy(result, threshold) then
+		S.state = store.block(S.state, id :: string, result, "gpu")
+		noctalia.notify(noctalia.tr("gpu.marked"), noctalia.tr("gpu.marked_body", {
+			busy = tostring(math.floor(result.busy_pct)),
+		}))
+		save()
+		publish_store()
 	end
 
+	-- Se restaura el tipo que había: un video local vuelve con mpvpaper y una
+	-- imagen con setWallpaper. Con el motor, un video reaparecía como
+	-- `linux-wallpaperengine --bg '/ruta/al.mp4'`.
 	for output, restoreId in pairs(S.probe.restore) do
-		local item = find_item(restoreId)
-		-- Se restaura el tipo que había: un video local vuelve con mpvpaper
-		-- y una imagen con setWallpaper. Con `launch` (el motor) un video
-		-- reaparecía como `linux-wallpaperengine --bg '/ruta/al.mp4'`.
-		if item and item.type == "video" and string.sub(restoreId, 1, 1) == "/" then
-			launch_video(item, output)
-		elseif item and item.type == "image" then
-			stop_on(output)
-			sweep_all()
-			repaint(output, item.file)
-			mark_applied(item, output)
-		elseif item then
-			launch(item, output, options_for(restoreId))
-		else
-			stop_on(output)
-		end
+		resolve_item(restoreId, function(item: any?)
+			if item then
+				launch(item, output, options_for(restoreId))
+			else
+				playback.stop(output)
+			end
+		end)
 	end
 	S.probe.restore = {}
 	S.probe.id = nil
@@ -1247,7 +898,6 @@ local function probe_start(id: string)
 	if not item or not output then
 		return
 	end
-
 	if not gpuprobe.available() then
 		noctalia.notifyError(noctalia.tr("gpu.unavailable"))
 		return
@@ -1259,13 +909,26 @@ local function probe_start(id: string)
 		S.probe.restore[output] = previous.id
 	end
 
-	launch(item, output, options_for(id))
+	local opts = options_for(id)
 	S.probe.id = id
 	S.probe.output = output
 	S.probe.startedAt = now()
 	S.probe.prev = gpuprobe.read()
 	S.probe.phase = "warmup"
-	publish_status()
+	launch(item, output, opts, function(ok: boolean)
+		if not ok then
+			-- No se mide lo que no arrancó: la fase vuelve a idle para que la
+			-- cola siga con el próximo item.
+			S.probe.id = nil
+			S.probe.output = nil
+			S.probe.prev = nil
+			S.probe.phase = "idle"
+			publish_status()
+			return
+		end
+		mark_running(item, output, opts.fps)
+		publish_status()
+	end)
 end
 
 local function probe_tick()
@@ -1280,18 +943,19 @@ local function probe_tick()
 		return
 	end
 
-	local warmup = tonumber(setting("probe_warmup_ms", 3000)) or 3000
-	local sample = tonumber(setting("probe_sample_ms", 4000)) or 4000
+	local warmup = probe.warmup(setting("probe_warmup_ms", probe.WARMUP_MS))
+	local sample = probe.sample(setting("probe_sample_ms", probe.SAMPLE_MS))
 	local elapsed = now() - S.probe.startedAt
+	local step = probe.step(phase, elapsed, warmup, sample)
 
-	if phase == "warmup" and elapsed >= warmup then
+	if step == "sample" then
 		S.probe.prev = gpuprobe.read()
 		S.probe.startedAt = now()
 		S.probe.phase = "sample"
 		return
 	end
 
-	if phase == "sample" and elapsed >= sample then
+	if step == "finish" then
 		local current = gpuprobe.read()
 		local prev = S.probe.prev
 		if current and prev then
@@ -1304,61 +968,58 @@ local function probe_tick()
 	end
 end
 
--- ── requests del panel ───────────────────────────────────────────────────────
+-- ── sondeo de estado del CLI ─────────────────────────────────────────────────
 
-local function cycle_set(ids: { string }?, minutes: any, order: any, active: boolean)
-	local cycle = S.state.cycle
-	-- Sin duplicados: el mismo fondo aplicado dos veces seguidas (el store
-	-- tenía "2688873830" repetido) es un turno de más en el ciclo.
-	local source_ids = ids or cycle.ids or {}
-	local limpios: { string } = {}
-	local vistos: { [string]: boolean } = {}
-	for _, id in ipairs(source_ids) do
-		if type(id) == "string" and id ~= "" and not vistos[id] then
-			vistos[id] = true
-			limpios[#limpios + 1] = id
-		end
+-- `we status` cada 2 s: la verdad sobre qué corre la tiene el CLI, no un
+-- pidfile. Si no responde se mantiene lo último publicado.
+local function poll_status()
+	if now() - S.statusAt < STATUS_MS then
+		return
 	end
-	cycle.ids = limpios
-	cycle.minutes = math.max(1, tonumber(minutes) or cycle.minutes or 15)
-	cycle.order = (order == "random") and "random" or "sequential"
-	cycle.active = active
-	S.cycle.index = 0
-	if active then
-		cycle_tick()
-	end
-	save()
-	publish_status()
-end
-
--- Relanza lo que está en pantalla para que tome las opciones nuevas.
-local function restart_running()
-	for output, proc in pairs(S.procs) do
-		local item = find_item(proc.id)
-		if item == nil then
-			continue
+	S.statusAt = now()
+	playback.status_raw(function(decoded: any?, err: string?)
+		if err or decoded == nil then
+			return
 		end
-		-- Un video local lo reproduce mpvpaper, no el motor: relanzarlo con
-		-- `launch` arrancaba `linux-wallpaperengine --bg '/ruta/al.mp4'` y
-		-- mataba el video. Las imágenes locales tampoco pasan por el motor.
-		if item.type == "video" and string.sub(proc.id, 1, 1) == "/" then
-			launch_video(item, output)
-		elseif item.type == "image" then
-			stop_on(output)
-			sweep_all()
-			repaint(output, item.file)
-			mark_applied(item, output)
-		else
-			launch(item, output, options_for(proc.id))
+		local mapped = playback.map_status(decoded)
+		-- Poda: sólo quedan las salidas que `we status` sigue reportando como
+		-- vivas, así el probe no restaura un id fantasma (F3a-08).
+		local alive: { [string]: boolean } = {}
+		for _, entry in ipairs(playback.processes(decoded)) do
+			local name = entry.output or entry.screen or entry.screen_root
+			if type(name) == "string" and name ~= "" then
+				alive[name] = true
+			end
 		end
-	end
-	publish_status()
+		S.procs = outputs_lib.prune(S.procs, alive)
+		if mapped.running then
+			S.status.running = true
+			S.status.paused = mapped.paused == true
+			S.status.id = mapped.id or S.status.id
+			S.status.title = mapped.title or S.status.title
+			S.status.output = mapped.output or S.status.output
+			S.status.since = mapped.since or S.status.since
+			S.status.fps = mapped.fps or S.status.fps
+			S.status.compat = mapped.compat or S.status.compat
+		elseif S.status.kind == "process" then
+			-- Lo que corría ya no está: se limpia salvo que estemos dentro de
+			-- la ventana de gracia de un apply recién lanzado.
+			if now() >= S.status.graceUntil and S.status.paused ~= true then
+				S.status.running = false
+				S.status.id = nil
+				S.status.title = nil
+				S.status.output = nil
+				S.status.since = nil
+				S.status.fps = nil
+				S.status.kind = nil
+				S.status.compat = nil
+			end
+		end
+		publish_status()
+	end)
 end
 
 -- ── acciones del panel ───────────────────────────────────────────────────────
---
--- Una tabla en vez de una cadena de veinte `elseif`: cada acción tiene nombre,
--- se puede probar sola y agregar una nueva no toca las demás.
 
 local function act_set_options(req: any)
 	if req.id then
@@ -1379,8 +1040,8 @@ local function act_set_options(req: any)
 	end
 	save()
 	publish_store()
-	-- Las opciones son argumentos de línea de comandos: solo valen en un
-	-- proceso nuevo, así que se relanza lo que esté en pantalla.
+	-- Las opciones son argumentos de un proceso nuevo: se relanza lo que está
+	-- en pantalla salvo que el panel pida lo contrario.
 	if req.restart ~= false then
 		restart_running()
 	end
@@ -1414,8 +1075,6 @@ local function act_set_view(req: any)
 			if patch.w ~= nil then
 				actual.w = util.clamp(tonumber(patch.w) or actual.w, 0, 1200)
 			end
-			-- Ancho pedido para el panel de esta vista (0 = automático).
-			-- El panel elige el escalón de la escalera de entries con esto.
 			if patch.panel_w ~= nil then
 				actual.panel_w = util.clamp(tonumber(patch.panel_w) or actual.panel_w or 0, 0, 1900)
 			end
@@ -1425,18 +1084,13 @@ local function act_set_view(req: any)
 			if type(patch.progress) == "boolean" then
 				actual.progress = patch.progress
 			end
-			-- Cuántos wallpapers se ven a la vez en el carrusel (3 o 5).
-			-- Siempre impar: el enfocado va al centro y los demás se reparten
-			-- a partes iguales a cada lado.
+			-- Carrusel: siempre impar (el enfocado va al centro).
 			if patch.slots ~= nil then
 				local valor = math.floor(tonumber(patch.slots) or actual.slots or 5)
 				if valor % 2 == 0 then
 					valor = valor + 1
 				end
-				valor = math.max(3, math.min(5, valor))
-				-- Si cambió el conteo, el panel tiene que cambiar de entrada:
-				-- el ancho es el del manifiesto y no se puede redimensionar.
-				actual.slots = valor
+				actual.slots = math.max(3, math.min(5, valor))
 			end
 		end
 	end
@@ -1458,42 +1112,23 @@ local function publish_wallhaven_filters()
 		query = filters.query,
 		page = S.wallhaven.page,
 		last_page = S.wallhaven.lastPage,
+		has_more = S.wallhaven.hasMore == true,
 	}
 	save()
 	publish_store()
-end
-
--- Los filtros se guardan en el store y se publicaban, pero al arrancar nadie
--- los copiaba a S.wallhaven.filters: la búsqueda empezaba siempre en los
--- valores por defecto y el panel mostraba otra cosa. Se siembran una vez, al
--- arrancar, y el store manda.
-local function seed_wallhaven_filters()
-	local guardados = S.state.wallhaven_filters
-	if type(guardados) ~= "table" then
-		return
-	end
-	local filters = S.wallhaven.filters
-	for _, campo in ipairs({ "query", "purity", "categories", "sorting", "order", "ratios", "res", "resmode" }) do
-		if type(guardados[campo]) == "string" then
-			filters[campo] = guardados[campo]
-		end
-	end
-	if tonumber(guardados.page) then
-		S.wallhaven.page = math.max(1, math.floor(tonumber(guardados.page)))
-	end
 end
 
 local function act_set_wallhaven(req: any)
 	local filters = S.wallhaven.filters
 	local changed = false
 
-	-- Cada filtro se copia sólo si vino en el pedido, y cualquier cambio
-	-- distinto de la página reinicia la búsqueda desde la primera.
+	-- Cada filtro se copia sólo si vino, y cualquier cambio que no sea la
+	-- página reinicia la búsqueda desde la primera.
 	if type(req.query) == "string" then
 		filters.query = req.query
 		changed = true
-		-- `toplist` + texto devuelve un puñado de resultados (55 en "cyberpunk");
-		-- con relevancia son miles.
+		-- `toplist` + texto devuelve un puñado de resultados; con relevancia
+		-- son miles.
 		if req.query ~= "" and filters.sorting == "toplist" then
 			filters.sorting = "relevance"
 		end
@@ -1528,8 +1163,40 @@ local function act_set_wallhaven(req: any)
 	-- Se limpia siempre: lo acumulado era de la búsqueda anterior.
 	S.wallhaven.items = {}
 	S.wallhaven.pending = nil
+	S.wallhaven.hasMore = false
+	S.wallhaven.batch = 0
 	S.wallhaven.retries = 0
-	wallhaven_fetch(S.wallhaven.page, false)
+	publish_status()
+	wallhaven_svc.fetch(S.wallhaven.page, false)
+end
+
+-- La API rota el seed por request, así que "otra página" trae ids nuevos: se
+-- pide un lote corto (hasta 3 páginas, tope de ritmo) y el dedupe por id de
+-- `merge` deja la lista sin repetidos. El grid lo dispara al llegar al final.
+local function act_wallhaven_more(_req: any)
+	-- Un lote en curso (loading o página agendada) no se reinicia: el botón y
+	-- el final del grid pueden disparar varias veces.
+	if source() ~= "wallhaven" or S.wallhaven.loading == true or S.wallhaven.pending ~= nil or S.wallhaven.batch > 0 then
+		return
+	end
+	local pages = src_wh.batch_size(
+		S.wallhaven.page,
+		S.wallhaven.lastPage,
+		#S.wallhaven.items,
+		wallhaven_svc.cap(),
+		src_wh.BATCH_PAGES
+	)
+	if pages <= 0 then
+		S.wallhaven.hasMore = false
+		S.wallhaven.pending = nil
+		S.wallhaven.batch = 0
+		publish_status()
+		publish_catalog()
+		return
+	end
+	S.wallhaven.pending = nil
+	S.wallhaven.nextAt = now()
+	wallhaven_svc.fetch(S.wallhaven.page + 1, true, pages)
 end
 
 local function act_property(req: any, clear: boolean)
@@ -1560,18 +1227,23 @@ local function act_property(req: any, clear: boolean)
 end
 
 local function act_pause(paused: boolean)
-	-- SIGSTOP/SIGCONT sobre el proceso que está en pantalla: congela el
-	-- wallpaper sin matarlo, así se reanuda donde estaba.
-	local signal = if paused then "STOP" else "CONT"
-	for _, entry in pairs(S.procs) do
-		-- El PID vive en el pidfile: se lo pasa a kill sin leerlo en Luau.
-		noctalia.runAsync(
-			"pid=$(cat " .. quote(pid_path(entry.output)) .. " 2>/dev/null); "
-				.. "[ -n \"$pid\" ] && kill -" .. signal .. " \"$pid\" 2>/dev/null; true",
-			nil,
-			3000
-		)
-	end
+	-- SIGSTOP/SIGCONT: congela el wallpaper sin matarlo, así se reanuda donde
+	-- estaba. Los PIDs salen de `we status` porque mpvpaper no lleva
+	-- `--screen-root` en su argv; sin PIDs se cae al patrón por salida, que
+	-- cubre motor y mpvpaper (F3a-03).
+	playback.status_raw(function(decoded: any?, err: string?)
+		local pids: { number } = {}
+		if err == nil and decoded ~= nil then
+			pids = playback.pids(decoded)
+		end
+		if #pids > 0 then
+			playback.signal_pids(pids, paused)
+		else
+			for _, output in ipairs(outputs_lib.real(noctalia.outputs())) do
+				playback.signal(output, paused)
+			end
+		end
+	end)
 	S.status.paused = paused
 	publish_status()
 end
@@ -1585,24 +1257,22 @@ local function act_favorite(req: any)
 	S.state = store.toggle_favorite(S.state, req.id)
 	save()
 	publish_store()
-	-- Confirmación visible: el widget marca con el botón del medio y no hay
-	-- otra señal en pantalla de que el cambio se aplicó.
-	noctalia.notify(title .. ((S.state.favorites or {})[req.id] and " ★" or " ☆"))
+	noctalia.notify(tostring(title) .. (((S.state.favorites or {})[req.id]) and " ★" or " ☆"))
 end
 
 local function act_source(req: any)
 	local next_source = req.source
 	if next_source == "engine" or next_source == "images" or next_source == "videos" or next_source == "wallhaven" then
 		S.state.source = next_source
-		-- Salir de Wallhaven cancela la página agendada: si no, al volver a la
-		-- fuente arrancaba un fetch de la consulta anterior.
+		-- Salir de Wallhaven cancela la página agendada: si no, al volver
+		-- arrancaba un fetch de la consulta anterior.
 		if next_source ~= "wallhaven" then
 			S.wallhaven.pending = nil
 			S.wallhaven.loading = false
 		end
 		save()
-		-- Publicar primero: el panel tiene que reflejar la fuente al instante.
-		-- El escaneo de la carpeta puede tardar y no debe bloquear la UI.
+		-- Publicar primero: el panel refleja la fuente al instante y el
+		-- escaneo no bloquea la UI.
 		publish_store()
 		ensure_catalog(true)
 	end
@@ -1616,21 +1286,144 @@ local function act_screen(req: any)
 	})
 end
 
+-- Reporte autocontenido: estado, catálogo, procesos vivos y las últimas líneas
+-- del log del motor. Sirve para diagnosticar sin acceso a la máquina.
+local function act_report()
+	local fecha = "?"
+	local ok_date, stamped = pcall(function()
+		return os.date("%Y-%m-%d %H:%M:%S")
+	end)
+	if ok_date and type(stamped) == "string" then
+		fecha = stamped
+	end
+	local reporte: { string } = {
+		"# b3l0w wallpaper — reporte de diagnóstico",
+		"fecha: " .. fecha,
+		"fuente: " .. tostring(S.state.source) .. " | items: " .. tostring(#S.items)
+			.. " | debug: " .. tostring(S.state.debug == true),
+		"vista: " .. tostring(S.state.view.mode) .. " | columnas: " .. tostring(S.state.view.columns)
+			.. " | carrusel: " .. tostring(S.state.view.carousel.w) .. "x" .. tostring(S.state.view.carousel.h)
+			.. " | grilla: " .. tostring(S.state.view.grid.w) .. "x" .. tostring(S.state.view.grid.h),
+		"wallhaven: página " .. tostring(S.wallhaven.page) .. "/" .. tostring(S.wallhaven.lastPage)
+			.. " | items " .. tostring(#S.wallhaven.items) .. " | tope " .. tostring(wallhaven_svc.cap())
+			.. " | has_more " .. tostring(S.wallhaven.hasMore == true)
+			.. " | error " .. tostring(S.wallhaven.error),
+		"status: id=" .. tostring(S.status.id) .. " output=" .. tostring(S.status.output)
+			.. " running=" .. tostring(S.status.running == true) .. " paused=" .. tostring(S.status.paused == true)
+			.. " fps=" .. tostring(S.status.fps),
+		"catálogo: root=" .. tostring(S.itemsRoot) .. " items=" .. tostring(#S.items)
+			.. " error=" .. tostring(S.itemsError),
+	}
+	noctalia.runAsync("pgrep -af '[l]inux-wallpaperengine|[m]pvpaper' || true", function(result: any)
+		local procs = "ninguno"
+		if type(result) == "table" and type(result.stdout) == "string" and result.stdout ~= "" then
+			procs = string.gsub(result.stdout, "\n", " | ")
+		end
+		table.insert(reporte, "procesos: " .. procs)
+		local motor = noctalia.readFile((S.dataDir or "/tmp") .. "/engine.log")
+		if type(motor) == "string" and motor ~= "" then
+			local lineas: { string } = {}
+			for linea in string.gmatch(motor, "[^\n]+") do
+				lineas[#lineas + 1] = linea
+			end
+			local desde = math.max(1, #lineas - 15)
+			table.insert(reporte, "--- engine.log (últimas " .. tostring(#lineas - desde + 1) .. " líneas) ---")
+			for index = desde, #lineas do
+				table.insert(reporte, lineas[index])
+			end
+		end
+		local texto = table.concat(reporte, "\n")
+		local destino = (S.dataDir or "/tmp") .. "/debug-report.txt"
+		local ok = noctalia.writeFile(destino, texto)
+		-- Volcado en JSON del estado: lo consume quien no puede leer el panel.
+		local dump = noctalia.json.encode({
+			generated = fecha,
+			source = S.state.source,
+			items = #S.items,
+			items_error = S.itemsError,
+			root = S.itemsRoot,
+			status = {
+				running = S.status.running == true,
+				paused = S.status.paused == true,
+				id = S.status.id,
+				title = S.status.title,
+				output = S.status.output,
+				fps = S.status.fps,
+			},
+			wallhaven = {
+				page = S.wallhaven.page,
+				last_page = S.wallhaven.lastPage,
+				items = #S.wallhaven.items,
+				error = S.wallhaven.error,
+			},
+			store = S.state,
+		})
+		if type(dump) == "string" then
+			noctalia.writeFile((S.dataDir or "/tmp") .. "/debug-state.json", dump)
+		end
+		for linea in string.gmatch(texto, "[^\n]+") do
+			noctalia.log("[reporte] " .. linea)
+		end
+		if ok then
+			noctalia.notify("b3l0w wallpaper", "Reporte en " .. destino)
+		else
+			noctalia.notifyError("b3l0w wallpaper", "No se pudo escribir el reporte")
+		end
+	end)
+end
+
+local function act_color(req: any)
+	local hex = tostring(req.color or ""):gsub("#", "")
+	if not string.match(hex, "^%x%x%x%x%x%x$") then
+		noctalia.notifyError(noctalia.tr("panel.color_invalid"), tostring(req.color or ""))
+		return
+	end
+	playback.color(hex, S.dataDir or "/tmp", function(path: string?, err: string?)
+		if err or path == nil then
+			dbg("color-failed", { err = err })
+			noctalia.notifyError(noctalia.tr("panel.apply_failed"), "color #" .. hex)
+			return
+		end
+		-- La salida se resuelve acá: en el click `focusedOutputName()` puede
+		-- venir vacío y el host ya tiene foco cuando vuelve el CLI (F3a-14).
+		local target = current_output()
+		if not target then
+			noctalia.notifyError(noctalia.tr("panel.apply_failed"), "color #" .. hex)
+			return
+		end
+		playback.stop(target)
+		noctalia.setWallpaper(target, path)
+		noctalia.setWallpaperEnabled(target, true)
+		S.state.color = "#" .. hex
+		S.state.last = nil
+		save()
+		publish_store()
+		S.status.id = "color:#" .. hex
+		S.status.title = "Color #" .. hex
+		S.status.output = target
+		S.status.since = now()
+		S.status.fps = nil
+		S.status.kind = "image"
+		S.status.running = false
+		publish_status()
+	end)
+end
+
 local ACTIONS: { [string]: (any) -> () } = {
 	apply = function(req)
-		apply(req.id, req.output, req.force == true)
+		apply(tostring(req.id or ""), req.output, req.force == true)
 	end,
 	stop = function(req)
 		stop(req.output)
+	end,
+	refresh = function()
+		ensure_catalog(true)
 	end,
 	cycle_start = function(req)
 		cycle_set(req.ids, req.minutes, req.order, true)
 	end,
 	cycle_stop = function()
 		cycle_set(nil, nil, nil, false)
-	end,
-	refresh = function()
-		ensure_catalog(true)
 	end,
 	probe = function(req)
 		if req.id then
@@ -1642,10 +1435,8 @@ local ACTIONS: { [string]: (any) -> () } = {
 		end
 	end,
 	probe_all = function()
-		for _, item in ipairs(S.catalogItems) do
-			if not store.is_blocked(S.state, item.id) and S.probe.results[item.id] == nil then
-				table.insert(S.probe.queue, item.id)
-			end
+		for _, id in ipairs(probe.queue(S.items, S.state.blocklist, S.probe.results)) do
+			table.insert(S.probe.queue, id)
 		end
 		publish_status()
 	end,
@@ -1659,14 +1450,13 @@ local ACTIONS: { [string]: (any) -> () } = {
 	set_wh_max = function(req)
 		S.state.wallhaven_max = math.max(24, math.min(2400, tonumber(req.value) or 1200))
 		save()
-		-- Sin publicar, el select del panel seguía mostrando el valor viejo
-		-- hasta que otra acción republicara el store.
+		-- Sin publicar, el select del panel seguía mostrando el valor viejo.
 		publish_store()
-		-- Cambiar el tope reinicia la carga acumulada: se vuelve a pedir desde 1.
+		-- Cambiar el tope reinicia la carga acumulada.
 		S.wallhaven.items = {}
 		S.wallhaven.page = 1
 		S.wallhaven.pending = nil
-		wallhaven_fetch(1, false)
+		wallhaven_svc.fetch(1, false)
 	end,
 	set_debug = function(req)
 		S.state.debug = req.enabled ~= false
@@ -1674,58 +1464,17 @@ local ACTIONS: { [string]: (any) -> () } = {
 		publish_store()
 		noctalia.log("[debug] " .. (S.state.debug and "activado" or "desactivado"))
 	end,
-	-- Vuelca un reporte autocontenido: estado, catálogo, procesos vivos y las
-	-- últimas líneas del log del motor. Sirve para diagnosticar sin acceso a la
-	-- máquina.
-	debug_dump = function()
-		local reporte: { string } = {
-			"# b3l0w wallpaper — reporte de diagnóstico",
-			"fecha: " .. os.date("%Y-%m-%d %H:%M:%S"),
-			"fuente: " .. tostring(S.state.source) .. " | items: " .. tostring(#S.catalogItems)
-				.. " | debug: " .. tostring(S.state.debug == true),
-			"vista: " .. tostring(S.state.view.mode) .. " | columnas: " .. tostring(S.state.view.columns)
-				.. " | carrusel: " .. tostring(S.state.view.carousel.w) .. "x" .. tostring(S.state.view.carousel.h)
-				.. " | grilla: " .. tostring(S.state.view.grid.w) .. "x" .. tostring(S.state.view.grid.h),
-			"wallhaven: página " .. tostring(S.wallhaven.page) .. "/" .. tostring(S.wallhaven.lastPage)
-				.. " | items " .. tostring(#S.wallhaven.items) .. " | tope " .. tostring(wallhaven_cap()),
-			"status: id=" .. tostring(S.status.id) .. " output=" .. tostring(S.status.output)
-				.. " paused=" .. tostring(S.status.paused == true) .. " fps=" .. tostring(S.status.fps),
-			"catálogo: root=" .. tostring(S.catalogRoot) .. " items=" .. tostring(#S.catalogItems),
-		}
-		noctalia.runAsync("pgrep -af '[l]inux-wallpaperengine|[m]pvpaper' || true", function(result: any)
-			local procs = "ninguno"
-			if type(result) == "table" and type(result.stdout) == "string" and result.stdout ~= "" then
-				procs = result.stdout:gsub("\n", " | ")
-			end
-			table.insert(reporte, "procesos: " .. procs)
-			local log_path = (S.dataDir or "/tmp") .. "/engine.log"
-			local motor = noctalia.readFile(log_path)
-			if type(motor) == "string" and motor ~= "" then
-				local lineas: { string } = {}
-				for linea in motor:gmatch("[^\n]+") do
-					lineas[#lineas + 1] = linea
-				end
-				local desde = math.max(1, #lineas - 15)
-				table.insert(reporte, "--- engine.log (últimas " .. tostring(#lineas - desde + 1) .. " líneas) ---")
-				for index = desde, #lineas do
-					table.insert(reporte, lineas[index])
-				end
-			end
-			local texto = table.concat(reporte, "\n")
-			local destino = (S.dataDir or "/tmp") .. "/debug-report.txt"
-			local ok = noctalia.writeFile(destino, texto)
-			for linea in texto:gmatch("[^\n]+") do
-				noctalia.log("[reporte] " .. linea)
-			end
-			if ok then
-				noctalia.notify("b3l0w wallpaper", "Reporte en " .. destino)
-			else
-				noctalia.notifyError("b3l0w wallpaper", "No se pudo escribir el reporte")
-			end
-		end)
-	end,
+	debug_dump = act_report,
+	-- Alias del encargo: mismo reporte.
+	report = act_report,
 	set_theme = function(req)
 		S.state.sync_colors = req.enabled ~= false
+		save()
+		publish_store()
+	end,
+	-- Borde de aviso de compatibilidad en las cards (`compat` partial/unsupported).
+	set_compat_warning = function(req)
+		S.state.show_compat_warning = req.enabled ~= false
 		save()
 		publish_store()
 	end,
@@ -1737,26 +1486,27 @@ local ACTIONS: { [string]: (any) -> () } = {
 		act_pause(false)
 	end,
 	unblock = function(req)
-		S.state = store.unblock(S.state, req.id)
+		S.state = store.unblock(S.state, tostring(req.id or ""))
 		save()
 		publish_store()
 		-- Desbloqueado: si era el que estaba en pantalla, se puede reintentar.
 		restart_running()
 	end,
 	open_screen = act_screen,
-	-- Alias viejo (`screen` con `name`): lo usaba el CLI antes de open_screen.
+	-- Alias viejo (`screen` con `name`).
 	screen = function(req)
 		act_screen({ screen = req.name or req.screen, id = req.id })
 	end,
 	nav = function(req)
 		-- La rueda sobre el widget de la barra llega acá; también sirve para
-		-- manejar la vista del panel desde el CLI, sin tocar la UI.
+		-- manejar la vista desde la CLI.
 		noctalia.state.set("wes_nav", {
 			delta = tonumber(req.delta) or 0,
 			nonce = tostring(now()) .. ":" .. tostring(math.random(1, 1000000)),
 		})
 	end,
 	set_wallhaven = act_set_wallhaven,
+	wallhaven_more = act_wallhaven_more,
 	set_source = act_source,
 	set_local_sort = function(req)
 		local sort = tostring(req.sort or "name")
@@ -1769,41 +1519,7 @@ local ACTIONS: { [string]: (any) -> () } = {
 		-- Reordenar = volver a escanear la carpeta de la fuente actual.
 		ensure_catalog(true)
 	end,
-	apply_color = function(req)
-		local hex = tostring(req.color or ""):gsub("#", "")
-		if not string.match(hex, "^%x%x%x%x%x%x$") then
-			noctalia.notifyError(noctalia.tr("panel.color_invalid"), tostring(req.color or ""))
-			return
-		end
-		local out = (S.dataDir or "/tmp") .. "/wallpapers/color-" .. hex .. ".png"
-		noctalia.runAsync(
-			"b3l0w we solid --color '#'" .. hex .. " --out " .. quote(out),
-			function(result: any)
-				if not noctalia.fileExists(out) then
-					noctalia.notifyError(noctalia.tr("panel.apply_failed"), "color #" .. hex)
-					return
-				end
-				local target = current_output()
-				if not target then
-					noctalia.notifyError(noctalia.tr("panel.apply_failed"), "color #" .. hex)
-					return
-				end
-				stop_on(target)
-				sweep_all()
-				repaint(target, out)
-				S.state.color = "#" .. hex
-				S.state.last = nil
-				save()
-				publish_store()
-				S.status.id = "color:#" .. hex
-				S.status.title = "Color #" .. hex
-				S.status.output = target
-				S.status.since = now()
-				S.status.fps = nil
-				publish_status()
-			end
-		)
-	end,
+	apply_color = act_color,
 	set_view = act_set_view,
 }
 
@@ -1846,8 +1562,10 @@ function onIpc(event: string, payload: any)
 	if type(payload) == "table" then
 		request = payload
 	elseif type(payload) == "string" and payload ~= "" then
-		local decoded = noctalia.json.decode(payload)
-		if type(decoded) == "table" then
+		local ok, decoded = pcall(function()
+			return noctalia.json.decode(payload)
+		end)
+		if ok and type(decoded) == "table" then
 			request = decoded
 		end
 	end
@@ -1860,28 +1578,29 @@ function onIpc(event: string, payload: any)
 end
 
 function update()
-	-- El catálogo no cambia cada 500 ms: escanear o listar en cada tick era lo
-	-- que hacía saltar el presupuesto de 25 ms del callback.
-	if now() - (S.catalogTickAt or 0) > 1000 then
+	if now() - S.catalogTickAt > CATALOG_TICK_MS then
 		S.catalogTickAt = now()
 		ensure_catalog(false)
 	end
-	if now() - (S.thumbsAt or 0) > 5000 then
+
+	if now() - S.thumbsAt > THUMBS_TICK_MS then
 		S.thumbsAt = now()
-		video_thumbs()
+		thumbs_svc.video_thumbs()
 	end
-	-- Página siguiente de Wallhaven, espaciada para no encadenar pedidos.
-	-- Arranque rápido (400 ms) mientras la lista es corta; después 1,2 s para no
-	-- chocar con el límite de la API.
+
+	-- Página siguiente de Wallhaven, espaciada para no chocar con el límite de
+	-- la API: arranque rápido mientras la lista es corta, después 1,2 s.
 	local gap = (#S.wallhaven.items < 120) and 400 or 1200
-	if S.wallhaven.pending and source() == "wallhaven" and now() - (S.wallhaven.nextAt or 0) > gap then
+	if S.wallhaven.pending and source() == "wallhaven" and now() - S.wallhaven.nextAt > gap then
 		local next_page = S.wallhaven.pending
 		S.wallhaven.nextAt = now()
 		S.wallhaven.pending = nil
-		wallhaven_fetch(next_page, true)
+		wallhaven_svc.fetch(next_page, true, S.wallhaven.batch)
 	end
+
 	cycle_tick()
 	probe_tick()
+	poll_status()
 	flush()
 end
 
@@ -1900,8 +1619,6 @@ else
 end
 seed_debug()
 seed_wallhaven_filters()
--- `seed_view` y `save` están declarados arriba: el arranque corre al final del
--- archivo, así que se llaman acá y no dentro de seed_debug.
 if fresh_state then
 	seed_view()
 	save()
@@ -1917,12 +1634,22 @@ ensure_catalog(false)
 publish_store()
 publish_status()
 
--- Restaura lo que estaba sonando antes de una recarga del shell.
+-- Restaura lo que estaba sonando antes de una recarga del shell. Se marca
+-- recién cuando el CLI confirma: si falla, `last` sigue siendo el intento y no
+-- hay estado "aplicado" fantasma (F3a-04).
 local last = S.state.last
-if type(last) == "table" and type(last.id) == "string" then
-	local item = find_item(last.id)
-	if item and last.output then
-		launch(item, last.output, options_for(last.id))
-		publish_status()
-	end
+if type(last) == "table" and type(last.id) == "string" and type(last.output) == "string" then
+	local target = last.output
+	local lastId = last.id
+	resolve_item(lastId, function(item: any?)
+		if item then
+			local opts = options_for(lastId)
+			launch(item, target, opts, function(ok: boolean)
+				if ok then
+					mark_running(item, target, opts.fps)
+					publish_status()
+				end
+			end)
+		end
+	end)
 end
