@@ -79,7 +79,32 @@ check("tablero: scroll por columna", find_key(captured.tree, "col-open").props.h
 check("tablero: dropZone acepta card", zones()[1].props.accepts[1] == "card")
 check("tablero: la tarjeta arrastra", find_key(captured.tree, "drag-1").props.dragType == "card" and find_key(captured.tree, "drag-1").props.payload == "1")
 check("tablero: select de respaldo", find_key(captured.tree, "move-1") ~= nil)
-check("footer: conteo y estado gh", string.find(collect_texts(captured.tree), "footer.cards", 1, true) ~= nil and string.find(collect_texts(captured.tree), "footer.gh_ok", 1, true) ~= nil)
+check("footer: singular con 1 tarjeta", string.find(collect_texts(captured.tree), "footer.cards_one", 1, true) ~= nil
+	and string.find(collect_texts(captured.tree), "footer.gh_ok", 1, true) ~= nil)
+local boardFixture = values["b3l0w_kanban_board"]
+boardFixture.total = 2
+fire("b3l0w_kanban_board", boardFixture)
+check("footer: plural con 2 tarjetas", string.find(collect_texts(captured.tree), "footer.cards", 1, true) ~= nil)
+boardFixture.total = 1
+fire("b3l0w_kanban_board", boardFixture)
+
+-- P3: el hover respeta appearance_hover_effect (none/background/border).
+CONFIG.appearance_hover_effect = "none"
+local noneBorder = mod_tokens.cardBorder(true, false)
+check("hover:none no cambia el borde", noneBorder ~= "primary", noneBorder)
+check("hover:none no cambia el fill", mod_tokens.hoverFill(true, false) == mod_tokens.cardFill(),
+	mod_tokens.hoverFill(true, false))
+CONFIG.appearance_hover_effect = "background"
+check("hover:background sube el fill",
+	mod_tokens.hoverFill(true, false) == "surface_container_high", mod_tokens.hoverFill(true, false))
+check("hover:background no cambia el borde",
+	mod_tokens.cardBorder(true, false) ~= "primary", mod_tokens.cardBorder(true, false))
+CONFIG.appearance_hover_effect = "border"
+check("hover:border pinta el borde", mod_tokens.cardBorder(true, false) == "primary",
+	mod_tokens.cardBorder(true, false))
+check("hover:border no cambia el fill",
+	mod_tokens.hoverFill(true, false) == mod_tokens.cardFill(), mod_tokens.hoverFill(true, false))
+CONFIG.appearance_hover_effect = nil
 
 screen.open(nil, "float")
 check("flotante: columnas de 1300", zones()[1].props.width == 636, zones()[1].props.width)
@@ -91,12 +116,54 @@ check("compacto vuelve a 880", zones()[1].props.width == 426, zones()[1].props.w
 check("compacto: tabs sólo glifo", find_text(captured.tree, "panel.board") == nil)
 
 check("overview: se abre", clickKey("tab-overview") and string.find(collect_texts(captured.tree), "panel.contributions", 1, true) ~= nil)
+-- P4: los tres layouts del overview.
+CONFIG.overview_stats_layout = "grid"
+fire("b3l0w_kanban_meta", values["b3l0w_kanban_meta"])
+check("overview:P4 grid", find_key(captured.tree, "overview-stats-grid") ~= nil)
+CONFIG.overview_stats_layout = "compact"
+fire("b3l0w_kanban_meta", values["b3l0w_kanban_meta"])
+check("overview:P4 compact", find_key(captured.tree, "overview-stats-compact") ~= nil)
+CONFIG.overview_stats_layout = nil
+fire("b3l0w_kanban_meta", values["b3l0w_kanban_meta"])
+check("overview:P4 default columns4", find_key(captured.tree, "overview-stats-row") ~= nil)
 check("overview: heatmap sin datos avisa", string.find(collect_texts(captured.tree), "status.preparing_calendar", 1, true) ~= nil)
 check("notificaciones: se abre", clickKey("tab-notifications") and find_key(captured.tree, "mark-all") ~= nil)
 check("notificaciones: fila visible", string.find(collect_texts(captured.tree), "hola", 1, true) ~= nil)
 check("notificaciones: segmented ghost, no primary", find_key(captured.tree, "notif-filter-unread").props.variant == "ghost" and find_key(captured.tree, "notif-filter-unread").props.selected == true)
 check("actividad: se abre", clickKey("tab-activity") and string.find(collect_texts(captured.tree), "panel.pull_requests", 1, true) ~= nil)
 check("feed: se abre", clickKey("tab-following") and find_key(captured.tree, "feed-filter-all") ~= nil)
+-- P1/P2: alto máximo de la tarjeta y spacing entre eventos del feed.
+local function countEventRows(): number
+	local n = 0
+	walk(captured.tree, function(node)
+		local key = node.props.key
+		if type(key) == "string" and string.sub(key, 1, 6) == "event-" then
+			n += 1
+		end
+	end)
+	return n
+end
+local feedEvents = {}
+for i = 1, 10 do
+	feedEvents[i] = { id = tostring(i), type = "WatchEvent", actor = "ana", repo = "o/r", createdAt = "2026-12-01T00:00:00Z" }
+end
+values["b3l0w_kanban_feed"].events = feedEvents
+CONFIG.following_card_max_height = 140
+CONFIG.following_event_spacing = 5
+fire("b3l0w_kanban_feed", values["b3l0w_kanban_feed"])
+check("feed:P1 maxHeight 140 deja 3 eventos", countEventRows() == 3, countEventRows())
+check("feed:P2 spacing 5 en el scroll", find_key(captured.tree, "dash-scroll").props.gap == 5,
+	find_key(captured.tree, "dash-scroll").props.gap)
+CONFIG.following_card_max_height = 500
+CONFIG.following_event_spacing = 12
+fire("b3l0w_kanban_feed", values["b3l0w_kanban_feed"])
+check("feed:P1 maxHeight 500 sube la página", countEventRows() > 3, countEventRows())
+check("feed:P2 spacing 12 en el scroll", find_key(captured.tree, "dash-scroll").props.gap == 12,
+	find_key(captured.tree, "dash-scroll").props.gap)
+CONFIG.following_card_max_height = nil
+CONFIG.following_event_spacing = nil
+values["b3l0w_kanban_feed"].events = {}
+fire("b3l0w_kanban_feed", values["b3l0w_kanban_feed"])
 check("repositorios: se abre", clickKey("tab-repositories") and string.find(collect_texts(captured.tree), "panel.repos_hint", 1, true) ~= nil)
 check("tablero: vuelve", clickKey("tab-board") and find_key(captured.tree, "kanban-search") ~= nil)
 

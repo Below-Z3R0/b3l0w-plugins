@@ -34,7 +34,8 @@
     "cards": "{total} tarjetas · {shown} visibles",
     "gh_checking": "gh…",
     "gh_no_session": "sin sesión",
-    "gh_ok": "gh ok"
+    "gh_ok": "gh ok",
+    "cards_one": "{total} tarjeta · {shown} visible"
   },
   "heatmap": {
     "less": "Menos",

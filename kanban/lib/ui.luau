@@ -91,7 +91,7 @@ function M.cardHover(key: string, S: any, render: any): any
 end
 
 -- Un solo scroll de cuerpo por vista, con alto numérico (panel de alto fijo).
-function M.scrollList(rows: { any }, width: number, height: number): any
+function M.scrollList(rows: { any }, width: number, height: number, gap: number?): any
 	if #rows == 0 then
 		return M.emptyState(true, height)
 	end
@@ -99,7 +99,7 @@ function M.scrollList(rows: { any }, width: number, height: number): any
 		width = width,
 		key = "dash-scroll",
 		height = height,
-		gap = tokens.spacing(),
+		gap = gap or tokens.spacing(),
 		align = "stretch",
 	}, rows)
 end
@@ -171,17 +171,21 @@ function M.errorBanner(message: any): any
 	})
 end
 
-function M.metric(label: string, value: any, glyph: string, width: number): any
+function M.metric(label: string, value: any, glyph: string, width: number, compact: boolean?): any
+	local valueSize = if compact then tokens.fontScale(tokens.font.label) else tokens.fontScale(tokens.font.metric)
+	local pad = if compact then tokens.space.xs else tokens.pad()
+	local glyphSize = if compact then tokens.fontScale(tokens.icon.sm) else tokens.fontScale(tokens.icon.md)
 	return ui.column({
+		key = "metric-" .. label,
 		width = width,
-		gap = 2,
-		padding = tokens.pad(),
+		gap = if compact then 0 else 2,
+		padding = pad,
 		radius = tokens.radiusFor(),
 		fill = tokens.cardFill(),
 		align = "center",
 	}, {
-		ui.glyph({ name = glyph, size = tokens.fontScale(tokens.icon.md), color = tokens.iconColor(false) }),
-		ui.label({ text = tostring(value or 0), fontSize = tokens.fontScale(tokens.font.metric), fontWeight = "bold" }),
+		ui.glyph({ name = glyph, size = glyphSize, color = tokens.iconColor(false) }),
+		ui.label({ text = tostring(value or 0), fontSize = valueSize, fontWeight = "bold" }),
 		ui.label({ text = label, fontSize = tokens.fontScale(tokens.font.micro), color = "on_surface_variant", maxLines = 1 }),
 	})
 end
