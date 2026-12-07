@@ -105,6 +105,11 @@ function M.iconButton(glyph: string, tooltip: string, onClick: () -> (), opts: a
 end
 
 -- Una etiqueta corta tipo pastilla.
+--
+-- El fondo es OPACO (`surface_container_high`): con alfa 0.6 el chip se
+-- fundía con la card en tema claro y el texto encima perdía contraste. El
+-- color del texto lo garantiza el tema (el que se pasa ya viene ajustado
+-- al umbral contra la superficie donde se dibuja).
 function M.chip(text: string, color: string?, opts: any?): any
 	local p = type(opts) == "table" and opts or {}
 	return ui.row({
@@ -112,7 +117,7 @@ function M.chip(text: string, color: string?, opts: any?): any
 		paddingV = 2,
 		gap = tokens.space.xs,
 		align = "center",
-		fill = theme.alpha("surface_container_high", 0.6),
+		fill = theme.chip(),
 		radius = tokens.radius.pill,
 	}, {
 		ui.label({ text = text, fontSize = tokens.font.micro, color = color or theme.muted(), maxLines = 1 }),

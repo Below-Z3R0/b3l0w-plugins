@@ -305,7 +305,43 @@ fallos_spec="$(contar "$ajustes" fallas)"
 total=$((total + ${checks:-0}))
 fallas=$((fallas + ${fallos_spec:-0}))
 
-# ── el chequeo de i18n ───────────────────────────────────────────────
+# ── el chequeo de tema ─────────────────────────────────────────────────────
+#
+# theme.luau no puede traer colores propios: los únicos hex que puede tener
+# son los fallbacks del módulo (los del host llegan por rol). Un hex nuevo
+# ahí es una paleta inventada que se ve en cualquier tema.
+tema="$(python3 - "$raiz" <<'PY'
+import os
+import re
+import sys
+
+raiz = sys.argv[1]
+PERMITIDOS = {"#F2E9E1", "#575279", "#D7827E", "#286983", "#B4637A", "#56949F"}
+
+with open(os.path.join(raiz, "lib", "theme.luau"), encoding="utf-8") as handle:
+    lineas = handle.read().splitlines()
+
+codigo = [linea for linea in lineas if not linea.strip().startswith("--")]
+hexes = set()
+for linea in codigo:
+    for hexa in re.findall(r"#[0-9A-Fa-f]{6}", linea):
+        hexes.add(hexa.upper())
+
+nuevos = sorted(hexes - PERMITIDOS)
+print("checks: " + str(len(PERMITIDOS)))
+print("fallas: " + str(len(nuevos)))
+for hexa in nuevos:
+    print("FALLA: theme.luau usa el hex " + hexa + ", que no es un fallback del modulo")
+PY
+)"
+echo "── tema ──"
+printf '%s\n|' "$tema"
+checks="$(contar "$tema" checks)"
+fallos_spec="$(contar "$tema" fallas)"
+total=$((total + ${checks:-0}))
+fallas=$((fallas + ${fallos_spec:-0}))
+
+# ── el chequeo de i18n ──────────────────────────────────────────────────────
 #
 # Toda clave de traducción que el código pide tiene que existir en en y en
 # es, y los dos idiomas tienen que tener las mismas rutas. Las
