@@ -139,7 +139,9 @@ local function unitCard(C)
 			ui.button({
 				text = C.T("panel.sun.open_web"),
 				glyph = "external-link",
-				controlSize = "sm",
+				-- Es la única acción primaria de la card: en sm se leía como
+				-- un botón más y quedaba chico al lado de la lista de puertos.
+				controlSize = "md",
 				variant = "primary",
 				tooltip = C.T("panel.sun.open_web_tip") .. " " .. C.url(),
 				enabled = not busy(C),

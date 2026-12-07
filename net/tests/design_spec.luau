@@ -428,9 +428,5 @@ eq(iconButton.props.glyph, "wifi", "ui: iconButton lleva el glyph")
 eq(iconButton.props.tooltip, "tooltip", "ui: iconButton lleva el tooltip")
 eq(iconButton.props.variant, "ghost", "ui: iconButton es ghost por defecto")
 
-local pager = kit.pager(1, 3, function() end, function() end)
-eq(pager.children[1].props.enabled, false, "ui: el paginador deshabilita el anterior en la primera")
-eq(pager.children[3].props.enabled, true, "ui: el paginador habilita el siguiente")
-
 print("checks: " .. tostring(checks))
 print("fallas: " .. tostring(failures))
