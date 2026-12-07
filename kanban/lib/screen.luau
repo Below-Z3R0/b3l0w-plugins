@@ -4,6 +4,7 @@
 
 local anim = require("./anim.luau")
 local prefs = require("./prefs.luau")
+local schema = require("./settings_schema.luau")
 local layout = require("./layout.luau")
 local theme = require("./theme.luau")
 local keys = require("./keys.luau")
@@ -27,6 +28,9 @@ local S = {
 	staleOnly = false, notifFilter = "", activityTab = "prs", activityState = "all",
 	feedFilter = "all", page = 1, hovered = nil, requests = 0, renderStamp = 0,
 	repoQuery = "",
+	-- El panel de ajustes pide confirmación antes de borrar todos los
+	-- overrides: el primer click arma el botón, el segundo manda la acción.
+	settingsArmed = false,
 	form = { title = "", body = "", labels = "" },
 	followLimit = 0,
 	anim = { t = 1, from = 0, to = 0, ms = 220 },
@@ -89,6 +93,7 @@ local C = {
 	selectors = selectors,
 	panelSize = size,
 	prefs = prefs,
+	schema = schema,
 	anim = anim,
 	keys = keys,
 	tr = T,
@@ -113,6 +118,7 @@ local repositories = require("./views/repositories.luau").build(C)
 local repoPicker = require("./views/repo_picker.luau").build(C)
 local createView = require("./views/create.luau").build(C)
 local stateView = require("./views/state.luau").build(C)
+local settingsView = require("./views/settings.luau").build(C)
 
 local DASH = {
 	overview = overview.render,
@@ -175,7 +181,9 @@ local NOTE = {
 }
 
 local function body(): any
-	if S.screen == "repos" then
+	if S.screen == "settings" then
+		return settingsView.render()
+	elseif S.screen == "repos" then
 		return repoPicker.render()
 	elseif S.screen == "create" then
 		return createView.render()
@@ -289,6 +297,7 @@ function M.open(_context: any, mode: string?): ()
 	S.screen = "board"
 	S.page = 1
 	S.repoQuery = ""
+	S.settingsArmed = false
 	S.renderStamp = 0
 	applyPrefs(noctalia.state.get(keys.prefs))
 	S.anim.t = if prefs.animations() then 0 else 1
@@ -309,6 +318,7 @@ function M.close(): ()
 	S.open = false
 	S.hovered = nil
 	S.screen = "board"
+	S.settingsArmed = false
 	S.repoQuery = ""
 	panel.setNeedsFrameTick(false)
 end
