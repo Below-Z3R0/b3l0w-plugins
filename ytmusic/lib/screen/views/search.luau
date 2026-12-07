@@ -9,7 +9,7 @@ local M: any = {}
 
 function M.build(C: any, props: any): any
 	local data = C.feedTable("search")
-	return ui.column({ gap = 6, align = "stretch" }, {
+	return ui.column({ gap = C.feedGap, align = "stretch" }, {
 		ui.row({ gap = 8, paddingH = 6, align = "center" }, {
 			ui.input({
 				key = "search-input-" .. tostring(C.S.queryRev or 0),
@@ -24,7 +24,7 @@ function M.build(C: any, props: any): any
 				onSubmit = function(value: any)
 					C.S.query = tostring(value or C.S.query)
 					C.S.pages.search = 1
-					C.S.anim.t = if C.prefs.animations() then 0 else 1
+					C.restartAnim()
 					C.send({ action = "search", query = C.S.query })
 				end,
 			}),
@@ -35,6 +35,7 @@ function M.build(C: any, props: any): any
 				tooltip = C.t("panel.search_action"),
 				onClick = function()
 					C.S.pages.search = 1
+					C.restartAnim()
 					C.send({ action = "search", query = C.S.query })
 				end,
 			}),

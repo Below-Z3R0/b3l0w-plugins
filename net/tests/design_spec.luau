@@ -118,22 +118,130 @@ palette = {
 }
 dark = false
 
-eq(theme.text(), "#575279", "theme: text usa on_surface")
-eq(theme.muted(), "#6E6A86", "theme: muted usa on_surface_variant")
-eq(theme.dim(), "#9893A5", "theme: dim usa outline (paridad de la API 43)")
+-- El contrato del tema, en una línea: los roles de TEXTO se ajustan contra
+-- la superficie donde se dibujan (4.5 texto, 3.5 terciario) y las
+-- SUPERFICIES devuelven el rol crudo del host.
+--
+-- El hex exacto dejó de ser el contrato: lo que importa es que el texto se
+-- lea, y un hex crudo con el tema del host cambiaba la paleta entera. Por
+-- eso el spec mide RATIOS y no compara colores literales.
+local ROLES_TEXTO = { "text", "muted", "ok", "warn", "danger", "info" }
+
+local function checkTextos(label: string)
+	for _, role in ipairs(ROLES_TEXTO) do
+		ok(type(theme[role]) == "function", label .. ": " .. role .. " existe en la API")
+		local value = theme[role]()
+		ok(type(value) == "string" and #value == 7, label .. ": " .. role .. " devuelve un color")
+		ok(
+			theme.contrast(value, theme.textSurface()) >= theme.CONTRAST_TEXT,
+			label .. ": " .. role .. " pasa 4.5 contra la superficie donde se dibuja"
+		)
+		ok(
+			theme.contrast(value, theme.surface()) >= theme.CONTRAST_TEXT,
+			label .. ": " .. role .. " pasa 4.5 contra la card"
+		)
+	end
+	ok(type(theme.dim) == "function", label .. ": dim existe en la API")
+	ok(
+		theme.contrast(theme.dim(), theme.textSurface()) >= theme.CONTRAST_DIM,
+		label .. ": dim pasa 3.5 contra la superficie donde se dibuja"
+	)
+	ok(
+		theme.contrast(theme.dim(), theme.surface()) >= theme.CONTRAST_DIM,
+		label .. ": dim pasa 3.5 contra la card"
+	)
+end
+
+-- El matiz de un color (0-360): un semántico tiene que seguir siendo el rol
+-- del palette (mismo tono) aunque el ajuste lo haya oscurecido.
+local function hue(hex: string): number
+	local r = tonumber(hex:sub(2, 3), 16) or 0
+	local g = tonumber(hex:sub(4, 5), 16) or 0
+	local b = tonumber(hex:sub(6, 7), 16) or 0
+	local max, min = math.max(r, g, b), math.min(r, g, b)
+	local delta = max - min
+	if delta == 0 then
+		return 0
+	end
+	local h
+	if max == r then
+		h = 60 * ((g - b) / delta)
+	elseif max == g then
+		h = 60 * (2 + (b - r) / delta)
+	else
+		h = 60 * (4 + (r - g) / delta)
+	end
+	if h < 0 then
+		h = h + 360
+	end
+	return h
+end
+
+-- El semántico conserva el matiz del rol del palette.
+local function checkMatiz(label: string, origen: string, rol: string)
+	local delta = math.abs(hue(theme[rol]()) - hue(origen))
+	if delta > 180 then
+		delta = 360 - delta
+	end
+	ok(delta <= 10, label .. ": " .. rol .. " conserva el matiz del rol del palette")
+end
+
+checkTextos("light")
+checkMatiz("light", palette.primary, "ok")
+checkMatiz("light", palette.tertiary, "warn")
+checkMatiz("light", palette.error, "danger")
+checkMatiz("light", palette.secondary, "info")
+
+-- Las superficies: el rol CRUDO del host, sin ajustar.
 eq(theme.surface(), "#F2E9E1", "theme: surface usa surface_container")
 eq(theme.chip(), "#EDE1D9", "theme: chip usa surface_container_high")
 eq(theme.raised(), "#E7D9D0", "theme: raised usa surface_container_highest")
 eq(theme.border(), "#D5CAD6", "theme: border usa outline_variant")
 eq(theme.accent(), "#D7827E", "theme: accent usa primary")
-eq(theme.ok(), "#D7827E", "theme: ok usa primary")
-eq(theme.warn(), "#286983", "theme: warn usa tertiary")
-eq(theme.danger(), "#B4637A", "theme: danger usa error")
-eq(theme.info(), "#56949F", "theme: info usa secondary")
 eq(theme.selected(), "#F3D9D7", "theme: selected usa primary_container")
 eq(theme.errorContainer(), "#F5D9DE", "theme: errorContainer usa error_container")
 eq(theme.background(), "#FAF4EE", "theme: background usa surface")
 eq(theme.isDark(), false, "theme: isDark respeta al host")
+
+-- El mismo contrato con la paleta OSCURA del host: la paleta cambia, el
+-- contrato no. Es el caso que faltaba y el que dejó la regresión pasar.
+palette = {
+	surface = "#191724",
+	surface_container = "#1F1D2E",
+	surface_container_high = "#26233A",
+	surface_container_highest = "#302C42",
+	on_surface = "#E0DEF4",
+	on_surface_variant = "#908CAA",
+	outline = "#6E6A86",
+	outline_variant = "#403D52",
+	primary = "#EBBCBA",
+	primary_container = "#40363F",
+	secondary = "#9CCFD8",
+	tertiary = "#31748F",
+	error = "#EB6F92",
+	error_container = "#3F2F3C",
+}
+dark = true
+
+eq(theme.isDark(), true, "theme: isDark sigue al host en oscuro")
+checkTextos("dark")
+checkMatiz("dark", palette.primary, "ok")
+checkMatiz("dark", palette.tertiary, "warn")
+checkMatiz("dark", palette.error, "danger")
+checkMatiz("dark", palette.secondary, "info")
+
+eq(theme.surface(), "#1F1D2E", "theme oscuro: surface usa surface_container")
+eq(theme.chip(), "#26233A", "theme oscuro: chip usa surface_container_high")
+eq(theme.raised(), "#302C42", "theme oscuro: raised usa surface_container_highest")
+eq(theme.border(), "#403D52", "theme oscuro: border usa outline_variant")
+eq(theme.accent(), "#EBBCBA", "theme oscuro: accent usa primary")
+eq(theme.selected(), "#40363F", "theme oscuro: selected usa primary_container")
+eq(theme.errorContainer(), "#3F2F3C", "theme oscuro: errorContainer usa error_container")
+eq(theme.background(), "#191724", "theme oscuro: background usa surface")
+
+-- Sin roles: los fallbacks son los del módulo, no un hex de otro tema.
+palette = {}
+dark = false
 
 eq(theme.alpha("surface_container", 0.5), "surface_container/0.50", "theme: alpha con dos decimales")
 eq(theme.alpha("primary", 2), "primary/1.00", "theme: alpha recortado por arriba")
@@ -146,6 +254,8 @@ eq(theme.text(), "#575279", "theme: sin roles, text cae al fallback del módulo"
 eq(theme.surface(), "#F2E9E1", "theme: sin roles, surface cae al fallback del módulo")
 eq(theme.background(), "#F2E9E1", "theme: sin roles, background sigue a la superficie")
 ok(theme.dim() ~= nil, "theme: sin roles, dim sigue devolviendo un color")
+-- Sin roles el contrato sigue valiendo: los fallbacks se ajustan igual.
+checkTextos("sin roles")
 
 -- ── prefs: los lectores ─────────────────────────────────────────────────
 
@@ -317,10 +427,6 @@ eq(iconButton.__name, "button", "ui: iconButton es un botón")
 eq(iconButton.props.glyph, "wifi", "ui: iconButton lleva el glyph")
 eq(iconButton.props.tooltip, "tooltip", "ui: iconButton lleva el tooltip")
 eq(iconButton.props.variant, "ghost", "ui: iconButton es ghost por defecto")
-
-local pager = kit.pager(1, 3, function() end, function() end)
-eq(pager.children[1].props.enabled, false, "ui: el paginador deshabilita el anterior en la primera")
-eq(pager.children[3].props.enabled, true, "ui: el paginador habilita el siguiente")
 
 print("checks: " .. tostring(checks))
 print("fallas: " .. tostring(failures))

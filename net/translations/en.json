@@ -3,6 +3,10 @@
     "one": "1 peer online",
     "other": "{count} peers online"
   },
+  "count.peers_total": {
+    "one": "{count} peer",
+    "other": "{count} peers"
+  },
   "count.relayed": {
     "one": "1 relayed",
     "other": "{count} relayed"
@@ -29,6 +33,9 @@
   "panel.sun.fix_do": "Confirm",
   "panel.sun.fix_hint": "The unit is in failed (crash-loop). Starting it again requires clearing the failure state: reset-failed and start.",
   "panel.sun.fix_tip": "Runs systemctl --user reset-failed and then start. No stop, disable or restart.",
+  "panel.sun.http_auth": "requires auth",
+  "panel.sun.http_error": "error {code}",
+  "panel.sun.http_up": "up",
   "panel.sun.metric_ports": "ports",
   "panel.sun.metric_web": "web",
   "panel.sun.no_response": "no response",

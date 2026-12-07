@@ -23,10 +23,6 @@ local function ts(C)
 	return tbl(C.state.get(C.keys.state).ts)
 end
 
-local function counts(C)
-	return tbl(ts(C).counts)
-end
-
 local function prefsData(C)
 	return tbl(C.state.get(C.keys.state).prefs)
 end
@@ -40,22 +36,44 @@ local function netcheck(C)
 end
 
 -- running | error | report | none: el mismo valor que presupuesta el alto.
+--
+-- El `running` que no termina es un comando trabado: el servicio publica
+-- `{running = true}` y nunca el reporte, así que el panel queda en
+-- "midiendo…" para siempre. Un `running` vencido (más viejo que el plazo
+-- del comando) se lee como el último reporte que sí terminó.
 local function netcheckKind(C)
 	local nc = netcheck(C)
 	if nc.running == true then
-		return "running"
+		local started = tonumber(nc.at) or 0
+		local fresh = started > 0 and (os.time() - started) <= C.tokens.time.netcheckFresh
+		if fresh then
+			return "running", nc
+		end
+		-- Vencido: el último reporte que terminó, si lo hay.
+		local last = C.netcheck
+		if type(last) == "table" and last.udp ~= nil then
+			return "report", last
+		end
+		return "none", nc
 	end
 	if nc.err ~= nil then
-		return "error"
+		return "error", nc
 	end
 	if nc.udp ~= nil then
-		return "report"
+		return "report", nc
 	end
-	return "none"
+	return "none", nc
+end
+
+-- Los pares, de UNA fuente: el header, la métrica y la lista de pares usan
+-- los mismos números. Antes cada vista contaba por su cuenta y el panel
+-- decía "0/2" en un lado y "2" en el otro.
+local function peerCounts(C)
+	return C.peers or { online = 0, total = 0, relayed = 0 }
 end
 
 local function relayed(C)
-	return tonumber(counts(C).relayed) or 0
+	return peerCounts(C).relayed
 end
 
 -- Stagger de entrada: sólo mientras `S.anim.t` no llegó a 1.
@@ -92,9 +110,8 @@ end
 -- Pares online y pares por relay: los dos números que se miran primero.
 -- El ancho lo calcula `panel_size`: nada de `flexGrow`, que no reparte.
 local function metricsRow(C)
-	local c = counts(C)
-	local online = tonumber(c.online) or 0
-	local total = tonumber(c.total) or 0
+	local p = peerCounts(C)
+	local online, total = p.online, p.total
 	local width = C.G.metricWidth(C.width, 2)
 	return ui.row({ gap = C.tokens.space.sm, align = "start", height = C.G.METRIC_H }, {
 		C.kit.metric(C.T("panel.ts.metric_peers"), online .. "/" .. total, { width = width }),
@@ -353,8 +370,7 @@ end
 -- DERP en el flotante: en 720 el reporte entero empujaba la lista de pares
 -- y el pie se salía del panel.
 local function netcheckCard(C)
-	local nc = netcheck(C)
-	local kind = netcheckKind(C)
+	local kind, nc = netcheckKind(C)
 	if kind == "running" then
 		return C.kit.card({
 			ui.row({ gap = C.tokens.space.sm, align = "center" }, {
@@ -619,7 +635,7 @@ local function peersSection(C, viewport)
 	local children = {
 		ui.row({ gap = C.tokens.space.sm, paddingH = C.tokens.space.sm, align = "center", height = C.G.PEERS_HEAD_H }, {
 			ui.label({ text = C.T("panel.ts.peers"), fontSize = C.tokens.font.body, fontWeight = "semibold" }),
-			ui.label({ text = C.trp("count.peers", #peers), fontSize = C.tokens.font.micro, color = C.theme.dim() }),
+			ui.label({ text = C.trp("count.peers_total", peerCounts(C).total), fontSize = C.tokens.font.micro, color = C.theme.dim() }),
 			ui.spacer({ flexGrow = 1 }),
 			ui.button({
 				glyph = "copy",

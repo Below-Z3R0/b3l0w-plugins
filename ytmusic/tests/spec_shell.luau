@@ -175,9 +175,10 @@ local search = render("compact")
 local input = find_name(search, "input")
 eq(input ~= nil, true, "input de búsqueda")
 eq(input.props.key, "search-input-0", "input inicial")
-WATCHERS[keys.state.search]({ title = "otra", items = filas })
+WATCHERS[keys.state.search]({ query = "otra", title = "Resultados de otra", items = filas })
 local search2 = render("compact")
 eq(find_name(search2, "input").props.key, "search-input-1", "input re-sembrado")
+eq(find_name(search2, "input").props.value, "otra", "input conserva la consulta, no el título")
 VALUES[keys.state.screen] = { screen = "home" }
 
 print("   " .. tostring(checks) .. "/" .. tostring(checks) .. " checks OK")

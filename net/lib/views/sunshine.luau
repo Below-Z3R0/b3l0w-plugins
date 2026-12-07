@@ -48,14 +48,22 @@ local function chip(C, text, color)
 	return C.kit.chip(C.layout.ellipsis(text, 50), color)
 end
 
--- El código HTTP del panel web: `000` no es un código, es "no hubo
--- respuesta". Mostrar un 000 crudo era el defecto 8 de la auditoría.
+-- El código HTTP del panel web de Sunshine, Traducido: `000` no es un código
+-- (es "no hubo respuesta"), `401` es "pide credenciales" y un 2xx/3xx es
+-- "respondió". Mostrar el número crudo era el defecto 8 de la auditoría.
 local function webText(C, data)
 	local http = tostring(data.http or "")
 	if http == "" or http == "000" then
 		return C.T("panel.sun.no_response")
 	end
-	return http
+	if http == "401" then
+		return C.T("panel.sun.http_auth")
+	end
+	local code = tonumber(http)
+	if code ~= nil and code >= 200 and code < 400 then
+		return C.T("panel.sun.http_up")
+	end
+	return C.T("panel.sun.http_error", { code = http })
 end
 
 -- ── métricas ───────────────────────────────────────────────────────────
@@ -131,7 +139,9 @@ local function unitCard(C)
 			ui.button({
 				text = C.T("panel.sun.open_web"),
 				glyph = "external-link",
-				controlSize = "sm",
+				-- Es la única acción primaria de la card: en sm se leía como
+				-- un botón más y quedaba chico al lado de la lista de puertos.
+				controlSize = "md",
 				variant = "primary",
 				tooltip = C.T("panel.sun.open_web_tip") .. " " .. C.url(),
 				enabled = not busy(C),
