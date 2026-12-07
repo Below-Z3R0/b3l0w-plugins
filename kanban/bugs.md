@@ -191,6 +191,25 @@ que van a la Fase 5 con el panel de ajustes.
   exit 0; el check de ajustes quedó en 85 (84 lectores + esquema) y los 4
   pendientes de diseño no bloquean.
 
+## Fase 5b1 — panel de ajustes
+
+- **El panel visual existe.** Se abre desde el gear y desde el estado vacío;
+  recorre 11 secciones, 88 ajustes (83 visibles con los `visible_when` actuales),
+  controles por tipo, reset por clave y reset total con confirmación, botón al
+  host y back al tablero. Los overrides siguen yendo al service; el panel no
+  escribe `getConfig`.
+- **Pagina al viewport.** El host no recorta un scroll con más filas que su
+  alto: la vista arma entradas con alto medido, pagina y el encabezado de
+  sección que cae al pie pasa a la página siguiente. Bug encontrado en la
+  verificación visual: el encabezado se descartaba y el flotante mostraba 10 de
+  11 secciones; corregido en `773b71a` y cubierto por el test.
+- **El pager vive fuera del scroll** y cuenta sólo ajustes (no encabezados); la
+  página está en `S.settingsPage`. El reset total no manda nada en el primer
+  click.
+- **El arnés quedó verde.** `bash tests/run.sh` → **TOTAL: 536 ok, 0 fallidos**,
+  exit 0. `settings_check` sigue en 85 (los 4 P1–P4 son 5b2). Captura:
+  `/tmp/kanban-5b-settings-compact.png` (wayland-1), sin solapamiento al pie.
+
 ### Verificado sano (fase 3)
 
 - **El tablero (compacto y flotante) no recorta.** Columnas con su scroll
