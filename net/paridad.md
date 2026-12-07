@@ -81,12 +81,12 @@ Nonce: se descarta un request con el mismo nonce (contador monotónico por super
 | T4 | avisos de salud del nodo local | `Self.Health` | migra |
 | T5 | copiar IP y copiar MagicDNS | clipboard local del panel | migra |
 | T6 | netcheck bajo demanda: UDP, IPv4, IPv6, mapping, portmap, DERP más cercano, captive portal, lista DERP | `tailscale netcheck` | migra |
-| T7 | estados de netcheck: corriendo / error / reporte | `netcheck` key | migra |
+| T7 | estados de netcheck: corriendo / error / reporte; un `running` vencido cae al último reporte | `netcheck` key | migra (frescura con `tokens.time.netcheckFresh`) |
 | T8 | pares ordenados online primero, luego por nombre | `Peer` map | migra |
 | T9 | fila de peer: nombre, OS, IPv4, visto, relay/directo/sin camino, online, ping, copiar IP | `Peer.*` | migra |
 | T10 | resultado de ping inline (pong ms vía / pinging / fail detail) | `ping` key | migra |
 | T11 | banner de relay con conteo y explicación | `counts.relayed` | migra |
-| T12 | cabecera de pares con conteo y fuente (`status --json`) | snapshot | migra |
+| T12 | cabecera de pares con conteo y fuente (`status --json`); el conteo online/total es el mismo que el de la métrica | snapshot + `screen.peerCounts` | migra (una sola fuente) |
 | T13 | paginación de pares en modo fijo; scroll en auto | `layout_mode` | migra (por modo, no por setting) |
 | T14 | vacío: tailnet sin pares | snapshot | migra |
 | T15 | preferencias: accept-dns, accept-routes, shields-up (toggle), exit-node (set/clear), advertised routes (sólo lectura) | `tailscale get --json` | migra |
@@ -100,7 +100,7 @@ Nonce: se descarta un request con el mismo nonce (contador monotónico por super
 |---|---|---|---|
 | S1 | unit, substate, NRestarts | `systemctl --user` | migra |
 | S2 | puertos 47984/47989/47990/48010: conteo y lista | `ss -tln` | migra |
-| S3 | HTTP del panel web (401/307 = sano) | `curl` | migra |
+| S3 | HTTP del panel web (401/307 = sano), traducido con su sentido y nunca crudo | `curl` | migra (texto, no código) |
 | S4 | abrir panel web (única acción que abre un proceso, vía service) | `xdg-open` | migra |
 | S5 | copiar URL del panel | panel | migra |
 | S6 | fix `reset-failed` + `start` sólo en `failed`, confirmación en dos pasos | service | migra |

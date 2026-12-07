@@ -36,9 +36,13 @@ local TABS = {
 	{ value = "sunshine", key = "panel.tab.sunshine" },
 }
 
--- Estado de la pantalla: un solo módulo de lib, sin globals del host.
+-- El estado de la pantalla: un solo módulo de lib, sin globals del host.
 local S = {
 	open = false,
+	-- El último netcheck que terminó bien: el estado en `running` pisa el
+	-- reporte, así que sin esta memoria un comando trabado dejaba el panel
+	-- en "midiendo…" para siempre.
+	netcheck = nil,
 	mode = "compact",
 	width = G.COMPACT_W,
 	entry = keys.panel,
@@ -127,6 +131,18 @@ local function diagnostic()
 	return table.concat(out, "\n")
 end
 
+-- Una sola fuente para los números de pares: el subtítulo del header, la
+-- métrica de la vista y los chips del flotante leen de acá. Antes cada uno
+-- contaba por su cuenta y el panel mostraba "2/2" arriba y "0/2" abajo.
+local function peerCounts()
+	local counts = tbl(tsTable().counts)
+	return {
+		online = tonumber(counts.online) or 0,
+		total = tonumber(counts.total) or 0,
+		relayed = tonumber(counts.relayed) or 0,
+	}
+end
+
 -- El estado del header: un texto corto con color. Con el backend de Tailscale
 -- parado el panel decía "leyendo estado…" para siempre; ahora dice "detenido".
 local function subtitle()
@@ -137,10 +153,10 @@ local function subtitle()
 	elseif ts.err ~= nil then
 		text, color = tostring(ts.err), theme.danger()
 	elseif ts.ok == true then
-		local counts = tbl(ts.counts)
+		local peers = peerCounts()
 		text = T("panel.subtitle", {
-			online = tostring(tonumber(counts.online) or 0),
-			total = tostring(tonumber(counts.total) or 0),
+			online = tostring(peers.online),
+			total = tostring(peers.total),
 		})
 	elseif ts.backend ~= nil and tostring(ts.backend) ~= "unknown" then
 		-- El backend está en un estado conocido que no es Running: eso es
@@ -227,11 +243,10 @@ end
 -- El strip de chips del flotante: los tres estados en una línea. Acá no hay
 -- tabs que compitan, así que los tres pueden verse.
 local function chipsRow()
-	local ts = tsTable()
-	local counts = tbl(ts.counts)
+	local peers = peerCounts()
 	return ui.row({ gap = tokens.space.sm, align = "center", height = G.CHIPS_H }, {
 		tsChip(),
-		kit.chip(noctalia.trp("count.peers", tonumber(counts.online) or 0), theme.muted()),
+		kit.chip(noctalia.trp("count.peers", peers.online), theme.muted()),
 		sunChip(),
 	})
 end
@@ -265,6 +280,11 @@ local function context()
 		-- El ancho y el alto de la columna donde se dibuja la vista.
 		width = G.viewWidth(S.mode),
 		height = G.viewHeight(S.mode),
+		-- Los pares, de una sola fuente: el header, la métrica y los chips.
+		peers = peerCounts(),
+		-- El último netcheck que terminó: el que se muestra si el comando
+		-- quedó en `running` para siempre.
+		netcheck = S.netcheck,
 		-- Los puertos que el producto espera: el estado sólo dice cuáles
 		-- están escuchando, no cuáles faltan.
 		expectedPorts = sun.PORTS,
@@ -358,7 +378,15 @@ function M.open(context_, mode)
 	S.confirm, S.flash, S.focus = nil, nil, 0
 	-- Una orden de una sola vez (IPC) se siembra además del watcher: el entry
 	-- se instancia al abrir, así que un cambio previo no existe para nadie.
+	-- La memoria del netcheck es de esta sesión del panel: al abrir se
+	-- reinicia y se vuelve a sembrar con lo que el host tiene.
+	S.netcheck = nil
 	state.seed({ keys.state, keys.status, keys.netcheck, keys.ping, keys.screen })
+	-- El netcheck que ya estaba: si es un reporte, es el último que terminó.
+	local seeded = state.get(keys.netcheck)
+	if type(seeded) == "table" and seeded.running ~= true and seeded.udp ~= nil then
+		S.netcheck = seeded
+	end
 	-- En el flotante las dos columnas están siempre visibles: la pestaña no
 	-- decide qué se ve.
 	S.tab = if S.mode == "float" then "tailscale" else (pendingTab() or tabFrom(context_) or "tailscale")
@@ -431,12 +459,21 @@ function M.geometry()
 		viewWidth = G.viewWidth(S.mode),
 		viewHeight = G.viewHeight(S.mode),
 		columnWidth = G.columnWidth(S.mode),
+		peers = peerCounts(),
 	}
 end
 
 state.watch(keys.state, render)
 state.watch(keys.status, render)
-state.watch(keys.netcheck, render)
+-- El netcheck recuerda el último reporte que terminó: el estado en
+-- `running` no lo trae, y sin memoria un comando trabado dejaba el panel
+-- midiendo para siempre.
+state.watch(keys.netcheck, function(value)
+	if type(value) == "table" and value.running ~= true and value.udp ~= nil then
+		S.netcheck = value
+	end
+	render()
+end)
 state.watch(keys.ping, render)
 
 state.watch(keys.screen, function(value)
