@@ -89,11 +89,11 @@ service.
 
 | Archivo | Líneas | Qué expone |
 |---|---:|---|
-| `service.luau` | 157 | ciclo de vida: arma `deps`, crea los 6 módulos, registra el watcher de requests y define `update/onEnable/onConfigChanged/onIpc/onSuspend/onResume/onOutputsChanged/onExit` |
-| `lib/screen.luau` | 376 | estado `S`/`SNAP`, `send`, `render`, `open/close/key/frameTick/configChanged`; compone cromo + vista, calcula `bodyH` y pide el refresco de notificaciones al abrir |
+| `service.luau` | 169 | ciclo de vida: arma `deps`, crea los 7 módulos (incluye `settings`), carga los overrides, registra el watcher de requests y define `update/onEnable/onConfigChanged/onIpc/onSuspend/onResume/onOutputsChanged/onExit` |
+| `lib/screen.luau` | 398 | estado `S`/`SNAP`, `send`, `applyPrefs`, `render`, `open/close/key/frameTick/configChanged`; compone cromo + vista, calcula `bodyH` y pide el refresco de notificaciones al abrir |
 | `lib/views/chrome.luau` | 364 | `build(C)` → `header`, `tabBar`, `toolbar`, `pager`, `footer`, `tabs`, `enabledTabs` |
 | `lib/views/board.luau` | 275 | tablero: columnas paginadas, tarjetas, drag & drop, select de respaldo, labels/assignees/stale |
-| `lib/views/overview.luau` | 185 | perfil, métricas de ancho calculado y heatmap de contribuciones |
+| `lib/views/overview.luau` | 186 | perfil, métricas de ancho calculado y heatmap de contribuciones; colores custom por `prefs` |
 | `lib/views/notifications.luau` | 150 | notificaciones con segmented, marcado y paginación; el clic manda `id` y `mark_read` |
 | `lib/views/activity.luau` | 145 | PRs, issues y runs de Actions con filtros y paginación |
 | `lib/views/following.luau` | 151 | Feed: eventos públicos y releases, paginado |
@@ -101,34 +101,38 @@ service.
 | `lib/views/repo_picker.luau` | 218 | selector de repo, proyecto, fuente y búsqueda |
 | `lib/views/create.luau` | 105 | formulario de issue con busy/error visibles |
 | `lib/views/state.luau` | 54 | estados de carga/error/auth con acciones |
-| `lib/tokens.luau` | 280 | escala (`space`, `radius`, `font`, `icon`, `card`, `board`, `panel`, `list`) y lectores de `appearance_*`; paletas del heatmap; `listPitch`/`listPerPage` con el pitch medido de fila; `density`/`animations` leen la clave canónica con fallback a la vieja |
+| `lib/tokens.luau` | 285 | escala (`space`, `radius`, `font`, `icon`, `card`, `board`, `panel`, `list`) y lectores de `appearance_*`; paletas del heatmap; `listPitch`/`listPerPage` con el pitch medido de fila; `density`/`animations` leen la clave canónica con fallback a la vieja |
 | `lib/format.luau` | 82 | `parse_iso`, `days_since`, `display_time`, `ellipsis` |
 | `lib/panel_size.luau` | 125 | `width/height`, `chromeH`, `bodyHeight`, `innerWidth`, `columnMin/columnWidth/columnsFit`, altos de tarjeta/columna/repos y `heatmapFit` |
 | `lib/selectors.luau` | 239 | filtros de tarjetas y actividad (`scope`/`scopes`), labels, columnas, eventos y `view_stats` |
 | `lib/ui.luau` | 189 | `chip`, `dot`, `labelChips`, `emptyState`, `rowCard`, `cardHover`, `scrollList`, `pageBounds`, `pager`, `errorBanner`, `metric` |
 | `panel_compact.luau` | 9 | entry del panel compacto: `screen.open(context, "compact")` |
 | `float.luau` | 9 | entry del panel flotante: `screen.open(context, "float")` |
-| `widget.luau` | 86 | widget de barra; `onClick`, `onRightClick` |
-| `plugin.toml` | 863 | manifiesto: 88 ajustes (todos con lector), entries con alto fijo 640/860, traducciones y `plugin_api = 56` |
-| `lib/keys.luau` | 21 | ids de entrada y las 6 claves de `noctalia.state` |
+| `widget.luau` | 94 | widget de barra; `onClick`, `onRightClick`; aplica los overrides de `keys.prefs` |
+| `plugin.toml` | 863 | manifiesto: 88 ajustes (84 con lector y 4 knobs PENDIENTES), entries con alto fijo 640/860, traducciones y `plugin_api = 56` |
+| `lib/keys.luau` | 22 | ids de entrada y las 7 claves de `noctalia.state` (incluye `prefs`) |
 | `lib/cli.luau` | 231 | `json`, `text`, `jsonBin`, `textBin`, `available`, `pump`, `quote` (runAsync + cola de reintento) |
 | `lib/github.luau` | 182 | argv de `gh` (`issueList`, `projectFields`, `notifications`, `searchPrs`, `repos` con `primaryLanguage`/`stargazerCount`/`forkCount`, …) y `asList`/`list`; no ejecuta |
 | `lib/layout.luau` | 134 | helpers de props (`text`, `celdaProps`, `scrollExtra`, `merge`) |
 | `lib/theme.luau` | 166 | roles de color |
 | `lib/anim.luau` | 61 | `stagger`, `ease_out` |
 | `lib/store.luau` | 52 | `load`, `save`, `copy` (JSON en `pluginDataDir`) |
-| `lib/prefs.luau` | 48 | lectores de settings de familia; `animations()` lee `animations` (canónico) con fallback a `appearance_animations` |
-| `lib/service/state.luau` | 230 | `make({host, gh, store, keys})` → `S`, `now`, `trace`, `cfg*`, `feedT/metaT`, `publish*`, `saveBoard/saveView`, `finish`, `restore` |
+| `lib/prefs.luau` | 139 | valor efectivo de cada ajuste: `override > getConfig > default`; `set_overrides`, `get/bool/int/string`, `is_overridden`, `animations`/`density` con fallback legacy |
+| `lib/settings_schema.luau` | 1021 | esquema generado de los 88 ajustes (sección, tipo, default, opciones, rango, `visible_when`); `get/bySection/validate` |
+| `lib/service/state.luau` | 251 | `make({host, gh, store, keys, prefs})` → `S`, `now`, `trace`, `cfg*`, `feedT/metaT`, `publish*` (incluye `publishPrefs`), `saveBoard/saveView`, `finish`, `restore` |
 | `lib/service/board.luau` | 416 | `make(deps)` → `refresh`, `move`, `find`; puras `labelList`, `loginList`, `sort_cards`, `issues_board`, `project_board` |
 | `lib/service/meta.luau` | 218 | `make(deps)` → `refresh(reload)`, `checkAuth`, `loadProjects`; puras `classify_issue_error`, `pick_default_repo` |
 | `lib/service/feeds.luau` | 366 | `make(deps)` → `refreshAll`, `refreshNotifications`; puras `merge_search`, `cutoff` (ISO UTC), `is_recent` y `filter_recent` (historial por días) |
 | `lib/service/actions.luau` | 111 | `make(deps)` → `create`, `openUrl`, `markRead` |
-| `lib/service/requests.luau` | 96 | `make(deps)` → `handle(req)`: despacho de las 12 acciones (`refresh_notifications` incluida; `open` marca leída si `mark_read`) |
-| `tests/run.sh` | 212 | compila todo, inlinea los módulos y corre los 10 specs + el check de ajustes; imprime el total |
-| `tests/settings_check.sh` | 99 | un check por ajuste del manifiesto: lector literal, lector por concatenación o `PENDIENTE` (knob de diseño) |
+| `lib/service/settings.luau` | 167 | overrides en `pluginDataDir/settings.json`: `load/set/reset/reset_all/current`; valida con el esquema y publica `keys.prefs` |
+| `lib/service/requests.luau` | 113 | `make(deps)` → `handle(req)`: despacho de las 15 acciones (`refresh_notifications`, `set_pref`, `reset_pref`, `reset_all_prefs`; `open` marca leída si `mark_read`) |
+| `tests/run.sh` | 229 | compila todo, inlinea los módulos y corre los 13 specs + el check de ajustes; imprime el total |
+| `tests/settings_check.sh` | 110 | un check por ajuste del manifiesto (lector literal, concatenación o `PENDIENTE`) y el esquema de 88 vs `plugin.toml` |
 | `tests/host_stub.luau` | 114 | host mínimo (`ui`, `panel`, `noctalia`) y helpers `captured`, `renders`, `values`, `fire`, `walk` |
 | `tests/panel_size_spec.luau` | 57 | 28 checks de geometría, altos estimados, `columnsFit` y topes |
 | `tests/format_spec.luau` | 41 | 12 checks de ISO, relativo/local y elipsis |
+| `tests/prefs_spec.luau` | 110 | 26 checks de precedencia override > host > default, copia de overrides, bool/int/string y `is_overridden` |
+| `tests/service_settings_spec.luau` | 176 | 38 checks de `settings`: set/reset/reset_all, validación contra esquema (clave/tipo/rango/opciones), load roto y publicación |
 | `tests/selectors_spec.luau` | 129 | 30 checks de actividad `scope`/`scopes`, filtros, labels, columnas y `view_stats` |
 | `tests/screen_spec.luau` | 315 | 69 checks: raíz, modos, 6 tabs, dashboards, repos/create, teclado, DnD, paginación, F2, F7 y wrappers |
 | `tests/service_board_spec.luau` | 280 | 44 checks de `issues_board`, `project_board` (incluye campo status custom), `sort_cards`, `labelList`, `loginList` |
@@ -136,14 +140,14 @@ service.
 | `tests/service_feeds_spec.luau` | 291 | 26 checks de `merge_search` con `scopes`, secuencia `feedSeq` y marca de intento de notificaciones |
 | `tests/service_requests_spec.luau` | 222 | 20 checks de nonce, `set_repo`, `view`, acción desconocida, `open_url` y `restore` contra el cache |
 | `tests/service_state_spec.luau` | 170 | 23 checks de `cfg*`, `publish*`, `finish` y `restore` |
-| `tests/service_service_spec.luau` | 222 | 27 checks por `onIpc`: `view`, nonce y las 11 acciones |
+| `tests/service_service_spec.luau` | 236 | 34 checks por `onIpc`: `view`, nonce, las 15 acciones y los overrides `set_pref`/`reset_pref` |
 | `tests/cli_spec.luau` | 155 | 23 checks de la cola de reintento, `quote` y `json`/`text` |
 | `tests/service_prelude.luau` | 73 | host de Noctalia observable que el runner inlinea antes de `service.luau` en el spec del service |
-| `bugs.md` | 194 | hallazgos de los reviews de fase 1b, fase 2 y fase 3 + cierre de F1-F7 |
-| `README.md` | 233 | este archivo |
-| `tests.md` | 197 | matriz de las fases, total de checks y verificación visual |
-| `translations/es.json` | 530 | textos en español |
-| `translations/en.json` | 530 | textos en inglés |
+| `bugs.md` | 214 | hallazgos de los reviews de fase 1b, fase 2 y fase 3 + cierre de F1-F7 y de la fase 5a |
+| `README.md` | 237 | este archivo |
+| `tests.md` | 220 | matriz de las fases, total de checks y verificación visual |
+| `translations/es.json` | 549 | textos en español (incluye las 11 secciones de ajustes) |
+| `translations/en.json` | 549 | textos en inglés (incluye las 11 secciones de ajustes) |
 
 Los `types/` no se versionan en este worktree; `luau-compile` no typechequea.
 
