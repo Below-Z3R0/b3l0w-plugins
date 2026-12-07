@@ -13,8 +13,8 @@ function M.build(C: any, props: any): any
 	local cursor = tonumber(queue.cursor) or 0
 	local children: { any } = {}
 	if #items == 0 then
-		table.insert(children, props.emptyState(C, "home"))
-		return ui.column({ gap = 6, height = C.listHeight(), align = "stretch" }, children)
+		table.insert(children, props.emptyState(C, "queue"))
+		return ui.column({ gap = C.feedGap, height = C.listHeight(), align = "stretch" }, children)
 	end
 	local perPage = C.pageSize()
 	local pages = math.max(1, math.ceil(#items / perPage))
@@ -62,7 +62,7 @@ function M.build(C: any, props: any): any
 	table.insert(children, ui.scroll(C.layout.merge({
 		width = C.layout.row(C.rowW()),
 		key = "queue-scroll",
-		gap = 6,
+		gap = C.feedGap,
 		align = "center",
 	}, C.layout.scrollExtra(C.exactListHeight())), rows))
 	table.insert(children, ui.row({ gap = 8, paddingH = 6, align = "center", justify = "center" }, {
@@ -73,6 +73,7 @@ function M.build(C: any, props: any): any
 			enabled = page > 1,
 			onClick = function()
 				C.S.pages.queue = page - 1
+				C.restartAnim()
 				C.render()
 			end,
 		}),
@@ -88,11 +89,12 @@ function M.build(C: any, props: any): any
 			enabled = page < pages,
 			onClick = function()
 				C.S.pages.queue = page + 1
+				C.restartAnim()
 				C.render()
 			end,
 		}),
 	}))
-	return ui.column({ gap = 6, align = "stretch" }, children)
+	return ui.column({ gap = C.feedGap, align = "stretch" }, children)
 end
 
 return M
