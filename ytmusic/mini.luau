@@ -6,6 +6,7 @@
 -- La geometría sale del manifest/panel_size; acá no se fija el tamaño.
 
 local keys = require("./lib/keys.luau")
+local nonce = require("./lib/nonce.luau")
 local size = require("./lib/panel_size.luau")
 local theme = require("./lib/theme.luau")
 
@@ -32,7 +33,7 @@ local function send(action: string, extra: any?): ()
 	counter += 1
 	local payload: any = {
 		action = action,
-		nonce = tostring(math.floor(os.clock() * 1000)) .. ":m" .. tostring(counter),
+	nonce = nonce.next("m", counter),
 	}
 	if type(extra) == "table" then
 		for key, value in pairs(extra) do
@@ -107,7 +108,7 @@ local function build(): any
 				onClick = function()
 					-- El panel full es otra entry: se abre directamente, no por
 					-- el service (que no tiene una acción `expand`).
-					noctalia.togglePanel(keys.entry("full"))
+					noctalia.openPanel(keys.entry("full"))
 				end,
 			}),
 		}),
@@ -139,7 +140,7 @@ local function build(): any
 				step = 1,
 				value = seekValue,
 				controlSize = "sm",
-				enabled = title ~= T("panel.nothing_playing") and duration > 0,
+				enabled = (player.playing == true or player.starting == true) and duration > 0,
 				onChange = function(value: any)
 					seekDraft = tonumber(value)
 				end,

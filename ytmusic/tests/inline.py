@@ -73,6 +73,7 @@ def libs_puras():
         )
     )
     partes.append(modulo("lib/workarea.luau", "workarea"))
+    partes.append(modulo("lib/nonce.luau", "nonce"))
     return partes
 
 

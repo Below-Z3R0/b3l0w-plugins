@@ -103,6 +103,7 @@ local function startRadio(videoId: string, song: any): ()
 			return
 		end
 		applySession(payload)
+		S.advancing = false
 		state.finishWork()
 		-- Se reproduce la semilla: es la primera de la cola, pero se busca por id
 		-- porque YouTube a veces devuelve otra versión primero.
@@ -122,6 +123,7 @@ end
 local function step(direction: string): ()
 	if S.session == "" then
 		-- Sin cola: se siembra una radio desde lo que está sonando.
+		S.advancing = false
 		local playing = S.player or {}
 		if tostring(playing.videoId or "") ~= "" then
 			startRadio(tostring(playing.videoId), playing)
@@ -200,6 +202,7 @@ local function stopPlayback(): ()
 	cli.json("ytmusic", args, function(_state: any, err: string?)
 		if err then
 			S.error = "stop: " .. err
+			state.publishStatus()
 		end
 		state.publishPlayer({ playing = false })
 	end)
@@ -239,6 +242,7 @@ local function seekTo(seconds: number): ()
 	cli.json("ytmusic", args, function(snapshot: any, err: string?)
 		if err then
 			S.error = "seek: " .. err
+			state.publishStatus()
 			return
 		end
 		if type(snapshot) == "table" then

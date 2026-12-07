@@ -18,6 +18,7 @@ local chrome = require("./chrome.luau")
 local content = require("./content.luau")
 local format = require("../format.luau")
 local keys = require("../keys.luau")
+local nonce = require("../nonce.luau")
 local layout = require("../layout.luau")
 local playerbar = require("../playerbar.luau")
 local prefs = require("../prefs.luau")
@@ -180,13 +181,9 @@ local TABS = {
 	{ id = "settings", label = T("panel.tab.settings") },
 }
 
-local function nowMs(): number
-	return math.floor(os.clock() * 1000)
-end
-
 local function send(payload: any): ()
 	S.requestCount += 1
-	payload.nonce = tostring(nowMs()) .. ":" .. tostring(S.requestCount)
+	payload.nonce = nonce.next("e", S.requestCount)
 	noctalia.state.set(REQUEST_KEY, payload)
 end
 
@@ -200,7 +197,11 @@ local function snapshot(field: string, key: string): { [string]: any }
 end
 
 local function feedTable(kind: string): { [string]: any }
-	local data = snapshot(kind, FEED_KEY[kind])
+	local key = FEED_KEY[kind]
+	if key == nil then
+		return { items = {} }
+	end
+	local data = snapshot(kind, key)
 	if type(data.items) ~= "table" then
 		data.items = {}
 	end
@@ -274,7 +275,7 @@ local function selectView(id: string): ()
 		end
 	end
 	if known and id ~= "queue" and id ~= "settings" and id ~= "library"
-		and id ~= "offline" and #feedItems(id) == 0 then
+		and id ~= "offline" and FEED_KEY[id] ~= nil and #feedItems(id) == 0 then
 		send({ action = if id == "discover" then "search" else id, query = S.query })
 	end
 	render()
@@ -462,7 +463,7 @@ local function open(_context: any, modo: string): ()
 	S.anim.t = if prefs.animations() then 0 else 1
 	panel.setNeedsFrameTick(true)
 
-	if S.screen ~= "queue" and #feedItems(S.screen) == 0 then
+	if S.screen ~= "queue" and FEED_KEY[S.screen] ~= nil and #feedItems(S.screen) == 0 then
 		send({ action = S.screen })
 	end
 	render()

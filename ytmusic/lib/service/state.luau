@@ -148,16 +148,21 @@ local function publishPlayer(state: any): ()
 	if type(state) ~= "table" then
 		state = { playing = false }
 	end
-	local thumb = S.thumbs[tostring(state.videoId or "")]
-	if thumb ~= nil then
-		state.thumb = thumb
+	-- Copia: el snapshot del CLI no se muta ni queda compartido con S.player.
+	local copy: { [string]: any } = {}
+	for key, value in pairs(state) do
+		copy[key] = value
 	end
-	S.player = state
+	local thumb = S.thumbs[tostring(copy.videoId or "")]
+	if thumb ~= nil then
+		copy.thumb = thumb
+	end
+	S.player = copy
 	S.playerAt = now()
 	-- Se sigue consultando mientras haya proceso: `starting` (yt-dlp
 	-- resolviendo) y `ended` (mpv en idle esperando la siguiente) también.
-	S.playerActive = state.playing == true or state.starting == true or state.ended == true
-	noctalia.state.set(PLAYER_KEY, state)
+	S.playerActive = copy.playing == true or copy.starting == true or copy.ended == true
+	noctalia.state.set(PLAYER_KEY, copy)
 	publishStatus()
 end
 

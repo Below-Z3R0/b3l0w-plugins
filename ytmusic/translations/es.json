@@ -21,20 +21,20 @@
     "search_action": "Buscar",
     "search_placeholder": "Buscar canciones…",
     "setting": {
-      "animations": "Animaciones",
+      "animations": {
+        "label": "Animaciones",
+        "off": "Desactivado",
+        "on": "Activado"
+      },
       "covers": {
         "label": "Descargar carátulas",
         "off": "No",
         "on": "Sí"
       },
       "mode": "Modo del panel",
-      "quality": {
-        "label": "Calidad de audio",
-        "value": "Máxima (bestaudio)"
-      },
       "region": {
-        "label": "Región",
-        "value": "Automática"
+        "auto": "Automática",
+        "label": "Región"
       }
     },
     "settings": "Ajustes",
@@ -89,5 +89,9 @@
       "desc": "Muestra el título de lo que suena al lado del icono.",
       "label": "Mostrar texto en la barra"
     }
+  },
+  "widget": {
+    "paused": "en pausa",
+    "stopped": "parado"
   }
 }
