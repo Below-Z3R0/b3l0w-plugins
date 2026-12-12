@@ -139,7 +139,6 @@
 	"panel.wh_width": "Ancho",
 	"screen.close": "Cerrar",
 	"screen.footer": "{count} wallpapers · {width} px · {entry}",
-	"screen.footer_minimal": "{count} fondos · {entry}",
 	"screen.width_reopen": "El host no redimensiona un panel abierto: esto aplica al reabrirlo.",
 	"settings.animations.description": "Se puede apagar para gastar menos CPU.",
 	"settings.animations.label": "Animaciones",

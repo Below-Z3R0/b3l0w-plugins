@@ -22,8 +22,8 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 
 ## Features
 
-- **Carrusel** coverflow con 3 o 5 slots, separación 0–100, barra de progreso, layout
-  full/minimal, títulos y contador. La tira se ajusta al ancho real (`fitStrip`): si el panel
+- **Carrusel** coverflow con 3 o 5 slots, separación 0–100, barra de progreso y contador
+  en full; en minimal la tira queda sin contador ni footer. La tira se ajusta al ancho real (`fitStrip`): si el panel
   abierto no coincide con la config, la celda se achica antes que recortar la última tarjeta.
   Teclado (←/→/↑/↓/Home/End/PgUp/PgDn), click y hover en los bordes.
 - **Grilla** con columnas automáticas desde el ancho real y una tarjeta objetivo de 240 px
@@ -166,8 +166,8 @@ lanza ffmpeg ni recorre esa carpeta, sólo lee lo que publica el contrato.
   (el scroll tiene rango real); al cambiar fuente, búsqueda, favoritos, columnas o refrescar, el
   offset se reinicia y la ventana nunca pasa de 300 celdas.
 - **Minimal real.** En `minimal` el header completo (título + subtítulo) sólo se dibuja con
-  `show_header = true`; por defecto queda una fila con fuente, toolbar e iconos, el footer pierde
-  el ancho redundante y el vacío mide `tokens.layout.empty` (180 px).
+  `show_header = true`; por defecto queda una fila con fuente, toolbar e iconos. Sin contador ni
+  footer: la imagen manda (el vacío mide `tokens.layout.empty`, 180 px).
 - **Una sola fórmula de alto.** `panel_size.cardHeight` es la única fuente: si el usuario fija
   `h`, se respeta **siempre**, también en minimal, acotado al rango del control
   (`CARD_MIN_H` 40..`CARD_MAX_H` 420, aunque el store acepte hasta 900); el recorte a

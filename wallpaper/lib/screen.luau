@@ -696,17 +696,17 @@ render = function(): ()
 		end
 	end
 
-	-- Footer: en minimal una sola línea con contador y entrada (sin ancho, que
-	-- en una tarjeta angosta no aporta y empuja el texto).
-	local minimal_footer = S.tab ~= "options" and layoutFor(viewMode()).layout == "minimal"
-	local footer_text = if minimal_footer
-		then tr("screen.footer_minimal", { count = tostring(#ctx.items), entry = tostring(S.entry) })
-		else tr("screen.footer", {
+	-- Footer: sólo en full. En minimal la imagen manda y el pie le roba alto;
+	-- el contador y la entrada ya no se muestran (el panel queda más limpio).
+	local minimal = S.tab ~= "options" and layoutFor(viewMode()).layout == "minimal"
+	if not minimal then
+		local footer_text = tr("screen.footer", {
 			count = tostring(#ctx.items),
 			width = tostring(S.width),
 			entry = tostring(S.entry),
 		})
-	children[#children + 1] = kit.footer(footer_text)
+		children[#children + 1] = kit.footer(footer_text)
+	end
 	panel.render(page.page({ flexGrow = 1 }, children))
 end
 
