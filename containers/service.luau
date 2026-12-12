@@ -1398,10 +1398,12 @@ end
 -- disable/uninstall del plugin los deja huérfanos.
 function onExit(signal: string, reason: string?): ()
 	local id = S.logstreamId or ""
+	-- La ruta se guarda ANTES de cortar: `cortarLogs` anula
+	-- `S.logstreamPath` y el temporal nunca se borraba.
+	local ruta = S.logstreamPath
 	if id ~= "" then
 		cortarLogs(id)
 	end
-	local ruta = S.logstreamPath
 	if ruta ~= nil and ruta ~= "" then
 		noctalia.removeFile(ruta)
 	end

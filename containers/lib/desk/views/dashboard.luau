@@ -136,12 +136,11 @@ local function dashboardView(): any
 	-- FV-08: con un monitor bajo `derechaH` daba negativo y el `ui.scroll`
 	-- recibia un alto negativo (o cero). Si no queda alto, se dibuja el
 	-- estado vacio en vez de un scroll de alto 0.
-	-- (La clave de traduccion la agrega la rama de translations.)
 	local bloqueEventos: any
 	if derechaH > 0 then
 		bloqueEventos = ui.scroll(layout.merge({ key = "dash-events", align = "stretch", gap = 2 }, layout.scrollExtra(derechaH, false)), listaEventos)
 	else
-		bloqueEventos = emptyState("Sin espacio para la lista")
+		bloqueEventos = emptyState(T("desktop.no_room"))
 	end
 
 	return ui.column({ height = G.CONTENT_H, gap = 10, padding = CONTENT_PAD, align = "stretch" }, {
