@@ -540,9 +540,13 @@ local function runExec(req: any): ()
 		end
 		S.exec = { id = id, command = comando, output = salida, ok = ok, at = now() }
 		publishExec()
-		noctalia.log("[b3l0w-containers] exec " .. id .. " (" .. comando .. "): " .. tostring(#salida) .. " bytes")
+		-- El comando y la salida son contenido del usuario (un `env` puede
+		-- traer secretos): al log sólo va el tamaño de la respuesta.
+		noctalia.log("[b3l0w-containers] exec " .. id .. " (" .. tostring(#salida) .. " bytes)")
 		if not ok then
-			noctalia.notifyError(titulo(), T("service.notify.exec_failed", { error = salida }))
+			-- La salida del exec puede ser enorme (y traer secretos): se
+			-- recorta antes de mostrarla.
+			noctalia.notifyError(titulo(), T("service.notify.exec_failed", { error = string.sub(salida, 1, 200) }))
 		end
 		finishPhase()
 	end)
