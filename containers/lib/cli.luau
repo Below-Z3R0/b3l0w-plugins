@@ -55,28 +55,4 @@ function M.text(ext: string, args: { string }, cb: (string?, string?) -> ()): ()
 	end)
 end
 
--- Corre un comando crudo (no del CLI de b3l0w) y entrega la salida.
--- Lo usa el service para `docker build`: el CLI de b3l0w no expone build,
--- y el panel nunca lanza procesos (el service es su único dueño).
-function M.shell(command: string, cb: (boolean, string) -> ()): ()
-	noctalia.runAsync(command, function(result: any)
-		local code = result and result.exitCode or -1
-		local salida = result and result.stdout or ""
-		local err = result and result.stderr or ""
-		if code ~= 0 then
-			cb(false, noctalia.string.trim(err ~= "" and err or salida))
-			return
-		end
-		cb(true, salida)
-	end)
-end
-
--- ¿Está la extensión instalada? Evita que el widget muestre un error críptico
--- cuando el binario todavía no se compiló.
-function M.available(ext: string, cb: (boolean) -> ()): ()
-	noctalia.runAsync("b3l0w plugins 2>/dev/null | grep -qx " .. q(ext), function(result: any)
-		cb((result and result.exitCode or 1) == 0)
-	end)
-end
-
 return M
