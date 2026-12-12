@@ -50,6 +50,19 @@ local function terminalView(): any
 		end
 	end
 
+	-- FV-09: si el contenedor elegido ya no corre (o nunca existió), el
+	-- select mostraba el primero pero el exec seguía yendo al id viejo.
+	local hayPuesto = false
+	for _, container in ipairs(contenedores) do
+		if tostring(container.id or "") == S.execId then
+			hayPuesto = true
+		end
+	end
+	if not hayPuesto then
+		S.execId = if #contenedores > 0 then tostring(contenedores[1].id or "") else ""
+		indice = 0
+	end
+
 	local salida = ""
 	-- El exec puede venir con el id o con el nombre del contenedor (docker
 	-- acepta las dos formas): se comparan los dos.

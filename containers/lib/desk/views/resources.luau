@@ -25,6 +25,7 @@ function M.build(C: any): any
 	local PORTS_KEY, HUB_KEY, VOLINFO_KEY, NETINFO_KEY = keys.PORTS, keys.HUB, keys.VOLINFO, keys.NETINFO
 	local COMPOSEFILE_KEY, LOGSTREAM_KEY = keys.COMPOSEFILE, keys.LOGSTREAM
 	local DETAIL_TABS = C.detailTabs
+	local rowHeight = C.rowHeight
 
 local function resourceRow(tab: string, titulo: string, detalle: string, id: string, indice: number): any
 	local alpha = if S.anim.t < 1 then anim.stagger(indice, anim.ease_out(S.anim.t), 0.03) else 1
@@ -78,7 +79,7 @@ local function resourceRow(tab: string, titulo: string, detalle: string, id: str
 	}))
 	return ui.row({
 		key = tab .. "-" .. id,
-		height = ROW_H,
+		height = rowHeight(),
 		width = G.contentWidth(),
 		gap = 10,
 		padding = 4,
@@ -93,7 +94,7 @@ local function resourcesView(tab: string): any
 	-- El alto del scroll es el presupuesto real de la página: así entran
 	-- las filas justas y el pie no queda fuera del panel.
 	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - 24
-	local perPage = math.max(1, math.floor(altoScroll / (ROW_H + 4)))
+	local perPage = math.max(1, math.floor(altoScroll / (rowHeight() + 4)))
 	local items = filtered(tab)
 	local filas: { any } = {}
 	for indice, item in ipairs(items) do
@@ -109,6 +110,20 @@ local function resourcesView(tab: string): any
 	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
 			kit.chip(tostring(#items), theme.muted()),
+			-- FV-03: la lista se filtra por `S.query` pero no había caja:
+			-- el filtro quedaba invisible y sin forma de limpiarlo.
+			ui.input({
+				key = "desk-search-resources",
+				value = S.query,
+				placeholder = T("desktop.search"),
+				controlSize = "sm",
+				width = 240,
+				onChange = function(texto: any)
+					S.query = tostring(texto or "")
+					S.page = 1
+					render()
+				end,
+			}),
 			ui.spacer({ flexGrow = 1 }),
 			ui.button({
 				glyph = "plus",

@@ -28,7 +28,9 @@ function M.build(C: any): any
 
 local function composefileView(): any
 	local datos = state.table(COMPOSEFILE_KEY)
-	local nombre = tostring(S.composeName or datos.name or "")
+	-- FV-12: en Lua la cadena vacia es truthy: `S.composeName or ...`
+	-- nunca caia al nombre del payload.
+	local nombre = tostring((S.composeName ~= "" and S.composeName) or datos.name or "")
 	local texto = tostring(datos.text or "")
 	local filas: { any } = {}
 	if texto == "" then

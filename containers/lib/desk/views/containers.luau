@@ -26,6 +26,8 @@ function M.build(C: any): any
 	local COMPOSEFILE_KEY, LOGSTREAM_KEY = keys.COMPOSEFILE, keys.LOGSTREAM
 	local DETAIL_TABS = C.detailTabs
 	local noc = noctalia
+	local selectTarget = C.selectTarget
+	local rowHeight = C.rowHeight
 
 -- Anchos de las columnas: cabecera y fila leen de acá, así no se desalinean.
 local COL_PORTS, COL_CPU, COL_MEM, COL_ACTIONS = 190, 150, 180, 156
@@ -68,9 +70,12 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 		{ id = "remove", label = if confirming then T("desktop.action.confirm") else T("desktop.action.remove") },
 	}
 
+	-- TF-02: la key incluia solo el id: con ids repetidos o ausentes
+	-- quedaban varias filas con la misma key y el reconciler del host
+	-- las fusionaba. El indice de la pagina las distingue.
 	return ui.row({
-		key = "cont-" .. id,
-		height = ROW_H,
+		key = "cont-" .. (id ~= "" and id or nombre) .. "-" .. tostring(indice),
+		height = rowHeight(),
 		width = G.contentWidth(),
 		gap = 10,
 		padding = 4,
@@ -104,7 +109,7 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 				end
 			),
 			iconButton("file-text", T("desktop.action.logs"), true, function()
-				S.target = id
+				selectTarget(id)
 				S.detailTab = "logs"
 				S.section = "detail"
 				send({ action = "detail", id = id })
@@ -112,7 +117,7 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 				render()
 			end),
 			iconButton("eye", T("desktop.action.inspect"), true, function()
-				S.target = id
+				selectTarget(id)
 				S.detailTab = "summary"
 				S.section = "detail"
 				send({ action = "detail", id = id })
@@ -142,31 +147,40 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 							elseif accion == "restart" or accion == "pause" or accion == "unpause" then
 								send({ action = accion, id = id })
 							elseif accion == "top" or accion == "diff" then
-								S.target = id
+								selectTarget(id)
 								S.detailTab = accion
 								S.section = "detail"
+								-- La lista de `top`/`diff` no trae el id: se
+								-- recuerda para qué contenedor se pidió, así
+								-- el dato de A no aparece en el detalle de B.
+								if accion == "top" then
+									S.topId = id
+								else
+									S.diffId = id
+								end
 								send({ action = accion, id = id })
 								render()
 							elseif accion == "exec" then
+								selectTarget(id)
 								S.execId = id
 								S.section = "terminal"
 								S.page = 1
 								send({ action = "detail", id = id })
 								render()
 							elseif accion == "commit" then
-								S.target = id
+								selectTarget(id)
 								S.form.commitRepo = ""
 								S.form.commitTag = "latest"
 								S.form.commitMessage = ""
 								S.section = "commit"
 								render()
 							elseif accion == "rename" then
-								S.target = id
+								selectTarget(id)
 								S.form.rename = nombre
 								S.section = "rename"
 								render()
 							elseif accion == "copy" then
-								S.target = id
+								selectTarget(id)
 								S.form.copySource = ""
 								S.form.copyTarget = ""
 								S.section = "copy"
@@ -259,7 +273,7 @@ local function containersView(): any
 	-- El alto del scroll es el presupuesto real de la página: así entran
 	-- las filas justas y el pie no queda fuera del panel.
 	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - FOOTER_H - 24
-	local perPage = math.max(1, math.floor(altoScroll / (ROW_H + 4)))
+	local perPage = math.max(1, math.floor(altoScroll / (rowHeight() + 4)))
 	local items = filtered("containers")
 	local stats = statsByName()
 	local pages = math.max(1, math.ceil(#items / perPage))
