@@ -16,6 +16,7 @@ local anim = require("./anim.luau")
 local kit = require("./ui.luau")
 local layout = require("./layout.luau")
 local prefs = require("./prefs.luau")
+local redact = require("./redact.luau")
 local state = require("./state.luau")
 local theme = require("./theme.luau")
 local rows = require("./desk/rows.luau")
@@ -88,6 +89,13 @@ local S = {
 	query = "",
 	target = nil :: string?,
 	detailTab = "summary" :: string,
+	-- Para qué contenedor se pidieron `top`/`diff`: esas claves no
+	-- traen el id y el dato viejo se cuela en el detalle de otro.
+	topId = "" :: string,
+	diffId = "" :: string,
+	-- El reveal de las variables de entorno (comparte estado con el
+	-- panel compacto).
+	revealEnv = false :: boolean,
 	confirm = nil :: string?,
 	-- Qué recurso se está inspeccionando (volumen o red) y cuál.
 	inspectKind = "volumes" :: string,
@@ -231,6 +239,21 @@ end
 
 -- ── piezas ────────────────────────────────────────────────────────────
 
+-- FA-10: la densidad cambia el alto de fila del panel grande (el
+-- compacto usa su propia tabla en `lib/screen.luau`).
+local function rowHeight(): number
+	return G.rowHeight(prefs.density())
+end
+
+-- FV-07: cambiar de contenedor limpia el form del detalle: los limites
+-- escritos para A no pueden quedar armados para B ("Aplicar" mandaria
+-- `update_limits` con el id de B).
+local function selectTarget(id: string?): ()
+	S.target = id
+	S.form.limitCpus = ""
+	S.form.limitMemory = ""
+end
+
 -- Cuántas filas de `rowH` entran en el panel. Descuenta el topbar, el
 -- padding del contenido y el pie de página. Cada vista tiene su alto de
 -- fila: una entrada de Events mide ~24 px, la de un contenedor 64.
@@ -244,7 +267,7 @@ local function pageSizeFor(rowH: number): number
 end
 
 local function pageSize(): number
-	return pageSizeFor(ROW_H)
+	return pageSizeFor(rowHeight())
 end
 
 local function pageFooter(total: number, pages: number): any
@@ -363,7 +386,7 @@ end
 local function engineChips(): any
 	local hijos: { any } = {}
 	for _, item in ipairs(enginesList()) do
-		local nombre = tostring(item.name or "?")
+		local nombre = tostring(item.name or item.engine or "?")
 		local version = tostring(item.version or "")
 		local texto = if version ~= "" then nombre .. " " .. version else nombre
 		table.insert(hijos, kit.chip(texto, if item.available ~= false then theme.ok() else theme.dim()))
@@ -372,6 +395,30 @@ local function engineChips(): any
 		return ui.box({ width = 0, height = 0, opacity = 0 })
 	end
 	return ui.row({ gap = 6, align = "center" }, hijos)
+end
+
+-- ¿El motor sigue disponible? El snapshot lo declara por recurso.
+local function engineDisponible(nombre: string): boolean
+	if nombre == "" then
+		return false
+	end
+	for _, item in ipairs(enginesList()) do
+		local n = tostring(item.name or item.engine or "")
+		if n == nombre and item.available ~= false then
+			return true
+		end
+	end
+	return false
+end
+
+-- FV-04: si el motor filtrado deja de estar disponible, el filtro esconde
+-- TODAS las filas y los botones para sacarlo desaparecen con él: la vista
+-- queda vacía sin forma de recuperar. Se resetea a "all".
+local function normalizarEngineFilter(): ()
+	if S.engineFilter ~= "all" and not engineDisponible(S.engineFilter) then
+		S.engineFilter = "all"
+		S.page = 1
+	end
 end
 
 local function topbar(): any
@@ -453,6 +500,7 @@ local C = {
 	eventRows = eventRows, diskRows = diskRows, findContainer = findContainer,
 	runningContainers = runningContainers, pageSizeFor = pageSizeFor, pageSize = pageSize,
 	pageFooter = pageFooter, matches = matches, filtered = filtered,
+	selectTarget = selectTarget, rowHeight = rowHeight, redact = redact,
 	celda = celda, chip = chip, iconButton = iconButton, emptyState = emptyState,
 	sectionTitle = sectionTitle, stateColor = stateColor, metricCard = metricCard,
 	tableHeader = tableHeader, usageBar = usageBar, fechaLegible = fechaLegible,
@@ -644,6 +692,8 @@ render = function(): ()
 	if S.open ~= true then
 		return
 	end
+	-- FV-04: el filtro por motor se normaliza antes de filtrar.
+	normalizarEngineFilter()
 	-- El monitor real manda: alto/ancho salen de `noctalia.outputs()` en
 	-- cada render (puede cambiar de pantalla o de resolución en runtime).
 	medir()
@@ -688,6 +738,113 @@ render = function(): ()
 	}))
 end
 
+-- TF-04: los watchers se suscriben al ABRIR, no al cargar el módulo.
+-- No hay `unwatch` en el host: el objetivo es que una segunda instancia
+-- del entry no duplique renders ni pinte sobre una superficie cerrada.
+local SUSCRITO = false
+-- Al suscribir, el host entrega el valor actual de cada clave: sin esta
+-- compuerta, abrir el panel pintaba 13 veces seguidas (una por clave).
+local ABIERTO = false
+
+local function refrescar(): ()
+	if ABIERTO then
+		render()
+	end
+end
+
+local function suscribir(): ()
+	if SUSCRITO then
+		return
+	end
+	SUSCRITO = true
+	state.watch(SNAP_KEY, function(_value: any)
+		refrescar()
+	end)
+
+	state.watch(STATUS_KEY, function(_value: any)
+		refrescar()
+	end)
+
+	state.watch(DETAIL_KEY, function(_value: any)
+		refrescar()
+	end)
+
+	state.watch(LOGS_KEY, function(_value: any)
+		refrescar()
+	end)
+
+	state.watch(DISK_KEY, function(_value: any)
+		refrescar()
+	end)
+
+	state.watch(INFO_KEY, function(_value: any)
+		refrescar()
+	end)
+
+	state.watch(STATS_KEY, function(_value: any)
+		refrescar()
+	end)
+
+	state.watch(EVENTS_KEY, function(_value: any)
+		refrescar()
+	end)
+
+	state.watch(EXEC_KEY, function(_value: any)
+		refrescar()
+	end)
+
+	state.watch(PORTS_KEY, function(_value: any)
+		refrescar()
+	end)
+
+	state.watch(HUB_KEY, function(_value: any)
+		refrescar()
+	end)
+
+	state.watch(VOLINFO_KEY, function(_value: any)
+		refrescar()
+	end)
+
+	state.watch(NETINFO_KEY, function(_value: any)
+		refrescar()
+	end)
+
+	-- FA-12: el reveal de los secretos es compartido con el panel compacto.
+	state.watch(redact.REVEAL_KEY, function(value: any)
+		redact.sync(value)
+		refrescar()
+	end)
+
+	-- Navegación desde el service: `{"action":"view","tab":"volumes"}`
+	-- abre el desktop en esa sección. Sin esto el panel sólo se movía con
+	-- clics.
+	state.watch(SCREEN_KEY, function(value: any)
+		if type(value) ~= "table" or value.tab == nil then
+			return
+		end
+		local tab = tostring(value.tab)
+		S.section = tab
+		if value.id ~= nil then
+			selectTarget(tostring(value.id))
+		end
+		if value.detTab ~= nil then
+			S.detailTab = tostring(value.detTab)
+		end
+		-- Vistas que necesitan contexto: el detalle de un volumen/red y el
+		-- formulario de respaldo. Así el service (o el panel compacto) puede
+		-- abrirlas ya cargadas en vez de obligar a un clic.
+		if tab == "inspect" and value.name ~= nil then
+			S.inspectKind = if value.kind ~= nil then tostring(value.kind) else "volumes"
+			S.inspectName = tostring(value.name)
+		end
+		if tab == "volbackup" and value.name ~= nil then
+			S.form.volBackupName = tostring(value.name)
+			S.form.volBackupPath = "~/Documents/backups/" .. tostring(value.name) .. ".tar.gz"
+		end
+		refrescar()
+	end)
+end
+
 -- ── hooks ──────────────────────────────────────────────────────────────
 
 function D.open(_context: any): ()
@@ -704,19 +861,36 @@ function D.open(_context: any): ()
 	S.anim.t = if prefs.animations() then 0 else 1
 	panel.setNeedsFrameTick(true)
 	panel.setWantsSecondTicks(true)
+	-- FV-06: el reloj arranca en "ahora": `D.open` ya pide stats y
+	-- events, y sin esto el primer tick los vuelve a pedir.
+	local ahora = noctalia.nowMs()
+	S.lastStats = ahora
+	S.lastEvents = ahora
 	send({ action = "stats" })
 	send({ action = "events" })
 	send({ action = "disk" })
 	-- La info del daemon (bloque Engine): se pide al abrir porque la caché
 	-- de state puede arrancar vacía y el service no la carga solo.
 	send({ action = "info" })
+	-- TF-04: los watchers se suscriben acá y no al cargar el módulo. Van
+	-- ANTES del primer render: al suscribir, el host entrega el valor
+	-- actual de cada clave y eso pintaba 13 veces seguidas.
+	suscribir()
 	render()
+	ABIERTO = true
 end
 
 function D.close(): ()
 	S.open = false
 	S.target = nil
 	S.confirm = nil
+	-- FV-04: el filtro por motor sobrevive al cierre y deja la vista
+	-- vacia si ese motor ya no esta.
+	S.engineFilter = "all"
+	-- FV-06: los ticks siguen vivos con el panel cerrado y el plugin
+	-- sigue pidiendo stats cada 8 s.
+	panel.setWantsSecondTicks(false)
+	panel.setNeedsFrameTick(false)
 end
 
 function D.frameTick(delta: any): ()
@@ -730,6 +904,10 @@ end
 -- El service refresca el snapshot solo; las métricas y los eventos los pide
 -- este panel (tardan: stats ~1 s, events ~2 s).
 function D.update(): ()
+	-- FV-06: con el panel cerrado no se pide nada al service.
+	if not S.open then
+		return
+	end
 	local ahora = noctalia.nowMs()
 	if ahora - S.lastStats > 8000 then
 		S.lastStats = ahora
@@ -750,10 +928,20 @@ function D.ipc(event: string, payload: any): ()
 	-- El payload llega como texto (así lo manda el host): se decodifica.
 	local data: any = payload
 	if type(payload) == "string" and payload ~= "" then
-		data = noctalia.json.decode(payload)
+		-- TF-03: un parser real tira error ante JSON roto: el error
+		-- no puede escapar del handler de IPC.
+		local ok, decodificado = pcall(noctalia.json.decode, payload)
+		data = if ok then decodificado else nil
 	end
 	if type(data) ~= "table" then
 		return
+	end
+	-- TF-05: el payload puede abrir una pestana puntual del detalle.
+	local pestana = tostring(data.detTab or data.tab or "")
+	for _, tab in ipairs(DETAIL_TABS) do
+		if tab == pestana then
+			S.detailTab = tab
+		end
 	end
 	local seccion = tostring(data.section or "")
 	for _, item in ipairs(SECTIONS) do
@@ -766,10 +954,20 @@ function D.ipc(event: string, payload: any): ()
 		S.section = seccion
 	end
 	if type(data.id) == "string" and data.id ~= "" then
-		S.target = data.id
+		selectTarget(data.id)
 		send({ action = "detail", id = data.id })
 	end
 	S.page = 1
+	render()
+end
+
+-- FA-16: el host llama a `onConfigChanged` cuando cambia un ajuste. Sin
+-- esto el panel sigue mostrando la densidad (o el alto de fila) anterior
+-- hasta el próximo refresco del service.
+function D.configChanged(): ()
+	if not S.open then
+		return
+	end
 	render()
 end
 
@@ -794,10 +992,20 @@ function D.key(chord: string, pressed: boolean): ()
 		S.anim.t = if prefs.animations() then 0 else 1
 		render()
 	elseif chord == "Prior" or chord == "Next" then
-		local total = #filtered(S.section)
+		-- FV-05: el total sale de la fuente real de cada seccion: los
+		-- eventos viven en EVENTS_KEY y los proyectos en el snapshot
+		-- (`filtered("compose")` leia una lista que no existe).
+		local total: number
+		if S.section == "events" then
+			total = #eventRows()
+		elseif S.section == "compose" then
+			total = #list("projects")
+		else
+			total = #filtered(S.section)
+		end
 		-- Cada vista tiene su alto de fila: Events mide 24 px y Build 50.
 		-- Paginar con el alto de contenedor salteaba páginas enteras.
-		local altoFila = if S.section == "events" then 24 elseif S.section == "build" then 50 else ROW_H
+		local altoFila = if S.section == "events" then 24 elseif S.section == "build" then 50 else rowHeight()
 		local pages = math.max(1, math.ceil(total / pageSizeFor(altoFila)))
 		if chord == "Next" then
 			S.page = math.min(pages, S.page + 1)
@@ -808,84 +1016,5 @@ function D.key(chord: string, pressed: boolean): ()
 	end
 end
 
-state.watch(SNAP_KEY, function(_value: any)
-	render()
-end)
-
-state.watch(STATUS_KEY, function(_value: any)
-	render()
-end)
-
-state.watch(DETAIL_KEY, function(_value: any)
-	render()
-end)
-
-state.watch(LOGS_KEY, function(_value: any)
-	render()
-end)
-
-state.watch(DISK_KEY, function(_value: any)
-	render()
-end)
-
-state.watch(INFO_KEY, function(_value: any)
-	render()
-end)
-
-state.watch(STATS_KEY, function(_value: any)
-	render()
-end)
-
-state.watch(EVENTS_KEY, function(_value: any)
-	render()
-end)
-
-state.watch(EXEC_KEY, function(_value: any)
-	render()
-end)
-
-state.watch(PORTS_KEY, function(_value: any)
-	render()
-end)
-
-state.watch(HUB_KEY, function(_value: any)
-	render()
-end)
-
-state.watch(VOLINFO_KEY, function(_value: any)
-	render()
-end)
-
-state.watch(NETINFO_KEY, function(_value: any)
-	render()
-end)
-
--- Navegación desde el servicio: `{"action":"view","tab":"volumes"}` abre el
--- desktop en esa sección. Sin esto el panel sólo se movía con clics.
-state.watch(SCREEN_KEY, function(value: any)
-	if type(value) ~= "table" or value.tab == nil then
-		return
-	end
-	local tab = tostring(value.tab)
-	S.section = tab
-	if value.id ~= nil then
-		S.target = tostring(value.id)
-	end
-	if value.detTab ~= nil then
-		S.detailTab = tostring(value.detTab)
-	end
-	-- Vistas que necesitan contexto: el detalle de un volumen/red y el
-	-- formulario de respaldo. Así el service (o el panel compacto) puede
-	-- abrirlas ya cargadas en vez de obligar a un clic.
-	if tab == "inspect" and value.name ~= nil then
-		S.inspectKind = if value.kind ~= nil then tostring(value.kind) else "volumes"
-		S.inspectName = tostring(value.name)
-	end
-	if tab == "volbackup" and value.name ~= nil then
-		S.form.volBackupName = tostring(value.name)
-		S.form.volBackupPath = "~/Documents/backups/" .. tostring(value.name) .. ".tar.gz"
-	end
-	render()
-end)
 
 return D

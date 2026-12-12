@@ -100,7 +100,10 @@ local function dashboardView(): any
 	local izquierdaH = filaH - 20 - 22 - 16
 	-- 4 gaps de 8 (5 hijos): con 24 el scroll se pasaba 8 px y la última fila
 	-- de eventos quedaba debajo del borde del panel.
-	local derechaH = filaH - 20 - altoDaemon - 20 - 22 - 32
+	-- FV-08: con un monitor bajo la resta da negativa y el `ui.scroll`
+	-- recibia un alto negativo (o cero). Se acota y, si no queda alto,
+	-- se dibuja el estado vacio en vez de un scroll de alto 0.
+	local derechaH = math.max(0, filaH - 20 - altoDaemon - 20 - 22 - 32)
 
 	-- La lista no puede pasarse del alto de su columna: el host no recorta un
 	-- `ui.scroll`, así que se recortan los elementos a los que entran.
@@ -130,6 +133,17 @@ local function dashboardView(): any
 		table.insert(listaEventos, emptyState(T("desktop.no_events")))
 	end
 
+	-- FV-08: con un monitor bajo `derechaH` daba negativo y el `ui.scroll`
+	-- recibia un alto negativo (o cero). Si no queda alto, se dibuja el
+	-- estado vacio en vez de un scroll de alto 0.
+	-- (La clave de traduccion la agrega la rama de translations.)
+	local bloqueEventos: any
+	if derechaH > 0 then
+		bloqueEventos = ui.scroll(layout.merge({ key = "dash-events", align = "stretch", gap = 2 }, layout.scrollExtra(derechaH, false)), listaEventos)
+	else
+		bloqueEventos = emptyState("Sin espacio para la lista")
+	end
+
 	return ui.column({ height = G.CONTENT_H, gap = 10, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ gap = CARD_GAP, align = "stretch" }, tarjetas),
 		ui.row({ height = filaH, gap = 12, align = "stretch" }, {
@@ -151,7 +165,7 @@ local function dashboardView(): any
 					{ text = T("desktop.col.action"), ancho = 90 },
 					{ text = T("desktop.col.container") },
 				}),
-				ui.scroll(layout.merge({ key = "dash-events", align = "stretch", gap = 2 }, layout.scrollExtra(derechaH, false)), listaEventos),
+				bloqueEventos,
 			}),
 		}),
 	})

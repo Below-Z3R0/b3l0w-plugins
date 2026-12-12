@@ -28,3 +28,10 @@ end
 function onIpc(event: string, payload: any): ()
 	desktop.ipc(event, payload)
 end
+
+-- FA-16: el host llama a este global cuando cambia un ajuste del plugin.
+-- Sin handler, la vista sigue con los valores viejos hasta el próximo
+-- refresco del service.
+function onConfigChanged(): ()
+	desktop.configChanged()
+end

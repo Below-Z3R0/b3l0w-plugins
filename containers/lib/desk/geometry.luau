@@ -25,6 +25,17 @@ local M = {
 	CONTENT_H = 1080 - 56 - 8 * 2,
 }
 
+-- El alto de fila según la densidad. El panel compacto ya lo hacía
+-- (`lib/screen.luau`: ROW_H_BY_DENSITY) y el grande no: con la misma
+-- densidad las dos pantallas mostraban filas de alto distinto.
+M.ROW_H_BY_DENSITY = { compact = 48, cozy = 56, comfortable = 64 }
+
+-- El alto de fila para la densidad dada (o el de referencia si no se
+-- reconoce la densidad).
+function M.rowHeight(densidad: string?): number
+	return M.ROW_H_BY_DENSITY[densidad or ""] or M.ROW_H
+end
+
 -- Recalcula las medidas con la salida enfocada (o la primera). Si la API no
 -- responde, quedan los valores de fallback.
 function M.measure()
