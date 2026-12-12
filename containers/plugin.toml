@@ -86,7 +86,6 @@ entry = "widget.luau"
 id = "panel"
 entry = "panel.luau"
 width = 760
-position = "top_right"
 # El panel se ajusta al contenido: con un solo contenedor no tiene sentido un
 # bloque de 720 px con 400 vacíos. El máximo evita que una lista larga crezca
 # sin control; la paginación corta en ese tope.
@@ -103,7 +102,6 @@ height = 860
 # `attached` (layer-shell) y no `floating`: con `floating` el panel abre
 # como toplevel normal y queda DETRÁS de una ventana maximizada.
 placement = "attached"
-position = "top_right"
 capture_keys = ["Left", "Right", "g", "Prior", "Next"]
 
 # El panel grande tipo Docker Desktop: sidebar, dashboard, compose, terminal
