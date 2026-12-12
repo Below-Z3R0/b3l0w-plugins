@@ -93,7 +93,7 @@ un daemon propio.
 | `lib/desk/views/resources.luau` | 159 | Vistas Volúmenes y Redes: fila con detalle en tooltip, acciones y caja de búsqueda. |
 | `lib/desk/views/tables.luau` | 131 | Vistas Disk y Events: tablas con cabecera, pie y acciones de prune. |
 | `lib/desk/views/terminal.luau` | 172 | Vista Terminal: selector de contenedor (valida que siga corriendo), comandos rápidos y salida monoespaciada. |
-| `lib/desktop.luau` | 1019 | Núcleo del desktop: contexto, barra lateral, topbar, dispatcher de vistas y hooks (suscripción a los watchers al abrir, ticks y densidad). |
+| `lib/desktop.luau` | 1016 | Núcleo del desktop: contexto, barra lateral, topbar, dispatcher de vistas y hooks (suscripción a los watchers al abrir, ticks y densidad). |
 | `lib/layout.luau` | 216 | Layout puro: ancho de columnas, `scrollExtra`, `merge`, bytes (`parseBytes`/`humanBytes`) y `ellipsis` (recorte por codepoints). |
 | `lib/prefs.luau` | 48 | Lectura de settings con defaults que replican los del manifest. |
 | `lib/redact.luau` | 79 | Ocultamiento de secretos: `esSecreto`, `enmascarar` y la bandera de reveal compartida (`b3l0w_containers_reveal`). |
