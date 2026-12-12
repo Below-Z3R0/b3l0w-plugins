@@ -282,7 +282,9 @@ function M.body(ctx: any): any
 	local show_bar = progress_on and ctx.mode ~= "compact"
 	local kids: { any } = { row }
 	local footer: { any } = {}
-	if progress_on then
+	-- El contador/barra sólo en full: en minimal la imagen manda y el pie
+	-- le roba alto a la tarjeta.
+	if progress_on and not minimal then
 		if show_bar then
 			footer[#footer + 1] = ui.progress({
 				progress = if total <= 1 then 0 else focused / math.max(1, total - 1),
@@ -298,7 +300,7 @@ function M.body(ctx: any): any
 			maxLines = 1,
 		})
 	end
-	if progress_on then
+	if progress_on and not minimal then
 		kids[#kids + 1] = ui.row({ align = "center", gap = ctx.tokens.space.md }, footer)
 	end
 	if not minimal then
