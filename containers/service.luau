@@ -69,7 +69,13 @@ local function refreshSeconds(): number
 end
 
 local function includeStopped(): boolean
-	return noctalia.getConfig("show_stopped") == true
+	-- El manifest declara `default = true`: con nil (setting nunca tocado)
+	-- los contenedores parados NO se listaban nunca.
+	local value = noctalia.getConfig("show_stopped")
+	if value == nil then
+		return true
+	end
+	return value == true
 end
 
 local function publishStatus(): ()
