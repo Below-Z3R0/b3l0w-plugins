@@ -85,7 +85,7 @@ un daemon propio.
 | `lib/desk/views/build.luau` | 98 | Vista Build: campos en tarjeta y acción primaria. |
 | `lib/desk/views/compose.luau` | 207 | Vista Compose: tarjeta por proyecto con sus contenedores y acciones; pagina por alto real. |
 | `lib/desk/views/containers.luau` | 314 | Vista Contenedores: fila con acciones, filtros por motor/estado y tabla paginada (key única por fila). |
-| `lib/desk/views/dashboard.luau` | 179 | Vista Dashboard: métricas, top de consumo, daemon y eventos recientes (alto acotado). |
+| `lib/desk/views/dashboard.luau` | 178 | Vista Dashboard: métricas, top de consumo, daemon y eventos recientes (alto acotado). |
 | `lib/desk/views/detail.luau` | 362 | Vista Detalle: pestañas de resumen, puertos, mounts, env (secretos enmascarados), logs, top y diff; valida que el dato sea del contenedor abierto. |
 | `lib/desk/views/forms.luau` | 308 | Formularios: crear, renombrar, copiar, tag, commit, run, backup de volumen. |
 | `lib/desk/views/images.luau` | 190 | Vista Imágenes: fila con acciones y tabla paginada. |
@@ -102,7 +102,7 @@ un daemon propio.
 | `lib/store.luau` | 52 | Persistencia JSON en `pluginDataDir()` para lo que sobrevive al reinicio. |
 | `lib/theme.luau` | 172 | Colores por rol del tema, con fallback mezclado para temas claros. |
 | `lib/ui.luau` | 237 | Design system: `stateColor`, `chip`, `iconButton`, `celda`, `usageBar`, `cardHeight`, `metricCard`, `emptyState`, `sectionTitle`, `pageFooter`. |
-| `translations/{es,en}.json` | 376 c/u | Árbol anidado de textos, paridad exacta entre los dos idiomas (320 claves). |
+| `translations/{es,en}.json` | 377 c/u | Árbol anidado de textos, paridad exacta entre los dos idiomas (321 claves). |
 
 ## Decisiones
 
