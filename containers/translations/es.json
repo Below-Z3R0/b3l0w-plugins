@@ -134,6 +134,7 @@
       "volumes": "Volúmenes"
     },
     "no_events": "Todavía no hay eventos",
+    "no_room": "Sin espacio para la lista",
     "no_stacks": "No hay stacks de compose",
     "no_stats": "Sin métricas todavía",
     "open": "Abrir Docker Desktop",

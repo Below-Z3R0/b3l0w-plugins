@@ -134,6 +134,7 @@
       "volumes": "Volumes"
     },
     "no_events": "No events yet",
+    "no_room": "No room for the list",
     "no_stacks": "No compose stacks",
     "no_stats": "No metrics yet",
     "open": "Open Docker Desktop",
