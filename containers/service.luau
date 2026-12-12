@@ -56,6 +56,22 @@ local S = {
 	netinfo = nil :: any,
 }
 
+-- Los textos visibles salen del bundle: el título de la notificación es el
+-- motor real (docker/podman) y el cuerpo una clave con sus sustitutos.
+local function T(key: string, subst: any?): string
+	return noctalia.tr(key, subst)
+end
+
+-- El snapshot dice qué motor respondió: el título no es una constante.
+local function titulo(): string
+	local snap = S.snapshot
+	local engine = type(snap) == "table" and snap.engine or nil
+	if type(engine) == "string" and engine ~= "" then
+		return string.upper(string.sub(engine, 1, 1)) .. string.sub(engine, 2)
+	end
+	return "Docker"
+end
+
 local function now(): number
 	return os.time()
 end
@@ -146,7 +162,7 @@ local function refresh(): ()
 			return
 		end
 		if type(payload) ~= "table" then
-			S.error = "snapshot inválido"
+			S.error = T("service.error.snapshot_invalid")
 			finishPhase()
 			return
 		end
@@ -195,7 +211,7 @@ local function runAction(action: string, id: string): ()
 	end
 	local plantilla = ACTIONS[action]
 	if plantilla == nil then
-		S.error = "acción desconocida: " .. action
+		S.error = T("service.error.unknown_action", { action = action })
 		publishStatus()
 		return
 	end
@@ -213,7 +229,7 @@ local function runAction(action: string, id: string): ()
 	cli.json("docker", args, function(result: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", action .. ": " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.action_failed", { action = action, error = err }))
 			finishPhase()
 			refresh()
 			return
@@ -222,8 +238,8 @@ local function runAction(action: string, id: string): ()
 			noctalia.log("[b3l0w-containers] " .. action .. " " .. id .. " ok")
 		end
 		if type(result) == "table" and result.ok == false then
-			S.error = tostring(result.error or result.output or "la acción falló")
-			noctalia.notifyError("Docker", tostring(result.output or action))
+			S.error = tostring(result.error or result.output or T("service.error.action_failed"))
+			noctalia.notifyError(titulo(), T("service.notify.output", { output = tostring(result.output or action) }))
 		end
 		finishPhase()
 		refresh()
@@ -264,12 +280,12 @@ local function runImage(req: any): ()
 	cli.json("docker", args, function(result: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", err)
+			noctalia.notifyError(titulo(), T("service.notify.error_text", { error = err }))
 		elseif type(result) == "table" and result.ok == false then
-			S.error = tostring(result.output or "no se pudo correr la imagen")
-			noctalia.notifyError("Docker", tostring(result.output or ""))
+			S.error = tostring(result.output or T("service.error.run_failed"))
+			noctalia.notifyError(titulo(), T("service.notify.output", { output = tostring(result.output or "") }))
 		else
-			noctalia.notify("Docker", tostring(result and result.output or "contenedor creado"))
+			noctalia.notify(titulo(), T("service.notify.output", { output = tostring(result and result.output or T("service.notify.container_created")) }))
 		end
 		finishPhase()
 		refresh()
@@ -289,7 +305,7 @@ local function loadLogs(id: string): ()
 	cli.text("docker", { "logs", id, "--tail", "80" }, function(texto: string?, err: string?)
 		if err then
 			noctalia.log("[b3l0w-containers] logs de " .. id .. ": " .. err)
-			noctalia.notifyError("Docker", "logs: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.logs_failed", { error = err }))
 			noctalia.state.set(LOGS_KEY, { id = id, text = "error: " .. err })
 		else
 			-- 80 líneas de un contenedor hablador son ~15 KB: si el estado es muy
@@ -486,7 +502,7 @@ local function runExec(req: any): ()
 	local id = tostring(req.id or "")
 	local comando = tostring(req.command or "")
 	if id == "" or comando == "" then
-		S.error = "exec: falta el contenedor o el comando"
+		S.error = T("service.error.exec_args")
 		publishStatus()
 		return
 	end
@@ -501,7 +517,7 @@ local function runExec(req: any): ()
 		table.insert(argv, parte)
 	end
 	if #argv == 0 then
-		S.error = "exec: comando vacío"
+		S.error = T("service.error.exec_empty")
 		publishStatus()
 		return
 	end
@@ -526,7 +542,7 @@ local function runExec(req: any): ()
 		publishExec()
 		noctalia.log("[b3l0w-containers] exec " .. id .. " (" .. comando .. "): " .. tostring(#salida) .. " bytes")
 		if not ok then
-			noctalia.notifyError("Docker", "exec: " .. salida)
+			noctalia.notifyError(titulo(), T("service.notify.exec_failed", { error = salida }))
 		end
 		finishPhase()
 	end)
@@ -537,7 +553,7 @@ local function runCommit(req: any): ()
 	local id = tostring(req.id or "")
 	local repo = tostring(req.repo or "")
 	if id == "" or repo == "" then
-		S.error = "commit: falta el contenedor o el repositorio"
+		S.error = T("service.error.commit_args")
 		publishStatus()
 		return
 	end
@@ -563,12 +579,12 @@ local function runCommit(req: any): ()
 	cli.json("docker", args, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", "commit: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.commit_failed", { error = err }))
 		elseif type(resultado) == "table" and resultado.ok == false then
 			S.error = tostring(resultado.output or "commit falló")
-			noctalia.notifyError("Docker", tostring(resultado.output or ""))
+			noctalia.notifyError(titulo(), T("service.notify.output", { output = tostring(resultado.output or "") }))
 		else
-			noctalia.notify("Docker", "imagen creada: " .. repo)
+			noctalia.notify(titulo(), T("service.notify.image_created", { repo = repo }))
 		end
 		finishPhase()
 		refresh()
@@ -580,7 +596,7 @@ local function runRename(req: any): ()
 	local id = tostring(req.id or "")
 	local nombre = tostring(req.name or "")
 	if id == "" or nombre == "" then
-		S.error = "rename: falta el contenedor o el nombre"
+		S.error = T("service.error.rename_args")
 		publishStatus()
 		return
 	end
@@ -595,12 +611,12 @@ local function runRename(req: any): ()
 	cli.json("docker", args, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", "rename: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.rename_failed", { error = err }))
 		elseif type(resultado) == "table" and resultado.ok == false then
 			S.error = tostring(resultado.output or "rename falló")
-			noctalia.notifyError("Docker", tostring(resultado.output or ""))
+			noctalia.notifyError(titulo(), T("service.notify.output", { output = tostring(resultado.output or "") }))
 		else
-			noctalia.notify("Docker", "renombrado a " .. nombre)
+			noctalia.notify(titulo(), T("service.notify.renamed", { name = nombre }))
 		end
 		finishPhase()
 		refresh()
@@ -612,7 +628,7 @@ local function runTag(req: any): ()
 	local id = tostring(req.id or "")
 	local repo = tostring(req.repo or "")
 	if id == "" or repo == "" then
-		S.error = "tag: falta la imagen o el repositorio"
+		S.error = T("service.error.tag_args")
 		publishStatus()
 		return
 	end
@@ -633,12 +649,12 @@ local function runTag(req: any): ()
 	cli.json("docker", args, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", "tag: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.tag_failed", { error = err }))
 		elseif type(resultado) == "table" and resultado.ok == false then
 			S.error = tostring(resultado.output or "tag falló")
-			noctalia.notifyError("Docker", tostring(resultado.output or ""))
+			noctalia.notifyError(titulo(), T("service.notify.output", { output = tostring(resultado.output or "") }))
 		else
-			noctalia.notify("Docker", "etiqueta " .. repo)
+			noctalia.notify(titulo(), T("service.notify.tagged", { repo = repo }))
 		end
 		finishPhase()
 		refresh()
@@ -657,7 +673,7 @@ local function runCopy(req: any): ()
 	local origen = tostring(req.source or "")
 	local destino = tostring(req.target or "")
 	if id == "" or origen == "" or destino == "" then
-		S.error = "cp: falta el contenedor, el origen o el destino"
+		S.error = T("service.error.cp_args")
 		publishStatus()
 		return
 	end
@@ -673,10 +689,10 @@ local function runCopy(req: any): ()
 	-- "id:" delata la ruta del contenedor; el destino del host va pelado.
 	cli.json("docker", { "cp", "--from", id, "id:" .. origen, "--to", noctalia.expandPath(destino) }, function(_: any, err: string?)
 		if err == nil then
-			noctalia.notify("Docker", "copiado a " .. destino)
+			noctalia.notify(titulo(), T("service.notify.copied", { target = destino }))
 		else
 			S.error = err
-			noctalia.notifyError("Docker", "cp: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.cp_failed", { error = err }))
 		end
 		finishPhase()
 	end)
@@ -690,7 +706,7 @@ local function runBuild(req: any): ()
 	local contexto = tostring(req.context or ".")
 	local dockerfile = tostring(req.dockerfile or "")
 	if tag == "" then
-		S.error = "build: falta la etiqueta de la imagen"
+		S.error = T("service.error.build_args")
 		publishStatus()
 		return
 	end
@@ -714,10 +730,10 @@ local function runBuild(req: any): ()
 			for linea in string.gmatch(salida, "[^\n]+") do
 				ultima = linea
 			end
-			noctalia.notify("Docker", "build " .. tag .. ": " .. (ultima ~= "" and ultima or "hecho"))
+			noctalia.notify(titulo(), T("service.notify.build_done", { tag = tag, result = (ultima ~= "" and ultima or T("service.notify.done")) }))
 		else
 			S.error = err
-			noctalia.notifyError("Docker", "build: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.build_failed", { error = err }))
 		end
 		finishPhase()
 		refresh()
@@ -727,7 +743,7 @@ end
 -- Acción sobre un stack completo (docker compose -p <proyecto> <acción>).
 local function composeAction(proyecto: string, hacer: string): ()
 	if proyecto == "" then
-		noctalia.notifyError("Docker", "stack vacío")
+		noctalia.notifyError(titulo(), T("service.notify.stack_empty"))
 		return
 	end
 	if S.busy then
@@ -740,14 +756,14 @@ local function composeAction(proyecto: string, hacer: string): ()
 	cli.json("docker", { "compose", proyecto, "--action", hacer, "--json" }, function(resultado: any, err: string?)
 		if err then
 			noctalia.log("[b3l0w-containers] compose " .. proyecto .. " " .. hacer .. ": " .. err)
-			noctalia.notifyError("Docker", proyecto .. ": " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.compose_failed", { project = proyecto, error = err }))
 		elseif type(resultado) == "table" and resultado.ok == false then
 			local motivo = tostring(resultado.error or resultado.output or "falló")
 			noctalia.log("[b3l0w-containers] compose " .. proyecto .. ": " .. motivo)
-			noctalia.notifyError("Docker", proyecto .. ": " .. motivo)
+			noctalia.notifyError(titulo(), T("service.notify.compose_failed", { project = proyecto, error = motivo }))
 		else
 			noctalia.log("[b3l0w-containers] compose " .. proyecto .. " " .. hacer .. " ok")
-			noctalia.notify("Docker", proyecto .. ": " .. hacer .. " ok")
+			noctalia.notify(titulo(), T("service.notify.compose_ok", { project = proyecto, verb = hacer }))
 		end
 		finishPhase()
 		refresh()
@@ -765,14 +781,14 @@ local function prune(what: string): ()
 	cli.json("docker", { "prune", what, "--json" }, function(resultado: any, err: string?)
 		if err then
 			noctalia.log("[b3l0w-containers] prune " .. what .. " falló: " .. err)
-			noctalia.notifyError("Docker", "prune " .. what .. ": " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.prune_failed", { target = what, error = err }))
 		elseif type(resultado) == "table" and resultado.ok == false then
 			local motivo = tostring(resultado.error or resultado.output or "falló")
 			noctalia.log("[b3l0w-containers] prune " .. what .. ": " .. motivo)
-			noctalia.notifyError("Docker", "prune " .. what .. ": " .. motivo)
+			noctalia.notifyError(titulo(), T("service.notify.prune_failed", { target = what, error = motivo }))
 		else
 			local texto = type(resultado) == "table" and tostring(resultado.output or "") or ""
-			noctalia.notify("Docker", "prune " .. what .. ": " .. (texto ~= "" and texto or "hecho"))
+			noctalia.notify(titulo(), T("service.notify.prune_done", { target = what, result = (texto ~= "" and texto or T("service.notify.done")) }))
 		end
 		finishPhase()
 		loadDisk()
@@ -811,13 +827,13 @@ local function accionSimple(
 	cli.json("docker", conJson, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", etiqueta .. ": " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.simple_failed", { action = etiqueta, error = err }))
 		elseif type(resultado) == "table" and resultado.ok == false then
 			S.error = tostring(resultado.output or (etiqueta .. " falló"))
-			noctalia.notifyError("Docker", tostring(resultado.output or (etiqueta .. " falló")))
+			noctalia.notifyError(titulo(), T("service.notify.output", { output = tostring(resultado.output or T("service.notify.action_failed_short", { action = etiqueta })) }))
 		else
 			local texto = type(resultado) == "table" and tostring(resultado.output or "") or ""
-			noctalia.notify("Docker", exito .. (texto ~= "" and (": " .. texto) or ""))
+			noctalia.notify(titulo(), if texto ~= "" then T("service.notify.simple_ok_detail", { action = exito, output = texto }) else T("service.notify.simple_ok", { action = exito }))
 		end
 		finishPhase()
 		if alTerminar then
@@ -833,7 +849,7 @@ local function runRegistry(req: any): ()
 	local imagen = tostring(req.image or "")
 	local verb = tostring(req.verb or "pull")
 	if imagen == "" then
-		S.error = verb .. ": falta la imagen"
+		S.error = T("service.error.registry_args", { verb = verb })
 		publishStatus()
 		return
 	end
@@ -845,7 +861,7 @@ local function runCreate(req: any): ()
 	local nombre = tostring(req.name or "")
 	local clase = tostring(req.kind or "volume")
 	if nombre == "" then
-		S.error = clase .. "-create: falta el nombre"
+		S.error = T("service.error.create_args", { kind = clase })
 		publishStatus()
 		return
 	end
@@ -856,7 +872,7 @@ end
 local function runTop(req: any): ()
 	local id = tostring(req.id or "")
 	if id == "" then
-		S.error = "top: falta el contenedor"
+		S.error = T("service.error.top_args")
 		publishStatus()
 		return
 	end
@@ -866,7 +882,7 @@ local function runTop(req: any): ()
 	cli.json("docker", { "top", id, "--json" }, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", "top: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.top_failed", { error = err }))
 		else
 			S.top = { rows = lineasDe(resultado), at = now() }
 			publishTop()
@@ -880,7 +896,7 @@ local function runHistory(req: any): ()
 	-- El panel manda el id de la imagen; `image` es el alias del formulario.
 	local imagen = tostring(req.image or req.id or "")
 	if imagen == "" then
-		S.error = "history: falta la imagen"
+		S.error = T("service.error.history_args")
 		publishStatus()
 		return
 	end
@@ -890,7 +906,7 @@ local function runHistory(req: any): ()
 	cli.json("docker", { "history", imagen, "--json" }, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", "history: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.history_failed", { error = err }))
 		else
 			S.history = { rows = lineasDe(resultado), at = now() }
 			publishHistory()
@@ -903,7 +919,7 @@ end
 local function runDiff(req: any): ()
 	local id = tostring(req.id or "")
 	if id == "" then
-		S.error = "diff: falta el contenedor"
+		S.error = T("service.error.diff_args")
 		publishStatus()
 		return
 	end
@@ -913,7 +929,7 @@ local function runDiff(req: any): ()
 	cli.json("docker", { "diff", "--id", id, "--json" }, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", "diff: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.diff_failed", { error = err }))
 		else
 			S.diff = { rows = lineasDe(resultado), at = now() }
 			publishDiff()
@@ -929,7 +945,7 @@ end
 local function runPorts(req: any): ()
 	local id = tostring(req.id or "")
 	if id == "" then
-		S.error = "ports: falta el contenedor"
+		S.error = T("service.error.ports_args")
 		publishStatus()
 		return
 	end
@@ -939,7 +955,7 @@ local function runPorts(req: any): ()
 	cli.json("docker", { "port", id, "--json" }, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", "ports: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.ports_failed", { error = err }))
 		else
 			S.ports = { rows = lineasDe(resultado), id = id, at = now() }
 			publishPorts()
@@ -952,13 +968,13 @@ end
 local function runHubSearch(req: any): ()
 	local termino = tostring(req.query or req.term or "")
 	if termino == "" then
-		S.error = "search: falta el término"
+		S.error = T("service.error.search_args")
 		publishStatus()
 		return
 	end
 	-- Un término que empieza con "-" se convertiría en una opción de docker.
 	if string.sub(termino, 1, 1) == "-" then
-		S.error = "search: el término no puede empezar con -"
+		S.error = T("service.error.search_dash")
 		publishStatus()
 		return
 	end
@@ -968,7 +984,7 @@ local function runHubSearch(req: any): ()
 	cli.json("docker", { "search", termino, "--limit", "25", "--json" }, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", "search: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.search_failed", { error = err }))
 		else
 			-- El CLI pide `docker search --format json`: una línea JSON por
 			-- resultado. Se parsea acá para que el panel no dependa del
@@ -998,12 +1014,12 @@ local function runUpdateLimits(req: any): ()
 	local cpus = tostring(req.cpus or "")
 	local memoria = tostring(req.memory or "")
 	if id == "" then
-		S.error = "update: falta el contenedor"
+		S.error = T("service.error.update_args")
 		publishStatus()
 		return
 	end
 	if cpus == "" and memoria == "" then
-		S.error = "update: falta al menos un límite (CPU o memoria)"
+		S.error = T("service.error.update_limits")
 		publishStatus()
 		return
 	end
@@ -1023,14 +1039,14 @@ local function runUpdateLimits(req: any): ()
 	cli.json("docker", args, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", "update: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.update_failed", { error = err }))
 		elseif type(resultado) == "table" and resultado.ok == false then
 			-- El CLI contesta ok=false con el error en output: sin este
 			-- chequeo se notificaba "límites aplicados" aunque fallara.
 			S.error = tostring(resultado.output or "no se pudieron aplicar los límites")
-			noctalia.notifyError("Docker", tostring(resultado.output or "update falló"))
+			noctalia.notifyError(titulo(), T("service.notify.output", { output = tostring(resultado.output or T("service.notify.update_failed_short")) }))
 		else
-			noctalia.notify("Docker", "límites aplicados a " .. id)
+			noctalia.notify(titulo(), T("service.notify.limits_applied", { id = id }))
 			refresh()
 		end
 		finishPhase()
@@ -1043,12 +1059,12 @@ local function runVolumeExport(req: any): ()
 	local nombre = tostring(req.name or "")
 	local destino = tostring(req.out or "")
 	if nombre == "" or destino == "" then
-		S.error = "volume-export: faltan el volumen y la ruta"
+		S.error = T("service.error.export_args")
 		publishStatus()
 		return
 	end
 	if string.sub(nombre, 1, 1) == "-" or string.sub(destino, 1, 1) == "-" then
-		S.error = "volume-export: ni el volumen ni la ruta pueden empezar con -"
+		S.error = T("service.error.export_dash")
 		publishStatus()
 		return
 	end
@@ -1059,9 +1075,9 @@ local function runVolumeExport(req: any): ()
 	cli.json("docker", { "volume-export", "--name", nombre, "--out", ruta, "--json" }, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", "respaldo: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.backup_failed", { error = err }))
 		else
-			noctalia.notify("Docker", "respaldo de " .. nombre .. " en " .. ruta)
+			noctalia.notify(titulo(), T("service.notify.backup_done", { name = nombre, path = ruta }))
 		end
 		finishPhase()
 	end)
@@ -1072,12 +1088,12 @@ local function runVolumeImport(req: any): ()
 	local nombre = tostring(req.name or "")
 	local origen = tostring(req.inPath or req.file or "")
 	if nombre == "" or origen == "" then
-		S.error = "volume-import: faltan el volumen y el archivo"
+		S.error = T("service.error.import_args")
 		publishStatus()
 		return
 	end
 	if string.sub(nombre, 1, 1) == "-" or string.sub(origen, 1, 1) == "-" then
-		S.error = "volume-import: ni el volumen ni el archivo pueden empezar con -"
+		S.error = T("service.error.import_dash")
 		publishStatus()
 		return
 	end
@@ -1088,9 +1104,9 @@ local function runVolumeImport(req: any): ()
 	cli.json("docker", { "volume-import", "--name", nombre, "--in", ruta, "--json" }, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", "restauración: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.restore_failed", { error = err }))
 		else
-			noctalia.notify("Docker", "restaurado " .. nombre)
+			noctalia.notify(titulo(), T("service.notify.restored", { name = nombre }))
 			refresh()
 		end
 		finishPhase()
@@ -1136,7 +1152,7 @@ end
 local function runVolumeInspect(req: any): ()
 	local nombre = tostring(req.name or "")
 	if nombre == "" then
-		S.error = "volume-inspect: falta el volumen"
+		S.error = T("service.error.volume_inspect_args")
 		publishStatus()
 		return
 	end
@@ -1146,7 +1162,7 @@ local function runVolumeInspect(req: any): ()
 	cli.json("docker", { "volume-inspect", nombre, "--json" }, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", "volume-inspect: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.volume_inspect_failed", { error = err }))
 		else
 			S.volinfo = { rows = filasDeInspect(tostring(resultado.output or "")), name = nombre, at = now() }
 			publishVolInfo()
@@ -1158,7 +1174,7 @@ end
 local function runNetworkInspect(req: any): ()
 	local nombre = tostring(req.name or "")
 	if nombre == "" then
-		S.error = "network-inspect: falta la red"
+		S.error = T("service.error.network_inspect_args")
 		publishStatus()
 		return
 	end
@@ -1168,7 +1184,7 @@ local function runNetworkInspect(req: any): ()
 	cli.json("docker", { "network-inspect", nombre, "--json" }, function(resultado: any, err: string?)
 		if err then
 			S.error = err
-			noctalia.notifyError("Docker", "network-inspect: " .. err)
+			noctalia.notifyError(titulo(), T("service.notify.network_inspect_failed", { error = err }))
 		else
 			S.netinfo = { rows = filasDeInspect(tostring(resultado.output or "")), name = nombre, at = now() }
 			publishNetInfo()
@@ -1340,7 +1356,7 @@ local function handle(req: any): ()
 	else
 		-- Un typo en el panel o un payload roto no puede quedar invisible.
 		noctalia.log("[b3l0w-containers] accion desconocida: " .. tostring(action))
-		noctalia.notifyError("Docker", "acción desconocida: " .. tostring(action))
+		noctalia.notifyError(titulo(), T("service.notify.unknown_action", { action = tostring(action) }))
 	end
 end
 
@@ -1388,7 +1404,7 @@ local function abrirUrl(req: any): ()
 	-- El esquema se compara en minúsculas: `HTTP://host` es válido.
 	local bajo = string.lower(url)
 	if not (string.sub(bajo, 1, 7) == "http://" or string.sub(bajo, 1, 8) == "https://") then
-		S.error = "open_url: sólo se permiten URLs http(s)"
+		S.error = T("service.error.url_scheme")
 		publishStatus()
 		return
 	end
