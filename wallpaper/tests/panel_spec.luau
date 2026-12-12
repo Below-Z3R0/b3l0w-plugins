@@ -168,12 +168,12 @@ check(not hayTexto("panel.apply_on"), "minimal: sin selector de salida")
 check(buscar("progress") == nil, "minimal: sin barra en compacto")
 check(buscar("label", function(node)
 	return type(node.props.text) == "string" and string.match(node.props.text, "^%d+/%d+$") ~= nil
-end) ~= nil, "minimal: contador N/total conservado")
+end) == nil, "minimal: sin contador N/total")
 check(not hayTexto("panel.title"), "minimal sin show_header: sin título")
 check(not hayTexto("panel.subtitle"), "minimal sin show_header: sin subtítulo")
 check(buscar("label", function(node)
 	return node.props.text == "screen.footer_minimal"
-end) ~= nil, "minimal: footer de una línea")
+end) == nil, "minimal: sin footer")
 check(buscar("label", function(node)
 	return node.props.text == "screen.footer"
 end) == nil, "minimal: footer sin el ancho redundante")
@@ -190,7 +190,7 @@ check(fuente_min ~= nil, "minimal: la fila compacta conserva el selector de fuen
 TEST.config.show_header = true
 abrir("compact", 1500, "panel")
 check(hayTexto("panel.title"), "show_header: título de vuelta")
-check(hayTexto("screen.footer"), "show_header: footer completo")
+check(not hayTexto("screen.footer"), "minimal: sin footer aunque show_header")
 TEST.config.show_header = nil
 
 -- La tira entera entra en el ancho abierto, aunque la config pida más.

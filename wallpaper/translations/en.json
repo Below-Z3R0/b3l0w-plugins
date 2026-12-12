@@ -139,7 +139,6 @@
 	"panel.wh_width": "Width",
 	"screen.close": "Close",
 	"screen.footer": "{count} wallpapers · {width} px · {entry}",
-	"screen.footer_minimal": "{count} wallpapers · {entry}",
 	"screen.width_reopen": "The host cannot resize an open panel: this applies when it reopens.",
 	"settings.animations.description": "Turn off on slower machines to save CPU.",
 	"settings.animations.label": "Animations",
