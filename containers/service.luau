@@ -54,6 +54,14 @@ local S = {
 	hub = nil :: any,
 	volinfo = nil :: any,
 	netinfo = nil :: any,
+	-- El logs-stream deja un proceso y un archivo temporal: el
+	-- service tiene que poder cortarlos al salir.
+	logstreamId = nil :: string?,
+	logstreamPath = nil :: string?,
+	-- Los settings que usa el service, releídos en onConfigChanged: sin
+	-- handler el host reinicia el service y se pierde S.
+	includeStopped = true :: boolean,
+	refreshSeconds = 5 :: number,
 }
 
 -- Los textos visibles salen del bundle: el título de la notificación es el
@@ -92,6 +100,13 @@ local function includeStopped(): boolean
 		return true
 	end
 	return value == true
+end
+
+-- Los settings que gobiernan el refresco: se releen del host porque
+-- `getConfig` devuelve nil cuando el usuario nunca tocó el setting.
+local function leerConfig(): ()
+	S.includeStopped = includeStopped()
+	S.refreshSeconds = refreshSeconds()
 end
 
 local function publishStatus(): ()
@@ -152,7 +167,7 @@ local function refresh(): ()
 	S.phase = "refresh"
 	publishStatus()
 	local args: { string } = { "snapshot", "--json" }
-	if includeStopped() then
+	if S.includeStopped then
 		table.insert(args, "--all")
 	end
 	cli.json("docker", args, function(payload: any, err: string?)
@@ -1222,6 +1237,8 @@ local function seguirLogs(id: string): ()
 			noctalia.state.set(LOGSTREAM_KEY, { id = id, active = false, error = "sin ruta" })
 			return
 		end
+		S.logstreamId = id
+		S.logstreamPath = ruta
 		noctalia.state.set(LOGSTREAM_KEY, { id = id, active = true, path = ruta, at = now() })
 	end)
 end
@@ -1234,6 +1251,8 @@ local function cortarLogs(id: string): ()
 			end
 		end)
 	end
+	S.logstreamId = nil
+	S.logstreamPath = nil
 	noctalia.state.set(LOGSTREAM_KEY, { id = id, active = false })
 end
 
@@ -1366,11 +1385,33 @@ end
 
 noctalia.state.watch(REQUEST_KEY, handle)
 
+-- El host no reinicia el service si hay handler: se releen los settings y
+-- se republica el snapshot sin perder S (cola, detalle, lotes).
+function onConfigChanged(): ()
+	leerConfig()
+	publishStatus()
+	publishSnapshot()
+	refresh()
+end
+
+-- El logs-stream deja un proceso vivo y un archivo temporal. Sin esto un
+-- disable/uninstall del plugin los deja huérfanos.
+function onExit(signal: string, reason: string?): ()
+	local id = S.logstreamId or ""
+	if id ~= "" then
+		cortarLogs(id)
+	end
+	local ruta = S.logstreamPath
+	if ruta ~= nil and ruta ~= "" then
+		noctalia.removeFile(ruta)
+	end
+end
+
 function update(): ()
 	if S.busy then
 		return
 	end
-	if now() - S.lastAt >= refreshSeconds() then
+	if now() - S.lastAt >= S.refreshSeconds then
 		refresh()
 		if S.detailId ~= nil then
 			local id = S.detailId
@@ -1381,6 +1422,7 @@ function update(): ()
 end
 
 function onEnable(): ()
+	leerConfig()
 	publishStatus()
 	refresh()
 	loadDisk()
