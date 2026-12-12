@@ -301,6 +301,7 @@
       "error_text": "{error}",
       "exec_failed": "exec: {error}",
       "history_failed": "history: {error}",
+      "image_action": "{verb} imagen",
       "image_created": "image created: {repo}",
       "limits_applied": "limits applied to {id}",
       "logs_failed": "logs: {error}",
