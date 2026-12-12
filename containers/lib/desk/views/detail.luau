@@ -25,14 +25,20 @@ function M.build(C: any): any
 	local PORTS_KEY, HUB_KEY, VOLINFO_KEY, NETINFO_KEY = keys.PORTS, keys.HUB, keys.VOLINFO, keys.NETINFO
 	local COMPOSEFILE_KEY, LOGSTREAM_KEY = keys.COMPOSEFILE, keys.LOGSTREAM
 	local DETAIL_TABS = C.detailTabs
+	local redact = C.redact
 
 local function detailView(): any
 	local id = S.target or ""
 	local container = findContainer(id)
 	local datos = state.table(DETAIL_KEY)
-	local info = type(datos.inspect) == "table" and datos.inspect or {}
+	-- FV-02: el `inspect`/`stats` publicado puede ser del contenedor
+	-- ANTERIOR: `send({action="detail"})` es asíncrono y el render corre
+	-- antes de la respuesta. Sin este chequeo, el detalle de B muestra los
+	-- datos de A (el tab de logs ya validaba `logs.id == id`).
+	local coincide = tostring(datos.id or "") == id
+	local info = if coincide and type(datos.inspect) == "table" then datos.inspect else {}
 	local nombre = tostring((container and container.name) or info.name or id)
-	local mapa = type(datos.stats) == "table" and datos.stats or {}
+	local mapa = if coincide and type(datos.stats) == "table" then datos.stats else {}
 	local stats = mapa[id] or mapa[nombre]
 	local tabs: { any } = {}
 	for _, tab in ipairs(DETAIL_TABS) do
@@ -44,6 +50,16 @@ local function detailView(): any
 			selected = activa,
 			onClick = function()
 				S.detailTab = tab
+				-- Las pestañas de `top`/`diff` piden su lista del
+				-- contenedor que se está mirando (si no, muestran la
+				-- del anterior).
+				if tab == "top" then
+					S.topId = id
+					send({ action = "top", id = id })
+				elseif tab == "diff" then
+					S.diffId = id
+					send({ action = "diff", id = id })
+				end
 				render()
 			end,
 		}))
@@ -138,7 +154,11 @@ local function detailView(): any
 	elseif S.detailTab == "ports" then
 		-- Cada puerto publicado se abre en el navegador con un clic: es lo
 		-- que hace Docker Desktop y ahorra copiar el puerto a mano.
-		for _, puerto in ipairs((container and container.ports) or {}) do
+		local abreUrl = noctalia.getConfig("open_url_on_click") ~= false
+		-- FV-11: `ports` puede no ser una lista: sin la guarda, `ipairs`
+		-- reventaba con un payload raro.
+		local puertos = type(container and container.ports) == "table" and container.ports or {}
+		for _, puerto in ipairs(puertos) do
 			local hostPort = tostring(puerto.hostPort or 0)
 			-- El CLI ya calcula la URL; si no viene, se arma con el puerto.
 			local url = tostring(puerto.url or ("http://localhost:" .. hostPort))
@@ -149,7 +169,12 @@ local function detailView(): any
 					color = theme.info(),
 					flexGrow = 1,
 				}),
-				iconButton("external-link", T("desktop.open_port"), true, function()
+				-- FA-09: con `open_url_on_click` apagado el botón no abre la
+				-- URL (igual que en el panel compacto).
+				iconButton("external-link", T("desktop.open_port"), abreUrl, function()
+					if not abreUrl then
+						return
+					end
 					-- El panel no lanza procesos: el service abre la URL.
 					send({ action = "open_url", url = url })
 				end),
@@ -166,15 +191,40 @@ local function detailView(): any
 			table.insert(cuerpo, ui.label({ text = T("panel.detail.no_mounts"), fontSize = 12, color = theme.dim() }))
 		end
 	elseif S.detailTab == "env" then
+		-- FA-12: los secretos (PASSWORD, TOKEN, API_KEY...) se muestran
+		-- enmascarados, como en el panel compacto. La bandera de reveal es
+		-- la del estado compartido, así los dos paneles coinciden.
+		local revelando = redact.reveal()
+		local ocultos = 0
 		for _, variable in ipairs(type(info.env) == "table" and info.env or {}) do
-			table.insert(cuerpo, ui.label({ text = tostring(variable), fontSize = 11, color = theme.text() }))
+			local texto = tostring(variable)
+			if not revelando and redact.esSecreto(texto) then
+				ocultos += 1
+				texto = redact.enmascarar(texto)
+			end
+			table.insert(cuerpo, ui.label({ text = texto, fontSize = 11, color = theme.text() }))
 		end
 		if #cuerpo == 0 then
 			table.insert(cuerpo, ui.label({ text = T("panel.detail.no_env"), fontSize = 12, color = theme.dim() }))
+		elseif ocultos > 0 or revelando then
+			table.insert(cuerpo, 1, ui.row({ gap = 8, align = "center" }, {
+				ui.button({
+					text = if revelando then T("panel.detail.hide") else T("panel.detail.reveal") .. " (" .. tostring(ocultos) .. ")",
+					controlSize = "sm",
+					variant = if revelando then "destructive" else "outline",
+					onClick = function()
+						redact.setReveal(not revelando)
+						render()
+					end,
+				}),
+				ui.label({ text = T("panel.detail.masked_hint"), fontSize = 11, color = theme.dim() }),
+			}))
 		end
 	elseif S.detailTab == "top" then
 		-- Los procesos que corren dentro del contenedor (docker top).
-		local top = state.table(TOP_KEY)
+		-- `TOP_KEY` no trae el id: el panel recuerda para qué contenedor
+		-- pidió la lista, así el dato de A no aparece en el detalle de B.
+		local top = if S.topId == id then state.table(TOP_KEY) else {}
 		local filas = type(top.rows) == "table" and top.rows or {}
 		if #filas == 0 then
 			table.insert(cuerpo, emptyState(T("desktop.detail.no_top")))
@@ -186,7 +236,8 @@ local function detailView(): any
 		end
 	elseif S.detailTab == "diff" then
 		-- Los cambios del sistema de archivos del contenedor (docker diff).
-		local diff = state.table(DIFF_KEY)
+		-- Igual que `top`: la lista es del contenedor que la pidió.
+		local diff = if S.diffId == id then state.table(DIFF_KEY) else {}
 		local filas = type(diff.rows) == "table" and diff.rows or {}
 		if #filas == 0 then
 			table.insert(cuerpo, emptyState(T("desktop.detail.no_diff")))
@@ -288,7 +339,9 @@ local function detailView(): any
 				end,
 			}),
 			ui.label({ text = nombre, fontSize = 16, fontWeight = "semibold" }),
-			chip(tostring(info.state or (container and container.state) or ""), stateColor(tostring(info.state or ""))),
+			-- FV-13: el color usaba un fallback distinto al del texto: un
+			-- contenedor "running" se veía con color de parado.
+			chip(tostring(info.state or (container and container.state) or ""), stateColor(tostring(info.state or (container and container.state) or ""))),
 			kit.engineChip(tostring((container and container.engine) or ""), enginesList()),
 			ui.spacer({ flexGrow = 1 }),
 			celda(string.sub(id, 1, 12), 110, { fontSize = 10, color = theme.dim() }),

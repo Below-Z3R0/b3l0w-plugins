@@ -28,7 +28,9 @@ function M.build(C: any): any
 
 local function composefileView(): any
 	local datos = state.table(COMPOSEFILE_KEY)
-	local nombre = tostring(S.composeName or datos.name or "")
+	-- FV-12: en Lua la cadena vacia es truthy: `S.composeName or ...`
+	-- nunca caia al nombre del payload.
+	local nombre = tostring((S.composeName ~= "" and S.composeName) or datos.name or "")
 	local texto = tostring(datos.text or "")
 	local filas: { any } = {}
 	if texto == "" then
@@ -64,11 +66,21 @@ local function composefileView(): any
 	})
 end
 
+-- El alto del scroll es el presupuesto real de la página: así entran
+-- las filas justas y el pie no queda fuera del panel.
+--
+-- FV-01: esto era local de `hubRows` y `hubView` lo usaba sin tenerlo:
+-- `perPage` era nil y la división reventaba la vista del hub. Ahora es
+-- una función de módulo y las dos la consultan.
+local function hubAltoScroll(): number
+	return G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - FOOTER_H - 24
+end
+
+local function hubPerPage(): number
+	return math.max(1, math.floor(hubAltoScroll() / 56))
+end
+
 local function hubRows(): { any }
-	-- El alto del scroll es el presupuesto real de la página: así entran
-	-- las filas justas y el pie no queda fuera del panel.
-	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - FOOTER_H - 24
-	local perPage = math.max(1, math.floor(altoScroll / 56))
 	local datos = state.table(HUB_KEY)
 	local filas: { any } = {}
 	for _, item in ipairs(datos.rows or {}) do
@@ -104,6 +116,8 @@ end
 local function hubView(): any
 	local datos = state.table(HUB_KEY)
 	local todos = hubRows()
+	local perPage = hubPerPage()
+	local altoScroll = hubAltoScroll()
 	local pages = math.max(1, math.ceil(#todos / perPage))
 	local page = math.max(1, math.min(S.page, pages))
 	local first = (page - 1) * perPage + 1

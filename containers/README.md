@@ -72,36 +72,37 @@ un daemon propio.
 
 | Archivo | Líneas | Qué expone |
 |---|---:|---|
-| `plugin.toml` | 137 | Manifest: `plugin_api = 56`, 1 service, 1 widget, 3 paneles (`panel` 760×content, `float` 1240×860, `desktop` fill×fill) y los settings de la familia. |
-| `service.luau` | 1407 | Entry del service: cola de pedidos, llamadas al CLI (`cli.json`/`cli.text`), shell, `open_url`, estado y logs. Único dueño de procesos. |
-| `widget.luau` | 63 | Entry del widget de barra: glifo, contador de contenedores y tooltip. |
-| `panel.luau` | 22 | Entry del panel compacto: delega en `screen.open(context, "compact")`. |
-| `float.luau` | 25 | Entry del panel flotante: delega en `screen.open(context, "float")`. |
-| `desktop.luau` | 30 | Entry del desktop: delega en `desktop.open/close/key/frameTick/update/ipc`. |
+| `plugin.toml` | 135 | Manifest: `plugin_api = 56`, 1 service, 1 widget, 3 paneles (`panel` 760×content, `float` 1240×860, `desktop` fill×fill) y los settings de la familia. Pasa `noctalia plugins lint` con 0 errores. |
+| `service.luau` | 1477 | Entry del service: cola de pedidos, llamadas al CLI (`cli.json`/`cli.text`), shell, `open_url`, estado, logs y ciclo de vida (`onEnable`/`onConfigChanged`/`onExit`). Notificaciones por i18n. Único dueño de procesos. |
+| `widget.luau` | 69 | Entry del widget de barra: glifo, contador de contenedores y tooltip; repinta al cambiar los settings. |
+| `panel.luau` | 41 | Entry del panel compacto: delega en `screen.open(context, "compact")`; repinta al cambiar los settings. |
+| `float.luau` | 44 | Entry del panel flotante: delega en `screen.open(context, "float")`; repinta al cambiar los settings. |
+| `desktop.luau` | 37 | Entry del desktop: delega en `desktop.open/close/key/frameTick/update/ipc`. |
 | `lib/anim.luau` | 61 | Animación de entrada: `ease_out`, `stagger`. |
-| `lib/cli.luau` | 82 | Puente al CLI: `json`, `text`, `shell`, `available`, `quote`; `runAsync` con timeout. |
-| `lib/desk/geometry.luau` | 130 | Geometría del desktop: salida real, barras reservadas, `viewport` y `inner`. |
+| `lib/cli.luau` | 58 | Puente al CLI: `json`, `text`, `quote`; `runAsync` con timeout. |
+| `lib/desk/geometry.luau` | 140 | Geometría del desktop: salida real, barras reservadas, `viewport`, `inner` y `rowHeight` (alto de fila según densidad). |
 | `lib/desk/rows.luau` | 109 | Filas del dashboard: consumo por contenedor, info del daemon y eventos. |
 | `lib/desk/views/build.luau` | 98 | Vista Build: campos en tarjeta y acción primaria. |
-| `lib/desk/views/compose.luau` | 189 | Vista Compose: tarjeta por proyecto con sus servicios y acciones. |
-| `lib/desk/views/containers.luau` | 300 | Vista Contenedores: fila con acciones, filtros por motor/estado y tabla paginada. |
-| `lib/desk/views/dashboard.luau` | 165 | Vista Dashboard: métricas, top de consumo, daemon y eventos recientes. |
-| `lib/desk/views/detail.luau` | 309 | Vista Detalle: pestañas de resumen, puertos, mounts, env, logs, top y diff. |
+| `lib/desk/views/compose.luau` | 207 | Vista Compose: tarjeta por proyecto con sus contenedores y acciones; pagina por alto real. |
+| `lib/desk/views/containers.luau` | 314 | Vista Contenedores: fila con acciones, filtros por motor/estado y tabla paginada (key única por fila). |
+| `lib/desk/views/dashboard.luau` | 179 | Vista Dashboard: métricas, top de consumo, daemon y eventos recientes (alto acotado). |
+| `lib/desk/views/detail.luau` | 362 | Vista Detalle: pestañas de resumen, puertos, mounts, env (secretos enmascarados), logs, top y diff; valida que el dato sea del contenedor abierto. |
 | `lib/desk/views/forms.luau` | 308 | Formularios: crear, renombrar, copiar, tag, commit, run, backup de volumen. |
-| `lib/desk/views/images.luau` | 188 | Vista Imágenes: fila con acciones y tabla paginada. |
-| `lib/desk/views/panes.luau` | 248 | Paneles auxiliares: compose file, inspect y hub de imágenes. |
-| `lib/desk/views/resources.luau` | 144 | Vistas Volúmenes y Redes: fila con detalle en tooltip y acciones. |
+| `lib/desk/views/images.luau` | 190 | Vista Imágenes: fila con acciones y tabla paginada. |
+| `lib/desk/views/panes.luau` | 262 | Paneles auxiliares: compose file, inspect y hub de imágenes (paginado por presupuesto de alto). |
+| `lib/desk/views/resources.luau` | 159 | Vistas Volúmenes y Redes: fila con detalle en tooltip, acciones y caja de búsqueda. |
 | `lib/desk/views/tables.luau` | 131 | Vistas Disk y Events: tablas con cabecera, pie y acciones de prune. |
-| `lib/desk/views/terminal.luau` | 159 | Vista Terminal: selector de contenedor, comandos rápidos y salida monoespaciada. |
-| `lib/desktop.luau` | 891 | Núcleo del desktop: contexto, barra lateral, topbar, dispatcher de vistas y hooks. |
-| `lib/layout.luau` | 195 | Layout puro: ancho de columnas, `scrollExtra`, `merge`, bytes (`parseBytes`/`humanBytes`). |
-| `lib/prefs.luau` | 43 | Lectura de settings con defaults. |
-| `lib/screen.luau` | 1188 | Núcleo del compacto/flotante: lista, detalle, formularios y acciones de la vista chica. |
+| `lib/desk/views/terminal.luau` | 172 | Vista Terminal: selector de contenedor (valida que siga corriendo), comandos rápidos y salida monoespaciada. |
+| `lib/desktop.luau` | 1019 | Núcleo del desktop: contexto, barra lateral, topbar, dispatcher de vistas y hooks (suscripción a los watchers al abrir, ticks y densidad). |
+| `lib/layout.luau` | 216 | Layout puro: ancho de columnas, `scrollExtra`, `merge`, bytes (`parseBytes`/`humanBytes`) y `ellipsis` (recorte por codepoints). |
+| `lib/prefs.luau` | 48 | Lectura de settings con defaults que replican los del manifest. |
+| `lib/redact.luau` | 79 | Ocultamiento de secretos: `esSecreto`, `enmascarar` y la bandera de reveal compartida (`b3l0w_containers_reveal`). |
+| `lib/screen.luau` | 1167 | Núcleo del compacto/flotante: lista, detalle, formularios y acciones de la vista chica. |
 | `lib/state.luau` | 44 | Caché del estado compartido (`read`/`store`/`table`/`watch`). |
 | `lib/store.luau` | 52 | Persistencia JSON en `pluginDataDir()` para lo que sobrevive al reinicio. |
-| `lib/theme.luau` | 171 | Colores por rol del tema, con fallback mezclado para temas claros. |
-| `lib/ui.luau` | 238 | Design system: `stateColor`, `chip`, `iconButton`, `celda`, `usageBar`, `cardHeight`, `metricCard`, `emptyState`, `sectionTitle`, `pageFooter`. |
-| `translations/{es,en}.json` | 243 c/u | Textos planos, paridad exacta entre los dos idiomas. |
+| `lib/theme.luau` | 172 | Colores por rol del tema, con fallback mezclado para temas claros. |
+| `lib/ui.luau` | 237 | Design system: `stateColor`, `chip`, `iconButton`, `celda`, `usageBar`, `cardHeight`, `metricCard`, `emptyState`, `sectionTitle`, `pageFooter`. |
+| `translations/{es,en}.json` | 376 c/u | Árbol anidado de textos, paridad exacta entre los dos idiomas (320 claves). |
 
 ## Decisiones
 
@@ -127,3 +128,11 @@ un daemon propio.
    de 720 el dashboard se cortaba.
 7. **Compuerta de render.** `S.open` corta el render de los watchers cuando el
    panel está cerrado: la VM del entry sigue viva después de `onClose`.
+8. **Los watchers se suscriben al abrir.** El host no tiene `unwatch`: al
+   suscribirse entrega el valor actual de cada clave, así que suscribir al
+   cargar el módulo pintaba 14 veces de golpe. La suscripción va en
+   `D.open`, con guard para que una segunda instancia no duplique renders.
+9. **Los secretos se ocultan en los dos paneles.** `lib/redact.luau` es la
+   única definición de qué es un secreto; la bandera de "revelar" vive en
+   el estado compartido (`b3l0w_containers_reveal`) para que el compacto y
+   el desktop coincidan.

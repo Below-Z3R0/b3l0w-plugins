@@ -25,6 +25,21 @@ function M.build(C: any): any
 	local PORTS_KEY, HUB_KEY, VOLINFO_KEY, NETINFO_KEY = keys.PORTS, keys.HUB, keys.VOLINFO, keys.NETINFO
 	local COMPOSEFILE_KEY, LOGSTREAM_KEY = keys.COMPOSEFILE, keys.LOGSTREAM
 	local DETAIL_TABS = C.detailTabs
+	local selectTarget = C.selectTarget
+
+-- Las filas reales de un proyecto: los contenedores que lo componen
+-- (más la cabecera de tabla si hay alguno). El alto de la pagina se
+-- estima con esto y no con la cantidad de servicios: un proyecto con
+-- mas contenedores que servicios se pasaba del viewport.
+local function filasProyecto(nombre: string): number
+	local total = 0
+	for _, container in ipairs(list("containers")) do
+		if tostring(container.project or "") == nombre then
+			total += 1
+		end
+	end
+	return total
+end
 
 local function projectRow(project: any, indice: number): any
 	local nombre = tostring(project.name or "")
@@ -102,7 +117,7 @@ local function projectRow(project: any, indice: number): any
 					end
 				),
 				iconButton("file-text", T("desktop.action.logs"), true, function()
-					S.target = cid
+					selectTarget(cid)
 					S.detailTab = "logs"
 					S.section = "detail"
 					send({ action = "detail", id = cid })
@@ -141,8 +156,11 @@ local function composeView(): any
 	-- alto medido de cada proyecto (cabecera + una fila por servicio).
 	local ALTO_CAB, ALTO_SERVICIO = 56, 30
 	local function altoProyecto(project: any): number
-		local cantidad = #(type(project.services) == "table" and project.services or {})
-		return 24 + ALTO_CAB + cantidad * ALTO_SERVICIO + 8
+		local nombre = tostring(project.name or "")
+		local cantidad = filasProyecto(nombre)
+		-- La cabecera de tabla se dibuja solo si hay contenedores.
+		local cabecera = if cantidad > 0 then 1 else 0
+		return 24 + ALTO_CAB + (cantidad + cabecera) * ALTO_SERVICIO + 8
 	end
 	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - FOOTER_H - 24
 	local paginas: { { any } } = {}

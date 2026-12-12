@@ -8,8 +8,13 @@
 local M = {}
 
 function M.show_label(): boolean
+	-- El manifest declara `default = false`: `getConfig` devuelve nil
+	-- cuando el usuario nunca tocó el setting y nil no es false.
 	local value = noctalia.getConfig("show_label")
-	return value ~= false
+	if value == nil then
+		return false
+	end
+	return value == true
 end
 
 -- "compact" (attached, chico) | "float" (floating, grande)
