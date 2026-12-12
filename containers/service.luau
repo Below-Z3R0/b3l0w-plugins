@@ -872,7 +872,7 @@ local function runRegistry(req: any): ()
 		publishStatus()
 		return
 	end
-	accionSimple(verb, { imagen }, verb .. " " .. imagen)
+	accionSimple(verb, { imagen }, T("service.notify.image_action", { verb = verb, image = imagen }))
 end
 
 -- Crea un volumen o una red nueva.
