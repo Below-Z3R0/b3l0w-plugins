@@ -1385,7 +1385,9 @@ end
 -- panel y no puede convertirse en un ejecutor de comandos.
 local function abrirUrl(req: any): ()
 	local url = tostring(req.url or "")
-	if not (string.sub(url, 1, 7) == "http://" or string.sub(url, 1, 8) == "https://") then
+	-- El esquema se compara en minúsculas: `HTTP://host` es válido.
+	local bajo = string.lower(url)
+	if not (string.sub(bajo, 1, 7) == "http://" or string.sub(bajo, 1, 8) == "https://") then
 		S.error = "open_url: sólo se permiten URLs http(s)"
 		publishStatus()
 		return
