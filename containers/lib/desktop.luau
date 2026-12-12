@@ -93,9 +93,6 @@ local S = {
 	-- traen el id y el dato viejo se cuela en el detalle de otro.
 	topId = "" :: string,
 	diffId = "" :: string,
-	-- El reveal de las variables de entorno (comparte estado con el
-	-- panel compacto).
-	revealEnv = false :: boolean,
 	confirm = nil :: string?,
 	-- Qué recurso se está inspeccionando (volumen o red) y cuál.
 	inspectKind = "volumes" :: string,

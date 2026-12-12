@@ -48,7 +48,7 @@ local function paint(): ()
 end
 
 -- El glifo y la etiqueta salen de los settings: sin este handler el
--- cambio se 应用 recién en el próximo status del service.
+-- cambio se aplica recién en el próximo status del service.
 function onConfigChanged(): ()
 	paint()
 end

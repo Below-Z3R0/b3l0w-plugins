@@ -790,11 +790,11 @@ local function detailView(): any
 		local filas: { any } = {}
 		-- FA-12: la bandera de reveal es la del estado compartido, la
 		-- misma que usa el panel desktop (`lib/redact.luau`).
-		local revelar = redact.reveal()
+		local revelando = redact.reveal()
 		local ocultos = 0
 		for _, variable in ipairs(type(info.env) == "table" and info.env or {}) do
 			local texto = tostring(variable)
-			if not revelar and esSecreto(texto) then
+			if not revelando and esSecreto(texto) then
 				ocultos += 1
 				texto = enmascarar(texto)
 			end
