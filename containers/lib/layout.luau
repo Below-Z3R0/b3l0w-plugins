@@ -62,12 +62,33 @@ end
 
 
 -- Un texto que se recorta con elipsis en vez de empujar el ancho.
+--
+-- TF-01: el recorte era por BYTES: con acentos o emojis cortaba a la mitad
+-- de un codepoint y el host dibujaba un byte suelto (o la línea rota). Ahora
+-- recorta por codepoints y sólo cae al recorte por bytes si el string no es
+-- UTF-8 válido (no se puede cortar a mitad de un byte suelto tampoco).
 function M.ellipsis(texto: any, maximo: number): string
 	local t = tostring(texto or "")
-	if #t <= maximo then
+	local max = math.max(0, tonumber(maximo) or 0)
+	local largo = utf8.len(t)
+	if largo ~= nil then
+		if largo <= max then
+			return t
+		end
+		-- `utf8.offset` devuelve el byte en el que arranca el codepoint
+		-- número `max`: se corta justo antes de ese, dejando el lugar del
+		-- elipsis.
+		local corte = utf8.offset(t, max)
+		if corte == nil then
+			return t
+		end
+		return t:sub(1, corte - 1) .. "…"
+	end
+	-- String inválido: no hay codepoints que contar, se recorta por bytes.
+	if #t <= max then
 		return t
 	end
-	return t:sub(1, math.max(1, maximo - 1)) .. "…"
+	return t:sub(1, math.max(1, max - 1)) .. "…"
 end
 
 -- Un label con elipsis y sin ancho fijo: el host recorta y el padre
