@@ -73,7 +73,7 @@ un daemon propio.
 | Archivo | Líneas | Qué expone |
 |---|---:|---|
 | `plugin.toml` | 135 | Manifest: `plugin_api = 56`, 1 service, 1 widget, 3 paneles (`panel` 760×content, `float` 1240×860, `desktop` fill×fill) y los settings de la familia. Pasa `noctalia plugins lint` con 0 errores. |
-| `service.luau` | 1477 | Entry del service: cola de pedidos, llamadas al CLI (`cli.json`/`cli.text`), shell, `open_url`, estado, logs y ciclo de vida (`onEnable`/`onConfigChanged`/`onExit`). Notificaciones por i18n. Único dueño de procesos. |
+| `service.luau` | 1479 | Entry del service: cola de pedidos, llamadas al CLI (`cli.json`/`cli.text`), shell, `open_url`, estado, logs y ciclo de vida (`onEnable`/`onConfigChanged`/`onExit`). Notificaciones por i18n. Único dueño de procesos. |
 | `widget.luau` | 69 | Entry del widget de barra: glifo, contador de contenedores y tooltip; repinta al cambiar los settings. |
 | `panel.luau` | 41 | Entry del panel compacto: delega en `screen.open(context, "compact")`; repinta al cambiar los settings. |
 | `float.luau` | 44 | Entry del panel flotante: delega en `screen.open(context, "float")`; repinta al cambiar los settings. |
