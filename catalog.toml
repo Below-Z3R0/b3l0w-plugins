@@ -106,6 +106,19 @@ plugin_api = 56
 tags = ["tailscale", "sunshine", "network", "bar", "panel", "service", "indicator"]
 
 [[plugin]]
+id = "b3l0w/settings"
+name = "b3l0w Settings"
+version = "0.1.0"
+updated_at = 1797197482
+added_at = 1797197482
+author = "b3l0w"
+license = "MIT"
+icon = "settings"
+description = "Central settings panel: home shortcuts, Umbriel pages and Noctalia presets."
+plugin_api = 56
+tags = ["settings", "bar", "panel", "service", "system", "utility"]
+
+[[plugin]]
 id = "b3l0w/wallpaper"
 name = "b3l0w Wallpaper"
 version = "0.5.0"

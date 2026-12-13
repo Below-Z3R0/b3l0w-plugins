@@ -1,0 +1,54 @@
+# b3l0w Settings — panel central de ajustes del escritorio.
+#
+# Shell del bloque B1: manifest API 56, panel flotante de 1100x760, widget de
+# barra y service. La home abre las apps del sistema; el service es el unico
+# que ejecuta procesos y degrada a "backend no instalado" si `b3l0w settings`
+# no existe todavia (el backend B0 vive en PR #58 de b3l0w-cli).
+#
+# El panel NO lanza procesos: publica { action = "open", target = <id> } en
+# `noctalia.state` y el service valida el target contra su allowlist.
+
+id = "b3l0w/settings"
+name = "b3l0w Settings"
+version = "0.1.0"
+plugin_api = 56
+author = "b3l0w"
+license = "MIT"
+icon = "settings"
+# La raiz usa `description` (texto en ingles, <= 120 chars): el host 5.7.0 no
+# acepta `description_key` en la raiz. Los settings si usan label_key.
+description = "Central settings panel: home shortcuts, Umbriel pages and Noctalia presets."
+tags = ["settings", "bar", "panel", "service", "system", "utility"]
+
+# ── Ajustes ──────────────────────────────────────────────────────────────────
+# Un solo ajuste raiz en B1. Los ajustes de pagina (density, etc.) llegan con
+# las paginas de Umbriel en B2; no se declara un knob que nadie lea.
+
+[[setting]]
+key = "show_status"
+type = "bool"
+default = true
+label_key = "settings.show_status.label"
+description_key = "settings.show_status.desc"
+
+# ── Entries ──────────────────────────────────────────────────────────────────
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "settings"
+entry = "widget.luau"
+
+# Shell unico: flotante de 1100x760, en la capa del shell. `layer = "follow"`
+# (API 49) lo deja en la capa del shell y no tapa una ventana maximizada.
+[[panel]]
+id = "panel"
+entry = "float.luau"
+width = 1100
+height = 760
+placement = "floating"
+layer = "follow"
+keyboard_focus = "exclusive"
+dismiss_on_outside_click = true
