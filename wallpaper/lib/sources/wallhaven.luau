@@ -184,6 +184,20 @@ function M.total_pages(decoded: any): number
 	return 1
 end
 
+-- Los 5 colores dominantes de la API; el filtro por color los usa tal cual.
+local function hex_colors(raw: any): { string }?
+	if type(raw) ~= "table" then
+		return nil
+	end
+	local out: { string } = {}
+	for _, value in ipairs(raw) do
+		if type(value) == "string" and string.match(value, "^#%x%x%x%x%x%x$") ~= nil then
+			out[#out + 1] = string.lower(value)
+		end
+	end
+	return if #out > 0 then out else nil
+end
+
 local function thumb_of(raw: any): string?
 	local thumbs = raw.thumbs
 	if type(thumbs) == "table" then
@@ -227,6 +241,7 @@ function M.normalize(raw: any): any?
 		page_url = type(raw.url) == "string" and raw.url or raw.page_url,
 		bytes = tonumber(raw.file_size) or tonumber(raw.bytes) or 0,
 		purity = type(raw.purity) == "string" and raw.purity or nil,
+		colors = hex_colors(raw.colors),
 	}
 end
 
