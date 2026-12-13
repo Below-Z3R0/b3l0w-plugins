@@ -12,7 +12,9 @@ local M = {
 	umbriel = "b3l0w_settings_umbriel",
 	-- Editor de estructuras (B3a): raiz, campos, valor completo y estado.
 	structures = "b3l0w_settings_structures",
-	-- Navegacion por IPC: { page = "home"|"umbriel"|"structure", query?, filter?, domain?, root? }.
+	-- Atajos de Umbriel (B4): mapa de keybinds + global shortcuts releidos.
+	keybinds = "b3l0w_settings_keybinds",
+	-- Navegacion por IPC: { page = "home"|"umbriel"|"structure"|"keybinds", query?, filter?, domain?, root? }.
 	nav = "b3l0w_settings_nav",
 	-- Los muestra el footer del panel; la version viaja en el manifest y se
 	-- repite aca porque el panel no lee el manifest en runtime.
@@ -23,6 +25,7 @@ local M = {
 	actions = {
 		"open", "refresh", "schema", "set", "reset", "nav", "structure",
 		"save-structure", "delete-item", "trial-keep", "trial-revert",
+		"keybinds", "save-keybinds", "save-global-shortcuts",
 	},
 }
 

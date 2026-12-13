@@ -171,6 +171,53 @@ otras raíces se guardan directo.
   publica nada.
 - **Contador**: `1 item` / `N items` (`countOne` / `count`).
 
+## Atajos de Umbriel (B4)
+
+Dos pestañas en una página propia, abierta con `Atajos` en la cabecera de
+Umbriel:
+
+- **Keybinds**: lista agrupada por submapa (el `default` primero), con el chord
+  y la acción en dos columnas. Formulario con `Chord`, `Action`, `Submap` (input
+  más chips de los submapas que ya existen) y los cinco flags del schema
+  (`repeat`, `release`, `cooldown_ms`, `allow_when_inhibited`,
+  `allow_when_locked`). Agregar/borrar/guardar explícito.
+- **Global shortcuts**: `app → id → chord`, con el mismo agregar/borrar/guardar.
+
+Decisiones del bloque:
+
+- **Modelo puro aparte**: `lib/umbriel/keybinds.luau` normaliza el mapa
+  (`"Mod+T" = "action"` pasa a tabla), agrupa por submapa, detecta conflictos,
+  valida chord/acción vacíos y arma el mapa completo de vuelta. La página
+  (`keybinds_page.luau`) sólo dibuja; el service es el único que escribe.
+- **Conflicto**: un chord repetido en el MISMO submapa se marca mientras se
+  tipea (banner `kb:conflict`) y `Guardar` no publica nada. El mismo chord en
+  otro submapa se permite. La comparación ignora mayúsculas (`Mod+T` ≡ `mod+t`),
+  porque Umbriel parsea modificadores sin distinguirlas.
+- **Flags**: el schema dice que `release` es un **string con `format = action`**
+  (la acción al soltar), no un booleano, y que `repeat` default es `true`. Un
+  flag en su default no se escribe: `repeat = false`, `cooldown_ms > 0` y un
+  `release` no vacío son los únicos que aparecen en el TOML.
+- **Preservación**: lo que B4 no conoce viaja en `extra` del borrador y vuelve
+  tal cual (campos futuros de un item, una app entera de `global_shortcuts` con
+  valor no-tabla). Un valor de `keybinds` que no es string ni tabla se conserva
+  en `opaque` y no se lista.
+- **Mapa completo**: guardar y borrar publican el mapa entero
+  (`save-keybinds` / `save-global-shortcuts`) y el service lo manda con
+  `set keybinds <json>` — clave y JSON como argv separado, nunca por shell. Un
+  mapa vacío viaja como `{}` y el backend lo acepta (verificado con
+  `umbriel config validate -c`).
+- **Dos lecturas**: `keybinds` de la VM dispara `get keybinds` y después
+  `get global_shortcuts`. `clave desconocida o sin valor` se traduce a `{}` (no
+  es error: la clave no está escrita); cualquier otro fallo se publica.
+- **Borrador sin escribir**: cambiar de fila reemplaza el formulario y descarta
+  el texto tipeado (el mapa no se toca); lo tipeado sólo llega al backend en
+  `Guardar`. La limitación está anotada en `bugs.md`.
+- **Sin colores ni medidas literales**: `tokens.keybinds` (lista 340, fila 26,
+  formulario 30) y `layout.keybindsListH/FormH` derivan los altos del cuerpo;
+  todo color sale de `theme`.
+- **UI en B4b/B4c**: la captura física de teclas y el picker de acciones con
+  búsqueda no entran en este bloque; el input es de texto libre.
+
 ## Tarjetas
 
 | target | acción |
@@ -194,29 +241,33 @@ otras raíces se guardan directo.
 | `float.luau` | 17 |
 | `panel.luau` | 19 |
 | `widget.luau` | 52 |
-| `service.luau` | 644 |
+| `service.luau` | 789 |
 | `lib/home.luau` | 38 |
-| `lib/keys.luau` | 29 |
-| `lib/layout.luau` | 112 |
+| `lib/keys.luau` | 32 |
+| `lib/layout.luau` | 140 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 718 |
+| `lib/screen.luau` | 1096 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 72 |
+| `lib/tokens.luau` | 92 |
 | `lib/ui.luau` | 94 |
 | `lib/umbriel/schema.luau` | 186 |
 | `lib/umbriel/controls.luau` | 126 |
 | `lib/umbriel/page.luau` | 372 |
 | `lib/umbriel/structures.luau` | 497 |
 | `lib/umbriel/structure_page.luau` | 536 |
-| `translations/en.json` | 169 |
-| `translations/es.json` | 169 |
-| `tests/run.sh` | 185 |
+| `lib/umbriel/keybinds.luau` | 438 |
+| `lib/umbriel/keybinds_page.luau` | 507 |
+| `translations/en.json` | 210 |
+| `translations/es.json` | 210 |
+| `tests/run.sh` | 218 |
 | `tests/host_stub.luau` | 140 |
 | `tests/home_cards_spec.luau` | 158 |
-| `tests/service_spec.luau` | 464 |
+| `tests/service_spec.luau` | 575 |
 | `tests/umbriel_page_spec.luau` | 367 |
 | `tests/structures_spec.luau` | 308 |
 | `tests/structure_page_spec.luau` | 489 |
+| `tests/keybinds_spec.luau` | 227 |
+| `tests/keybinds_page_spec.luau` | 325 |
 | `tests/b3_edge_spec.luau` | 198 |
 
 `panel.luau` es el gemelo no declarado del entry flotante: el manifest monta
@@ -271,7 +322,7 @@ find settings -name '*.luau' ! -path 'settings/types/*' -print0 | xargs -0 -n1 l
 noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
-bash settings/tests/run.sh          # 6 chunks verdes: 602 checks, sin rojos
+bash settings/tests/run.sh          # 8 chunks verdes: 860 checks, sin rojos
 b3l0w plugins build --registry "$PWD"
 ```
 
@@ -290,11 +341,10 @@ lógicos) y se restaura con `--scale 1`.
 
 ## Estado
 
-B1 (shell + home) y B2 (páginas del schema de Umbriel) mergeados en `dev`.
-**B3a (editor de estructuras)** implementado sobre `plugin/settings-b3`: las
-siete raíces (`window_rule`, `layer_rule`, `scratchpad`, `workspace`, `output`,
-`effects.pool`, `effects.preset`) con crear/editar/borrar, defaults del schema,
-preservación de claves desconocidas y guardado por el backend. Pendientes por
-bloque: trial de outputs (B3b), cierre de los hallazgos del tester (B3c), picker
-visual (B3d), keybinds (B4), presets (B5)
-y trial general (B6).
+B1 (shell + home), B2 (páginas del schema de Umbriel) y B3 (editor de
+estructuras, trial de outputs y fixes del tester) mergeados en `dev`.
+**B4 (keybinds y global shortcuts)** implementado sobre `plugin/settings-b4`:
+página con dos pestañas, lista agrupada por submapa, formulario con flags,
+conflicto visible, guardado del mapa completo por el backend y global shortcuts
+`app → id → chord`. Pendientes por bloque: captura física de teclas y picker de
+acciones con búsqueda (B4b/B4c), presets (B5) y trial general (B6).

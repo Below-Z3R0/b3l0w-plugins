@@ -150,6 +150,44 @@ Durante el arrastre el `onChange` guarda el borrador y no dispara render (un
 repintado por tick rearma 90 filas). El número de al lado se actualiza cuando
 vuelve el snapshot después del `set`, no en vivo.
 
+## B4 — atajos agregados
+
+### Cambiar de fila descarta el formulario a medio tipear
+
+`onSelect` reemplaza el borrador con la fila elegida y limpia `dirty`: lo
+tipeado en el formulario se pierde (el mapa no se toca, así que no hay escritura
+parcial). A diferencia de B3 no hay pedido de confirmación; queda para B4b junto
+con el picker.
+
+### El chord se tipea a mano
+
+B4 no captura teclas ni valida el chord contra el parser de Umbriel: un typo
+(`Mod+Shif+T`) entra en el mapa y lo rechaza el compositor al recargar. El
+`set` sólo falla si el backend valida el mapa; si acepta el archivo con un chord
+inválido, el error aparece recién en `umbriel config validate -c`.
+
+### Una app con valor no-tabla no se lista
+
+`global_shortcuts.<app>` que no es tabla (forma vieja o a mano) se preserva en
+`opaque` y no aparece en la lista, así que no se puede editar desde el panel.
+Lo mismo con un `keybinds.<chord>` que no sea string ni tabla.
+
+### El `get` del mapa depende del directorio de Umbriel
+
+Si el entorno del daemon trae `B3L0W_SETTINGS_UMBRIEL_DIR` apuntando a un
+directorio sin `keybinds`, `get keybinds` responde `clave desconocida o sin
+valor` y la página aparece vacía aunque `~/.config/umbriel/config.toml` tenga
+atajos. En la sesión real (sin esa variable) el backend devuelve el mapa del
+archivo. Verificado en los dos casos.
+
+### Sin clics reales en la sesión aislada
+
+La navegación y la captura se hicieron por IPC (`nav`) y el guardado se
+verificó por el mismo camino del panel (`save-keybinds` → service → backend →
+archivo `/tmp/kbt2/b3l0w/keybinds.toml` → relectura en pantalla). Un clic real
+sobre `Guardar` en el formulario no se inyectó (misma limitación que B1); el
+camino está cubierto por `keybinds_page_spec.luau`.
+
 ## Límites a propósito
 
 - `panel.luau` no está declarado en el manifest (el entry montado es
