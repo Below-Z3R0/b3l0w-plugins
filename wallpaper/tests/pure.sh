@@ -29,6 +29,16 @@ modulo() {
 		"$1"
 }
 
+# Igual que `modulo`, pero borra TODOS los `require`: se usa para el preludio
+# del service, que declara sus dependencias una por una y por eso las puede
+# resolver desde el scope de afuera.
+modulo_todo() {
+	sed -E \
+		-e 's#^local [A-Za-z_][A-Za-z0-9_]* = require\("[^"]+"\)#-- require inline#' \
+		-e 's|^export type |type |' \
+		"$1"
+}
+
 # Todo lo puro que los specs comparten, en un solo scope de archivo.
 preludio() {
 	printf 'local keys = { id = "b3l0w/wallpaper", base_panel = "b3l0w/wallpaper:panel" }\n'
@@ -122,9 +132,73 @@ correr() {
 	luau "$temporal"
 }
 
+# El service no es un módulo puro (habla con el host), pero su lógica se puede
+# ejercitar con un stub: se lo INLINA como a los módulos, con sus dependencias
+# en el preludio. El stub del host (tests/service_stub.luau) responde como lo
+# haría `b3l0w we` y el spec maneja el service por el canal del panel.
+preludio_service() {
+	local modulo_nombre
+	for modulo_nombre in \
+		util:lib/util.luau \
+		engine:lib/engine.luau \
+		keys:lib/keys.luau \
+		store:lib/store.luau \
+		gpuprobe:lib/gpuprobe.luau \
+		panel_size:lib/panel_size.luau \
+		cycle_lib:lib/cycle.luau \
+		outputs_lib:lib/outputs.luau \
+		probe:lib/probe.luau \
+		cli:lib/cli.luau \
+		compat:lib/compat.luau \
+		playback:lib/playback.luau \
+		src_engine:lib/sources/engine.luau \
+		src_local:lib/sources/local.luau \
+		src_wh:lib/sources/wallhaven.luau \
+		thumb_util:lib/thumbs.luau \
+		thumbs_service:lib/service/thumbs.luau \
+		wallhaven_service:lib/service/wallhaven.luau
+	do
+		printf 'local %s = (function()\n' "${modulo_nombre%%:*}"
+		modulo_todo "$raiz/${modulo_nombre#*:}"
+		printf '\nend)()\n'
+	done
+}
+
+# El service tal cual, con los `require` resueltos por el preludio y los
+# hooks del host expuestos en `M` para que el spec los pueda invocar.
+servicio() {
+	sed -E \
+		-e 's#^local [A-Za-z_][A-Za-z0-9_]* = require\("[^"]+"\)#-- require inline#' \
+		-e 's|^export type |type |' \
+		-e 's|^function update\(\)|function M.update()|' \
+		-e 's|^function onConfigChanged\(\)|function M.onConfigChanged()|' \
+		-e 's|^function onIpc\(|function M.onIpc(|' \
+		"$raiz/service.luau"
+}
+
+correr_service() {
+	local temporal="$raiz/.pure-service.luau"
+	{
+		cat "$raiz/tests/service_stub.luau"
+		preludio_service
+		printf 'local SERVICE = (function()\nlocal M = {}\n'
+		servicio
+		printf '\nreturn M\nend)()\n'
+		cat "$raiz/tests/service_spec.luau"
+	} >"$temporal"
+
+	if ! luau-compile --binary "$temporal" >/dev/null 2>"$temporal.err"; then
+		echo "no compila: service_spec.luau"
+		cat "$temporal.err"
+		return 1
+	fi
+	echo "── service ──"
+	luau "$temporal"
+}
+
 casos=("$@")
 if [ ${#casos[@]} -eq 0 ]; then
-	casos=(store panel_size engine grid cli ui tema prefs sources thumbs cycle probe playback outputs compat edge_store edge_panel_size edge_grid edge_cli edge_ui edge_theme edge_prefs)
+	casos=(store panel_size engine grid cli ui tema prefs sources thumbs cycle probe playback outputs compat edge_store edge_panel_size edge_grid edge_cli edge_ui edge_theme edge_prefs service)
 fi
 
 fallos=()
@@ -153,8 +227,9 @@ for caso in "${casos[@]}"; do
 		edge_ui) correr edge_ui edge_ui.luau || estado=$? ;;
 		edge_theme) correr edge_theme edge_theme.luau || estado=$? ;;
 		edge_prefs) correr edge_prefs edge_prefs.luau || estado=$? ;;
+		service) correr_service || estado=$? ;;
 		*)
-			echo "caso desconocido: $caso (store|panel_size|engine|grid|cli|ui|tema|prefs|sources|thumbs|cycle|probe|playback|outputs|compat|edge_*)"
+			echo "caso desconocido: $caso (store|panel_size|engine|grid|cli|ui|tema|prefs|sources|thumbs|cycle|probe|playback|outputs|compat|service|edge_*)"
 			exit 2
 			;;
 	esac

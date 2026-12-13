@@ -154,9 +154,8 @@ function M.normalize(raw: any, kind: string?): any?
 		type = tipo,
 		file = file,
 		thumb = (type(thumb) == "string" and thumb ~= "") and thumb or (tipo == "image" and file or nil),
-		-- El backend manda `kind` además de `type`; se conserva por si el panel
-		-- lo usa para decidir el badge.
-		kind = raw.kind,
+		-- El backend NO manda `kind` en `scan --json` (sólo `type`), así que
+		-- el panel no puede basarse en él para decidir el badge.
 	}
 end
 
