@@ -35,6 +35,15 @@ local MAX_WINDOW = 300
 -- Estado de apertura que publica esta pantalla para que el widget sepa si el
 -- panel ya está abierto (derecho = Opciones sin cerrarlo).
 local PANEL_OPEN_KEY = "wes_panel_open"
+-- Spring del foco: crítico (omega=32) — llega rápido, frena y no rebota.
+local OMEGA = 32
+-- Tolerancias del spring: por debajo de esto el foco ya llegó y la velocidad
+-- es ruido (nada que dibujar).
+local FOCUS_EPS = 0.008
+local VEL_EPS = 0.15
+-- Auto-repeat del teclado: primer disparo a los 400 ms y luego cada 90 ms.
+local HOLD_DELAY_MS = 400
+local HOLD_REPEAT_MS = 90
 
 -- ── estado de la pantalla ──────────────────────────────────────────────
 
@@ -51,9 +60,8 @@ local S: any = {
 	optionsId = nil,
 	optFocus = nil,
 	focus = 0,
-	focusFrom = 0,
 	focusTo = 0,
-	focusT = 1,
+	focusVel = 0,
 	-- Selección múltiple para el ciclo. Vive entre renders; se siembra del
 	-- store sólo si hay un ciclo corriendo (ver seedFromStore).
 	selected = {},
@@ -94,6 +102,11 @@ local S: any = {
 	hoverDir = 0,
 	hoverId = nil,
 	lastFirm = nil,
+	-- Auto-repeat del teclado: dirección mantenida (-1/1), cuenta desde el
+	-- último disparo y delay hasta el próximo.
+	holdDir = 0,
+	holdMs = 0,
+	holdWait = HOLD_DELAY_MS,
 	-- Filtros de Wallhaven tal como los publica el service.
 	wh = { purity = "100", categories = "all", sorting = "toplist", order = "desc", ratios = "any", page = 1, lastPage = 1, resmode = "atleast", width = "", height = "", hasMore = false },
 }
@@ -365,19 +378,29 @@ local function animationsOn(): boolean
 	return config("animations") ~= false
 end
 
+-- El spring está vivo mientras el foco no llegó al destino o todavía lleva
+-- velocidad: si no, no hay nada que dibujar.
+local function springActive(): boolean
+	return math.abs(S.focus - S.focusTo) > FOCUS_EPS or math.abs(S.focusVel) > VEL_EPS
+end
+
 local function focusTo(index: number): ()
 	local items = catalogItems()
 	if #items == 0 then
 		return
 	end
 	local target = math.max(0, math.min(math.floor(index + 0.5), #items - 1))
-	if target == S.focusTo and S.focusT >= 1 then
+	if target == S.focusTo and not springActive() then
 		return
 	end
-	S.focusFrom = S.focus
 	S.focusTo = target
-	S.focusT = if animationsOn() then 0 else 1
-	S.focus = if S.focusT >= 1 then target else S.focus
+	if animationsOn() then
+		-- La velocidad actual se conserva: interrumpir el spring no lo frena.
+		panel.setNeedsFrameTick(true)
+	else
+		S.focus = target
+		S.focusVel = 0
+	end
 	-- El scroll de la grilla sigue al foco sólo cuando el foco lo pidió: si
 	-- `revealKey` viaja en cada render, la rueda vuelve a saltar al enfocado.
 	S.revealPending = true
@@ -398,7 +421,7 @@ end
 
 local function setSource(next_source: string): ()
 	S.pendingSource = next_source
-	S.focus, S.focusFrom, S.focusTo, S.focusT = 0, 0, 0, 1
+	S.focus, S.focusTo, S.focusVel = 0, 0, 0
 	resetGrid()
 	send({ action = "set_source", source = next_source })
 	render()
@@ -442,7 +465,7 @@ local function closeOptions(): ()
 end
 
 local function refresh(): ()
-	S.focus, S.focusFrom, S.focusTo, S.focusT = 0, 0, 0, 1
+	S.focus, S.focusTo, S.focusVel = 0, 0, 0
 	resetGrid()
 	send({ action = "refresh" })
 	render()
@@ -728,11 +751,24 @@ local function keyOptions(chord: string): boolean
 	return true
 end
 
+-- Teclas de navegación que el host no repite: con la tecla mantenida el
+-- panel hace el auto-repeat.
+local HOLD_KEYS: { [string]: number } = { left = -1, h = -1, right = 1, l = 1 }
+
 function M.key(chord: any, pressed: any): ()
-	if pressed ~= true or type(chord) ~= "string" then
+	if type(chord) ~= "string" then
 		return
 	end
 	local key = string.lower(chord)
+	if pressed ~= true then
+		-- El release se atiende ANTES del filtro: corta el auto-repeat (antes
+		-- se descartaba y la tecla mantenida nunca repetía).
+		if HOLD_KEYS[key] ~= nil then
+			S.holdDir = 0
+			S.holdMs = 0
+		end
+		return
+	end
 	if S.tab == "options" then
 		keyOptions(key)
 		return
@@ -744,6 +780,10 @@ function M.key(chord: any, pressed: any): ()
 	if total == 0 then
 		return
 	end
+	-- Sólo una tecla mantenida repite: cualquier otra lo corta.
+	S.holdDir = 0
+	S.holdMs = 0
+	local dir = HOLD_KEYS[key] or 0
 	if viewMode() == "grid" then
 		-- Las columnas del dibujo salen del ancho real, no del store: subir y
 		-- bajar tienen que recorrer la misma fila que se ve.
@@ -795,6 +835,13 @@ function M.key(chord: any, pressed: any): ()
 			setView(if viewMode() == "carousel" then "grid" else "carousel")
 		end
 	end
+	if dir ~= 0 then
+		-- Tecla mantenida: el frameTick repite el avance solo.
+		S.holdDir = dir
+		S.holdMs = 0
+		S.holdWait = HOLD_DELAY_MS
+		panel.setNeedsFrameTick(true)
+	end
 end
 
 -- ── ciclo de vida ──────────────────────────────────────────────────────
@@ -834,7 +881,9 @@ function M.open(context: any, mode: string?, width: number?, entry: string?): ()
 	end
 	S.tab = if destino == "options" then "options" else "browse"
 	S.optionsId = if destino == "options" then screen_id else nil
-	S.focus, S.focusFrom, S.focusTo, S.focusT = 0, 0, 0, 1
+	S.focus, S.focusTo, S.focusVel = 0, 0, 0
+	-- El auto-repeat no sobrevive a una apertura nueva.
+	S.holdDir, S.holdMs, S.holdWait = 0, 0, HOLD_DELAY_MS
 	S.pendingView = nil
 	S.pendingLayout = nil
 	S.pendingFlags = nil
@@ -862,7 +911,7 @@ function M.open(context: any, mode: string?, width: number?, entry: string?): ()
 	if applied then
 		for index, item in ipairs(items) do
 			if item.id == applied then
-				S.focus, S.focusFrom, S.focusTo, S.focusT = index - 1, index - 1, index - 1, 1
+				S.focus, S.focusTo, S.focusVel = index - 1, index - 1, 0
 				break
 			end
 		end
@@ -880,19 +929,31 @@ function M.close(): ()
 	S.open = false
 	S.hoverDir = 0
 	S.hoverId = nil
+	S.holdDir = 0
+	S.holdMs = 0
 	noctalia.state.set(PANEL_OPEN_KEY, false)
 end
 
 local HOVER_STEP_MS = 260
-local FOCUS_MS = 260
 local hoverAccum = 0
+
+-- Firma de anchos del carrusel: el frameTick sólo repinta cuando un ancho
+-- cambia 1 px.
+local function firma(): string
+	-- Contexto liviano para la firma: no filtra el catálogo ni arma helpers
+	-- por frame. Con 1200 resultados de Wallhaven, `context()` a 60 fps se
+	-- notaba en el render.
+	local light = { S = S, width = S.width, size = size, layoutFor = layoutFor, spacing = spacingValue }
+	return carousel.signature(light, S.focus)
+end
 
 local function hoverTick(): ()
 	if not S.open or S.tab ~= "browse" or viewMode() ~= "carousel" then
 		return
 	end
 	if (S.hoverDir or 0) ~= 0 then
-		if S.focusT >= 1 then
+		-- Sólo avanza con el spring quieto: si no, la tira y el hover se pelean.
+		if not springActive() then
 			focusTo(focusedIndex() + S.hoverDir)
 		end
 		return
@@ -913,6 +974,65 @@ local function hoverTick(): ()
 	end
 end
 
+-- Spring del foco: integración exacta del spring crítico (omega=32). No
+-- rebota: llega al destino y frena.
+local function springTick(step: number): ()
+	if not springActive() then
+		return
+	end
+	local diff = S.focus - S.focusTo
+	-- Un reset externo (búsqueda o favoritos) deja el foco en el destino con
+	-- la velocidad vieja: esa velocidad ya no describe el movimiento.
+	if math.abs(diff) <= FOCUS_EPS then
+		S.focusVel = 0
+	end
+	if not springActive() then
+		-- Ya llegó: el foco queda exacto en el destino y se repinta una vez.
+		S.focus = S.focusTo
+		S.focusVel = 0
+		S.lastFirm = firma()
+		render()
+		return
+	end
+	local dt = math.max(0.001, math.min(0.15, step / 1000))
+	local c = (S.focusVel + OMEGA * diff) * dt
+	local e = math.exp(-OMEGA * dt)
+	S.focus = S.focusTo + (diff + c) * e
+	S.focusVel = (S.focusVel - OMEGA * c) * e
+	local firm = firma()
+	local settled = not springActive()
+	if settled then
+		S.focus = S.focusTo
+		S.focusVel = 0
+		firm = firma()
+	end
+	if firm ~= S.lastFirm or settled then
+		S.lastFirm = firm
+		render()
+	end
+end
+
+-- Auto-repeat: con la tecla mantenida, tras el delay avanza sola.
+local function holdTick(step: number): ()
+	if S.holdDir == 0 then
+		return
+	end
+	S.holdMs += step
+	if S.holdMs < S.holdWait then
+		return
+	end
+	S.holdMs = 0
+	S.holdWait = HOLD_REPEAT_MS
+	local total = #catalogItems()
+	local next_index = focusedIndex() + S.holdDir
+	if total == 0 or next_index < 0 or next_index > total - 1 then
+		-- Borde: la tecla mantenida ya no tiene a dónde ir.
+		S.holdDir = 0
+		return
+	end
+	focusTo(next_index)
+end
+
 function M.frameTick(delta: any): ()
 	local step = tonumber(delta) or 0
 	-- El host entrega ms, pero algunas versiones dan segundos (0.016).
@@ -924,26 +1044,15 @@ function M.frameTick(delta: any): ()
 		render()
 		return
 	end
-	if S.focusT < 1 then
-		S.focusT = math.min(1, S.focusT + step / FOCUS_MS)
-		local eased = 1 - (1 - S.focusT) ^ 3
-		S.focus = S.focusFrom + (S.focusTo - S.focusFrom) * eased
-		-- Contexto liviano para la firma: no filtra el catálogo ni arma helpers
-		-- por frame. Con 1200 resultados de Wallhaven, `context()` a 60 fps se
-		-- notaba en el render.
-		local light = { S = S, width = S.width, size = size, layoutFor = layoutFor, spacing = spacingValue }
-		local firm = carousel.signature(light, S.focus)
-		if S.focusT >= 1 or firm ~= S.lastFirm then
-			S.lastFirm = firm
-			render()
-		end
-	end
+	springTick(step)
+	holdTick(step)
 	hoverAccum += step
-	if hoverAccum < HOVER_STEP_MS then
-		return
+	if hoverAccum >= HOVER_STEP_MS then
+		hoverAccum = 0
+		hoverTick()
 	end
-	hoverAccum = 0
-	hoverTick()
+	-- El host sólo repinta mientras algo se mueve: el spring o el hold.
+	panel.setNeedsFrameTick(springActive() or S.holdDir ~= 0 or (S.hoverDir or 0) ~= 0 or S.hoverId ~= nil)
 end
 
 -- ── resolución de la entrada ───────────────────────────────────────────
@@ -1044,7 +1153,7 @@ noctalia.state.watch(keys.screen, function(value: any)
 		S.cleared = {}
 		S.optPage = 1
 	end
-	S.focus, S.focusFrom, S.focusTo, S.focusT = 0, 0, 0, 1
+	S.focus, S.focusTo, S.focusVel = 0, 0, 0
 	render()
 end)
 
