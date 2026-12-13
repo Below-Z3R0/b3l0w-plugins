@@ -221,7 +221,9 @@ function M.body(ctx: any): any
 		})
 	end
 
-	local center = math.max(0, math.min(math.floor(ctx.S.focus + 0.5), total - 1))
+	-- Clamp en float: redondear acá pisaba el spring (S.focus volvía a 0 en
+	-- cada render y el foco nunca cruzaba 0.5).
+	local center = math.max(0, math.min(ctx.S.focus, total - 1))
 	ctx.S.focus = center
 	local slots = M.slots(ctx)
 	local radius = M.radius(ctx)
