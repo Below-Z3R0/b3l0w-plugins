@@ -9,6 +9,7 @@ local M = {}
 -- El cromo (padding, recorte, zonas de hover) y el alto salen de `ctx.size`
 -- (panel_size): la misma cuenta que la grilla y el service.
 local compat = require("../compat.luau")
+local colors = require("../colors.luau")
 -- El viejo cortaba a 22 codepoints: el Workshop tiene títulos largos y el host
 -- no recorta solo.
 local TITLE_MAX = 22
@@ -147,13 +148,18 @@ local function still(ctx: any, item: any, width: number, height: number): any
 	})
 end
 
+-- Borde base con el acento del item (paleta matugen); sin paleta, el del tema.
+local function card_border(ctx: any, item: any): string
+	return colors.accent_for(item.colors, ctx.theme.isDark()) or ctx.theme.border()
+end
+
 -- Marco: el borde es el estado (foco, selección, aplicado, pureza, GPU). Va
 -- DENTRO del tamaño pedido: la imagen descuenta padding y borde, así la celda
 -- mide exacto y la tira no se sale del panel.
 local function frame(ctx: any, item: any, width: number, height: number, focused: boolean, alpha: number?, onClick: () -> ()): any
 	local selected = ctx.isSelected(tostring(item.id))
 	local applied = ctx.current == item.id
-	local border = ctx.theme.border()
+	local border = card_border(ctx, item)
 	local borderWidth = 1
 	if focused or selected then
 		border = ctx.theme.accent()
