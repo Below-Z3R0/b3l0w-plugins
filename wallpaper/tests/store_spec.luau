@@ -104,6 +104,9 @@ eq(d.view.carousel.layout, "full", "defaults: carrusel completo")
 eq(d.view.carousel.slots, 5, "defaults: 5 slots")
 eq(d.view.carousel.progress, true, "defaults: progreso en carrusel")
 eq(d.view.carousel.panel_w, 0, "defaults: ancho de panel automático")
+eq(d.view.carousel.falloff, 15, "defaults: caída 15")
+eq(d.view.carousel.min_scale, 50, "defaults: piso de encogimiento 50")
+eq(d.view.carousel.lift, 0, "defaults: sin lift")
 eq(d.view.grid.progress, false, "defaults: sin progreso en grilla")
 eq(d.view.grid.slots, 5, "defaults: la grilla declara slots (F2-02)")
 eq(d.view.grid.panel_w, 0, "defaults: la grilla declara panel_w (F2-02)")
@@ -157,7 +160,17 @@ local basura = {
 		spacing = -5,
 		apply_on = false,
 		view_label = false,
-		carousel = { layout = "minimal", w = 9000, h = 800, slots = 4, progress = false, panel_w = 2000 },
+		carousel = {
+			layout = "minimal",
+			w = 9000,
+			h = 800,
+			slots = 4,
+			progress = false,
+			panel_w = 2000,
+			falloff = 500,
+			min_scale = 5,
+			lift = -3,
+		},
 		grid = { layout = "weird", w = -3, panel_w = 850 },
 	},
 	favorites = { a = true, b = false, [3] = true },
@@ -201,6 +214,9 @@ eq(m.view.carousel.h, 800, "migrate: alto de tarjeta")
 eq(m.view.carousel.slots, 5, "migrate: slots pares suben al impar siguiente")
 eq(m.view.carousel.progress, false, "migrate: progreso apagado")
 eq(m.view.carousel.panel_w, 1900, "migrate: ancho de panel recortado")
+eq(m.view.carousel.falloff, 100, "migrate: caída recortada al tope")
+eq(m.view.carousel.min_scale, 20, "migrate: piso de encogimiento al mínimo")
+eq(m.view.carousel.lift, 0, "migrate: lift negativo recortado a 0")
 eq(m.view.grid.layout, "full", "migrate: layout de grilla desconocido cae a full")
 eq(m.view.grid.w, 0, "migrate: ancho negativo de grilla recortado a 0")
 eq(m.view.grid.panel_w, 850, "migrate: grilla conserva su panel_w")
