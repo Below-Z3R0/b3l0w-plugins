@@ -36,6 +36,12 @@ local schemaDoc = {
 	options = {
 		{ path = "beta.blur.opacity", type = "float", min = 0, max = 1, default = 0.5 },
 		{ path = "beta.blur.radius", type = "int", min = 0, max = 10, default = 2 },
+		-- raices de estructura (B3a): el service deriva raices y campos de aca
+		{ path = "window_rule", type = "array_of_tables" },
+		{ path = "window_rule[].match.app_id", type = "string_or_string_array" },
+		{ path = "window_rule[].blur", type = "bool", default = true },
+		{ path = "output", type = "map" },
+		{ path = "output.<name>.scale", type = "float", min = 0.25, max = 4.0 },
 	},
 }
 
@@ -205,6 +211,252 @@ check("open usa el argv de la allowlist", #cmdsWith("kitty")[1] ~= nil)
 antes = #commands
 request({ action = "open", target = "rm -rf /", nonce = "o2" })
 check("un target fuera de la allowlist no ejecuta nada", #commands == antes, #commands - antes)
+
+-- ── 10. estructuras (B3a): get/set de bloques completos ────────────────────
+
+local function lastState(key)
+	local out = nil
+	for _, item in ipairs(sent) do
+		if item.key == key then out = item.value end
+	end
+	return out
+end
+
+local STRUCT = keys.structures
+local valuesGet = { { match = { app_id = "kitty" } }, { name = "web" } }
+
+-- get de una raiz: argv separado y valor publicado
+arm(OK, { ok = true, value = valuesGet, type = "array_of_tables" })
+antes = #commands
+request({ action = "structure", root = "window_rule", nonce = "e1" })
+check("structure lanza un get de la raiz", #commands == antes + 1, #commands - antes)
+local getCmd = cmdsWith("b3l0w", "settings", "umbriel", "get")[#cmdsWith("b3l0w", "settings", "umbriel", "get")]
+check("el get lleva la raiz como argumento", getCmd ~= nil and getCmd.argv[5] == "window_rule", getCmd and getCmd.argv[5])
+local structureState = lastState(STRUCT)
+check("publica la raiz lista", structureState ~= nil and structureState.status == "ready", structureState and structureState.status)
+check("publica el valor completo", structureState ~= nil and structureState.value[1].match.app_id == "kitty")
+check("publica raices y campos del schema", structureState ~= nil and #structureState.roots == 2 and #structureState.fields == 2, structureState and #structureState.fields)
+check("publica la forma de la raiz", structureState ~= nil and structureState.kind == "array", structureState and structureState.kind)
+
+-- una raiz sin escribir: el backend responde "clave desconocida" y el editor
+-- arranca con la lista vacia, no con error
+arm({ exitCode = 1, stdout = '{"ok":false,"error":"clave desconocida o sin valor: output"}' },
+	{ ok = false, error = "clave desconocida o sin valor: output" })
+antes = #commands
+request({ action = "structure", root = "output", nonce = "e2" })
+structureState = lastState(STRUCT)
+check("una raiz sin valor no es error", structureState ~= nil and structureState.status == "ready", structureState and structureState.status)
+check("una raiz sin valor arranca vacia", structureState ~= nil and type(structureState.value) == "table" and next(structureState.value) == nil)
+check("la raiz vacia conserva su forma", structureState ~= nil and structureState.kind == "map", structureState and structureState.kind)
+
+-- raiz desconocida: no lanza ningun proceso
+antes = #commands
+request({ action = "structure", root = "nope.nope", nonce = "e3" })
+check("una raiz desconocida no lanza procesos", #commands == antes, #commands - antes)
+
+-- guardar: set del bloque completo y relectura
+arm(OK, { ok = true }, OK, { ok = true, value = valuesGet })
+antes = #commands
+request({ action = "save-structure", root = "window_rule", value = valuesGet, nonce = "e4" })
+check("guardar lanza set y despues get", #commands == antes + 2, #commands - antes)
+local setCmd = cmdsWith("b3l0w", "settings", "umbriel", "set")[#cmdsWith("b3l0w", "settings", "umbriel", "set")]
+check("el set lleva la raiz como argumento", setCmd ~= nil and setCmd.argv[5] == "window_rule", setCmd and setCmd.argv[5])
+check("el set lleva el JSON como argumento separado", setCmd ~= nil and type(setCmd.argv[6]) == "string" and setCmd.argv[6] ~= "", setCmd and setCmd.argv[6])
+structureState = lastState(STRUCT)
+check("tras guardar publica el valor releido", structureState ~= nil and structureState.status == "ready")
+
+-- borrar un item: mismo set con el bloque sin el item
+arm(OK, { ok = true }, OK, { ok = true, value = { valuesGet[1] } })
+antes = #commands
+request({ action = "delete-item", root = "window_rule", key = "2", value = { valuesGet[1] }, nonce = "e5" })
+check("delete-item escribe el bloque sin el item", #commands == antes + 2, #commands - antes)
+
+-- un set rechazado no re-lee y publica el error conservando el valor
+arm({ exitCode = 2, stdout = '{"ok":false,"error":"bad block"}' }, { ok = false, error = "bad block" })
+antes = #commands
+request({ action = "save-structure", root = "window_rule", value = valuesGet, nonce = "e6" })
+check("un guardado rechazado no re-lee", #commands == antes + 1, #commands - antes)
+check("el error de estructura viaja a la UI", lastState(STRUCT) ~= nil and lastState(STRUCT).error == "bad block", lastState(STRUCT) and lastState(STRUCT).error)
+
+-- ── 11. array vacio: `[]` y mapa vacio `{}` (fix B3b) ─────────────────────
+
+local function lastSet()
+	local list = cmdsWith("b3l0w", "settings", "umbriel", "set")
+	return list[#list]
+end
+
+-- Luau no distingue un array vacio: `encode({})` da `{}` y el backend
+-- responde `window_rule espera array, llegó map`. Se manda `[]`.
+local encodedBefore = #encodedValues
+arm(OK, { ok = true }, OK, { ok = true, value = {} })
+request({ action = "delete-item", root = "window_rule", key = "1", value = {}, nonce = "f1" })
+check("un array vacio se escribe como []", lastSet().argv[6] == "[]", lastSet().argv[6])
+check("el array vacio no pasa por json.encode", #encodedValues == encodedBefore, #encodedValues - encodedBefore)
+
+-- Un mapa vacio SI es `{}` (la raiz `output` es mapa).
+arm(OK, { ok = true }, OK, { ok = true, value = {} })
+request({ action = "delete-item", root = "output", key = "eDP-1", value = {}, nonce = "f2" })
+check("un mapa vacio se escribe como {}", lastSet().argv[6] == "{}", lastSet().argv[6])
+
+-- ── 12. trial de outputs (B3b): 15 s, Keep / Go back ─────────────────────
+
+local before = { ["eDP-1"] = { scale = 1.5 } }
+local after = { ["eDP-1"] = { scale = 2.0 } }
+
+-- las reglas se guardan directo: no hay ventana de arrepentimiento
+arm(OK, { ok = true }, OK, { ok = true, value = valuesGet })
+request({ action = "save-structure", root = "window_rule", value = valuesGet, nonce = "t3" })
+check("guardar reglas no abre trial", lastState(STRUCT).trial == nil)
+check("sin trial el tick sigue en el intervalo largo", intervals[#intervals] == 120000, intervals[#intervals])
+
+-- cargar output para tener el valor anterior
+arm(OK, { ok = true, value = before })
+request({ action = "structure", root = "output", nonce = "t0" })
+check("el editor carga el output antes del trial", lastState(STRUCT).value["eDP-1"].scale == 1.5)
+
+clock.now = 1000
+arm(OK, { ok = true }, OK, { ok = true, value = after })
+request({ action = "save-structure", root = "output", value = after, nonce = "t1" })
+local trialState = lastState(STRUCT)
+check("guardar output abre el trial", trialState.trial ~= nil and trialState.trial.root == "output", trialState.trial and trialState.trial.root)
+check("el trial dura 15 s", trialState.trial ~= nil and trialState.trial.seconds == 15, trialState.trial and trialState.trial.seconds)
+check("el trial pide tick de 1 s", intervals[#intervals] == 1000, intervals[#intervals])
+
+-- el tick republica el restante y no gasta procesos
+antes = #commands
+clock.now = 7000
+update()
+check("el tick del trial no lanza procesos", #commands == antes, #commands - antes)
+check("el tick republica el restante", lastState(STRUCT).trial ~= nil and lastState(STRUCT).trial.seconds == 9, lastState(STRUCT).trial and lastState(STRUCT).trial.seconds)
+
+-- Keep: se queda el valor nuevo y vuelve el intervalo largo
+antes = #commands
+request({ action = "trial-keep", nonce = "k1" })
+check("Keep no escribe nada", #commands == antes, #commands - antes)
+check("Keep cierra el trial", lastState(STRUCT).trial == nil)
+check("Keep restaura el tick largo", intervals[#intervals] == 120000, intervals[#intervals])
+
+-- Go back: se reescribe el bloque anterior (mismo camino que un guardado)
+local third = { ["eDP-1"] = { scale = 2.5 } }
+clock.now = 9000
+arm(OK, { ok = true }, OK, { ok = true, value = third })
+request({ action = "save-structure", root = "output", value = third, nonce = "t4" })
+check("un segundo guardado vuelve a abrir el trial", lastState(STRUCT).trial ~= nil)
+antes = #commands
+arm(OK, { ok = true }, OK, { ok = true, value = after })
+request({ action = "trial-revert", nonce = "k2" })
+check("Go back escribe el bloque anterior y re-lee", #commands == antes + 2, #commands - antes)
+check("Go back usa la raiz del trial", lastSet().argv[5] == "output", lastSet().argv[5])
+local restored = encodedValues[#encodedValues]
+check("Go back restaura el valor anterior", type(restored) == "table" and restored["eDP-1"] ~= nil and restored["eDP-1"].scale == 2.0, restored and restored["eDP-1"] and restored["eDP-1"].scale)
+check("Go back cierra el trial", lastState(STRUCT).trial == nil)
+check("Go back vuelve al intervalo largo", intervals[#intervals] == 120000, intervals[#intervals])
+
+-- vencimiento: `update()` restaura solo y el banner desaparece
+local expiresAt = 30000
+clock.now = expiresAt - 15000
+arm(OK, { ok = true }, OK, { ok = true, value = third })
+request({ action = "save-structure", root = "output", value = third, nonce = "t5" })
+check("el tercer guardado abre trial", lastState(STRUCT).trial ~= nil and lastState(STRUCT).trial.seconds == 15)
+antes = #commands
+arm(OK, { ok = true }, OK, { ok = true, value = after })
+clock.now = expiresAt
+update()
+check("al vencer se restaura solo", #commands == antes + 2, #commands - antes)
+check("al vencer el trial desaparece", lastState(STRUCT).trial == nil)
+check("al vencer se relee el valor restaurado", lastState(STRUCT).status == "ready" and lastState(STRUCT).value["eDP-1"].scale == 2.0)
+
+-- un set fallido no abre trial
+clock.now = 40000
+arm({ exitCode = 2, stdout = '{"ok":false,"error":"bad output"}' }, { ok = false, error = "bad output" })
+request({ action = "save-structure", root = "output", value = after, nonce = "t6" })
+check("un guardado fallido no abre trial", lastState(STRUCT).trial == nil)
+check("el error del guardado viaja a la UI", lastState(STRUCT).error == "bad output", lastState(STRUCT).error)
+
+-- IPC sin payload (`noctalia msg plugin … trial-keep`): la accion corre igual
+clock.now = 50000
+arm(OK, { ok = true }, OK, { ok = true, value = after })
+request({ action = "save-structure", root = "output", value = after, nonce = "t7" })
+check("el guardado por IPC abre trial", lastState(STRUCT).trial ~= nil)
+onIpc("trial-keep", "")
+check("Keep por IPC sin payload funciona", lastState(STRUCT).trial == nil)
+onIpc("trial-keep", "{}")
+check("Keep por IPC con payload vacio no falla", lastState(STRUCT).trial == nil)
+
+-- ── 13. bordes del trial (tester): borrar, encadenar guardados y reinicio ──
+
+local function setCount()
+	return #cmdsWith("b3l0w", "settings", "umbriel", "set")
+end
+
+-- borrar el ultimo item de `output` es un guardado: tambien abre la ventana y
+-- `Go back` devuelve el item borrado.
+clock.now = 60000
+arm(OK, { ok = true }, OK, { ok = true, value = {} })
+request({ action = "delete-item", root = "output", key = "eDP-1", value = {}, nonce = "t8" })
+check("borrar un item de output abre el trial", lastState(STRUCT).trial ~= nil and lastState(STRUCT).trial.root == "output")
+check("el borrado sigue escribiendo el mapa vacio", lastSet().argv[6] == "{}", lastSet().argv[6])
+arm(OK, { ok = true }, OK, { ok = true, value = after })
+request({ action = "trial-revert", nonce = "k3" })
+check("Go back de un borrado reescribe el item", (function()
+	local written = encodedValues[#encodedValues]
+	return type(written) == "table" and written["eDP-1"] ~= nil and written["eDP-1"].scale == 2.0
+end)())
+
+-- dos guardados seguidos: la ventana vuelve al valor inmediatamente anterior
+local v1 = { ["eDP-1"] = { scale = 3.0 } }
+local v2 = { ["eDP-1"] = { scale = 3.5 } }
+clock.now = 70000
+arm(OK, { ok = true }, OK, { ok = true, value = v1 })
+request({ action = "save-structure", root = "output", value = v1, nonce = "t9" })
+check("el primer guardado de la cadena abre trial", lastState(STRUCT).trial ~= nil)
+clock.now = 71000
+arm(OK, { ok = true }, OK, { ok = true, value = v2 })
+request({ action = "save-structure", root = "output", value = v2, nonce = "t10" })
+check("el segundo guardado reabre el trial con 15 s", lastState(STRUCT).trial ~= nil and lastState(STRUCT).trial.seconds == 15)
+arm(OK, { ok = true }, OK, { ok = true, value = v1 })
+request({ action = "trial-revert", nonce = "k4" })
+check("Go back vuelve al guardado inmediatamente anterior", (function()
+	local written = encodedValues[#encodedValues]
+	return type(written) == "table" and written["eDP-1"].scale == 3.0
+end)())
+
+-- mientras el trial corre, el editor puede mirar otra raiz: el trial viaja con
+-- SU raiz (el panel filtra por `trial.root`) y no se pierde.
+clock.now = 80000
+arm(OK, { ok = true }, OK, { ok = true, value = v2 })
+request({ action = "save-structure", root = "output", value = v2, nonce = "t11" })
+check("el trial queda armado sobre output", lastState(STRUCT).trial ~= nil)
+arm(OK, { ok = true, value = valuesGet })
+request({ action = "structure", root = "window_rule", nonce = "t12" })
+check("el editor de otra raiz conserva el trial de output", lastState(STRUCT).trial ~= nil and lastState(STRUCT).trial.root == "output")
+
+-- reinicio del service durante la ventana: el trial vive en memoria y NO queda
+-- una restauracion pendiente (documentado en README/bugs).
+onExit(0, "test")
+local setsBefore = setCount()
+clock.now = 400000
+update()
+check("tras reiniciar el service no hay restauracion pendiente", setCount() == setsBefore, setCount() - setsBefore)
+check("tras reiniciar el service no se republica un trial", lastState(STRUCT).trial ~= nil and lastState(STRUCT).trial.root == "output")
+
+-- ── 14. contrato de las acciones nuevas ───────────────────────────────────
+
+for _, name in ipairs({ "trial-keep", "trial-revert" }) do
+	check("la accion del trial esta en keys.actions: " .. name, (function()
+		for _, action in ipairs(keys.actions) do
+			if action == name then return true end
+		end
+		return false
+	end)())
+end
+
+-- ningun comando nuevo paso por un shell
+for _, cmd in ipairs(commands) do
+	if type(cmd.argv) == "table" then
+		check("estructuras no usa shell", cmd.argv[1] ~= "sh" and cmd.argv[1] ~= "bash", cmd.argv[1])
+	end
+end
 
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then

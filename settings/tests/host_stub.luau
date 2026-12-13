@@ -22,6 +22,14 @@ local sent = {}
 local commands = {}
 local replies = {}
 local decoded_queue = {}
+-- Reloj del host: `nowMs()` devuelve este valor y el spec lo adelanta para
+-- probar el vencimiento del trial sin dormir 15 s.
+local clock = { now = 0 }
+-- Cada `setUpdateInterval` queda registrado: el trial cambia el tick a 1 s.
+local intervals = {}
+-- Ultimo valor que paso por `json.encode`. El stub no serializa de verdad
+-- (el texto de una tabla siempre es "{}"), asi que el spec mira el valor.
+local encodedValues = {}
 
 local function reply_run(result)
 	table.insert(replies, result)
@@ -66,7 +74,11 @@ noctalia = setmetatable({
 	trp = function(k, args) return noctalia.tr(k, args) end,
 	getColor = function() return nil end,
 	isDarkMode = function() return true end,
-	nowMs = function(override) return override or 0 end,
+	nowMs = function(override)
+		if override ~= nil then return override end
+		return clock.now
+	end,
+	setUpdateInterval = function(ms) table.insert(intervals, ms) end,
 	formatTime = function() return "00:00" end,
 	-- Explicito: sin el, el metatable devuelve una funcion y
 	-- `if noctalia.getConfig(clave)` queda verdadero para toda clave.
@@ -81,6 +93,7 @@ noctalia = setmetatable({
 			local kind = type(value)
 			if kind == "boolean" or kind == "number" then return tostring(value) end
 			if kind == "string" then return '"' .. value .. '"' end
+			table.insert(encodedValues, value)
 			return "{}"
 		end,
 		decode = function(_text)
