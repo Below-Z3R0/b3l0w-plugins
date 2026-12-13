@@ -1,8 +1,8 @@
 # tests.md — b3l0w/wallpaper
 
-Inventario de specs. `tests/run.sh` cubre la pantalla nueva (252 checks en `spec`, 251 en `edge`, sin red);
+Inventario de specs. `tests/run.sh` cubre la pantalla nueva (254 checks en `spec`, 251 en `edge`, sin red);
 `tests/pure.sh` cubre la base F2 (store, panel_size, engine, cli, tema, ui, prefs), los módulos de
-F3a (sources, cycle, probe) y las piezas del R3 (thumbs) con módulos inlinados y stubs del host,
+F3a (sources, cycle, probe), las piezas del R3 (thumbs) y la paleta por item (colors) con módulos inlinados y stubs del host,
 sin sesión gráfica ni procesos.
 
 El service tiene spec propio desde la revisión de 2026-12-12: `tests/service_stub.luau` hace de
@@ -141,4 +141,16 @@ Cierre: `edge-f3b-1` → `widget.luau` registra el store con `function() paint()
 `edge-f3b-3` → `is_code` valida `^[01][01][01]$` y cae a `100`/`111`.
 
 `./tests/run.sh` 185/185 · `./tests/run.sh edge` 242/242 · `bench` verde · `pure.sh` 1371/1371.
+
+## Bloque 3 — paleta por item (colors)
+
+`tests/colors_spec.luau` (23 checks, puro): parseo de las tres formas de
+matugen (`colors.<modo>.primary`, `colors.primary.<modo>` string u objeto y
+`colors.primary` plano), rechazo de basura y de hex corto, `cache_path`
+estable y distinto por ruta, `command` con quoting y redirección, y
+`accent_for` por modo del tema.
+
+`run.sh` 254/254 y `run.sh edge` 251/251: grilla y carrusel pintan el borde
+base con `item.colors` y caen al borde del tema sin paleta; el foco, la
+selección y los estados (aplicado, pureza, compat) conservan sus roles.
 

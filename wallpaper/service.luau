@@ -26,6 +26,7 @@ local src_engine = require("./lib/sources/engine.luau")
 local src_local = require("./lib/sources/local.luau")
 local src_wh = require("./lib/sources/wallhaven.luau")
 local thumbs_service = require("./lib/service/thumbs.luau")
+local colors_service = require("./lib/service/colors.luau")
 local wallhaven_service = require("./lib/service/wallhaven.luau")
 
 -- Mapa base→real que leen otros plugins desde el disco.
@@ -116,6 +117,9 @@ local S = {
 	thumbCachePending = false,
 	catalogTickAt = 0 :: number,
 	thumbsAt = 0 :: number,
+	colorsAt = 0 :: number,
+	matugenAvailable = nil :: boolean?,
+	colorsTried = nil :: { [string]: number }?,
 	statusAt = 0 :: number,
 }
 
@@ -442,6 +446,15 @@ local thumbs_svc = thumbs_service.make({
 	publish_catalog = publish_catalog,
 })
 
+-- Dominio colors (paleta por item con matugen): puro en lib/colors.luau; sin
+-- matugen o sin imagen no cambia nada del render.
+local colors_svc = colors_service.make({
+	S = S,
+	now = now,
+	quote = quote,
+	publish_catalog = publish_catalog,
+})
+
 -- Escaneo de carpetas locales: catálogo primero y miniaturas después, para que
 -- la lista aparezca antes de que ffmpeg termine.
 local function scan_local(kind: string, dir: string, depth: number)
@@ -472,6 +485,7 @@ local function scan_local(kind: string, dir: string, depth: number)
 		end
 		S.itemsError = nil
 		thumbs_svc.apply_cached_thumbs("images", items)
+		colors_svc.apply_cached_colors(items)
 		S.items = items
 		S.itemsRoot = dir
 		S.itemsStamp = now()
@@ -543,6 +557,7 @@ local function scan_engine(force: boolean)
 		S.items = items
 		S.itemsStamp = now()
 		thumbs_svc.apply_cached_thumbs("engine", items)
+		colors_svc.apply_cached_colors(items)
 		publish_catalog()
 		noctalia.log(string.format("[engine] %d items", #items))
 	end)
@@ -1635,6 +1650,11 @@ function update()
 	if now() - S.thumbsAt > THUMBS_TICK_MS then
 		S.thumbsAt = now()
 		thumbs_svc.video_thumbs()
+	end
+
+	if now() - S.colorsAt > THUMBS_TICK_MS then
+		S.colorsAt = now()
+		colors_svc.generate_colors()
 	end
 
 	-- Página siguiente de Wallhaven, espaciada para no chocar con el límite de
