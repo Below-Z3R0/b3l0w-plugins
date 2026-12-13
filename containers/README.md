@@ -68,6 +68,24 @@ un daemon propio.
   mismo payload en JSON.
 - **Desktop desde el compacto**: `noctalia.togglePanel("b3l0w/containers:desktop")`.
 
+## Dependencias de desarrollo
+
+- **`ydotool`** (paquete `cachyos-extra`, `ydotool` + `ydotoold`): simula
+  entrada de puntero y teclado en Wayland. Se usa para verificar tooltips y
+  hovers: `grim` captura la pantalla pero no mueve el puntero, así que sin
+  `ydotool` no se puede comprobar que el tooltip de la columna de memoria
+  aparezca.
+  - Servicio de usuario: `systemctl --user enable --now ydotool` levanta
+    `ydotoold`, que mantiene el dispositivo virtual en `/dev/uinput` (lo
+    abre la regla udev que trae el paquete).
+  - Socket: `$XDG_RUNTIME_DIR/.ydotool_socket` (por defecto
+    `/run/user/<uid>/.ydotool_socket`). El cliente lo cambia con la variable
+    `YDOTOOL_SOCKET`; el daemon, con `ydotoold --socket-path`.
+  - Permisos: el usuario tiene que estar en el grupo `input` para escribir en
+    `/dev/uinput`; el socket del daemon es `0600` y del mismo usuario.
+  - Uso típico: `ydotool mousemove --absolute <x> <y>` para poner el puntero
+    sobre la celda y `ydotool click 0xC0` para click izquierdo.
+
 ## Archivos
 
 | Archivo | Líneas | Qué expone |
@@ -84,7 +102,7 @@ un daemon propio.
 | `lib/desk/rows.luau` | 109 | Filas del dashboard: consumo por contenedor, info del daemon y eventos. |
 | `lib/desk/views/build.luau` | 98 | Vista Build: campos en tarjeta y acción primaria. |
 | `lib/desk/views/compose.luau` | 207 | Vista Compose: tarjeta por proyecto con sus contenedores y acciones; pagina por alto real. |
-| `lib/desk/views/containers.luau` | 314 | Vista Contenedores: fila con acciones, filtros por motor/estado y tabla paginada (key única por fila). |
+| `lib/desk/views/containers.luau` | 316 | Vista Contenedores: fila con acciones, filtros por motor/estado y tabla paginada (key única por fila); el tooltip de la columna de memoria sale de las stats de la fila. |
 | `lib/desk/views/dashboard.luau` | 178 | Vista Dashboard: métricas, top de consumo, daemon y eventos recientes (alto acotado). |
 | `lib/desk/views/detail.luau` | 362 | Vista Detalle: pestañas de resumen, puertos, mounts, env (secretos enmascarados), logs, top y diff; valida que el dato sea del contenedor abierto. |
 | `lib/desk/views/forms.luau` | 308 | Formularios: crear, renombrar, copiar, tag, commit, run, backup de volumen. |
