@@ -1,5 +1,7 @@
 # Bugs y límites conocidos — b3l0w/settings (B1 + B2)
 
+<!-- markdownlint-disable MD013 MD060 -->
+
 ## Abiertos
 
 ### Las claves de array (`[]`) son de solo lectura
