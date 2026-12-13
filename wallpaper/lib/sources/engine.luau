@@ -88,9 +88,9 @@ function M.normalize(raw: any): any?
 		preview = raw.preview,
 		tags = type(raw.tags) == "table" and raw.tags or {},
 		props = type(raw.properties) == "table" and raw.properties or {},
-		-- `list --json` trae `kind` (engine|mpv) y `compat` de las escenas
-		-- convertidas; un item viejo sin `compat` queda en `unknown`.
-		kind = type(raw.kind) == "string" and raw.kind or nil,
+		-- `list --json` NO trae `kind`: el backend no lo emite y el panel no
+		-- lo consume. `compat` sí viene, de las escenas convertidas; un item
+		-- viejo sin `compat` queda en `unknown`.
 		compat = compat.normalize(raw.compat),
 	}
 end

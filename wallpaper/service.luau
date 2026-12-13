@@ -19,12 +19,14 @@ local gpuprobe = require("./lib/gpuprobe.luau")
 local panel_size = require("./lib/panel_size.luau")
 local cycle_lib = require("./lib/cycle.luau")
 local outputs_lib = require("./lib/outputs.luau")
+local compat = require("./lib/compat.luau")
 local probe = require("./lib/probe.luau")
 local playback = require("./lib/playback.luau")
 local src_engine = require("./lib/sources/engine.luau")
 local src_local = require("./lib/sources/local.luau")
 local src_wh = require("./lib/sources/wallhaven.luau")
 local thumbs_service = require("./lib/service/thumbs.luau")
+local colors_service = require("./lib/service/colors.luau")
 local wallhaven_service = require("./lib/service/wallhaven.luau")
 
 -- Mapa base→real que leen otros plugins desde el disco.
@@ -115,6 +117,10 @@ local S = {
 	thumbCachePending = false,
 	catalogTickAt = 0 :: number,
 	thumbsAt = 0 :: number,
+	colorsAt = 0 :: number,
+	matugenAvailable = nil :: boolean?,
+	colorsTried = nil :: { [string]: number }?,
+	whPodaAt = 0 :: number,
 	statusAt = 0 :: number,
 }
 
@@ -280,11 +286,13 @@ local function publish_panel_entry()
 	local grid = view.grid or {}
 	local ancho: number
 	if (view.mode or "carousel") == "carousel" then
-		ancho = panel_size.carousel(
+		ancho = panel_size.carouselLayout(
 			math.floor(tonumber(carousel.slots) or 5),
 			math.max(0, math.min(100, tonumber(view.spacing) or 0)),
 			tonumber(carousel.w) or 0,
-			math.floor(tonumber(carousel.panel_w) or 0)
+			math.floor(tonumber(carousel.panel_w) or 0),
+			tonumber(carousel.falloff) or panel_size.CAROUSEL_FALLOFF_DEFAULT,
+			tonumber(carousel.min_scale) or panel_size.CAROUSEL_MIN_SCALE_DEFAULT
 		)
 	else
 		ancho = panel_size.grid(math.floor(tonumber(grid.panel_w) or 0))
@@ -439,6 +447,15 @@ local thumbs_svc = thumbs_service.make({
 	publish_catalog = publish_catalog,
 })
 
+-- Dominio colors (paleta por item con matugen): puro en lib/colors.luau; sin
+-- matugen o sin imagen no cambia nada del render.
+local colors_svc = colors_service.make({
+	S = S,
+	now = now,
+	quote = quote,
+	publish_catalog = publish_catalog,
+})
+
 -- Escaneo de carpetas locales: catálogo primero y miniaturas después, para que
 -- la lista aparezca antes de que ffmpeg termine.
 local function scan_local(kind: string, dir: string, depth: number)
@@ -469,6 +486,7 @@ local function scan_local(kind: string, dir: string, depth: number)
 		end
 		S.itemsError = nil
 		thumbs_svc.apply_cached_thumbs("images", items)
+		colors_svc.apply_cached_colors(items)
 		S.items = items
 		S.itemsRoot = dir
 		S.itemsStamp = now()
@@ -540,6 +558,7 @@ local function scan_engine(force: boolean)
 		S.items = items
 		S.itemsStamp = now()
 		thumbs_svc.apply_cached_thumbs("engine", items)
+		colors_svc.apply_cached_colors(items)
 		publish_catalog()
 		noctalia.log(string.format("[engine] %d items", #items))
 	end)
@@ -738,7 +757,7 @@ local function stop(output: string?)
 	S.status.compat = nil
 	-- `last` es lo que el arranque usa para relanzar: si queda puesto, al
 	-- recargar el shell el wallpaper vuelve solo.
-	S.state.last = { id = nil, output = nil }
+	S.state.last = store.empty_last()
 	save()
 	publish_store()
 	publish_status()
@@ -780,16 +799,40 @@ local function apply(id: string, output: string?, force: boolean?)
 		-- "*" = todas las salidas (lo que hace `setWallpaper` sin conector).
 		if output == "*" then
 			local opts = options_for(id)
+			local targets: { string } = {}
 			for _, entry in ipairs(noctalia.outputs()) do
-				local target = entry.name
+				if type(entry.name) == "string" and entry.name ~= "" then
+					targets[#targets + 1] = entry.name
+				end
+			end
+			if #targets == 0 then
+				noctalia.notifyError(noctalia.tr("panel.apply_failed"), tostring(item.title or id))
+				return
+			end
+			-- El comodín se persiste como tal: al recargar el shell hay que
+			-- relanzar en TODAS las salidas, no sólo en la última que
+			-- respondió (F-review-2). Antes se guardaba la salida concreta y
+			-- los demás monitores quedaban sin wallpaper al reiniciar.
+			local pending = #targets
+			local applied = 0
+			for _, target in ipairs(targets) do
 				launch(item, target, opts, function(ok: boolean)
 					if ok then
-						mark_applied(item, target, opts.fps)
+						applied = applied + 1
+						mark_running(item, target, opts.fps)
+					end
+					pending = pending - 1
+					if pending == 0 then
+						if applied > 0 then
+							S.state.last = { id = item.id, output = "*" }
+							save()
+							publish_store()
+						end
+						S.status.output = "*"
+						publish_status()
 					end
 				end)
 			end
-			S.status.output = "*"
-			publish_status()
 			return
 		end
 
@@ -983,7 +1026,10 @@ local function poll_status()
 		end
 		local mapped = playback.map_status(decoded)
 		-- Poda: sólo quedan las salidas que `we status` sigue reportando como
-		-- vivas, así el probe no restaura un id fantasma (F3a-08).
+		-- vivas, así el probe no restaura un id fantasma (F3a-08). Dentro de
+		-- la ventana de gracia NO se poda: un apply recién lanzado puede
+		-- todavía no figurar en `we status` y, si se podara, las opciones no
+		-- lo relanzarían (F-review-7).
 		local alive: { [string]: boolean } = {}
 		for _, entry in ipairs(playback.processes(decoded)) do
 			local name = entry.output or entry.screen or entry.screen_root
@@ -991,16 +1037,22 @@ local function poll_status()
 				alive[name] = true
 			end
 		end
-		S.procs = outputs_lib.prune(S.procs, alive)
+		S.procs = outputs_lib.prune(S.procs, alive, now() < S.status.graceUntil)
 		if mapped.running then
 			S.status.running = true
-			S.status.paused = mapped.paused == true
+			-- La pausa sólo se pisa si el backend la dice: si el campo no
+			-- viene, se conserva la que puso el usuario (si no, cada poll la
+			-- apagaba y no había forma de reanudar) (F-review-3).
+			S.status.paused = playback.merge_paused(S.status.paused, mapped)
+			-- El compat del item en pantalla: si el backend no pudo resolver
+			-- el índice, el anterior era de otro item y no puede quedar
+			-- pegado (F-review-9).
+			S.status.compat = compat.for_status(mapped, S.status.compat, S.status.id)
 			S.status.id = mapped.id or S.status.id
 			S.status.title = mapped.title or S.status.title
 			S.status.output = mapped.output or S.status.output
 			S.status.since = mapped.since or S.status.since
 			S.status.fps = mapped.fps or S.status.fps
-			S.status.compat = mapped.compat or S.status.compat
 		elseif S.status.kind == "process" then
 			-- Lo que corría ya no está: se limpia salvo que estemos dentro de
 			-- la ventana de gracia de un apply recién lanzado.
@@ -1090,7 +1142,17 @@ local function act_set_view(req: any)
 				if valor % 2 == 0 then
 					valor = valor + 1
 				end
-				actual.slots = math.max(3, math.min(5, valor))
+				actual.slots = math.max(3, math.min(9, valor))
+			end
+			-- El arco del carrusel: caída, piso de encogimiento y lift.
+			if patch.falloff ~= nil then
+				actual.falloff = util.clamp(tonumber(patch.falloff) or actual.falloff, 0, 100)
+			end
+			if patch.min_scale ~= nil then
+				actual.min_scale = util.clamp(tonumber(patch.min_scale) or actual.min_scale, 20, 100)
+			end
+			if patch.lift ~= nil then
+				actual.lift = util.clamp(tonumber(patch.lift) or actual.lift, 0, 100)
 			end
 		end
 	end
@@ -1395,7 +1457,10 @@ local function act_color(req: any)
 		noctalia.setWallpaper(target, path)
 		noctalia.setWallpaperEnabled(target, true)
 		S.state.color = "#" .. hex
-		S.state.last = nil
+		-- `last` nunca es nil: `store.copyState` indexaba `state.last.id` y
+		-- reventaba toda mutación del store (favoritos, opciones, bloqueo).
+		-- La misma forma que deja `stop()`.
+		S.state.last = store.empty_last()
 		save()
 		publish_store()
 		S.status.id = "color:#" .. hex
@@ -1588,6 +1653,11 @@ function update()
 		thumbs_svc.video_thumbs()
 	end
 
+	if now() - S.colorsAt > THUMBS_TICK_MS then
+		S.colorsAt = now()
+		colors_svc.generate_colors()
+	end
+
 	-- Página siguiente de Wallhaven, espaciada para no chocar con el límite de
 	-- la API: arranque rápido mientras la lista es corta, después 1,2 s.
 	local gap = (#S.wallhaven.items < 120) and 400 or 1200
@@ -1638,18 +1708,22 @@ publish_status()
 -- recién cuando el CLI confirma: si falla, `last` sigue siendo el intento y no
 -- hay estado "aplicado" fantasma (F3a-04).
 local last = S.state.last
-if type(last) == "table" and type(last.id) == "string" and type(last.output) == "string" then
-	local target = last.output
+if type(last) == "table" and type(last.id) == "string" and last.id ~= "" then
 	local lastId = last.id
-	resolve_item(lastId, function(item: any?)
-		if item then
-			local opts = options_for(lastId)
-			launch(item, target, opts, function(ok: boolean)
-				if ok then
-					mark_running(item, target, opts.fps)
-					publish_status()
-				end
-			end)
-		end
-	end)
+	-- `last.output` puede ser el comodín "*": entonces hay que relanzar en
+	-- todas las salidas reales, no sólo en una (F-review-2).
+	for _, job in ipairs(outputs_lib.last_jobs(last, noctalia.outputs())) do
+		local target = job.output
+		resolve_item(lastId, function(item: any?)
+			if item then
+				local opts = options_for(lastId)
+				launch(item, target, opts, function(ok: boolean)
+					if ok then
+						mark_running(item, target, opts.fps)
+						publish_status()
+					end
+				end)
+			end
+		end)
+	end
 end

@@ -25,6 +25,8 @@ function M.build(C: any): any
 	local PORTS_KEY, HUB_KEY, VOLINFO_KEY, NETINFO_KEY = keys.PORTS, keys.HUB, keys.VOLINFO, keys.NETINFO
 	local COMPOSEFILE_KEY, LOGSTREAM_KEY = keys.COMPOSEFILE, keys.LOGSTREAM
 	local DETAIL_TABS = C.detailTabs
+	local rowHeight = C.rowHeight
+	local selectTarget = C.selectTarget
 	local noc = noctalia
 
 local function imageRow(imagen: any, indice: number): any
@@ -46,7 +48,7 @@ local function imageRow(imagen: any, indice: number): any
 	}
 	return ui.row({
 		key = "img-" .. id,
-		height = ROW_H,
+		height = rowHeight(),
 		width = G.contentWidth(),
 		gap = 10,
 		padding = 4,
@@ -70,7 +72,7 @@ local function imageRow(imagen: any, indice: number): any
 				render()
 			end),
 			iconButton("history", T("desktop.action.history"), true, function()
-				S.target = id
+				selectTarget(id)
 				send({ action = "history", id = id })
 				render()
 			end),
@@ -87,7 +89,7 @@ local function imageRow(imagen: any, indice: number): any
 						items = menu,
 						onActivate = function(accion: string)
 							if accion == "tag" then
-								S.target = id
+								selectTarget(id)
 								S.form.tagRepo = tostring(imagen.repository or "")
 								S.form.tagTag = "latest"
 								S.section = "tag"
@@ -118,7 +120,7 @@ local function imagesView(): any
 	-- El alto del scroll es el presupuesto real de la página: así entran
 	-- las filas justas y el pie no queda fuera del panel.
 	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - TOOLBAR_H - 22 - FOOTER_H - 24
-	local perPage = math.max(1, math.floor(altoScroll / (ROW_H + 4)))
+	local perPage = math.max(1, math.floor(altoScroll / (rowHeight() + 4)))
 	local items = filtered("images")
 	local pages = math.max(1, math.ceil(#items / perPage))
 	local page = math.max(1, math.min(S.page, pages))

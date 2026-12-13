@@ -57,7 +57,9 @@ eq(sources_engine.normalize({ id = "1", type = "web" }).type, "web", "engine.nor
 eq(sources_engine.normalize({ id = "1", type = "otro" }).type, "other", "engine.normalize otro -> other")
 eq(sources_engine.normalize({ id = "1" }).title, "1", "engine.normalize sin título usa id")
 
--- `list --json` del contrato nuevo: `kind` y `compat` por item.
+-- `list --json` del contrato nuevo: `compat` por item. `kind` NO lo emite el
+-- backend (`list --json` y `scan --json` no lo traen), así que el normalizador
+-- no lo inventa: el panel no puede basarse en él (F-review-6).
 local parcial = sources_engine.normalize({
 	id = "9",
 	title = "Escena convertida",
@@ -67,7 +69,7 @@ local parcial = sources_engine.normalize({
 })
 eq(parcial.compat.state, "partial", "engine.normalize conserva compat partial")
 eq(parcial.compat.video, "/home/u/Videos/wallpaper-compat/9.mp4", "engine.normalize conserva el MP4")
-eq(parcial.kind, "mpv", "engine.normalize conserva kind")
+eq(parcial.kind, nil, "engine.normalize no inventa kind")
 eq(sources_engine.normalize({ id = "1" }).compat.state, "unknown", "engine.normalize sin compat -> unknown")
 eq(sources_engine.normalize({ id = "1", compat = { state = "raro" } }).compat.state, "unknown", "engine.normalize compat inválido -> unknown")
 
@@ -130,6 +132,7 @@ eq(n.title, "a", "local.normalize etiqueta sin título")
 local v = sources_local.normalize({ id = "/vids/b.mp4", kind = "video" }, "videos")
 eq(v.type, "video", "local.normalize video por extensión")
 eq(v.thumb, nil, "local.normalize video sin miniatura")
+eq(v.kind, nil, "local.normalize no inventa kind (scan --json no lo emite)")
 eq(sources_local.normalize({}, "images"), nil, "local.normalize sin ruta")
 
 local con_puestas = {

@@ -401,7 +401,7 @@ end
 
 -- ── disposición ────────────────────────────────────────────────────────
 
-local function slider_row(ctx: any, label: string, lo: number, hi: number, step: number, value: number, on_change: (number) -> (), on_commit: () -> ()): any
+local function slider_row(ctx: any, label: string, lo: number, hi: number, step: number, value: number, on_change: (number) -> (), on_commit: () -> (), zero_label: string?): any
 	return ui.row({ align = "center", gap = ctx.tokens.space.md }, {
 		ui.label({ text = label, fontSize = ctx.tokens.font.body, color = ctx.theme.text(), flexGrow = 1, maxLines = 1 }),
 		ui.slider({
@@ -419,7 +419,7 @@ local function slider_row(ctx: any, label: string, lo: number, hi: number, step:
 			onDragEnd = on_commit,
 		}),
 		ui.label({
-			text = if value == 0 then ctx.tr("settings.layout.auto") else tostring(value),
+			text = if value == 0 then (zero_label or ctx.tr("settings.layout.auto")) else tostring(value),
 			fontSize = ctx.tokens.font.small,
 			color = ctx.theme.muted(),
 			maxWidth = 48,
@@ -428,15 +428,34 @@ local function slider_row(ctx: any, label: string, lo: number, hi: number, step:
 	})
 end
 
+-- Las opciones del carrusel: 3, 5, 7 o 9 cartas (siempre impar).
+local SLOT_OPTIONS = { 3, 5, 7, 9 }
+
+local function slot_index(slots: number): number
+	for index, value in ipairs(SLOT_OPTIONS) do
+		if value == slots then
+			return index - 1
+		end
+	end
+	return 1
+end
+
 local function layout_block(ctx: any, mode: string, with_progress: boolean): { any }
 	local conf = ctx.layoutFor(mode)
 	local w = tonumber(conf.w) or 0
 	local h = tonumber(conf.h) or 0
 	local minimal = conf.layout == "minimal"
+	local slots = tonumber(conf.slots) or 5
+	-- El arco del carrusel: caída, piso de encogimiento y lift.
+	local falloff = tonumber(conf.falloff) or ctx.size.CAROUSEL_FALLOFF_DEFAULT
+	local min_scale = tonumber(conf.min_scale) or ctx.size.CAROUSEL_MIN_SCALE_DEFAULT
+	local lift = tonumber(conf.lift) or ctx.size.CAROUSEL_LIFT_DEFAULT
 	-- El tope del ancho de tarjeta es el que entra en el panel ABIERTO (no en el
 	-- máximo del manifiesto) y, en la grilla, la celda real con su relleno y gap.
+	-- En el carrusel manda la carta central: las laterales encogen con la
+	-- distancia, así que el tope sale de `maxCentralIn`.
 	local max_w = if mode == "carousel"
-		then ctx.size.maxCellIn(ctx.width, tonumber(conf.slots) or 5, ctx.spacing())
+		then ctx.size.maxCentralIn(ctx.width, slots, ctx.spacing(), falloff, min_scale)
 		else ctx.size.gridCellIn(ctx.width, grid.GAP, grid.GRID_PAD_H)
 	local rows: { any } = {
 		ui.row({ align = "center", gap = ctx.tokens.space.md }, {
@@ -493,16 +512,51 @@ local function layout_block(ctx: any, mode: string, with_progress: boolean): { a
 			ui.label({ text = ctx.tr("settings.layout.carousel_slots"), fontSize = ctx.tokens.font.body, color = ctx.theme.text(), flexGrow = 1, maxLines = 1 }),
 			ui.select({
 				key = "carousel-slots",
-				options = { "3", "5" },
-				selectedIndex = if tonumber(conf.slots) == 3 then 0 else 1,
+				options = { "3", "5", "7", "9" },
+				selectedIndex = slot_index(slots),
 				width = ctx.tokens.layout.select,
 				controlSize = "sm",
 				onChange = function(value: any)
-					local picked = if (math.floor(tonumber(value) or 0) == 0) then 3 else 5
+					local index = math.floor(tonumber(value) or 0)
+					local picked = SLOT_OPTIONS[math.max(1, math.min(#SLOT_OPTIONS, index + 1))]
 					ctx.setLayout("carousel", "slots", picked)
 				end,
 			}),
 		})
+		-- El arco: caída, piso de encogimiento y lift de las laterales.
+		rows[#rows + 1] = slider_row(ctx, ctx.tr("settings.layout.carousel_falloff"), 0, 100, 5, falloff, function(picked)
+			ctx.S.pendingLayout = ctx.S.pendingLayout or {}
+			ctx.S.pendingLayout[mode .. ".falloff"] = picked
+			ctx.render()
+		end, function()
+			local value = (ctx.S.pendingLayout or {})[mode .. ".falloff"]
+			if value ~= nil then
+				ctx.send({ action = "set_view", [mode] = { falloff = value } })
+			end
+			ctx.render()
+		end, ctx.tr("settings.layout.carousel_flat"))
+		rows[#rows + 1] = slider_row(ctx, ctx.tr("settings.layout.carousel_min_scale"), 20, 100, 5, min_scale, function(picked)
+			ctx.S.pendingLayout = ctx.S.pendingLayout or {}
+			ctx.S.pendingLayout[mode .. ".min_scale"] = picked
+			ctx.render()
+		end, function()
+			local value = (ctx.S.pendingLayout or {})[mode .. ".min_scale"]
+			if value ~= nil then
+				ctx.send({ action = "set_view", [mode] = { min_scale = value } })
+			end
+			ctx.render()
+		end)
+		rows[#rows + 1] = slider_row(ctx, ctx.tr("settings.layout.carousel_lift"), 0, 100, 5, lift, function(picked)
+			ctx.S.pendingLayout = ctx.S.pendingLayout or {}
+			ctx.S.pendingLayout[mode .. ".lift"] = picked
+			ctx.render()
+		end, function()
+			local value = (ctx.S.pendingLayout or {})[mode .. ".lift"]
+			if value ~= nil then
+				ctx.send({ action = "set_view", [mode] = { lift = value } })
+			end
+			ctx.render()
+		end, ctx.tr("settings.layout.carousel_flat"))
 	end
 	if with_progress then
 		rows[#rows + 1] = switch_row(ctx, ctx.tr("settings.layout.progress"), ctx.tr("settings.layout.progress_desc"), conf.progress ~= false, function()

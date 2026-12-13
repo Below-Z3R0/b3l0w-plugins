@@ -62,18 +62,23 @@ local function first_number(source: any, keys: { string }): number?
 end
 
 -- `we status` -> la forma de `wes_status`. Toma el primer proceso vivo; un
--- item cuenta como corriendo si el backend lo dice (`running`, `active` o
--- `alive`).
+-- item cuenta como corriendo si el backend lo dice (`alive`; `running` y
+-- `active` son alias de las versiones viejas).
+--
+-- `paused` sólo se afirma si el backend lo manda: si el campo no viene
+-- queda `nil` (desconocido) y el service conserva la pausa que puso el
+-- usuario. Con `false` inventado, cada poll apagaba la pausa y no había
+-- forma de reanudar.
 function M.map_status(decoded: any): any
-	local out = { running = false, paused = false }
+	local out: { [string]: any } = { running = false, paused = false }
 	for _, entry in ipairs(M.processes(decoded)) do
 		out.running = true
-		out.paused = entry.paused == true
+		out.paused = if entry.paused == nil then nil else entry.paused == true
 		out.id = first_string(entry, { "id", "wallpaper", "bg" })
 		out.title = first_string(entry, { "title", "name" })
 		out.output = first_string(entry, { "output", "screen", "screen_root" })
 		out.fps = first_number(entry, { "fps" })
-		out.since = first_number(entry, { "since", "started_at", "startedAt" })
+		out.since = first_number(entry, { "started", "since", "started_at", "startedAt" })
 		-- Compat de la escena en pantalla (puede venir anidada en `item`): la
 		-- card del wallpaper aplicado la usa si el catálogo no la trae.
 		if entry.compat ~= nil then
@@ -82,6 +87,17 @@ function M.map_status(decoded: any): any
 		return out
 	end
 	return out
+end
+
+-- La pausa tras un sondeo: `mapped.paused` es `nil` cuando el backend no
+-- mandó el campo (no se sabe) y `false`/`true` cuando sí. Con el campo
+-- ausente se conserva la pausa vigente: pisarla con `false` en cada poll
+-- apagaba la pausa y no había forma de reanudar.
+function M.merge_paused(current: any, mapped: any): boolean
+	if type(mapped) == "table" and mapped.paused ~= nil then
+		return mapped.paused == true
+	end
+	return current == true
 end
 
 -- Entradas vivas de `we status`, normalizadas (item anidado incluido). Un
@@ -309,7 +325,9 @@ function M.signal(output: string, paused: boolean): ()
 	}
 	local partes: { string } = {}
 	for _, pattern in ipairs(patterns) do
-		partes[#partes + 1] = "for p in $(pgrep -f '" .. pattern .. "' 2>/dev/null); do kill -" .. sig .. " \"$p\" 2>/dev/null; done"
+		-- El patrón va citado: un nombre de salida con apóstrofo rompía la
+		-- comilla y el comando entero.
+		partes[#partes + 1] = "for p in $(pgrep -f " .. cli.quote(pattern) .. " 2>/dev/null); do kill -" .. sig .. " \"$p\" 2>/dev/null; done"
 	end
 	noctalia.runAsync(table.concat(partes, "; ") .. "; true", nil, 3000)
 end
@@ -317,7 +335,7 @@ end
 -- Color sólido: el CLI escribe el PNG y el host lo pinta.
 function M.color(hex: string, dir: string, cb: ((path: string?, err: string?) -> ())): ()
 	local out = dir .. "/wallpapers/color-" .. hex .. ".png"
-	noctalia.runAsync("mkdir -p '" .. dir .. "/wallpapers'", nil, 3000)
+	noctalia.runAsync("mkdir -p " .. cli.quote(dir .. "/wallpapers"), nil, 3000)
 	cli.text("we", { "solid", "--color", "#" .. hex, "--out", out }, function(_stdout: string?, err: string?)
 		if err then
 			cb(nil, err)

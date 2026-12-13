@@ -160,6 +160,8 @@ PY
 	inlina properties "$raiz/lib/views/properties.luau"
 	# Compatibilidad (partial/unsupported): carrusel y grilla la consultan.
 	inlina compat "$raiz/lib/compat.luau"
+	inlina color "$raiz/lib/color.luau"
+	inlina colors "$raiz/lib/colors.luau"
 	inlina carousel "$raiz/lib/views/carousel.luau"
 	inlina grid "$raiz/lib/views/grid.luau"
 	inlina wallhaven "$raiz/lib/views/wallhaven.luau"
