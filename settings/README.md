@@ -1,5 +1,7 @@
 # b3l0w/settings
 
+<!-- markdownlint-disable MD013 MD060 -->
+
 Panel central de ajustes de b3l0wz3r0-os. Plugin de Noctalia **API 56**
 (host 5.7.0): un shell flotante de 1100x760, un widget de barra, un service y dos
 páginas: **home de 10 tarjetas** y **navegador de los escalares de Umbriel**.
