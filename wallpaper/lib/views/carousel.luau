@@ -205,6 +205,30 @@ local function frame(ctx: any, item: any, width: number, height: number, focused
 	}, { still(ctx, item, img_w, img_h) })
 end
 
+-- La pill del contador (arriba): el N/total del overview, con fondo y borde.
+local function count_pill(ctx: any, index: number, total: number): any
+	return ui.row({
+		key = "carousel-count",
+		align = "center",
+		justify = "center",
+		paddingH = ctx.tokens.space.lg,
+		paddingV = ctx.tokens.space.xs,
+		radius = ctx.tokens.radius.pill,
+		fill = ctx.theme.chip(),
+		border = ctx.theme.border(),
+		borderWidth = 1,
+	}, {
+		ui.label({
+			text = tostring(index) .. "/" .. tostring(total),
+			fontSize = ctx.tokens.font.small,
+			color = ctx.theme.muted(),
+			maxLines = 1,
+		}),
+	})
+end
+
+-- La pill del título (abajo): el patrón del overview de Umbriel, con el
+-- ancho útil del texto = ancho de la tarjeta − 24.
 local function caption(ctx: any, item: any, applied: boolean, width: number): any
 	local marks: { any } = {}
 	if ctx.isFavorite(tostring(item.id)) then
@@ -220,10 +244,20 @@ local function caption(ctx: any, item: any, applied: boolean, width: number): an
 		fontSize = ctx.tokens.font.body,
 		color = if applied then ctx.theme.accent() else ctx.theme.text(),
 		maxLines = 1,
-		maxWidth = math.max(80, width),
-		flexGrow = 1,
+		maxWidth = math.max(80, width - 24),
 	})
-	return ui.row({ gap = ctx.tokens.space.xs, align = "center" }, marks)
+	return ui.row({
+		key = "carousel-caption",
+		align = "center",
+		justify = "center",
+		gap = ctx.tokens.space.xs,
+		paddingH = ctx.tokens.space.lg,
+		paddingV = ctx.tokens.space.xs,
+		radius = ctx.tokens.radius.pill,
+		fill = ctx.theme.chip(),
+		border = ctx.theme.border(),
+		borderWidth = 1,
+	}, marks)
 end
 
 -- Una celda de la tira. El ancho lo fija la distancia al foco; el lift
@@ -305,8 +339,10 @@ function M.body(ctx: any): any
 		row_h = math.max(row_h, height + lift)
 	end
 	-- El alto de la fila no pasa del disponible: el chrome del panel se come
-	-- ~132 de los 920 del compacto.
-	row_h = math.min(row_h, ctx.size.CAROUSEL_MAX_H)
+	-- ~132 de los 920 del compacto, y las pills (contador y título) reservan
+	-- su banda para que la tira no las tape.
+	local pills_h = if minimal then 0 else 74
+	row_h = math.min(row_h, ctx.size.CAROUSEL_MAX_H - pills_h)
 
 	local tiles: { any } = {}
 	for slot = 1, 2 * half + 1 do
@@ -366,38 +402,33 @@ function M.body(ctx: any): any
 
 	local focused = math.max(0, math.min(math.floor(ctx.S.focusTo + 0.5), total - 1))
 	local progress_on = ctx.layoutFor("carousel").progress ~= false
-	-- La barra sólo en el flotante; en compacto queda el contador N/total.
+	-- La barra sólo en el flotante; en compacto queda el contador (en pill).
 	local show_bar = progress_on and ctx.mode ~= "compact"
-	local kids: { any } = { row }
-	local footer: { any } = {}
-	-- El contador/barra sólo en full: en minimal la imagen manda y el pie
-	-- le roba alto a la tarjeta.
+
+	-- El cuerpo del overview: contador en pill arriba, tira al medio, barra y
+	-- título en pill abajo. En minimal no hay pills: la imagen manda.
+	local kids: { any } = {}
 	if progress_on and not minimal then
-		if show_bar then
-			footer[#footer + 1] = ui.progress({
+		kids[#kids + 1] = ui.row({ align = "center", justify = "center" }, { count_pill(ctx, focused + 1, total) })
+	end
+	kids[#kids + 1] = row
+	if show_bar and not minimal then
+		kids[#kids + 1] = ui.row({ align = "center", justify = "center" }, {
+			ui.progress({
 				progress = if total <= 1 then 0 else focused / math.max(1, total - 1),
 				height = 2,
 				radius = 1,
 				width = ctx.width - 2 * ctx.size.PAD_H - ctx.size.CROP,
-			})
-		end
-		footer[#footer + 1] = ui.label({
-			text = tostring(focused + 1) .. "/" .. tostring(total),
-			fontSize = ctx.tokens.font.micro,
-			color = ctx.theme.muted(),
-			maxLines = 1,
+			}),
 		})
-	end
-	if progress_on and not minimal then
-		kids[#kids + 1] = ui.row({ align = "center", gap = ctx.tokens.space.md }, footer)
 	end
 	if not minimal then
 		local item = items[focused + 1]
 		if item then
-			kids[#kids + 1] = caption(ctx, item, ctx.current == item.id, central)
+			kids[#kids + 1] = ui.row({ align = "center", justify = "center" }, { caption(ctx, item, ctx.current == item.id, central) })
 		end
 	end
-	return ui.column({ gap = ctx.tokens.space.lg, align = "stretch" }, kids)
+	return ui.column({ gap = ctx.tokens.space.md, align = "stretch" }, kids)
 end
 
 return M
