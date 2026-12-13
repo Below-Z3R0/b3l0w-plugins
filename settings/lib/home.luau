@@ -1,0 +1,38 @@
+--!strict
+-- Catalogo de la home: 10 tarjetas que abren las apps del sistema.
+-- Modulo puro: `build(C)` recibe el traductor y devuelve las tarjetas ya
+-- resueltas. Los targets son los ids; el service los valida contra su allowlist.
+
+local M = {}
+
+-- Una sola lista: el orden de la grilla (2 x 5) es este.
+M.CARDS = {
+	{ id = "kitty", icon = "terminal-2", title = "home.card.kitty.title", subtitle = "home.card.kitty.desc" },
+	{ id = "yazi", icon = "folder", title = "home.card.yazi.title", subtitle = "home.card.yazi.desc" },
+	{ id = "nvim", icon = "code", title = "home.card.nvim.title", subtitle = "home.card.nvim.desc" },
+	{ id = "easyeffects", icon = "volume-2", title = "home.card.easyeffects.title", subtitle = "home.card.easyeffects.desc" },
+	{ id = "shelly", icon = "shopping-bag", title = "home.card.shelly.title", subtitle = "home.card.shelly.desc" },
+	{ id = "sunshine", icon = "cast", title = "home.card.sunshine.title", subtitle = "home.card.sunshine.desc" },
+	{ id = "tailscale", icon = "network", title = "home.card.tailscale.title", subtitle = "home.card.tailscale.desc" },
+	{ id = "btop", icon = "activity", title = "home.card.btop.title", subtitle = "home.card.btop.desc" },
+	{ id = "noctalia", icon = "adjustments", title = "home.card.noctalia.title", subtitle = "home.card.noctalia.desc" },
+	{ id = "umbriel", icon = "layout-dashboard", title = "home.card.umbriel.title", subtitle = "home.card.umbriel.desc" },
+}
+
+-- C = { tr = function(key) -> string }
+function M.build(C: any): { any }
+	local tr = C.tr
+	local out: { any } = {}
+	for index, card in ipairs(M.CARDS) do
+		out[index] = {
+			id = card.id,
+			icon = card.icon,
+			title = tr(card.title),
+			subtitle = tr(card.subtitle),
+			target = card.id,
+		}
+	end
+	return out
+end
+
+return M
