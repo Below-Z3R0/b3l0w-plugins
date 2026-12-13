@@ -165,6 +165,27 @@ segmento, lista de Wallhaven (elige el más saturado), acento del bloque 3
 en un segmento filtra (sólo quedan los azules), "×" limpia y el carrusel no
 muestra chips ni filtra. `run.sh edge` 251/251.
 
+## Carrusel con pills (look del overview)
+
+El carrusel adopta el patrón del overview de Umbriel (MIT, C++: se copian las
+medidas, el código es Luau nuevo): contador en pill arriba, título de la carta
+enfocada en pill centrada abajo y la barra fina entre la tira y el título. Sólo
+el carrusel: la grilla no se toca.
+
+`tests/panel_spec.luau` suma 2 checks (262 en total):
+
+- full compacto: existen las rows con `key = "carousel-count"` y
+  `key = "carousel-caption"` (un check con las dos condiciones).
+- minimal: ninguna de las dos keys aparece (sin pills, sin contador, sin
+  caption).
+
+Los checks anteriores siguen intactos: el label `N/total` se sigue encontrando
+dentro de la pill del contador, las 5 celdas se siguen contando (las pills son
+`row`, no `column`) y minimal sigue sin barra ni contador.
+
+`run.sh` 262/262 · `run.sh edge` 251/251 · `pure.sh` verde (1977 checks) ·
+`bench` verde (peor 0.33 ms/render).
+
 ## Bloque 5 — poda de la caché de Wallhaven
 
 `tests/cache_spec.luau` (35 checks, puro): parse de `ls -l --time-style=+%s`,
