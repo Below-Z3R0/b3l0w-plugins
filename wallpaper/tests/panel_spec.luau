@@ -542,6 +542,38 @@ check(marco("w2") ~= nil and marco("w2").props.border == "#ff8800", "colors: car
 TEST.catalog.items[2].colors = nil
 TEST.reset()
 
+-- ── Búsqueda por color (sólo grilla) ──────────────────────────────────
+TEST.store.view.mode = "grid"
+TEST.catalog.items[1].colors = { "#ff0000" }
+TEST.catalog.items[2].colors = { "#0000ff" }
+TEST.catalog.items[3].colors = { "#00ff00" }
+abrir("compact", 1500, "panel")
+local chip = buscar("column", function(node)
+	return node.props.key == "color-22"
+end)
+check(chip ~= nil, "color: 32 chips en la grilla")
+check(buscar("column", function(node)
+	return node.props.key == "color-gray"
+end) ~= nil, "color: chip de grises")
+chip.props.onClick()
+check(marco("w2") ~= nil and marco("w1") == nil and marco("w3") == nil, "color: el filtro deja sólo los azules")
+local clear = buscar("column", function(node)
+	return node.props.key == "color-clear"
+end)
+clear.props.onClick()
+check(marco("w1") ~= nil, "color: limpiar restaura la grilla")
+TEST.store.view.mode = "carousel"
+abrir("compact", 1500, "panel")
+check(buscar("column", function(node)
+	return node.props.key == "color-0"
+end) == nil, "color: el carrusel no muestra chips")
+check(marco("w1") ~= nil, "color: el carrusel no filtra")
+TEST.catalog.items[1].colors = nil
+TEST.catalog.items[2].colors = nil
+TEST.catalog.items[3].colors = nil
+TEST.store.view.mode = "grid"
+TEST.reset()
+
 -- ── Selección y ciclo ──────────────────────────────────────────────────
 
 abrir("compact", 1500, "panel")

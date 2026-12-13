@@ -56,6 +56,8 @@
 	"panel.apply_on": "Aplicar en",
 	"panel.back": "Volver a los fondos",
 	"panel.color_invalid": "Color inválido",
+	"panel.color_all": "Todos los colores",
+	"panel.color_gray": "Grises",
 	"panel.compat_badge": "Escena convertida (MP4): se reproduce el video, se pierde la interactividad",
 	"panel.configure": "Configurar este fondo",
 	"panel.cycle_needs_selection": "Elegí al menos un fondo antes de iniciar la rotación",
