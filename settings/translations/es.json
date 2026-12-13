@@ -147,6 +147,47 @@
         "drop_zone_actions": "Acciones de zona de drop"
       }
     },
+    "keybinds": {
+      "title": "Atajos",
+      "open": "Atajos",
+      "openHint": "Keybinds y global shortcuts de Umbriel",
+      "back": "Volver a Umbriel",
+      "save": "Guardar",
+      "add": "Agregar atajo",
+      "delete": "Borrar",
+      "deleteConfirm": "Confirmar borrado",
+      "dirty": "Cambios sin guardar",
+      "list": "Atajos",
+      "empty": "Todavía no hay atajos. Usá Agregar atajo.",
+      "count": "{count} atajos",
+      "countOne": "{count} atajo",
+      "retry": "Reintentar",
+      "submapDefault": "default",
+      "hint": "Chord: Mod+T, Mod+Shift+S. La acción corre en el compositor (spawn …).",
+      "globalHint": "App → id → chord. Solo atajos de Umbriel: los de Noctalia quedan en el Settings nativo.",
+      "tab": { "keybinds": "Keybinds", "global": "Global shortcuts" },
+      "field": { "chord": "Chord", "action": "Acción", "submap": "Submapa", "app": "Aplicación", "id": "Identificador" },
+      "flag": {
+        "repeat": "Repetir al mantener",
+        "release": "Al soltar",
+        "cooldown_ms": "Cooldown (ms)",
+        "allow_when_inhibited": "Permitir inhibido",
+        "allow_when_locked": "Permitir bloqueado"
+      },
+      "loading": "Cargando los atajos…",
+      "loadingDesc": "Dos lecturas: keybinds y global shortcuts.",
+      "error": {
+        "title": "No se pudieron cargar los atajos",
+        "chord": "El chord no puede quedar vacío",
+        "action": "La acción no puede quedar vacía",
+        "app": "La aplicación no puede quedar vacía",
+        "id": "El identificador no puede quedar vacío",
+        "conflict": "{chord} ya está tomado en este submapa",
+        "globalConflict": "{chord} ya está tomado para esta aplicación",
+        "badMap": "El mapa tiene una forma inválida",
+        "backend": "El backend no está disponible"
+      }
+    },
     "domain": {
       "animation": "Animación",
       "appearance": "Apariencia",

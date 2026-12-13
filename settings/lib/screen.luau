@@ -15,12 +15,15 @@ local umbControls = require("./umbriel/controls.luau")
 local umbPage = require("./umbriel/page.luau")
 local structures = require("./umbriel/structures.luau")
 local structPage = require("./umbriel/structure_page.luau")
+local keybinds = require("./umbriel/keybinds.luau")
+local keybindsPage = require("./umbriel/keybinds_page.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
 local REQUEST_KEY = keys.request
 local UMB_KEY = keys.umbriel
 local STRUCT_KEY = keys.structures
+local KBD_KEY = keys.keybinds
 local NAV_KEY = keys.nav
 local L = tokens.layout
 
@@ -51,12 +54,33 @@ local S = {
 		error = nil :: any,
 		fieldPage = 1,
 	},
+	-- atajos de Umbriel (B4): pestaña activa, fila seleccionada, borradores y
+	-- su estado. `dirty` es la unica fuente del aviso sin guardar.
+	kbData = nil :: any,
+	kb = {
+		mode = "keybinds",
+		selected = nil :: any,
+		globalKey = nil :: any,
+		doc = nil :: any,
+		gdoc = nil :: any,
+		draft = nil :: any,
+		gdraft = nil :: any,
+		dirty = false,
+		confirm = false,
+		error = nil :: any,
+		globalApp = nil :: any,
+		globalId = nil :: any,
+	},
 }
 local M = {}
 
 -- `render` se llama desde las vistas (volver de Umbriel) y todavia no existe
 -- cuando se declaran: la local va ANTES de la primera vista y se asigna despues.
 local render: () -> () = function() end
+-- `openKeybinds` lo llama la cabecera de Umbriel (B4), que se declara antes
+-- del bloque de atajos: sin la local adelante, la cabecera captura un global
+-- nil y el boton no abre nada.
+local openKeybinds: () -> () = function() end
 
 local function data(): { [string]: any }?
 	local value = S.data
@@ -444,6 +468,14 @@ local function umbrielContext(): any
 	if index ~= nil then view = umbSchema.view(index, S.umb.query, S.umb.filter) end
 	local trailing: { any } = {
 		ui.button({
+			key = "umb:keybinds",
+			text = T("umbriel.keybinds.open"),
+			controlSize = "sm",
+			variant = "ghost",
+			tooltip = T("umbriel.keybinds.openHint"),
+			onClick = function() openKeybinds() end,
+		}),
+		ui.button({
 			key = "umb:structures",
 			text = T("umbriel.structure.title"),
 			controlSize = "sm",
@@ -537,6 +569,306 @@ local function umbrielContext(): any
 	return ctx
 end
 
+-- ── Atajos de Umbriel (B4) ──────────────────────────────────────────────────
+--
+-- El editor trabaja sobre DOS documentos puros (`keybinds.document` y
+-- `keybinds.globalDocument`) copiados del ultimo mapa publicado. Nada se
+-- escribe hasta Guardar: el panel publica el mapa completo y el service es el
+-- unico que llama al backend.
+
+local function kbDoc(): any
+	if type(S.kb.doc) ~= "table" then S.kb.doc = keybinds.document(nil) end
+	return S.kb.doc
+end
+
+local function kbGlobalDoc(): any
+	if type(S.kb.gdoc) ~= "table" then S.kb.gdoc = keybinds.globalDocument(nil) end
+	return S.kb.gdoc
+end
+
+-- El ultimo estado publicado es la unica fuente de los dos documentos. Se
+-- adopta al abrir la pagina y en cada relectura del service; con cambios sin
+-- guardar no se pisa lo que el usuario esta editando.
+local function adoptKeybinds(payload: any): ()
+	if type(payload) ~= "table" then return end
+	S.kb.doc = keybinds.document(payload.keybinds)
+	S.kb.gdoc = keybinds.globalDocument(payload.global)
+end
+
+-- Selecciona la primera fila cuando no hay seleccion o la elegida desaparecio
+-- (borrado, cambio de mapa). Devuelve la fila elegida o nil si la lista vacia.
+local function selectKeybind(chord: any): ()
+	local rows = keybinds.list(kbDoc())
+	local row = nil
+	for _, candidate in ipairs(rows) do
+		if chord ~= nil and candidate.chord == chord then row = candidate end
+	end
+	if row == nil then row = rows[1] end
+	if row == nil then
+		S.kb.selected = nil
+		S.kb.draft = keybinds.newDraft("")
+		return
+	end
+	S.kb.selected = row.chord
+	S.kb.draft = keybinds.draftOf(row.chord, row.entry)
+end
+
+local function selectGlobal(app: any, id: any): ()
+	local entries = kbGlobalDoc().entries or {}
+	local row = nil
+	for _, candidate in ipairs(entries) do
+		if app ~= nil and candidate.app == app and candidate.id == id then row = candidate end
+	end
+	if row == nil then row = entries[1] end
+	if row == nil then
+		S.kb.globalKey = nil
+		S.kb.globalApp = nil
+		S.kb.globalId = nil
+		S.kb.gdraft = keybinds.globalNewDraft()
+		return
+	end
+	S.kb.globalKey = row.app .. "." .. row.id
+	S.kb.globalApp = row.app
+	S.kb.globalId = row.id
+	S.kb.gdraft = keybinds.globalDraftOf(row)
+end
+
+local function openKeybindsImpl(): ()
+	S.page = "keybinds"
+	S.kb.error = nil
+	S.kb.confirm = false
+	S.kb.mode = "keybinds"
+	local data = S.kbData
+	if type(data) == "table" and data.status == "ready" then
+		-- Estado cacheado de la VM: abrir la pagina no gasta procesos.
+		if not S.kb.dirty then adoptKeybinds(data) end
+	else
+		-- Sin datos se muestra "cargando": nunca el mapa de otra lectura.
+		S.kbData = nil
+		publish("keybinds")
+	end
+	selectKeybind(nil)
+	render()
+end
+openKeybinds = openKeybindsImpl
+
+-- Conflictos visibles sin guardar: el chord del borrador ya esta tomado en el
+-- mismo submapa (otro submapa distinto SI se permite).
+local function kbConflict(): string?
+	if S.kb.mode ~= "keybinds" or type(S.kb.draft) ~= "table" then return nil end
+	local clash = keybinds.conflict(kbDoc(), S.kb.draft.chord, S.kb.draft.submap, S.kb.selected)
+	if clash == nil then return nil end
+	return T("umbriel.keybinds.error.conflict", { chord = clash })
+end
+
+local function saveKeybindings(): ()
+	if S.kb.mode == "global" then
+		local draft = S.kb.gdraft
+		local doc, ok, errKey, arg = keybinds.globalPut(kbGlobalDoc(), draft)
+		if not ok then
+			S.kb.error = T(tostring(errKey or "umbriel.keybinds.error.chord"), { chord = tostring(arg or "") })
+			render()
+			return
+		end
+		S.kb.gdoc = doc
+		S.kb.confirm = false
+		S.kb.error = nil
+		S.kb.dirty = false
+		selectGlobal(keybinds.trim(draft.app), keybinds.trim(draft.id))
+		publish("save-global-shortcuts", { value = keybinds.globalToMap(doc) })
+		render()
+		return
+	end
+	local draft = S.kb.draft
+	local doc, ok, errKey, arg = keybinds.put(kbDoc(), draft, S.kb.selected)
+	if not ok then
+		S.kb.error = T(tostring(errKey or "umbriel.keybinds.error.chord"), { chord = tostring(arg or "") })
+		render()
+		return
+	end
+	S.kb.doc = doc
+	S.kb.selected = keybinds.trim(draft.chord)
+	S.kb.confirm = false
+	S.kb.error = nil
+	S.kb.dirty = false
+	selectKeybind(S.kb.selected)
+	publish("save-keybinds", { value = keybinds.toMap(doc) })
+	render()
+end
+
+local function deleteKeybinding(): ()
+	if S.kb.mode == "global" then
+		if S.kb.globalApp == nil or S.kb.globalId == nil then return end
+		local doc = keybinds.globalRemove(kbGlobalDoc(), S.kb.globalApp, S.kb.globalId)
+		S.kb.gdoc = doc
+		S.kb.confirm = false
+		S.kb.dirty = false
+		S.kb.error = nil
+		selectGlobal(nil, nil)
+		publish("save-global-shortcuts", { value = keybinds.globalToMap(doc) })
+		render()
+		return
+	end
+	if S.kb.selected == nil then return end
+	local doc = keybinds.remove(kbDoc(), S.kb.selected)
+	S.kb.doc = doc
+	S.kb.confirm = false
+	S.kb.dirty = false
+	S.kb.error = nil
+	selectKeybind(nil)
+	publish("save-keybinds", { value = keybinds.toMap(doc) })
+	render()
+end
+
+-- Volver a Umbriel desde los atajos: una sola salida, con o sin cambios.
+local function leaveKeybinds(kind: string): ()
+	S.kb.dirty = false
+	S.kb.confirm = false
+	S.kb.error = nil
+	if kind == "close" then
+		panel.close()
+		return
+	end
+	if kind == "home" then
+		S.page = "home"
+		render()
+		return
+	end
+	goUmbriel()
+end
+
+local function keybindsContext(): any
+	local draft = S.kb.draft
+	if type(draft) ~= "table" then
+		draft = keybinds.newDraft("")
+		S.kb.draft = draft
+	end
+	local gdraft = S.kb.gdraft
+	if type(gdraft) ~= "table" then
+		gdraft = keybinds.globalNewDraft()
+		S.kb.gdraft = gdraft
+	end
+	local trailing: { any } = {}
+	local close = kit.closeAction(T("panel.close"), function() leaveKeybinds("close") end, "kb:close")
+	if close ~= nil then table.insert(trailing, close) end
+	local ctx: any = {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		keybinds = keybinds,
+		data = S.kbData,
+		doc = kbDoc(),
+		gdoc = kbGlobalDoc(),
+		groups = keybinds.groups(kbDoc()),
+		globalGroups = keybinds.globalGroups(kbGlobalDoc()),
+		submaps = keybinds.submaps(kbDoc()),
+		mode = S.kb.mode,
+		draft = if S.kb.mode == "global" then gdraft else draft,
+		state = S.kb,
+		conflict = kbConflict(),
+		errorText = S.kb.error,
+		trailing = trailing,
+		onBack = function() leaveKeybinds("back") end,
+		onRetry = function()
+			S.kbData = nil
+			S.kb.error = nil
+			publish("keybinds")
+			render()
+		end,
+		onTab = function(mode: string)
+			if mode == S.kb.mode then return end
+			S.kb.mode = if mode == "global" then "global" else "keybinds"
+			S.kb.confirm = false
+			S.kb.error = nil
+			S.kb.dirty = false
+			render()
+		end,
+		onAdd = function()
+			S.kb.confirm = false
+			S.kb.error = nil
+			S.kb.dirty = true
+			if S.kb.mode == "global" then
+				S.kb.globalKey = nil
+				S.kb.globalApp = nil
+				S.kb.globalId = nil
+				S.kb.gdraft = keybinds.globalNewDraft()
+			else
+				local submap = ""
+				if type(S.kb.draft) == "table" then submap = tostring(S.kb.draft.submap or "") end
+				S.kb.selected = nil
+				S.kb.draft = keybinds.newDraft(submap)
+			end
+			render()
+		end,
+		onSelect = function(rowKey: string)
+			local prefix = if S.kb.mode == "global" then "kb:grow:" else "kb:row:"
+			if string.sub(rowKey, 1, #prefix) ~= prefix then return end
+			local id = string.sub(rowKey, #prefix + 1)
+			S.kb.confirm = false
+			S.kb.dirty = false
+			S.kb.error = nil
+			if S.kb.mode == "global" then
+				-- La fila es `app.id`: el app no lleva puntos por convencion de
+				-- Umbriel (ids de aplicacion), y el ultimo punto separa el id.
+				local app, name = string.match(id, "^(.*)%.([^%.]+)$")
+				if app == nil then app, name = id, "" end
+				selectGlobal(app, name)
+			else
+				selectKeybind(id)
+			end
+			render()
+		end,
+		onChord = function(text: string)
+			if type(S.kb.draft) ~= "table" then return end
+			S.kb.draft.chord = text
+			S.kb.dirty = true
+			S.kb.error = nil
+			render()
+		end,
+		onAction = function(text: string)
+			if type(S.kb.draft) ~= "table" then return end
+			S.kb.draft.action = text
+			S.kb.dirty = true
+			S.kb.error = nil
+			render()
+		end,
+		onSubmap = function(text: string)
+			if type(S.kb.draft) ~= "table" then return end
+			local name = keybinds.trim(text)
+			S.kb.draft.submap = if keybinds.isDefaultSubmap(name) then "" else name
+			S.kb.dirty = true
+			S.kb.error = nil
+			render()
+		end,
+		onFlag = function(key: string, value: any)
+			if type(S.kb.draft) ~= "table" then return end
+			S.kb.draft.flags = S.kb.draft.flags or {}
+			S.kb.draft.flags[key] = value
+			S.kb.dirty = true
+			S.kb.error = nil
+			render()
+		end,
+		onGlobalField = function(name: string, text: string)
+			if type(S.kb.gdraft) ~= "table" then return end
+			if name == "app" then S.kb.gdraft.app = text
+			elseif name == "id" then S.kb.gdraft.id = text
+			elseif name == "chord" then S.kb.gdraft.chord = text end
+			S.kb.dirty = true
+			S.kb.error = nil
+			render()
+		end,
+		onSave = function() saveKeybindings() end,
+		onDeleteOnce = function()
+			S.kb.confirm = true
+			render()
+		end,
+		onDelete = function() deleteKeybinding() end,
+	}
+	return ctx
+end
+
 -- ── Home ────────────────────────────────────────────────────────────────────
 
 local function activate(card: any): ()
@@ -595,6 +927,15 @@ render = function(): ()
 		}))
 		return
 	end
+	if S.page == "keybinds" then
+		local ctx = keybindsContext()
+		panel.render(layout.page({}, {
+			keybindsPage.header(ctx),
+			keybindsPage.body(ctx),
+			kit.footer(footerText()),
+		}))
+		return
+	end
 	local actions: { any } = {
 		ui.button({ glyph = "refresh", controlSize = "sm", variant = "ghost", tooltip = T("panel.refresh"), onClick = function() publish("refresh", nil) end }),
 		ui.button({ glyph = "settings", controlSize = "sm", variant = "ghost", tooltip = T("panel.settings"), onClick = function() noctalia.openSettings() end }),
@@ -630,6 +971,19 @@ function M.open(_context: any, _mode: string?): ()
 	S.struct.pending = nil
 	S.struct.error = nil
 	S.struct.fieldPage = 1
+	S.kbData = noctalia.state.get(KBD_KEY)
+	S.kb.mode = "keybinds"
+	S.kb.selected = nil
+	S.kb.globalKey = nil
+	S.kb.globalApp = nil
+	S.kb.globalId = nil
+	S.kb.doc = nil
+	S.kb.gdoc = nil
+	S.kb.draft = nil
+	S.kb.gdraft = nil
+	S.kb.dirty = false
+	S.kb.confirm = false
+	S.kb.error = nil
 	render()
 end
 
@@ -680,12 +1034,36 @@ noctalia.state.watch(STRUCT_KEY, function(value: any)
 	if S.open and S.page == "structure" then render() end
 end)
 
+-- Atajos: el mapa releido llega por aca. Con cambios sin guardar NO se pisa el
+-- documento local (el usuario perderia lo que tipeo); el proximo guardado o
+-- reintento lo reemplaza.
+noctalia.state.watch(KBD_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.kbData = value
+	if value.status == "ready" then
+		if not S.kb.dirty then
+			adoptKeybinds(value)
+			if S.kb.mode == "global" then
+				selectGlobal(S.kb.globalApp, S.kb.globalId)
+			else
+				selectKeybind(S.kb.selected)
+			end
+		end
+		if type(value.error) == "string" and value.error ~= "" then S.kb.error = value.error end
+	end
+	if S.open and S.page == "keybinds" then render() end
+end)
+
 -- Navegacion pedida por IPC: `open {"target":"umbriel"}` o `nav {...}`. Abre la
 -- pagina y aplica búsqueda/filtro/dominio si vinieron en el pedido.
 noctalia.state.watch(NAV_KEY, function(value: any)
 	if type(value) ~= "table" then return end
 	local page = tostring(value.page or "")
-	if page ~= "umbriel" and page ~= "home" and page ~= "structure" then return end
+	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" then return end
+	if page == "keybinds" then
+		openKeybinds()
+		return
+	end
 	if page == "home" then
 		-- Salir del editor con cambios sin guardar pregunta igual que el boton.
 		if S.page == "structure" and S.struct.dirty then

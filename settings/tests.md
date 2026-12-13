@@ -264,3 +264,63 @@ Specs agregados por el tester; no tocan código de producción.
 - Regresión del fix `[]` verificada revirtiendo **sólo** el hunk de producción
   (`service.luau:453`): la suite pasa a `576 ok, 2 fallas` con
   `FALLA: un array vacio se escribe como [] — {}`; restaurado, verde.
+
+## B4 — keybinds y global shortcuts
+
+Dos chunks nuevos y una sección más en el del service. La suite pasa de
+`603 ok` (B3) a **`860 ok, 0 fallas`** en ocho chunks.
+
+| Chunk | Checks | Qué cubre |
+|---|---|---|
+| `spec_keybinds.luau` | 76 | modelo puro: normalización del mapa, submapas, conflictos, flags, preservación, global shortcuts |
+| `spec_keybinds_page.luau` | 92 | página: entrada desde Umbriel, lista agrupada, formulario, conflicto visible, guardado del mapa completo, borrado, global, mapa vacío, error, salida y compuerta `S.open` |
+| `spec_service.luau` §15 | +86 (246 en total) | `get keybinds` + `get global_shortcuts` en serie, `set` del mapa completo, `{}`, mapas inválidos, error del backend, `nav` a `keybinds` y argv sin shell |
+
+Qué fija cada uno:
+
+- **Modelo**: forma corta (`"Mod+T" = "action"`) normalizada a tabla; el campo
+  desconocido del item y el valor top-level raro sobreviven a `toMap`; conflicto
+  sólo dentro del mismo submapa, ignorando mayúsculas, y sin contar el chord que
+  se está editando; renombrar borra la clave vieja; los flags en su default no
+  se escriben (`repeat` default `true`, `cooldown_ms` 0, `release` vacío) y una
+  entrada sin `repeat` hereda `true`; `global_shortcuts` anidado, app opaca
+  preservada y conflicto `app.id`.
+- **Página**: el primer render siembra el formulario desde la primera fila del
+  `default`; `Guardar` está deshabilitado sin cambios; tipear no escribe; el
+  conflicto aparece como banner y bloquea el `set`; se guarda el mapa completo
+  con la entrada nueva y sin perder submapas, `repeat = false`, `cooldown_ms` ni
+  `release`; borrar pide confirmación en dos pasos; el chip de submapa mueve el
+  atajo al `default`; pestaña global con `app.id` repetido rechazado y mapa
+  anidado en el pedido; mapa vacío → lista vacía y guardado desde cero; error de
+  carga con `Reintentar`; `volver` repinta Umbriel reusando el índice cacheado;
+  `nav {page="keybinds"}` abre la página; cerrado el panel, el watcher no
+  repinta.
+- **Service**: `keybinds` lanza exactamente dos `get` (keybinds y después
+  global_shortcuts) y publica `ready` con mapas vacíos cuando el backend
+  responde `clave desconocida o sin valor`; `save-keybinds` hace `set` con la
+  raíz y el JSON como argumentos separados y re-lee; un mapa vacío viaja como
+  `{}`; un mapa con forma inválida no lanza procesos y publica error; un `set`
+  rechazado no re-lee y conserva el mapa publicado; `save-global-shortcuts` usa
+  `global_shortcuts` como raíz; `nav` valida `keybinds`; ningún argv pasa por
+  shell.
+
+Verificación en `wayland-1` (backend real, directorio temporal):
+
+```bash
+export B3L0W_SETTINGS_UMBRIEL_DIR=/tmp/kbt2   # nunca ~/.config/umbriel
+b3l0w settings umbriel set keybinds '{"Mod+T":{"action":"spawn kitty","repeat":false}}'
+b3l0w settings umbriel get keybinds            # devuelve el mapa, source b3l0w/keybinds.toml
+b3l0w settings umbriel set keybinds '{}'       # mapa vacío aceptado
+b3l0w settings umbriel set global_shortcuts '{"kitty":{"terminal":"Mod+Shift+Return"}}'
+umbriel config validate -c /tmp/kbt2/config.toml   # config: ok
+```
+
+El `set` desde el panel (por IPC `save-keybinds`) escribió
+`/tmp/kbt2/b3l0w/keybinds.toml` con `Mod+E` en forma corta, `repeat = false`,
+`submap = "resize"`, `cooldown_ms = 250` y `release`; la captura
+`/tmp/settings-keybinds.png` muestra 5 atajos y el chip `5 bindings` después de
+la relectura. El `config.toml` real del usuario quedó intacto
+(`md5 c1fc546e480bcc911648a7a898e05075` antes y después).
+
+- **Rojos documentados: ninguno.** No hay chunks rojos en B4 y `run.sh` sigue
+  sin imprimir `ROJOS DOCUMENTADOS`.

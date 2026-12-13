@@ -17,6 +17,7 @@ local T = noctalia.tr
 local KEY = keys.snapshot
 local UMB_KEY = keys.umbriel
 local STRUCT_KEY = keys.structures
+local KBD_KEY = keys.keybinds
 local NAV_KEY = keys.nav
 local REQUEST_KEY = keys.request
 local BIN = "b3l0w"
@@ -65,6 +66,10 @@ local S = {
 	pendingRoot = nil :: any,
 	-- trial de outputs: { root, previous, expiresAt } mientras dura la ventana
 	trial = nil :: any,
+	-- atajos (B4): ultimo mapa publicado y si hay una lectura en vuelo
+	kbLoading = false,
+	kbKeybinds = nil :: any,
+	kbGlobal = nil :: any,
 }
 
 local probe: () -> ()
@@ -74,6 +79,8 @@ local writeValue: (any, any) -> ()
 local publishNav: (any) -> ()
 local loadStructure: (string) -> ()
 local writeStructure: (any) -> ()
+local loadKeybinds: () -> ()
+local writeKeybindMap: (string, any) -> ()
 local keepTrial: () -> ()
 local revertTrial: (boolean) -> ()
 
@@ -91,7 +98,7 @@ local ACTIONS = {
 	-- dibuja; el service solo valida el destino y publica el pedido.
 	nav = function(request: any)
 		local page = tostring(request.page or "")
-		if page ~= "umbriel" and page ~= "home" and page ~= "structure" then
+		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" then
 			noctalia.log("settings: nav a pagina desconocida " .. page)
 			return
 		end
@@ -119,6 +126,10 @@ local ACTIONS = {
 	end,
 	["save-structure"] = function(request: any) writeStructure(request) end,
 	["delete-item"] = function(request: any) writeStructure(request) end,
+	-- Atajos (B4): leer los dos mapas y escribir el mapa completo.
+	keybinds = function(_request: any) loadKeybinds() end,
+	["save-keybinds"] = function(request: any) writeKeybindMap("keybinds", request.value) end,
+	["save-global-shortcuts"] = function(request: any) writeKeybindMap("global_shortcuts", request.value) end,
 	-- Trial de outputs: Keep deja el valor nuevo; Go back restaura el anterior.
 	["trial-keep"] = function(_request: any) keepTrial() end,
 	["trial-revert"] = function(_request: any) revertTrial(false) end,
@@ -558,6 +569,140 @@ writeStructure = function(request: any): ()
 		-- fallo no hay trial (el contrato ya volvio con error).
 		startTrial(root, previous)
 		loadStructure(root)
+	end, WRITE_TIMEOUT_MS)
+end
+
+-- ── Atajos de Umbriel (B4) ─────────────────────────────────────────────────
+
+local function publishKeybinds(status: string, kb: any, gs: any, err: any): ()
+	noctalia.state.set(KBD_KEY, {
+		status = status,
+		keybinds = kb,
+		global = gs,
+		error = err,
+		updatedAt = noctalia.nowMs(),
+	})
+end
+
+-- `get <mapa>` con la regla del editor: una clave no escrita NO es un error
+-- (el backend responde `clave desconocida o sin valor` y el mapa arranca en
+-- `{}`); cualquier otro fallo si se publica.
+local function readMap(name: string, onDone: (any?, string?) -> ()): ()
+	noctalia.runAsync({ BIN, "settings", "umbriel", "get", name }, function(result: any)
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		if not ok or type(decoded) ~= "table" then
+			onDone(nil, T("umbriel.keybinds.error.backend"))
+			return
+		end
+		if type(decoded.value) == "table" then
+			onDone(decoded.value, nil)
+			return
+		end
+		local message = tostring(decoded.error or "")
+		local missing = string.find(message, "clave desconocida", 1, true) ~= nil
+			or string.find(message, "sin valor", 1, true) ~= nil
+		if missing then
+			-- Sin valor en el TOML: mapa vacio, no error (mapa `{}` es valido).
+			onDone({}, nil)
+			return
+		end
+		if code ~= 0 or decoded.ok == false then
+			onDone(nil, message ~= "" and message or ("exit " .. tostring(code)))
+			return
+		end
+		onDone({}, nil)
+	end, WRITE_TIMEOUT_MS)
+end
+
+-- Lee los dos mapas en serie (dos `get`, nunca un shell) y publica el estado
+-- listo. `kbLoading` evita dos lecturas encimadas por clicks seguidos.
+loadKeybinds = function(): ()
+	if S.kbLoading then return end
+	if not noctalia.commandExists(BIN) then
+		publishKeybinds("error", nil, nil, T("umbriel.error.backend"))
+		return
+	end
+	S.kbLoading = true
+	publishKeybinds("loading", nil, nil, nil)
+	readMap("keybinds", function(kb: any?, err: string?)
+		if err ~= nil then
+			S.kbLoading = false
+			publishKeybinds("error", nil, nil, err)
+			return
+		end
+		readMap("global_shortcuts", function(gs: any?, err2: string?)
+			S.kbLoading = false
+			if err2 ~= nil then
+				publishKeybinds("error", nil, nil, err2)
+				return
+			end
+			S.kbKeybinds = kb or {}
+			S.kbGlobal = gs or {}
+			publishKeybinds("ready", S.kbKeybinds, S.kbGlobal, nil)
+		end)
+	end)
+end
+
+-- Un mapa con forma invalida no se manda: el panel solo puede publicar
+-- `keybinds -> string|table` y `global_shortcuts -> app -> id -> string`.
+local function validKeybindMap(value: any): boolean
+	if type(value) ~= "table" then return false end
+	for chord, entry in pairs(value) do
+		if type(chord) ~= "string" or chord == "" then return false end
+		local kind = type(entry)
+		if kind ~= "string" and kind ~= "table" then return false end
+	end
+	return true
+end
+
+local function validGlobalMap(value: any): boolean
+	if type(value) ~= "table" then return false end
+	for app, bucket in pairs(value) do
+		if type(app) ~= "string" or app == "" then return false end
+		if type(bucket) ~= "table" then return false end
+		for id, chord in pairs(bucket) do
+			if type(id) ~= "string" or id == "" then return false end
+			if type(chord) ~= "string" or chord == "" then return false end
+		end
+	end
+	return true
+end
+
+-- Escritura del mapa COMPLETO (`set keybinds <json>`), con la clave como
+-- argumento y el JSON como argumento separado; despues se re-lee. Un mapa
+-- vacio viaja como `{}` (lo acepta el backend).
+writeKeybindMap = function(name: string, value: any): ()
+	local valid = false
+	if name == "global_shortcuts" then
+		valid = validGlobalMap(value)
+	else
+		valid = validKeybindMap(value)
+	end
+	if not valid then
+		noctalia.log("settings: mapa de atajos invalido para " .. name)
+		publishKeybinds("ready", S.kbKeybinds or {}, S.kbGlobal or {}, T("umbriel.keybinds.error.badMap"))
+		return
+	end
+	local text = encode(value)
+	if text == nil then
+		publishKeybinds("ready", S.kbKeybinds or {}, S.kbGlobal or {}, T("umbriel.error.encode"))
+		return
+	end
+	noctalia.runAsync({ BIN, "settings", "umbriel", "set", name, text }, function(result: any)
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		local message = ""
+		if ok and type(decoded) == "table" and decoded.ok == false then
+			message = tostring(decoded.error or "")
+		end
+		if code ~= 0 or message ~= "" then
+			if message == "" then message = "exit " .. tostring(code) end
+			noctalia.log("settings: atajos " .. name .. " fallo: " .. message)
+			publishKeybinds("ready", S.kbKeybinds or {}, S.kbGlobal or {}, message)
+			return
+		end
+		loadKeybinds()
 	end, WRITE_TIMEOUT_MS)
 end
 

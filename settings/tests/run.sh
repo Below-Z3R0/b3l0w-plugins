@@ -97,6 +97,33 @@ for suffix in ("window_rule", "layer_rule", "scratchpad", "workspace", "output",
     if clave not in en or clave not in es:
         sys.exit("i18n: falta el label de raiz " + clave)
 
+# Editor de atajos (B4): pestanas, campos, flags y errores en los dos idiomas.
+claves_atajos = [
+    "umbriel.keybinds.title", "umbriel.keybinds.save", "umbriel.keybinds.add",
+    "umbriel.keybinds.delete", "umbriel.keybinds.deleteConfirm", "umbriel.keybinds.dirty",
+    "umbriel.keybinds.list", "umbriel.keybinds.empty", "umbriel.keybinds.count",
+    "umbriel.keybinds.countOne", "umbriel.keybinds.open", "umbriel.keybinds.openHint",
+    "umbriel.keybinds.back", "umbriel.keybinds.retry", "umbriel.keybinds.submapDefault",
+    "umbriel.keybinds.hint", "umbriel.keybinds.globalHint", "umbriel.keybinds.loading",
+    "umbriel.keybinds.loadingDesc", "umbriel.keybinds.tab.keybinds", "umbriel.keybinds.tab.global",
+    "umbriel.keybinds.field.chord", "umbriel.keybinds.field.action", "umbriel.keybinds.field.submap",
+    "umbriel.keybinds.field.app", "umbriel.keybinds.field.id", "umbriel.keybinds.error.title",
+    "umbriel.keybinds.error.chord", "umbriel.keybinds.error.action", "umbriel.keybinds.error.app",
+    "umbriel.keybinds.error.id", "umbriel.keybinds.error.conflict",
+    "umbriel.keybinds.error.globalConflict", "umbriel.keybinds.error.badMap",
+    "umbriel.keybinds.error.backend",
+]
+# Un label por flag declarado en el modulo puro: si se agrega un flag sin i18n,
+# el panel dibuja la clave cruda.
+flags = re.findall(r'\{ key = "([a-z_]+)", kind = ', (raiz / "lib/umbriel/keybinds.luau").read_text(encoding="utf-8"))
+if len(flags) < 5:
+    sys.exit(f"keybinds.luau: esperaba al menos 5 flags, hay {len(flags)}")
+for flag in flags:
+    claves_atajos.append("umbriel.keybinds.flag." + flag)
+for clave in claves_atajos:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de atajos " + clave)
+
 # ── sin claves de Umbriel hardcodeadas en los modulos de la pagina ────────
 # Sólo literales citados: un comentario puede nombrar un dominio. `structures`
 # queda afuera porque declara el ALCANCE de raices (no campos): los campos, los
@@ -155,11 +182,17 @@ chunk("spec_service.luau",
       [("keys", "keys"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures")],
       "service_spec.luau",
       extra=inline_entry("service.luau"))
+chunk("spec_keybinds.luau", [("umbriel/keybinds", "umbKeybinds")], "keybinds_spec.luau")
+chunk("spec_keybinds_page.luau",
+      BASE + UMBRIEL + [("umbriel/keybinds", "umbKeybinds"), ("umbriel/keybinds_page", "kbPage")]
+      + [("screen", "screen")],
+      "keybinds_page_spec.luau",
+      extra='structures = umbStructures\nkeybinds = umbKeybinds\nkeybindsPage = kbPage\n')
 PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_keybinds_page; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"
