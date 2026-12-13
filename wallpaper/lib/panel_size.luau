@@ -155,12 +155,12 @@ end
 
 -- Alto de tarjeta. `fixed` (h configurado por el usuario) manda SIEMPRE que sea
 -- un alto usable, acotado al rango del control (`CARD_MIN_H`..`CARD_MAX_H`: el
--- store acepta h hasta 900, pero una tarjeta más alta que 420 no entra en el
+-- store acepta h hasta 900, pero una tarjeta más alta que 560 no entra en el
 -- panel). El auto (9:16 del ancho) tiene el mismo rango: piso `CARD_MIN_H` y
 -- tope `CARD_MAX_H` (en minimal, además, el tope del auto `MINIMAL_AUTO_H`),
 -- así el alto que dibuja la vista siempre es representable por su slider.
 M.CARD_MIN_H = 40
-M.CARD_MAX_H = 420
+M.CARD_MAX_H = 560
 M.CARD_RATIO = 9 / 16
 M.MINIMAL_AUTO_H = 140
 -- Alias histórico: lo leen copias fuera del árbol (plugin instalado, otros
@@ -188,26 +188,183 @@ function M.cardHeight(width: number, fixed: number, minimal: boolean): number
 	return math.min(auto, M.CARD_MAX_H)
 end
 
--- (ancho del panel, ancho de celda) para el carrusel:
+-- ── carrusel 2.0: anchos variables por distancia ─────────────────────────
 --
---   panel = celdas * celda + gaps + zonas de scroll + padding
+--   k        = 0.08 + falloff/100 * 0.72        -- 0.08 .. 0.80
+--   scale(d) = max(min_scale/100, 1/(1 + k*|d|))
+--   central  = card_w > 0 ? card_w : CELL_AUTO
+--   widths   = floor(central * scale(d))          -- d = -half..half
 --
--- El conteo fija el tamaño base (3 pide un panel más chico que 5) y el ancho de
--- tarjeta lo alarga o lo achica. Con `panel_w` fijado manda ése y las tarjetas
--- se reparten.
-function M.carousel(slots: number, gap: number, card_w: number, panel_w: number): (number, number)
-	if panel_w >= M.MIN_W then
-		local width = M.tierFor(panel_w)
-		local ceiling = M.maxCellIn(width, slots, gap)
-		if card_w >= 80 then
-			return width, math.min(card_w, ceiling)
-		end
-		return width, ceiling
+-- La tira NO se encoge entera: si no entra en el panel se recorta la ventana
+-- (se quita la carta más lejana de cada lado) hasta que entra, como el deck.
+M.CAROUSEL_SLOTS_MIN = 3
+M.CAROUSEL_SLOTS_MAX = 9
+M.CAROUSEL_FALLOFF_DEFAULT = 15
+M.CAROUSEL_MIN_SCALE_DEFAULT = 50
+M.CAROUSEL_MIN_SCALE_FLOOR = 20
+M.CAROUSEL_LIFT_DEFAULT = 0
+-- El lift al 100, en px: el arco de las laterales.
+M.CAROUSEL_LIFT_MAX = 80
+-- La constante del arco y su pendiente.
+M.CAROUSEL_BASE_K = 0.08
+M.CAROUSEL_FALLOFF_K = 0.72
+-- El alto disponible para la tira: el panel compacto mide 920 y el chrome se
+-- come ~132 (ver lib/views/options.luau).
+M.CAROUSEL_MAX_H = 700
+
+-- Cuántas cartas se ven: impares entre 3 y 9 (el enfocado va al centro).
+function M.carouselSlots(slots: number): number
+	if slots ~= slots or slots == math.huge or slots == -math.huge then
+		return 5
 	end
-	local ceiling = M.maxCellIn(M.MAX_W, slots, gap)
-	local cell = if card_w >= 80 then math.min(card_w, ceiling) else math.min(M.CELL_AUTO, ceiling)
-	local needed = slots * cell + (slots - 1) * gap + 2 * M.EDGE_W + 2 * M.PAD_H + M.CROP
-	return M.tierFor(needed), cell
+	local value = math.max(M.CAROUSEL_SLOTS_MIN, math.min(M.CAROUSEL_SLOTS_MAX, math.floor(slots)))
+	if value % 2 == 0 then
+		value = if value < M.CAROUSEL_SLOTS_MAX then value + 1 else value - 1
+	end
+	return value
+end
+
+-- El piso de encogimiento: 20..100 → 0.2..1.
+function M.carouselMinScale(min_scale: number): number
+	local value = if min_scale ~= min_scale then M.CAROUSEL_MIN_SCALE_DEFAULT else min_scale
+	return math.max(M.CAROUSEL_MIN_SCALE_FLOOR, math.min(100, value)) / 100
+end
+
+-- La constante del arco. `falloff = 0` es SIN arco: las laterales miden igual
+-- que la central; desde 1 el arco es k = 0.08 + falloff/100 * 0.72.
+function M.carouselK(falloff: number): number
+	local value = if falloff ~= falloff then M.CAROUSEL_FALLOFF_DEFAULT else falloff
+	value = math.max(0, math.min(100, value))
+	if value <= 0 then
+		return 0
+	end
+	return M.CAROUSEL_BASE_K + (value / 100) * M.CAROUSEL_FALLOFF_K
+end
+
+-- La escala de una carta a `distance` del foco (con el piso `min_scale`).
+function M.carouselScale(distance: number, falloff: number, min_scale: number): number
+	local d = math.abs(distance)
+	if d ~= d then
+		d = 0
+	end
+	return math.max(M.carouselMinScale(min_scale), 1 / (1 + M.carouselK(falloff) * d))
+end
+
+-- El lift de una carta (px): el arco de las laterales.
+--   lift = lift/100 * 80 * (1 - t^1.45) * scale   con t = |d| / radius
+function M.carouselLift(distance: number, lift: number, falloff: number, min_scale: number, radius: number): number
+	local value = if lift ~= lift then M.CAROUSEL_LIFT_DEFAULT else lift
+	value = math.max(0, math.min(100, value))
+	if value <= 0 or radius <= 0 then
+		return 0
+	end
+	local d = math.abs(distance)
+	local t = math.min(1, d / radius)
+	local scale = M.carouselScale(distance, falloff, min_scale)
+	return math.floor(value / 100 * M.CAROUSEL_LIFT_MAX * (1 - t ^ 1.45) * scale)
+end
+
+-- Los anchos de la ventana: la central en el medio, las laterales encogidas
+-- por la distancia (índice 1 = la más lejana de la izquierda).
+function M.carouselWidths(half: number, central: number, falloff: number, min_scale: number): { number }
+	local out: { number } = {}
+	for index = -half, half do
+		out[#out + 1] = math.max(1, math.floor(central * M.carouselScale(index, falloff, min_scale)))
+	end
+	return out
+end
+
+-- La suma de las escalas de una ventana de `half` cartas a cada lado.
+local function scaleSum(half: number, falloff: number, min_scale: number): number
+	local total = 0
+	for index = -half, half do
+		total += M.carouselScale(index, falloff, min_scale)
+	end
+	return total
+end
+
+-- El ancho de la tira con esa ventana (sin los floors de los anchos: es una
+-- cota, y conviene que sobre).
+local function stripWidth(half: number, central: number, step: number, falloff: number, min_scale: number): number
+	return central * scaleSum(half, falloff, min_scale) + 2 * half * step
+end
+
+-- (ancho del panel, ancho de la central, anchos de la ventana, media ventana).
+--
+-- `panel_w` >= MIN_W manda (el panel ya está elegido en la escalera); si no, el
+-- panel es el que pide la ventana completa. `half` es cuántas cartas caben a
+-- cada lado del foco: si la tira no entra, se recorta la ventana en vez de
+-- encoger todas las cartas.
+function M.carouselLayout(
+	slots: number,
+	gap: number,
+	card_w: number,
+	panel_w: number,
+	falloff: number,
+	min_scale: number
+): (number, number, { number }, number)
+	local count = M.carouselSlots(slots)
+	local step = if gap ~= gap then 0 else math.max(0, gap)
+	local half_max = (count - 1) / 2
+	-- La central: la pedida si es usable (>= CELL_MIN), si no la automática.
+	local central = if card_w ~= card_w or card_w < M.CELL_MIN then M.CELL_AUTO else math.floor(card_w)
+	local requested = if panel_w ~= panel_w or panel_w <= 0 then 0 else math.floor(panel_w)
+	local panel: number
+	if requested >= M.MIN_W then
+		panel = M.tierFor(requested)
+	else
+		local needed = stripWidth(half_max, central, step, falloff, min_scale)
+			+ 2 * M.EDGE_W + 2 * M.PAD_H + M.CROP
+		panel = M.tierFor(needed)
+	end
+	-- La ventana: si la tira completa no entra, se quita la carta más lejana
+	-- de cada lado (mínimo 1 por lado) hasta que entra.
+	local budget = M.stripBudget(panel)
+	local half = half_max
+	while half > 1 and stripWidth(half, central, step, falloff, min_scale) > budget do
+		half -= 1
+	end
+	-- Ni con la ventana mínima entra: se recorta la central (nunca del todo).
+	if stripWidth(half, central, step, falloff, min_scale) > budget then
+		local usable = budget - 2 * half * step
+		local sum = scaleSum(half, falloff, min_scale)
+		local capped = if sum > 0 then math.floor(usable / sum) else M.CELL_MIN
+		central = math.max(M.CELL_MIN, math.min(central, capped))
+	end
+	local widths = M.carouselWidths(half, central, falloff, min_scale)
+	return panel, central, widths, half
+end
+
+-- El tope del control de ancho: la central más ancha que entra en el panel
+-- con TODA la ventana de `slots` cartas. Si no, la tira se recortaría y el
+-- control prometería un ancho que el panel no dibuja.
+function M.maxCentralIn(width: number, slots: number, gap: number, falloff: number?, min_scale: number?): number
+	local count = M.carouselSlots(slots)
+	local step = if gap ~= gap then 0 else math.max(0, gap)
+	local half = (count - 1) / 2
+	local budget = M.stripBudget(width)
+	local sum = scaleSum(half, falloff or M.CAROUSEL_FALLOFF_DEFAULT, min_scale or M.CAROUSEL_MIN_SCALE_DEFAULT)
+	if sum <= 0 then
+		return M.CELL_MIN
+	end
+	local usable = budget - 2 * half * step
+	return math.max(M.CELL_MIN, math.floor(usable / sum))
+end
+
+-- (ancho del panel, ancho de la central) para el carrusel.
+--
+-- Wrapper legacy: usa los defaults del arco (falloff 15, min_scale 50). Los
+-- llamadores que necesitan la geometría completa usan `carouselLayout`.
+function M.carousel(slots: number, gap: number, card_w: number, panel_w: number): (number, number)
+	local panel, central = M.carouselLayout(
+		slots,
+		gap,
+		card_w,
+		panel_w,
+		M.CAROUSEL_FALLOFF_DEFAULT,
+		M.CAROUSEL_MIN_SCALE_DEFAULT
+	)
+	return panel, central
 end
 
 -- Ancho del panel de la grilla: la grilla no usa la tira, así que su ancho sale

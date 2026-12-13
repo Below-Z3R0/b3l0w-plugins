@@ -139,6 +139,21 @@ TEST.now = TEST.now + 5000
 SERVICE.update()
 eq(TEST.writes["wes_status"].compat.state, "unknown", "el compat del item anterior no queda pegado")
 
+-- ── Carrusel 2.0: el arco se persiste y se recorta ─────────────────────
+pedir({ action = "set_view", carousel = { slots = 9, falloff = 40, min_scale = 30, lift = 70 } })
+local vista = TEST.writes["wes_store"].view.carousel
+eq(vista.slots, 9, "set_view guarda los slots")
+eq(vista.falloff, 40, "set_view guarda la caída")
+eq(vista.min_scale, 30, "set_view guarda el piso de encogimiento")
+eq(vista.lift, 70, "set_view guarda el lift")
+pedir({ action = "set_view", carousel = { slots = 4 } })
+eq(TEST.writes["wes_store"].view.carousel.slots, 5, "set_view normaliza los slots a impar")
+pedir({ action = "set_view", carousel = { falloff = 500, min_scale = 5, lift = -2 } })
+local recortado = TEST.writes["wes_store"].view.carousel
+eq(recortado.falloff, 100, "set_view recorta la caída al tope")
+eq(recortado.min_scale, 20, "set_view recorta el piso al mínimo")
+eq(recortado.lift, 0, "set_view recorta el lift a 0")
+
 print(string.format("  %d/%d checks OK", total - fallos, total))
 if fallos > 0 then
 	error(string.format("%d fallos", fallos))
