@@ -80,7 +80,7 @@ un daemon propio.
 | `desktop.luau` | 37 | Entry del desktop: delega en `desktop.open/close/key/frameTick/update/ipc`. |
 | `lib/anim.luau` | 61 | Animación de entrada: `ease_out`, `stagger`. |
 | `lib/cli.luau` | 58 | Puente al CLI: `json`, `text`, `quote`; `runAsync` con timeout. |
-| `lib/desk/geometry.luau` | 140 | Geometría del desktop: salida real, barras reservadas, `viewport`, `inner` y `rowHeight` (alto de fila según densidad). |
+| `lib/desk/geometry.luau` | 133 | Geometría del desktop: salida real, barras reservadas, `viewport` e `inner`. La escala de densidad NO vive acá: está en `lib/layout.luau`. |
 | `lib/desk/rows.luau` | 109 | Filas del dashboard: consumo por contenedor, info del daemon y eventos. |
 | `lib/desk/views/build.luau` | 98 | Vista Build: campos en tarjeta y acción primaria. |
 | `lib/desk/views/compose.luau` | 207 | Vista Compose: tarjeta por proyecto con sus contenedores y acciones; pagina por alto real. |
@@ -93,11 +93,11 @@ un daemon propio.
 | `lib/desk/views/resources.luau` | 159 | Vistas Volúmenes y Redes: fila con detalle en tooltip, acciones y caja de búsqueda. |
 | `lib/desk/views/tables.luau` | 131 | Vistas Disk y Events: tablas con cabecera, pie y acciones de prune. |
 | `lib/desk/views/terminal.luau` | 172 | Vista Terminal: selector de contenedor (valida que siga corriendo), comandos rápidos y salida monoespaciada. |
-| `lib/desktop.luau` | 1016 | Núcleo del desktop: contexto, barra lateral, topbar, dispatcher de vistas y hooks (suscripción a los watchers al abrir, ticks y densidad). |
-| `lib/layout.luau` | 216 | Layout puro: ancho de columnas, `scrollExtra`, `merge`, bytes (`parseBytes`/`humanBytes`) y `ellipsis` (recorte por codepoints). |
+| `lib/desktop.luau` | 1017 | Núcleo del desktop: contexto, barra lateral, topbar, dispatcher de vistas y hooks (suscripción a los watchers al abrir, ticks y densidad). |
+| `lib/layout.luau` | 227 | Layout puro: ancho de columnas, `scrollExtra`, `merge`, bytes (`parseBytes`/`humanBytes`), `ellipsis` (recorte por codepoints) y la escala de densidad (`ROW_H_BY_DENSITY` 62/70/78 + `ROW_H_DEFAULT`), única fuente de la altura de fila para el desktop y el compacto. |
 | `lib/prefs.luau` | 48 | Lectura de settings con defaults que replican los del manifest. |
 | `lib/redact.luau` | 79 | Ocultamiento de secretos: `esSecreto`, `enmascarar` y la bandera de reveal compartida (`b3l0w_containers_reveal`). |
-| `lib/screen.luau` | 1167 | Núcleo del compacto/flotante: lista, detalle, formularios y acciones de la vista chica. |
+| `lib/screen.luau` | 1168 | Núcleo del compacto/flotante: lista, detalle, formularios y acciones de la vista chica; lee la escala de densidad en `lib/layout.luau`. |
 | `lib/state.luau` | 44 | Caché del estado compartido (`read`/`store`/`table`/`watch`). |
 | `lib/store.luau` | 52 | Persistencia JSON en `pluginDataDir()` para lo que sobrevive al reinicio. |
 | `lib/theme.luau` | 172 | Colores por rol del tema, con fallback mezclado para temas claros. |
@@ -136,3 +136,9 @@ un daemon propio.
    única definición de qué es un secreto; la bandera de "revelar" vive en
    el estado compartido (`b3l0w_containers_reveal`) para que el compacto y
    el desktop coincidan.
+10. **Una sola escala de densidad.** El alto de fila según la densidad
+    (`ROW_H_BY_DENSITY`: compact 62, cozy 70, comfortable 78, con fallback
+    70) vive en `lib/layout.luau` y lo leen las dos pantallas: el desktop
+    (`lib/desktop.luau`) y el compacto/flotante (`lib/screen.luau`). Antes
+    había dos tablas (48/56/64 en el desktop, 62/70/78 en el compacto) y la
+    misma densidad mostraba filas de alto distinto según el panel.
