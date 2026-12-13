@@ -67,7 +67,7 @@ end
 
 -- La superficie base: la que usa el shell para tarjetas y filas.
 local function surfaceBase(): string
-	return rol("surface_container") or rol("surface_variant") or rol("surface") or "surface_container"
+	return rol("surface_container") or rol("surface_container_low") or rol("surface") or "surface_container"
 end
 
 -- El color de texto principal del tema.
@@ -93,7 +93,8 @@ end
 
 -- Texto tenue / bordes
 function M.dim(): string
-	local base = rol("outline")
+	-- `outline` se retiró en API 43: el rol vigente es `outline_variant`.
+	local base = rol("outline_variant")
 	if base then
 		return base
 	end

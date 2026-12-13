@@ -9,10 +9,14 @@ local M = {}
 -- salen de `panel_size`: una sola fuente con el carrusel y el service.
 local size = require("../panel_size.luau")
 local compat = require("../compat.luau")
+local colors = require("../colors.luau")
+local color = require("../color.luau")
 
 -- Relleno propio de la grilla dentro del panel: no es el cromo del panel.
 M.GRID_PAD_H = 8
 local TILE_GAP = size.GRID_GAP
+-- Fila de chips de color (búsqueda por color, sólo grilla).
+M.COLOR_BAR_H = 30
 local PANEL_MAX_H = 920
 local COLUMNS_MIN = size.COLUMNS_MIN
 local COLUMNS_MAX = 8
@@ -74,10 +78,15 @@ function M.geometry(ctx: any): (number, number)
 	return columns, widths[1]
 end
 
+-- Borde base con el acento del item (paleta matugen); sin paleta, el del tema.
+local function card_border(ctx: any, item: any): string
+	return colors.accent_for(item.colors, ctx.theme.isDark()) or ctx.theme.border()
+end
+
 local function frame(ctx: any, item: any, width: number, height: number): any
 	local applied = ctx.current == item.id
 	local selected = ctx.isSelected(tostring(item.id))
-	local border = ctx.theme.border()
+	local border = card_border(ctx, item)
 	local borderWidth = 1
 	if selected then
 		border, borderWidth = ctx.theme.accent(), 2
@@ -185,9 +194,58 @@ local function chrome(ctx: any): number
 		total += 48
 	end
 	if not ctx.minimal() then
-		total += 44
+		total += 44 + M.COLOR_BAR_H
 	end
 	return total
+end
+
+-- Chips de color: 32 segmentos + grises + "todos". Sólo en la grilla y fuera
+-- del minimal, donde el cromo se esconde a propósito.
+local function color_bar(ctx: any): any
+	local chips: { any } = {
+		ui.column({
+			key = "color-clear",
+			width = 26,
+			height = 20,
+			radius = 6,
+			align = "center",
+			justify = "center",
+			border = if ctx.colorFilter == nil then ctx.theme.accent() else ctx.theme.border(),
+			borderWidth = if ctx.colorFilter == nil then 2 else 1,
+			tooltip = ctx.tr("panel.color_all"),
+			onClick = function()
+				ctx.setColor(nil)
+			end,
+		}, { ui.label({ text = "×", fontSize = ctx.tokens.font.small, color = ctx.theme.muted() }) }),
+	}
+	for index = 0, color.SEGMENTS - 1 do
+		chips[#chips + 1] = ui.column({
+			key = "color-" .. tostring(index),
+			width = 12,
+			height = 20,
+			radius = 3,
+			fill = color.segment_hex(index),
+			border = if ctx.colorFilter == index then ctx.theme.text() else ctx.theme.border(),
+			borderWidth = if ctx.colorFilter == index then 2 else 1,
+			onClick = function()
+				ctx.setColor(index)
+			end,
+		}, { ui.box({ width = 1, height = 1 }) })
+	end
+	chips[#chips + 1] = ui.column({
+		key = "color-gray",
+		width = 18,
+		height = 20,
+		radius = 3,
+		fill = "#808080",
+		border = if ctx.colorFilter == "gray" then ctx.theme.text() else ctx.theme.border(),
+		borderWidth = if ctx.colorFilter == "gray" then 2 else 1,
+		tooltip = ctx.tr("panel.color_gray"),
+		onClick = function()
+			ctx.setColor("gray")
+		end,
+	}, { ui.box({ width = 1, height = 1 }) })
+	return ui.row({ key = "color-bar", gap = 2, align = "center", paddingH = M.GRID_PAD_H, height = M.COLOR_BAR_H }, chips)
 end
 
 function M.body(ctx: any): any
@@ -276,7 +334,16 @@ function M.body(ctx: any): any
 			end
 		end
 	end
-	return ui.scroll(props, rows)
+	local scroll = ui.scroll(props, rows)
+	if ctx.minimal() then
+		return scroll
+	end
+	return ui.column({
+		key = "grid-shell",
+		width = ctx.width,
+		gap = 0,
+		flexGrow = if ctx.mode == "float" then 1 else nil,
+	}, { color_bar(ctx), scroll })
 end
 
 return M

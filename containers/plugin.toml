@@ -1,8 +1,8 @@
 id = "b3l0w/containers"
 name = "b3l0w Containers"
-version = "1.0.0"
+version = "1.1.0"
 plugin_api = 56
-description_key = "plugin.description"
+description = "Docker containers, images, volumes and networks in one widget."
 author = "b3l0w"
 license = "MIT"
 icon = "brand-docker"
@@ -11,7 +11,7 @@ icon = "brand-docker"
 key = "show_stopped"
 type = "bool"
 default = true
-label_key = "settings.show_stopped"
+label_key = "settings.show_stopped.label"
 description_key = "settings.show_stopped.desc"
 
 [[setting]]
@@ -20,21 +20,21 @@ type = "int"
 default = 5
 min = 2
 max = 120
-label_key = "settings.refresh"
-description_key = "settings.refresh.desc"
+label_key = "settings.refresh_seconds.label"
+description_key = "settings.refresh_seconds.desc"
 
 [[setting]]
 key = "show_label"
 type = "bool"
 default = false
-label_key = "settings.show_label"
+label_key = "settings.show_label.label"
 description_key = "settings.show_label.desc"
 
 [[setting]]
 key = "panel_mode"
 type = "select"
 default = "compact"
-label_key = "settings.panel_mode"
+label_key = "settings.panel_mode.label"
 description_key = "settings.panel_mode.desc"
 options = [
   { value = "compact", label_key = "settings.panel_mode.compact" },
@@ -45,21 +45,21 @@ options = [
 key = "glyph"
 type = "glyph"
 default = "brand-docker"
-label_key = "settings.glyph"
+label_key = "settings.glyph.label"
 description_key = "settings.glyph.desc"
 
 [[setting]]
 key = "animations"
 type = "bool"
 default = true
-label_key = "settings.animations"
+label_key = "settings.animations.label"
 description_key = "settings.animations.desc"
 
 [[setting]]
 key = "density"
 type = "select"
 default = "cozy"
-label_key = "settings.density"
+label_key = "settings.density.label"
 description_key = "settings.density.desc"
 options = [
   { value = "compact", label_key = "settings.density.compact" },
@@ -71,8 +71,8 @@ options = [
 key = "open_url_on_click"
 type = "bool"
 default = true
-label_key = "settings.open_url"
-description_key = "settings.open_url.desc"
+label_key = "settings.open_url_on_click.label"
+description_key = "settings.open_url_on_click.desc"
 
 [[service]]
 id = "start"
@@ -86,7 +86,6 @@ entry = "widget.luau"
 id = "panel"
 entry = "panel.luau"
 width = 760
-position = "top_right"
 # El panel se ajusta al contenido: con un solo contenedor no tiene sentido un
 # bloque de 720 px con 400 vacíos. El máximo evita que una lista larga crezca
 # sin control; la paginación corta en ese tope.
@@ -103,7 +102,6 @@ height = 860
 # `attached` (layer-shell) y no `floating`: con `floating` el panel abre
 # como toplevel normal y queda DETRÁS de una ventana maximizada.
 placement = "attached"
-position = "top_right"
 capture_keys = ["Left", "Right", "g", "Prior", "Next"]
 
 # El panel grande tipo Docker Desktop: sidebar, dashboard, compose, terminal

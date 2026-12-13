@@ -285,3 +285,27 @@ F3b-11 `6f95f9b`+`fb9a5a0`, F3b-12 `6f95f9b`+`fb9a5a0`.
   `theme.alpha("surface", 0)` y color por defecto del input desde el tema.
 - **F3b-13.** Aserciones exactas: 10 sliders, 12 toggles, debug localizado por etiqueta
   (`enabled = true`) y `desired_entry` exacta.
+
+## Review 2026-12-12 — Front del plugin (10 hallazgos)
+
+Informe completo en `docs/reviews/revision-2026-12-12.md` (front + back). Acá están los diez
+hallazgos del front con su estado. Todos cerrados en la rama `fix/wallpaper-review` (sin commit:
+los committea el principal) y cada uno con su test.
+
+| ID | Sev | Estado | archivo:línea | Escenario reproducible | Impacto | Fix |
+|---|---|---|---|---|---|---|
+| F-review-01 | **CRÍTICA** | cerrado | `service.luau:1435` (`act_color`) y `lib/store.luau:228` (`copyState`) | Aplicar un color sólido y después marcar un favorito: `S.state.last = nil` y `copyState` indexaba `state.last.id` sin guarda. | Reventaba **toda** mutación del store (favoritos, opciones, block/unblock) tras un color sólido. | `last` nunca es nil: `store.empty_last()` en `act_color` y `stop()`; guarda de tipo en `copyState`. |
+| F-review-02 | ALTA | cerrado | `service.luau:781` (`apply "*"`) y `service.luau:1678` (arranque) | Aplicar en todas las salidas y recargar el shell: se guardaba la última salida que respondió y los demás monitores quedaban sin wallpaper. | Al reiniciar el shell, un monitor se quedaba sin fondo. | Se persiste `last = { id, output = "*" }` y el arranque expande con `outputs.last_jobs` (una salida real por trabajo). |
+| F-review-03 | ALTA | cerrado | `service.luau:1028` (`poll_status`) y `lib/playback.luau:96` | Pausar y esperar un sondeo: `poll_status` pisaba `paused = false` cada 2 s porque el backend no manda el campo. | La pausa se apagaba sola: no había forma de reanudar. | `playback.merge_paused`: la pausa vigente se conserva si el backend no manda `paused`. |
+| F-review-04 | ALTA | cerrado | `tests/playback_spec.luau:193` | El spec fijaba `{ running, title, fps, since }`, que el backend nunca emite. | Un contrato ficticio en los tests esconde los bugs de contrato. | El spec usa el shape real `{ output, pid, id, kind, alive, started, paused, log, compat }`; `alive` → corriendo y `started` → `since`. |
+| F-review-05 | MEDIA | cerrado | `lib/compat.luau:18` y `:29` | `updated` llegaba como época en segundos (número) y el front exigía texto; `duration` no existía. | El compat perdía la fecha y la duración: nunca se veían. | `normalize_updated` (número → ISO) y `normalize_duration` (número o texto numérico). |
+| F-review-06 | MEDIA | cerrado | `lib/sources/engine.luau:91` y `lib/sources/local.luau:157` | `list --json` y `scan --json` no emiten `kind`, pero el normalizador y el README lo prometían. | El panel podía basarse en un campo que nunca llega. | `kind` fuera del normalizador y del README. |
+| F-review-07 | MEDIA | cerrado | `service.luau:1022` (`poll_status`) y `lib/outputs.luau:97` (`prune`) | Aplicar y cambiar las opciones antes de que el proceso figurara en `we status`: la poda corría antes de la ventana de gracia. | El proceso recién lanzado se perdía y las opciones no lo relanzaban. | `prune` no poda dentro de `graceUntil`. |
+| F-review-08 | MEDIA | cerrado | `lib/playback.luau:330` (`signal`) y `:338` (`color`) | Una salida con apóstrofo (`DP-1's`) o un `dataDir` con espacio rompía la comilla del comando. | El comando entero se comía el resto de la línea. | `cli.quote` para el patrón y para el `dataDir`. |
+| F-review-09 | BAJA | cerrado | `service.luau:1032` (`poll_status`) y `lib/compat.luau:49` (`for_status`) | Cambiar de wallpaper sin que el backend resolviera el índice: el `compat` del item anterior quedaba pegado. | El item nuevo aparecía como `partial`/`unsupported` sin serlo. | `compat.for_status`: si el item cambió y no vino `compat`, vuelve a `unknown`. |
+
+Tests: `tests/service_spec.luau` (24 checks, el service contra el stub del host) cubre los fixes
+del orquestador (01, 02, 03, 07, 09); `tests/edge_store.luau` (01), `tests/outputs_spec.luau`
+(02, 07), `tests/playback_spec.luau` (03, 04, 08), `tests/compat_spec.luau` (05, 09) y
+`tests/sources_spec.luau` (06) cubren los módulos puros. `./tests/run.sh` 225/0 y
+`./tests/pure.sh` 1828/0.

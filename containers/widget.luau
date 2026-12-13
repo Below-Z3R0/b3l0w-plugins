@@ -47,6 +47,12 @@ local function paint(): ()
 	barWidget.setTooltip("Docker · " .. table.concat(partes, " · "))
 end
 
+-- El glifo y la etiqueta salen de los settings: sin este handler el
+-- cambio se aplica recién en el próximo status del service.
+function onConfigChanged(): ()
+	paint()
+end
+
 function onClick(): ()
 	noctalia.togglePanel(prefs.panel_id(PLUGIN))
 end

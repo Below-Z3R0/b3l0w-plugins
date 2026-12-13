@@ -43,13 +43,13 @@ tags = ["arch", "bar", "panel", "service", "indicator", "system", "utility"]
 [[plugin]]
 id = "b3l0w/containers"
 name = "b3l0w Containers"
-version = "1.0.0"
-updated_at = 1796412417
+version = "1.1.0"
+updated_at = 1797129360
 added_at = 1793854933
 author = "b3l0w"
 license = "MIT"
 icon = "brand-docker"
-description = ""
+description = "Docker containers, images, volumes and networks in one widget."
 plugin_api = 56
 tags = []
 
@@ -122,7 +122,7 @@ tags = ["settings", "bar", "panel", "service", "system", "utility"]
 id = "b3l0w/wallpaper"
 name = "b3l0w Wallpaper"
 version = "0.5.0"
-updated_at = 1796096417
+updated_at = 1797111067
 added_at = 1793854933
 author = "b3l0w"
 license = "MIT"

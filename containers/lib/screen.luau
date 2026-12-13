@@ -8,6 +8,7 @@
 
 local anim = require("./anim.luau")
 local prefs = require("./prefs.luau")
+local redact = require("./redact.luau")
 local state = require("./state.luau")
 local theme = require("./theme.luau")
 local layout = require("./layout.luau")
@@ -75,7 +76,8 @@ local CHROME_H = HEADER_H + TABS_H + PAGER_H + CHROME_SLACK
 local function listHeight(): number
 	return math.max(240, panelHeight() - CHROME_H)
 end
-local ROW_H_BY_DENSITY = { compact = 62, cozy = 70, comfortable = 78 }
+-- El alto de fila por densidad vive en `lib/layout.luau`: la escala es
+-- una sola para el desktop y el compacto (FA-10).
 
 -- El id del panel grande: lo abre el botón "Docker Desktop" de la cabecera.
 local DESKTOP_PANEL = "b3l0w/containers:desktop"
@@ -95,7 +97,6 @@ local S = {
 	form = { image = "", name = "", network = "", ports = "", env = "" } :: { [string]: string },
 	detailTab = "summary" :: string,
 	pruneWhat = nil :: string?,
-	reveal = false :: boolean,
 }
 
 local TABS = {
@@ -107,7 +108,7 @@ local TABS = {
 }
 
 local function rowHeight(): number
-	return ROW_H_BY_DENSITY[prefs.density()] or 70
+	return layout.ROW_H_BY_DENSITY[prefs.density()] or layout.ROW_H_DEFAULT
 end
 
 local function pageSize(): number
@@ -643,39 +644,10 @@ local function findContainer(id: string): any
 	return nil
 end
 
-local SECRET_KEY = "b3l0w_containers_reveal"
--- Por substring alcanza con las que no aparecen en palabras normales; las
--- cortas (PASS, KEY, AUTH) se comparan por segmento para no ocultar AUTHOR.
-local SECRETOS_SUB = { "PASSWORD", "PASSWD", "TOKEN", "SECRET", "APIKEY", "API_KEY", "PRIVATE", "CREDENTIAL", "PASSWORT" }
-local SECRETOS_SEG = { "PASS", "KEY", "AUTH", "PWD", "SECRETS" }
-
-local function esSecreto(variable: string): boolean
-	local clave = string.upper(string.match(variable, "^([^=]+)=") or "")
-	for _, palabra in ipairs(SECRETOS_SUB) do
-		if string.find(clave, palabra, 1, true) ~= nil then
-			return true
-		end
-	end
-	for segmento in string.gmatch(clave, "[^_]+") do
-		for _, palabra in ipairs(SECRETOS_SEG) do
-			if segmento == palabra then
-				return true
-			end
-		end
-	end
-	return false
-end
-
-local function enmascarar(variable: string): string
-	local clave, valor = string.match(variable, "^([^=]+)=(.*)$")
-	if clave == nil then
-		return variable
-	end
-	if valor == "" then
-		return clave .. "="
-	end
-	return clave .. "=" .. string.rep("•", math.min(12, #valor))
-end
+-- FA-12: `esSecreto`/`enmascarar` viven en `lib/redact.luau`: el panel
+-- desktop muestra las mismas variables y necesita la misma regla.
+local esSecreto = redact.esSecreto
+local enmascarar = redact.enmascarar
 
 local DETAIL_TABS = {
 	{ value = "summary", key = "panel.detail.summary" },
@@ -817,11 +789,13 @@ local function detailView(): any
 		cuerpo = ui.scroll(layout.merge({ key = "mounts-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(300)), filas)
 	elseif S.detailTab == "env" then
 		local filas: { any } = {}
-		local revelar = S.reveal == true
+		-- FA-12: la bandera de reveal es la del estado compartido, la
+		-- misma que usa el panel desktop (`lib/redact.luau`).
+		local revelando = redact.reveal()
 		local ocultos = 0
 		for _, variable in ipairs(type(info.env) == "table" and info.env or {}) do
 			local texto = tostring(variable)
-			if not revelar and esSecreto(texto) then
+			if not revelando and esSecreto(texto) then
 				ocultos += 1
 				texto = enmascarar(texto)
 			end
@@ -834,14 +808,14 @@ local function detailView(): any
 		end
 		if #filas == 0 then
 			table.insert(filas, ui.label({ text = T("panel.detail.no_env"), fontSize = 12, color = theme.dim() }))
-		elseif ocultos > 0 or S.reveal == true then
+		elseif ocultos > 0 or revelando then
 			table.insert(filas, 1, ui.row({ gap = 8, align = "center" }, {
 				ui.button({
-					text = if S.reveal == true then T("panel.detail.hide") else T("panel.detail.reveal") .. " (" .. tostring(ocultos) .. ")",
+					text = if revelando then T("panel.detail.hide") else T("panel.detail.reveal") .. " (" .. tostring(ocultos) .. ")",
 					controlSize = "sm",
-					variant = if S.reveal == true then "destructive" else "outline",
+					variant = if revelando then "destructive" else "outline",
 					onClick = function()
-						S.reveal = not (S.reveal == true)
+						redact.setReveal(not revelando)
 						render()
 					end,
 				}),
@@ -1161,6 +1135,12 @@ state.watch(INFO_KEY, function(_value: any)
 end)
 
 state.watch(DISK_KEY, function(_value: any)
+	render()
+end)
+
+-- FA-12: el reveal de los secretos es compartido con el panel desktop.
+state.watch(redact.REVEAL_KEY, function(value: any)
+	redact.sync(value)
 	render()
 end)
 

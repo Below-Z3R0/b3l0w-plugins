@@ -107,7 +107,10 @@ check(size.entryFor(800) == "b3l0w/wallpaper:panel_w800", "escalón 800 = panel_
 check(size.tierFor(1234) == 1300 and size.entryFor(1300) == "b3l0w/wallpaper:panel_w1300", "tierFor redondea al escalón superior")
 
 local entry, ancho = desired()
-check(entry == "b3l0w/wallpaper:panel" and ancho == 1500, "car 5 slots auto pide el panel base 1500")
+-- Carrusel 2.0: la tira tiene anchos variables, así que la ventana completa
+-- (5 cartas) ocupa menos que antes y el panel automático baja a 1300 (la
+-- central sigue siendo 268: el ancho de celda de siempre).
+check(entry == "b3l0w/wallpaper:panel_w1300" and ancho == 1300, "car 5 slots auto pide el panel que pide la tira")
 
 conf_carousel({ slots = 3, spacing = 0 })
 TEST.store.view.spacing = 0
@@ -154,6 +157,12 @@ end) == 2, "carrusel: dos zonas de hover")
 check(contar("column", function(node)
 	return node.props.border ~= nil and node.props.borderWidth ~= nil
 end) == 5, "carrusel: 5 celdas (slots)")
+-- Look del overview: el contador y el título van en pills (arriba y abajo).
+check(buscar("row", function(node)
+	return node.props.key == "carousel-count"
+end) ~= nil and buscar("row", function(node)
+	return node.props.key == "carousel-caption"
+end) ~= nil, "carrusel: pills de contador y de título")
 
 -- La barra de progreso sólo va en flotante; en compacto queda el contador.
 abrir("float", 1500, "float")
@@ -168,12 +177,18 @@ check(not hayTexto("panel.apply_on"), "minimal: sin selector de salida")
 check(buscar("progress") == nil, "minimal: sin barra en compacto")
 check(buscar("label", function(node)
 	return type(node.props.text) == "string" and string.match(node.props.text, "^%d+/%d+$") ~= nil
-end) ~= nil, "minimal: contador N/total conservado")
+end) == nil, "minimal: sin contador N/total")
+-- En minimal no hay pills: ni contador ni título en capsule.
+check(buscar("row", function(node)
+	return node.props.key == "carousel-count"
+end) == nil and buscar("row", function(node)
+	return node.props.key == "carousel-caption"
+end) == nil, "minimal: sin pills de carrusel")
 check(not hayTexto("panel.title"), "minimal sin show_header: sin título")
 check(not hayTexto("panel.subtitle"), "minimal sin show_header: sin subtítulo")
 check(buscar("label", function(node)
 	return node.props.text == "screen.footer_minimal"
-end) ~= nil, "minimal: footer de una línea")
+end) == nil, "minimal: sin footer")
 check(buscar("label", function(node)
 	return node.props.text == "screen.footer"
 end) == nil, "minimal: footer sin el ancho redundante")
@@ -190,7 +205,7 @@ check(fuente_min ~= nil, "minimal: la fila compacta conserva el selector de fuen
 TEST.config.show_header = true
 abrir("compact", 1500, "panel")
 check(hayTexto("panel.title"), "show_header: título de vuelta")
-check(hayTexto("screen.footer"), "show_header: footer completo")
+check(not hayTexto("screen.footer"), "minimal: sin footer aunque show_header")
 TEST.config.show_header = nil
 
 -- La tira entera entra en el ancho abierto, aunque la config pida más.
@@ -207,9 +222,161 @@ local light = {
 		return { slots = 3, w = 400, panel_w = 0, h = 0 }
 	end,
 }
-local ancho_celda = carousel.slotWidth(light)
-check(size.fits(800, 3, 0, ancho_celda), "carrusel: la tira de 3 entra en 800 px")
-check(ancho_celda < 400, "carrusel: achica la celda antes que recortar")
+-- Carrusel 2.0: la tira ya no es de celdas iguales sino de anchos variables,
+-- así que la entraña es la SUMA de la ventana (no `slots * celda`).
+local _, central, widths = carousel.layout(light)
+local suma = 0
+for _, width in ipairs(widths) do
+	suma += width
+end
+check(suma <= size.stripBudget(800), "carrusel: la tira de 3 entra en 800 px")
+check(central < 400, "carrusel: achica la central antes que recortar")
+check(#widths == 3, "carrusel: la ventana mínima son 3 cartas")
+
+-- ── Carrusel 2.0: anchos variables, ventana y lift ──────────────────────
+
+-- Las celdas de la tira, en orden (la fila con `justify = "start"` las
+-- junta; el spacer no es una celda).
+local function celdas(): { any }
+	local fila = buscar("row", function(node)
+		return node.props.justify == "start"
+	end)
+	local out: { any } = {}
+	if fila == nil then
+		return out
+	end
+	for _, child in ipairs(fila.children or {}) do
+		if child.__name == "column" and child.props.key ~= nil then
+			out[#out + 1] = child
+		end
+	end
+	return out
+end
+
+-- Los anchos de las cartas dibujadas (en orden de la tira).
+local function anchos(): { number }
+	local out: { number } = {}
+	for _, celda in ipairs(celdas()) do
+		out[#out + 1] = celda.props.width
+	end
+	return out
+end
+
+-- Las cajas de las cartas (el alto de la caja es la carta + su lift).
+local function cajas(): { { width: number, height: number } }
+	local out: { { width: number, height: number } } = {}
+	for _, celda in ipairs(celdas()) do
+		out[#out + 1] = { width = celda.props.width, height = celda.props.height }
+	end
+	return out
+end
+
+-- El primer render es el "warm" (todas las cartas al ancho máximo, para que
+-- el host decodifique las imágenes); el frame siguiente dibuja la tira real.
+local function abrir_tira(width: number, entry: string): ()
+	abrir("compact", width, entry)
+	onFrameTick(16)
+end
+
+-- 9 cartas en el panel más ancho: la ventana completa entra y se dibuja.
+TEST.reset()
+TEST.store.view.carousel.slots = 9
+TEST.store.view.carousel.falloff = 20
+abrir_tira(1900, "panel_w1900")
+check(#anchos() == 9, "carrusel 2.0: 9 celdas dibujadas en 1900")
+
+-- Los anchos decrecen con la distancia al foco y la ventana es simétrica.
+local tira = anchos()
+check(#tira == 9, "carrusel 2.0: la tira de 9 tiene 9 anchos")
+check(tira[5] > tira[4] and tira[4] > tira[3] and tira[3] > tira[2], "carrusel 2.0: los anchos decrecen con la distancia")
+check(tira[4] == tira[6] and tira[3] == tira[7] and tira[2] == tira[8], "carrusel 2.0: la ventana es simétrica")
+check(tira[1] == tira[9], "carrusel 2.0: los bordes miden lo mismo")
+
+-- 9 cartas en un panel chico: la ventana se recorta (no se encogen todas).
+TEST.reset()
+TEST.store.view.carousel.slots = 9
+abrir_tira(1000, "panel_w1000")
+check(#anchos() == 3, "carrusel 2.0: en 1000 px la ventana se recorta a 3")
+
+-- El lift: la central es la más alta del arco y las laterales se levantan
+-- menos; la fila no se pasa del alto disponible.
+TEST.reset()
+TEST.store.view.carousel.slots = 5
+TEST.store.view.carousel.lift = 100
+abrir_tira(1500, "panel")
+local arcos = cajas()
+check(#arcos == 5, "carrusel 2.0: 5 cajas con lift")
+check(arcos[3].height > arcos[2].height, "carrusel 2.0: la central es la más alta")
+check(arcos[2].height > arcos[1].height, "carrusel 2.0: las laterales se levantan con el arco")
+check(arcos[3].height - arcos[2].height > 0 and arcos[2].height - arcos[1].height > 0,
+	"carrusel 2.0: el arco levanta cada vez menos")
+check(arcos[3].height == math.floor(arcos[3].width * size.CARD_RATIO) + size.CAROUSEL_LIFT_MAX,
+	"carrusel 2.0: la caja de la central suma el lift máximo")
+local fila = buscar("row", function(node)
+	return node.props.justify == "start"
+end)
+check(fila ~= nil and fila.props.height <= size.CAROUSEL_MAX_H, "carrusel 2.0: la fila no pasa del alto disponible")
+
+-- Sin lift la fila es baja: el arco es lo que la levanta.
+TEST.reset()
+TEST.store.view.carousel.slots = 5
+abrir_tira(1500, "panel")
+local planas = cajas()
+check(#planas == 5, "carrusel 2.0: 5 cajas sin lift")
+check(planas[3].height == math.floor(planas[3].width * size.CARD_RATIO),
+	"carrusel 2.0: sin lift la caja es la carta (el alto lo da el ancho)")
+
+-- La central pedida se dibuja: `card_w = 500` con 3 cartas en 1900.
+TEST.reset()
+TEST.store.view.carousel.slots = 3
+TEST.store.view.carousel.w = 500
+abrir_tira(1900, "panel_w1900")
+local central_500 = anchos()
+check(#central_500 == 3, "carrusel 2.0: 3 cartas con central pedida")
+check(central_500[2] == 500, "carrusel 2.0: la central se dibuja a 500")
+
+-- El alto pedido se dibuja (hasta 560); el minimal conserva su tope de 140
+-- para el alto automático (lo cubre el check de minimal de más arriba).
+TEST.reset()
+TEST.store.view.carousel.h = 560
+abrir_tira(1500, "panel")
+local altas = cajas()
+check(altas[3].height == 560, "carrusel 2.0: el alto 560 se dibuja")
+
+-- Caída 0: sin arco, todas las cartas miden igual que la central.
+TEST.reset()
+TEST.store.view.carousel.falloff = 0
+abrir_tira(1500, "panel")
+local sin_arco = anchos()
+check(sin_arco[1] == sin_arco[2] and sin_arco[2] == sin_arco[3] and sin_arco[3] == sin_arco[4],
+	"carrusel 2.0: con caída 0 todas las cartas miden igual que la central")
+
+-- Piso 100: sin encogimiento aunque la caída pida más.
+TEST.reset()
+TEST.store.view.carousel.falloff = 100
+TEST.store.view.carousel.min_scale = 100
+abrir_tira(1500, "panel")
+local sin_encogir = anchos()
+check(sin_encogir[1] == sin_encogir[3] and sin_encogir[3] == sin_encogir[4],
+	"carrusel 2.0: con piso 100 no hay encogimiento")
+
+-- Regresión: los defaults (5 slots, caída 15, piso 50, lift 0) reproducen el
+-- layout anterior: la central de 268 y las laterales a menos de un 10 % de
+-- diferencia (el arco nuevo es k = 0.08 + 15/100*0.72 contra el 0.1505 viejo).
+TEST.reset()
+abrir_tira(1500, "panel")
+local antes = anchos()
+check(#antes == 5, "carrusel 2.0: la ventana por defecto son 5 cartas")
+check(antes[3] == 268, "carrusel 2.0: la central por defecto sigue en 268")
+local function ancho_viejo(distancia: number): number
+	return math.floor(268 * math.max(0.5, 1 / (1 + (0.08 + 0.15 * 0.47) * distancia)))
+end
+for distancia = 1, 2 do
+	local viejo = ancho_viejo(distancia)
+	local nuevo = antes[3 - distancia]
+	check(math.abs(nuevo - viejo) <= viejo * 0.1,
+		"carrusel 2.0: la lateral a " .. tostring(distancia) .. " queda cerca de la del layout viejo")
+end
 
 TEST.reset()
 TEST.store.view.apply_on = false
@@ -372,6 +539,51 @@ TEST.catalog.items[1].compat = { state = "partial" }
 abrir("compact", 1500, "panel")
 check(marco("w1") ~= nil and marco("w1").props.border == theme.warn() and marco("w1").props.borderWidth == 2,
 	"compat: carrusel partial pinta borde warn")
+TEST.reset()
+
+-- Paleta por item: el borde base usa el acento; el foco/selección sigue
+-- mandando (por eso el carrusel se prueba en un vecino, no en la central).
+TEST.store.view.mode = "grid"
+TEST.catalog.items[2].colors = { dark = "#ff8800", light = "#ff8800" }
+abrir("compact", 1500, "panel")
+check(marco("w2") ~= nil and marco("w2").props.border == "#ff8800",
+	"colors: grilla pinta el acento del item")
+TEST.store.view.mode = "carousel"
+abrir("compact", 1500, "panel")
+check(marco("w2") ~= nil and marco("w2").props.border == "#ff8800", "colors: carrusel pinta el acento en un vecino")
+TEST.catalog.items[2].colors = nil
+TEST.reset()
+
+-- ── Búsqueda por color (sólo grilla) ──────────────────────────────────
+TEST.store.view.mode = "grid"
+TEST.catalog.items[1].colors = { "#ff0000" }
+TEST.catalog.items[2].colors = { "#0000ff" }
+TEST.catalog.items[3].colors = { "#00ff00" }
+abrir("compact", 1500, "panel")
+local chip = buscar("column", function(node)
+	return node.props.key == "color-22"
+end)
+check(chip ~= nil, "color: 32 chips en la grilla")
+check(buscar("column", function(node)
+	return node.props.key == "color-gray"
+end) ~= nil, "color: chip de grises")
+chip.props.onClick()
+check(marco("w2") ~= nil and marco("w1") == nil and marco("w3") == nil, "color: el filtro deja sólo los azules")
+local clear = buscar("column", function(node)
+	return node.props.key == "color-clear"
+end)
+clear.props.onClick()
+check(marco("w1") ~= nil, "color: limpiar restaura la grilla")
+TEST.store.view.mode = "carousel"
+abrir("compact", 1500, "panel")
+check(buscar("column", function(node)
+	return node.props.key == "color-0"
+end) == nil, "color: el carrusel no muestra chips")
+check(marco("w1") ~= nil, "color: el carrusel no filtra")
+TEST.catalog.items[1].colors = nil
+TEST.catalog.items[2].colors = nil
+TEST.catalog.items[3].colors = nil
+TEST.store.view.mode = "grid"
 TEST.reset()
 
 -- ── Selección y ciclo ──────────────────────────────────────────────────
@@ -562,8 +774,9 @@ walk(arbol, function(node)
 		sliders[#sliders + 1] = node
 	end
 end)
--- 2 de engine (fps, volume) + 3 de carrusel + 3 de grilla + 2 de ajustes.
-check(#sliders == 10, "opciones: 10 sliders exactos")
+-- 2 de engine (fps, volume) + 3 de carrusel + 3 del arco (caída, piso, lift)
+-- + 3 de grilla + 2 de ajustes.
+check(#sliders == 13, "opciones: 13 sliders exactos")
 
 -- El tope del ancho de tarjeta sale del panel ABIERTO y de la celda real, no del
 -- máximo del manifiesto ni de una cuenta paralela: un slider que pide más de lo
@@ -595,10 +808,20 @@ local car_w_slider = slider_of("settings.layout.carousel_w")
 check(car_w_slider ~= nil, "opciones: slider de ancho del carrusel localizable")
 if car_w_slider ~= nil then
 	local spacing_now = tonumber(TEST.store.view.spacing) or 0
-	check(car_w_slider.props.max == size.maxCellIn(1500, 5, spacing_now), "opciones: tope del slider = celda que entra en el panel abierto")
+	-- El tope es la CENTRAL (la carta enfocada): las laterales encogen con la
+	-- distancia, así que la central puede ser más ancha que una celda igual.
+	local tope = size.maxCentralIn(1500, 5, spacing_now, size.CAROUSEL_FALLOFF_DEFAULT, size.CAROUSEL_MIN_SCALE_DEFAULT)
+	check(car_w_slider.props.max == tope, "opciones: tope del slider = la central que entra en el panel abierto")
 	check(car_w_slider.props.max < size.maxCard(5, spacing_now), "opciones: el tope no se calcula sobre el panel máximo")
 	check(car_w_slider.props.width == tokens.layout.slider, "opciones: slider con el ancho del token")
 end
+-- Los tres controles del arco: caída, piso de encogimiento y lift.
+local falloff_slider = slider_of("settings.layout.carousel_falloff")
+local min_scale_slider = slider_of("settings.layout.carousel_min_scale")
+local lift_slider = slider_of("settings.layout.carousel_lift")
+check(falloff_slider ~= nil and falloff_slider.props.min == 0 and falloff_slider.props.max == 100, "opciones: slider de caída 0..100")
+check(min_scale_slider ~= nil and min_scale_slider.props.min == 20 and min_scale_slider.props.max == 100, "opciones: slider de encogimiento 20..100")
+check(lift_slider ~= nil and lift_slider.props.min == 0 and lift_slider.props.max == 100, "opciones: slider de lift 0..100")
 local grid_w_slider = slider_of("settings.layout.grid_w")
 check(grid_w_slider ~= nil, "opciones: slider de ancho de la grilla localizable")
 if grid_w_slider ~= nil then
@@ -779,7 +1002,7 @@ walk(arbol, function(node)
 end)
 check(sin_color == 0, "árbol: todo label tiene color por rol")
 
-check(geometry().desired_entry == "b3l0w/wallpaper:panel", "geometry: entrada deseada exacta")
+check(geometry().desired_entry == "b3l0w/wallpaper:panel_w1300", "geometry: entrada deseada exacta")
 
 -- ── Wrappers reales vs manifest (F3b-06) ──────────────────────────────
 
@@ -804,7 +1027,9 @@ check(invocados == 13, "13 wrappers invocados")
 
 TEST.reset()
 onClick()
-check(TEST.toggled == "b3l0w/wallpaper:panel", "widget: click abre el escalón base")
+-- El widget abre el escalón que pide la tira del carril (con la config por
+-- defecto son 1300 px: la ventana de 5 cartas con anchos variables entra).
+check(TEST.toggled == "b3l0w/wallpaper:panel_w1300", "widget: click abre el escalón que pide la tira")
 TEST.config.panel_mode = "float"
 onClick()
 check(TEST.toggled == "b3l0w/wallpaper:float", "widget: panel_mode float abre :float")
@@ -823,7 +1048,7 @@ TEST.reset()
 TEST.status = { running = true, id = "w1", title = "Uno", cycle = { active = false } }
 onRightClick()
 check(TEST.writes["wes_screen"] ~= nil and TEST.writes["wes_screen"].tab == "options", "widget: derecho publica tab options")
-check(TEST.toggled == "b3l0w/wallpaper:panel", "widget: derecho abre el panel")
+check(TEST.toggled == "b3l0w/wallpaper:panel_w1300", "widget: derecho abre el panel")
 onOpen({})
 check(hayTexto("engine.fps"), "widget: derecho abre en Opciones")
 

@@ -242,6 +242,7 @@ TEST.reset()
 TEST.config.animations = false
 abrir("compact", 1500, "panel")
 onKey("Right", true)
+onKey("Right", false)
 eq(geometry().focus, 1, "frameTick: sin animación el foco salta en el acto")
 renders = 0
 onFrameTick(16)
@@ -252,6 +253,7 @@ eq(renders, 0, "frameTick: delta nil no rompe ni repinta")
 TEST.reset()
 abrir("compact", 1500, "panel")
 onKey("Right", true)
+onKey("Right", false)
 onFrameTick(0.016)
 check(geometry().focus < 1, "frameTick: delta en segundos anima, no salta")
 for _ = 1, 40 do
@@ -261,6 +263,45 @@ eq(geometry().focus, 1, "frameTick: la animación llega al destino")
 renders = 0
 onFrameTick(16)
 eq(renders, 0, "frameTick: terminada la animación no repinta")
+TEST.config.animations = nil
+
+-- ── screen: spring y auto-repeat ──────────────────────────────────────
+
+TEST.reset()
+abrir("compact", 1500, "panel")
+onKey("Right", true)
+onKey("Right", false)
+onFrameTick(16)
+check(geometry().focus > 0 and geometry().focus < 0.5, "spring: un frame de 16 ms avanza sin saltar")
+for _ = 1, 60 do
+	onFrameTick(16)
+end
+eq(geometry().focus, 1, "spring: converge al destino")
+renders = 0
+onFrameTick(16)
+eq(renders, 0, "spring: quieto no repinta")
+
+TEST.reset()
+TEST.config.animations = false
+abrir("compact", 1500, "panel")
+onKey("Right", true)
+eq(geometry().focus, 1, "hold: el press salta con animaciones apagadas")
+for _ = 1, 3 do
+	onFrameTick(100)
+end
+eq(geometry().focus, 1, "hold: antes de 400 ms no repite")
+onFrameTick(100)
+eq(geometry().focus, 2, "hold: a los 400 ms repite una vez")
+for _ = 1, 2 do
+	onFrameTick(100)
+end
+eq(geometry().focus, 4, "hold: sigue repitiendo cada 90 ms")
+onKey("Right", false)
+local antes = geometry().focus
+for _ = 1, 10 do
+	onFrameTick(100)
+end
+eq(geometry().focus, antes, "hold: el key-up corta el repeat")
 TEST.config.animations = nil
 
 -- ── Vistas: carrusel degenerado ───────────────────────────────────────
@@ -545,7 +586,7 @@ end).props.revealKey ~= despues_pg, "options key: Up retrocede una página")
 
 TEST.reset()
 onClick()
-eq(TEST.toggled, "b3l0w/wallpaper:panel", "widget: click sin config abre el escalón base")
+eq(TEST.toggled, "b3l0w/wallpaper:panel_w1300", "widget: click sin config abre el escalón de la tira")
 TEST.config.panel_mode = "wide"
 onClick()
 eq(TEST.toggled, "b3l0w/wallpaper:float", "widget: panel_mode 'wide' (alias) abre float")
@@ -559,14 +600,15 @@ TEST.panel_entries = { ["b3l0w/wallpaper:panel"] = "b3l0w/wallpaper:panel_w1000"
 onClick()
 eq(TEST.toggled, "b3l0w/wallpaper:panel_w1000", "widget: click respeta panel_entry del service")
 
--- Archivo ausente: cae al cálculo con la vista del store (5 slots → base).
+-- Archivo ausente: cae al cálculo con la vista del store (5 slots → el
+-- escalón que pide la tira: 1300 px).
 TEST.reset()
 TEST.panel_entries = nil
 onClick()
-eq(TEST.toggled, "b3l0w/wallpaper:panel", "widget: sin panel_entry cae al escalón calculado")
+eq(TEST.toggled, "b3l0w/wallpaper:panel_w1300", "widget: sin panel_entry cae al escalón calculado")
 TEST.panel_entries = { ["b3l0w/wallpaper:panel"] = "" }
 onClick()
-eq(TEST.toggled, "b3l0w/wallpaper:panel", "widget: panel_entry vacío cae al cálculo")
+eq(TEST.toggled, "b3l0w/wallpaper:panel_w1300", "widget: panel_entry vacío cae al cálculo")
 
 -- JSON corrupto en el archivo: el pcall no puede tumbar el click.
 TEST.reset()
@@ -580,7 +622,7 @@ noctalia.json.decode = function()
 	error("json roto")
 end
 onClick()
-eq(TEST.toggled, "b3l0w/wallpaper:panel", "widget: panel-entries.json corrupto cae al cálculo")
+eq(TEST.toggled, "b3l0w/wallpaper:panel_w1300", "widget: panel-entries.json corrupto cae al cálculo")
 noctalia.readFile = read_original
 noctalia.json.decode = decode_original
 
