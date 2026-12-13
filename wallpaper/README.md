@@ -25,9 +25,12 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 - **Carrusel** coverflow de anchos variables: la carta enfocada manda y las laterales encogen con
   la distancia (caída 0–100, piso de encogimiento 20–100) y se levantan en arco (lift 0–100).
   Se ven 3, 5, 7 o 9 cartas (siempre impar), separación 0–100, barra de progreso y contador
-  en full; en minimal la tira queda sin contador ni footer. Si la tira no entra en el panel
-  abierto se recorta la ventana (se quita la carta más lejana de cada lado, mínimo 3 cartas),
-  no se encogen todas. Teclado (←/→/↑/↓/Home/End/PgUp/PgDn), click y hover en los bordes.
+  en full; en minimal la tira queda sin contador ni footer. Con el look del overview de
+  Umbriel, en full el contador va en una pill arriba y el título de la carta enfocada en
+  otra pill centrada abajo (el texto usa el ancho de la tarjeta menos 24 px). Si la tira no
+  entra en el panel abierto se recorta la ventana (se quita la carta más lejana de cada
+  lado, mínimo 3 cartas), no se encogen todas. Teclado (←/→/↑/↓/Home/End/PgUp/PgDn), click
+  y hover en los bordes.
 - **Grilla** con columnas automáticas desde el ancho real y una tarjeta objetivo de 240 px
   (override manual 2–8), celdas que llenan el ancho exacto, ancho/alto de tarjeta, scroll con
   alto numérico y **ventana virtualizada** desde el offset (filas visibles + buffer, tope de 300
@@ -90,7 +93,7 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `translations/en.json`, `es.json` | 233 | i18n **plana** (`"panel.title": …`), 228 claves con paridad exacta y sin claves muertas. |
 | `lib/screen.luau` | 1183 | Estado, modo/ancho, pestañas, `context()`, `render`, footer, teclas, watchers, animación, `desired()` y `loadMore`; delega el cromo en `lib/screen/chrome.luau`. |
 | `lib/screen/chrome.luau` | 431 | Cromo (`M.fn(ctx)`): `outputRow`, `nowPlaying`, `iconButton`, `sourceSelect`, `searchInput`, `toolbar`, `headerActions`, `compactHeader`, `headerOptions`, `minutesControl`, `orderControl`, `cycleBar` y `emptyState`. |
-| `lib/views/carousel.luau` | 403 | Tira coverflow ajustada al ancho, geometría, firma de animación, celdas, caption y borde de compatibilidad. |
+| `lib/views/carousel.luau` | 434 | Tira coverflow ajustada al ancho, geometría, firma de animación, celdas, pill del contador (arriba), pill del título (abajo) y borde de compatibilidad. |
 | `lib/views/grid.luau` | 349 | Columnas automáticas por ancho, celdas que llenan la fila, scroll virtualizado, huecos, `revealKey`, disparo de lotes al final, borde de compatibilidad y la barra de chips de color (32 segmentos + grises). |
 | `lib/views/wallhaven.luau` | 304 | Barra de filtros, chips, paginador (1/1 sin resultados), “Cargar más” y banner de la fuente activa. |
 | `lib/views/options.luau` | 946 | Engine (FIELDS) en bloques colapsables, fps en Performance, viewport del scroll, wallhaven, disposición, ajustes (incl. aviso de compatibilidad) y GPU. |
