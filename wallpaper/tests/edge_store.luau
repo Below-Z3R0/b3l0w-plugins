@@ -380,6 +380,25 @@ eq(store.is_blocked(orig, "w2"), true, "is_blocked: w2 bloqueado")
 eq(store.is_blocked(orig, "w9"), false, "is_blocked: w9 libre")
 eq(store.is_blocked(orig, 5), false, "is_blocked: id no-string no rompe")
 
+-- ── F-review-1: `last` puede no ser tabla ───────────────────────────────
+-- `act_color` dejaba `S.state.last = nil` y `copyState` indexaba
+-- `state.last.id` sin guarda: reventaba TODA mutación del store (favoritos,
+-- opciones, bloqueo) después de aplicar un color sólido.
+local sin_last = estado()
+sin_last.last = nil
+eq(store.toggle_favorite(sin_last, "w9").favorites.w9, true, "last nil: toggle_favorite no crashea")
+eq(store.replace_override(sin_last, "w1", { fps = 30 }).overrides.w1.fps, 30, "last nil: replace_override no crashea")
+eq(store.replace_defaults(sin_last, { volume = 50 }).defaults.volume, 50, "last nil: replace_defaults no crashea")
+eq(store.block(sin_last, "w9", { busy_pct = 99 }, "manual").blocklist.w9.busy_pct, 99, "last nil: block no crashea")
+eq(store.unblock(sin_last, "w2").blocklist.w2, nil, "last nil: unblock no crashea")
+eq(type(store.toggle_favorite(sin_last, "w9").last), "table", "last nil: la copia deja last en tabla")
+-- La forma canónica de "no hay wallpaper en pantalla": siempre una tabla.
+local vacio = store.empty_last()
+eq(type(vacio), "table", "empty_last devuelve tabla")
+eq(vacio.id, nil, "empty_last sin id")
+eq(vacio.output, nil, "empty_last sin salida")
+eq(type(store.toggle_favorite(sin_last, "w9").last.id), "nil", "last nil: la copia deja last sin id")
+
 -- ── rangos de engine.Opts ──────────────────────────────────────────────
 
 local function opts(entry: any): any
