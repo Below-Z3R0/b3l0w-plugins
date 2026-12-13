@@ -1,0 +1,55 @@
+{
+  "settings": {
+    "show_status": {
+      "label": "Show backend status",
+      "desc": "Show the status chip in the panel header and the tooltip in the bar."
+    }
+  },
+  "widget": {
+    "tooltip": "b3l0w Settings"
+  },
+  "panel": {
+    "title": "Settings",
+    "subtitle": "b3l0wz3r0-os",
+    "refresh": "Check the backend again",
+    "settings": "Plugin settings",
+    "close": "Close",
+    "footer": "v{version} · {backend}"
+  },
+  "home": {
+    "status": {
+      "ready": "Backend ready",
+      "version": "Backend v{version}",
+      "checking": "Checking backend…",
+      "missing": "Backend not installed"
+    },
+    "card": {
+      "kitty": { "title": "Terminal", "desc": "Kitty, the desktop terminal" },
+      "yazi": { "title": "Files", "desc": "Yazi file manager in Kitty" },
+      "nvim": { "title": "Editor", "desc": "Neovim in Kitty" },
+      "easyeffects": { "title": "Audio", "desc": "EasyEffects: equalizer and effects" },
+      "shelly": { "title": "Shelly", "desc": "System app store" },
+      "sunshine": { "title": "Sunshine", "desc": "Game streaming on localhost:47990" },
+      "tailscale": { "title": "Tailscale", "desc": "Private network status" },
+      "btop": { "title": "Resources", "desc": "System monitor in Kitty" },
+      "noctalia": { "title": "Noctalia settings", "desc": "Bar, panels, widgets and OSD" },
+      "umbriel": { "title": "Umbriel settings", "desc": "Windows, rules and keybinds" }
+    }
+  },
+  "umbriel": {
+    "title": "Umbriel",
+    "badge": "B2",
+    "back": "Back to home",
+    "desc": "The full Umbriel pages are generated from `umbriel config schema --json` in B2. This block only wires the shell and the home.",
+    "planned": { "title": "Planned pages" },
+    "plan": {
+      "appearance": "Appearance: colors, animation and effects",
+      "windows": "Windows: layout, workspaces and scratchpads",
+      "input": "Input: keyboard, mouse, touchpad and focus",
+      "rules": "Rules: window and layer rules",
+      "keybinds": "Keybinds: binds, submaps and global shortcuts",
+      "outputs": "Outputs: displays, mode, scale and position",
+      "presets": "Presets: apply the b3l0w preset and keep your own copy"
+    }
+  }
+}
