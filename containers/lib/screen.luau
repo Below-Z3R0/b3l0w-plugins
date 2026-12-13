@@ -76,7 +76,8 @@ local CHROME_H = HEADER_H + TABS_H + PAGER_H + CHROME_SLACK
 local function listHeight(): number
 	return math.max(240, panelHeight() - CHROME_H)
 end
-local ROW_H_BY_DENSITY = { compact = 62, cozy = 70, comfortable = 78 }
+-- El alto de fila por densidad vive en `lib/layout.luau`: la escala es
+-- una sola para el desktop y el compacto (FA-10).
 
 -- El id del panel grande: lo abre el botón "Docker Desktop" de la cabecera.
 local DESKTOP_PANEL = "b3l0w/containers:desktop"
@@ -107,7 +108,7 @@ local TABS = {
 }
 
 local function rowHeight(): number
-	return ROW_H_BY_DENSITY[prefs.density()] or 70
+	return layout.ROW_H_BY_DENSITY[prefs.density()] or layout.ROW_H_DEFAULT
 end
 
 local function pageSize(): number

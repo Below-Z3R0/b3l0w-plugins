@@ -236,10 +236,11 @@ end
 
 -- ── piezas ────────────────────────────────────────────────────────────
 
--- FA-10: la densidad cambia el alto de fila del panel grande (el
--- compacto usa su propia tabla en `lib/screen.luau`).
+-- FA-10: la densidad cambia el alto de fila del panel grande. La escala
+-- vive en `lib/layout.luau`, la MISMA que usa el compacto: una sola
+-- tabla para las dos pantallas.
 local function rowHeight(): number
-	return G.rowHeight(prefs.density())
+	return layout.ROW_H_BY_DENSITY[prefs.density()] or layout.ROW_H_DEFAULT
 end
 
 -- FV-07: cambiar de contenedor limpia el form del detalle: los limites
