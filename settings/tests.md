@@ -1,5 +1,7 @@
 # Tests — b3l0w/settings (B1 + B2)
 
+<!-- markdownlint-disable MD013 MD060 -->
+
 ## Cómo se corre
 
 ```bash
