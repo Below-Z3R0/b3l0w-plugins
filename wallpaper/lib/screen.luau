@@ -20,6 +20,7 @@ local size = require("./panel_size.luau")
 local engine = require("./engine.luau")
 local carousel = require("./views/carousel.luau")
 local grid = require("./views/grid.luau")
+local color = require("./color.luau")
 local wallhaven = require("./views/wallhaven.luau")
 local options = require("./views/options.luau")
 local chrome = require("./screen/chrome.luau")
@@ -62,6 +63,8 @@ local S: any = {
 	focus = 0,
 	focusTo = 0,
 	focusVel = 0,
+	-- Filtro por color de la grilla: índice de segmento (0..31), "gray" o nil.
+	colorFilter = nil,
 	-- Selección múltiple para el ciclo. Vive entre renders; se siembra del
 	-- store sólo si hay un ciclo corriendo (ver seedFromStore).
 	selected = {},
@@ -210,6 +213,18 @@ local function catalogItems(): { any }
 		local picked: { any } = {}
 		for _, item in ipairs(items) do
 			if type(item) == "table" and isFavorite(tostring(item.id)) then
+				picked[#picked + 1] = item
+			end
+		end
+		items = picked
+	end
+	-- Filtro por color: sólo la grilla. Wallhaven también entra: su API no
+	-- filtra por color y cada resultado trae sus hex.
+	if S.colorFilter ~= nil and viewMode() == "grid" then
+		local dark = theme.isDark()
+		local picked: { any } = {}
+		for _, item in ipairs(items) do
+			if type(item) == "table" and color.matches(item, S.colorFilter, dark) then
 				picked[#picked + 1] = item
 			end
 		end
@@ -566,6 +581,7 @@ local function context(): any
 		width = S.width,
 		entry = S.entry,
 		items = catalogItems(),
+		colorFilter = S.colorFilter,
 		current = currentId(),
 		status = statusTable(),
 		store = storeTable(),
@@ -603,6 +619,11 @@ local function context(): any
 		end,
 		commitViewField = function(key: string, value: any)
 			send({ action = "set_view", [key] = value })
+			render()
+		end,
+		setColor = function(key: any)
+			resetGrid()
+			S.colorFilter = key
 			render()
 		end,
 		columns = function(): number
