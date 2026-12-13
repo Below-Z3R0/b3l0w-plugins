@@ -152,6 +152,13 @@ local function copyOpts(source: engine.Opts?): engine.Opts
 	return out
 end
 
+-- La forma canónica de "no hay último wallpaper": SIEMPRE una tabla, con
+-- `id`/`output` en nil. Dejar `last` en `nil` (lo que hacía `act_color`)
+-- reventaba `copyState` y con él toda mutación del store (F-review-1).
+function M.empty_last(): LastState
+	return { id = nil, output = nil }
+end
+
 -- Copia plana de una disposición: LayoutState sólo tiene escalares.
 local function copyLayout(layout: LayoutState?): LayoutState
 	local out: { [string]: any } = {}
@@ -216,6 +223,10 @@ local function copyState(state: State): State
 		end
 	end
 
+	-- `last` puede no ser tabla (un estado viejo, o el service que lo
+	-- vació): indexarlo sin guarda reventaba toda mutación del store.
+	local last: LastState = if type(state.last) == "table" then state.last else M.empty_last()
+
 	return {
 		version = state.version,
 		defaults = copyOpts(state.defaults),
@@ -228,7 +239,7 @@ local function copyState(state: State): State
 			order = state.cycle.order,
 			ids = ids,
 		},
-		last = { id = state.last.id, output = state.last.output },
+		last = { id = last.id, output = last.output },
 		source = state.source or "engine",
 		sync_colors = state.sync_colors ~= false,
 		show_compat_warning = state.show_compat_warning ~= false,

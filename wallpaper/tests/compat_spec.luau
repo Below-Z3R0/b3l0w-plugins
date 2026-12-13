@@ -38,6 +38,29 @@ eq(completo.updated, "2026-11-30T10:00:00Z", "normalize conserva updated")
 eq(compat.normalize({ state = "partial", video = "" }).video, nil, "video vacío no viaja")
 eq(compat.normalize({ state = "partial", duration = 0 / 0 }).duration, nil, "duración NaN no viaja")
 
+-- F-review-5: el backend manda `duration` en segundos (número) y `updated`
+-- como fecha ISO (texto) o como época en segundos (número): el front acepta
+-- las dos formas y no las descarta.
+eq(compat.normalize({ state = "partial", duration = 12.5 }).duration, 12.5, "duration numérico se conserva")
+eq(compat.normalize({ state = "partial", duration = "8" }).duration, 8, "duration numérico como texto se normaliza")
+eq(compat.normalize({ state = "partial", duration = true }).duration, nil, "duration no numérico no viaja")
+eq(compat.normalize({ state = "partial", updated = "2026-11-30T10:00:00Z" }).updated, "2026-11-30T10:00:00Z", "updated ISO se conserva")
+eq(compat.normalize({ state = "partial", updated = "" }).updated, nil, "updated vacío no viaja")
+local epoch = compat.normalize({ state = "partial", updated = 1700000000 }).updated
+ok(type(epoch) == "string" and string.find(epoch, "^%d%d%d%d%-%d%d%-%d%dT") ~= nil, "updated numérico se normaliza a ISO", tostring(epoch))
+
+-- ── for_status: el compat del item en pantalla ──────────────────────────
+-- F-review-9: si el backend no pudo resolver el índice (no vino `compat`),
+-- el compat anterior era de otro item y no puede quedar pegado.
+local previo = { state = "partial", video = "/tmp/123.mp4" }
+eq(compat.for_status({ id = "123", compat = { state = "full" } }, previo, "123").state, "full", "for_status usa el compat del item")
+eq(compat.for_status({ id = "456" }, previo, "123").state, "unknown", "for_status reinicia el compat al cambiar de item")
+eq(compat.for_status({ id = "123" }, previo, "123").state, "partial", "for_status conserva el compat del mismo item")
+eq(compat.for_status({ id = "456" }, nil, "123").state, "unknown", "for_status sin compat previo reinicia")
+eq(compat.for_status({ id = "123" }, nil, "123").state, "unknown", "for_status sin compat previo queda unknown")
+eq(compat.for_status(nil, previo, "123").state, "partial", "for_status sin item conserva el anterior")
+eq(compat.for_status({ id = "123" }, previo, nil).state, "partial", "for_status sin id anterior conserva el compat")
+
 -- ── warns ────────────────────────────────────────────────────────────────
 
 ok(compat.warns({ state = "partial" }), "partial avisa")
