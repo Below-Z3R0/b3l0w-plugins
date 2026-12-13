@@ -22,10 +22,12 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 
 ## Features
 
-- **Carrusel** coverflow con 3 o 5 slots, separación 0–100, barra de progreso y contador
-  en full; en minimal la tira queda sin contador ni footer. La tira se ajusta al ancho real (`fitStrip`): si el panel
-  abierto no coincide con la config, la celda se achica antes que recortar la última tarjeta.
-  Teclado (←/→/↑/↓/Home/End/PgUp/PgDn), click y hover en los bordes.
+- **Carrusel** coverflow de anchos variables: la carta enfocada manda y las laterales encogen con
+  la distancia (caída 0–100, piso de encogimiento 20–100) y se levantan en arco (lift 0–100).
+  Se ven 3, 5, 7 o 9 cartas (siempre impar), separación 0–100, barra de progreso y contador
+  en full; en minimal la tira queda sin contador ni footer. Si la tira no entra en el panel
+  abierto se recorta la ventana (se quita la carta más lejana de cada lado, mínimo 3 cartas),
+  no se encogen todas. Teclado (←/→/↑/↓/Home/End/PgUp/PgDn), click y hover en los bordes.
 - **Grilla** con columnas automáticas desde el ancho real y una tarjeta objetivo de 240 px
   (override manual 2–8), celdas que llenan el ancho exacto, ancho/alto de tarjeta, scroll con
   alto numérico y **ventana virtualizada** desde el offset (filas visibles + buffer, tope de 300
@@ -83,25 +85,27 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `panel.luau` | 9 | Wrapper del entry compacto base (1500 px): `onOpen/onClose/onKey/onFrameTick`. |
 | `float.luau` | 9 | Wrapper del entry flotante (1500×820, `layer="follow"`). |
 | `panel_e800.luau` … `panel_e1900.luau` | 9 c/u | 11 wrappers de la escalera (sin el escalón 1500, que es `panel`). |
-| `widget.luau` | 207 | Bar widget: tooltip, texto según `show_label`, click/derecho/medio/rueda y resolución de entrada. |
+| `widget.luau` | 209 | Bar widget: tooltip, texto según `show_label`, click/derecho/medio/rueda y resolución de entrada. |
 | `plugin.toml` | 363 | Manifest API 56: settings (incl. `engine_fps` 15..60), widget, 11 escalones + base + flotante, service. |
-| `translations/en.json`, `es.json` | 228 | i18n **plana** (`"panel.title": …`), 228 claves con paridad exacta y sin claves muertas. |
-| `lib/screen.luau` | 1051 | Estado, modo/ancho, pestañas, `context()`, `render`, footer, teclas, watchers, animación, `desired()` y `loadMore`; delega el cromo en `lib/screen/chrome.luau`. |
+| `translations/en.json`, `es.json` | 233 | i18n **plana** (`"panel.title": …`), 228 claves con paridad exacta y sin claves muertas. |
+| `lib/screen.luau` | 1162 | Estado, modo/ancho, pestañas, `context()`, `render`, footer, teclas, watchers, animación, `desired()` y `loadMore`; delega el cromo en `lib/screen/chrome.luau`. |
 | `lib/screen/chrome.luau` | 431 | Cromo (`M.fn(ctx)`): `outputRow`, `nowPlaying`, `iconButton`, `sourceSelect`, `searchInput`, `toolbar`, `headerActions`, `compactHeader`, `headerOptions`, `minutesControl`, `orderControl`, `cycleBar` y `emptyState`. |
-| `lib/views/carousel.luau` | 313 | Tira coverflow ajustada al ancho, geometría, firma de animación, celdas, caption y borde de compatibilidad. |
+| `lib/views/carousel.luau` | 397 | Tira coverflow ajustada al ancho, geometría, firma de animación, celdas, caption y borde de compatibilidad. |
 | `lib/views/grid.luau` | 282 | Columnas automáticas por ancho, celdas que llenan la fila, scroll virtualizado, huecos, `revealKey`, disparo de lotes al final y borde de compatibilidad. |
 | `lib/views/wallhaven.luau` | 304 | Barra de filtros, chips, paginador (1/1 sin resultados), “Cargar más” y banner de la fuente activa. |
-| `lib/views/options.luau` | 892 | Engine (FIELDS) en bloques colapsables, fps en Performance, viewport del scroll, wallhaven, disposición, ajustes (incl. aviso de compatibilidad) y GPU. |
+| `lib/views/options.luau` | 946 | Engine (FIELDS) en bloques colapsables, fps en Performance, viewport del scroll, wallhaven, disposición, ajustes (incl. aviso de compatibilidad) y GPU. |
 | `lib/views/properties.luau` | 79 | Tarjeta de propiedades del proyecto. |
 | `lib/compat.luau` | 111 | Normaliza `compat` (`state`/`video`/`duration`/`updated`, con `updated` numérico o ISO), precedencia catálogo/status, `for_status` (el compat del item en pantalla) y decisión del borde. |
-| `lib/{keys,tokens,theme,prefs,layout,ui,panel_size,engine,store,cli}.luau` | — | Base F2: identidad, escala, roles, ajustes, layout, primitivas, geometría, campos, estado y CLI. |
+| `lib/{keys,tokens,theme,prefs,layout,ui,engine,cli}.luau` | — | Base F2: identidad, escala, roles, ajustes, layout, primitivas, campos y CLI. |
+| `lib/panel_size.luau` | 376 | Geometría pura: escalera de anchos, `cardHeight` (40..560), `maxCellIn`/`fitStrip` (grilla) y el carrusel 2.0 (`carouselLayout`, `carouselScale`, `carouselLift`, `maxCentralIn`). |
+| `lib/store.luau` | 656 | Estado persistente: defaults, `migrate`, `cleanLayout` (slots 3..9 impar, arco y lift) y copias defensivas. |
 | `lib/{sources,playback,cycle,probe,gpuprobe}*.luau` | — | F3a: service, fuentes y medición (no los toca el panel). |
 | `lib/outputs.luau` | 116 | Salidas reales: `real`/`targets`/`jobs` (un trabajo por salida), `last_jobs` (expande el comodín `*` del `last` guardado) y `prune` (con ventana de gracia: un apply recién lanzado no se poda). |
 | `lib/thumbs.luau` | 89 | Miniaturas de video: ruta de origen, caché por hash, comando `we still` y enganche. |
 | `lib/service/thumbs.luau` | 128 | Dominio thumbs del service (`M.make(deps)`): `thumbs_dir`, `video_thumb_path`, `apply_cached_thumbs` (caché del listado 15 s) y `video_thumbs` (frames de a cuatro). |
 | `lib/service/wallhaven.luau` | 189 | Dominio Wallhaven del service (`M.make(deps)`): `cap`, `thumbs` (baja a disco), `has_more` y `fetch` (secuencia, error+reintento, merge, lote y publicación). |
-| `service.luau` | 1696 | Orquestador: catálogo, aplicación (incluido el comodín `*` sobre todas las salidas), ciclo, probe, publicación (incl. `compat` en `wes_status`) e IPC; arma los dominios `lib/service/*` con `deps` y les delega thumbs y Wallhaven. |
-| `tests/panel_spec.luau` | 922 | 225 checks: modos, teclas, vistas, minimal/`show_header`, estados y vacío por fuente, alto de tarjeta compartido (grilla y carrusel con la misma `h`), opciones colapsables (topes reales de los sliders), Wallhaven con lotes, wrappers vs manifest, widget, warm, ventana, caption y compat. |
+| `service.luau` | 1708 | Orquestador: catálogo, aplicación (incluido el comodín `*` sobre todas las salidas), ciclo, probe, publicación (incl. `compat` en `wes_status`) e IPC; arma los dominios `lib/service/*` con `deps` y les delega thumbs y Wallhaven. |
+| `tests/panel_spec.luau` | 1090 | 252 checks: modos, teclas, vistas, minimal/`show_header`, estados y vacío por fuente, alto de tarjeta compartido (grilla y carrusel con la misma `h`), opciones colapsables (topes reales de los sliders), Wallhaven con lotes, wrappers vs manifest, widget, warm, ventana, caption y compat. |
 | `tests/{sources,thumbs,engine}_spec.luau` | 309, 91, 87 | Puros: filtros y lotes de Wallhaven, miniaturas de video y defaults del motor (114, 21 y 31 checks). |
 | `tests/grid_spec.luau`, `tests/edge_grid.luau` | 153, 94 | Geometría pura de la grilla: columnas, celdas que llenan el ancho, cromo y tope del slider de `panel_size` (sin cuenta paralela) y anchos degenerados. |
 | `tests/compat_spec.luau` | 93 | 40 checks: normalización de `compat` (`updated` numérico o ISO, `duration`), `for_status` (el compat anterior no queda pegado al cambiar de item), precedencia catálogo/status y toggle del borde. |
@@ -109,7 +113,7 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `tests/service_stub.luau` | 202 | Stub del host para el spec del service: `runAsync` responde como `b3l0w we`, `state.set`/`state.watch` registran lo publicado y lo que pide el panel. |
 | `tests/panel_bench.luau` | 78 | Bench de 2400 items (grilla, grilla al final y Opciones); `./tests/run.sh bench`. |
 | `tests/run.sh` | 194 | Inlina los módulos, carga los 13 wrappers reales y corre spec, edge o bench. |
-| `tests/pure.sh` | 246 | Inlina los módulos puros y corre las 23 suites (1828 checks); el caso `service` carga el orquestador con el stub. |
+| `tests/pure.sh` | 246 | Inlina los módulos puros y corre las 23 suites (1926 checks); el caso `service` carga el orquestador con el stub. |
 
 ## Compatibilidad (escenas convertidas a MP4)
 
@@ -141,6 +145,17 @@ lanza ffmpeg ni recorre esa carpeta, sólo lee lo que publica el contrato.
 - **Escalera antes de abrir.** El host no redimensiona: el widget resuelve `panel_entry` (o
   `view.<modo>.panel_w` con `lib/panel_size`) y abre la entrada correcta. Un panel abierto nunca
   cambia de ancho; la opción de ancho avisa “aplica al reabrir”.
+- **Carrusel 2.0: manda la central.** La tira ya no reparte el ancho en partes iguales:
+  `k = 0.08 + caída/100 * 0.72` y `escala(d) = max(piso/100, 1/(1 + k*|d|))`, así que la carta
+  enfocada conserva su ancho y las laterales encogen con la distancia (con `caída = 0` no hay
+  arco: todas miden igual que la central). Si la tira no entra en el panel, **se recorta la
+  ventana** (se quita la carta más lejana de cada lado, mínimo 3 cartas) en vez de encoger todo:
+  la central no se achica. El centrado es con un *spacer* delante de la fila (manda el foco, no
+  el reparto) y el lift levanta la central hasta 80 px, con la fila acotada al alto disponible.
+  La geometría vive en `panel_size.carouselLayout` y la usan los cuatro llamadores (el panel,
+  `desired()`, el widget y el service), así que todos calculan lo mismo. `spacing` ya no altera
+  el encogimiento: es sólo el gap entre cartas. Con los defaults (5 cartas, caída 15, piso 50)
+  la tira entra en 1300 px: el carrusel abre el escalón de 1300, no el base.
 - **Escalón base visible.** `panel` (1500 px) es la única entrada visible en el launcher. Las
   otras once son la misma vista con otro ancho y se ocultan con:
 
@@ -178,7 +193,7 @@ lanza ffmpeg ni recorre esa carpeta, sólo lee lo que publica el contrato.
   footer: la imagen manda (el vacío mide `tokens.layout.empty`, 180 px).
 - **Una sola fórmula de alto.** `panel_size.cardHeight` es la única fuente: si el usuario fija
   `h`, se respeta **siempre**, también en minimal, acotado al rango del control
-  (`CARD_MIN_H` 40..`CARD_MAX_H` 420, aunque el store acepte hasta 900); el recorte a
+  (`CARD_MIN_H` 40..`CARD_MAX_H` 560, aunque el store acepte hasta 900); el recorte a
   `MINIMAL_AUTO_H` (140) aplica sólo al alto automático (9:16 del ancho), que tiene piso
   `CARD_MIN_H` y también tope `CARD_MAX_H` (así el alto dibujado siempre es representable por el
   slider). La grilla y el carrusel miden lo mismo con la misma `h`; el tope del slider de ancho es

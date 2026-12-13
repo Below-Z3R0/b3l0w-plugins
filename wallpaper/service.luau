@@ -281,11 +281,13 @@ local function publish_panel_entry()
 	local grid = view.grid or {}
 	local ancho: number
 	if (view.mode or "carousel") == "carousel" then
-		ancho = panel_size.carousel(
+		ancho = panel_size.carouselLayout(
 			math.floor(tonumber(carousel.slots) or 5),
 			math.max(0, math.min(100, tonumber(view.spacing) or 0)),
 			tonumber(carousel.w) or 0,
-			math.floor(tonumber(carousel.panel_w) or 0)
+			math.floor(tonumber(carousel.panel_w) or 0),
+			tonumber(carousel.falloff) or panel_size.CAROUSEL_FALLOFF_DEFAULT,
+			tonumber(carousel.min_scale) or panel_size.CAROUSEL_MIN_SCALE_DEFAULT
 		)
 	else
 		ancho = panel_size.grid(math.floor(tonumber(grid.panel_w) or 0))
@@ -1124,7 +1126,17 @@ local function act_set_view(req: any)
 				if valor % 2 == 0 then
 					valor = valor + 1
 				end
-				actual.slots = math.max(3, math.min(5, valor))
+				actual.slots = math.max(3, math.min(9, valor))
+			end
+			-- El arco del carrusel: caída, piso de encogimiento y lift.
+			if patch.falloff ~= nil then
+				actual.falloff = util.clamp(tonumber(patch.falloff) or actual.falloff, 0, 100)
+			end
+			if patch.min_scale ~= nil then
+				actual.min_scale = util.clamp(tonumber(patch.min_scale) or actual.min_scale, 20, 100)
+			end
+			if patch.lift ~= nil then
+				actual.lift = util.clamp(tonumber(patch.lift) or actual.lift, 0, 100)
 			end
 		end
 	end

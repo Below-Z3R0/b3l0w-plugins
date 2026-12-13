@@ -1065,11 +1065,13 @@ local function desiredPanel(): (string, number)
 	local ancho: number
 	if mode == "carousel" then
 		local conf = tbl(view.carousel)
-		ancho = size.carousel(
+		ancho = size.carouselLayout(
 			math.floor(tonumber(conf.slots) or 5),
 			math.max(0, math.min(100, tonumber(tbl(view).spacing) or 0)),
 			tonumber(conf.w) or 0,
-			math.floor(tonumber(conf.panel_w) or 0)
+			math.floor(tonumber(conf.panel_w) or 0),
+			tonumber(conf.falloff) or size.CAROUSEL_FALLOFF_DEFAULT,
+			tonumber(conf.min_scale) or size.CAROUSEL_MIN_SCALE_DEFAULT
 		)
 	else
 		ancho = size.grid(math.floor(tonumber(tbl(view.grid).panel_w) or 0))
