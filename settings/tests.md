@@ -324,3 +324,45 @@ la relectura. El `config.toml` real del usuario quedó intacto
 
 - **Rojos documentados: ninguno.** No hay chunks rojos en B4 y `run.sh` sigue
   sin imprimir `ROJOS DOCUMENTADOS`.
+
+## Presets (B5)
+
+`bash settings/tests/run.sh` — **1519 ok, 0 fallas** (10 chunks).
+
+- `presets_spec.luau` (66 checks, módulo puro `lib/umbriel/presets.luau`):
+  orden shipped-usuario, dedupe por id, entradas inválidas, `kindKey`,
+  `deletable`, slug y validación de nombre (vacío / sin caracteres / >40),
+  `validID` con `/`, `..` y basura, secretos por segmento (`client_secret`,
+  `api_key`, `password`, `token` sí; `keybinds`, `keyboard_layout`, `monkey`
+  no), enmascarado y recorte de valores, TOML aplanado (secciones, arrays
+  inline y multilínea, tablas inline, comentarios), JSON aplanado, diff
+  (agregadas / cambiadas / perdidas, orden por path, state igual) y el tope de
+  200 filas con `truncated`.
+- `presets_page_spec.luau` (49 checks): cargando, error con reintento, lista
+  vacía, cabecera (contador singular/plural, aviso de aplicado con y sin
+  overrides), filas shipped/usuario, shipped sin Borrar, aplicar → pregunta
+  reemplazar/mantener overrides → callbacks con `keep`, `busy` deshabilita,
+  borrar con segundo click, guardar con nombre, filas del diff con valor nuevo
+  y anterior en tooltip, secreto enmascarado, "sin cambios", error de export y
+  aviso de filas truncadas.
+- `service_spec.luau` (+26 checks, sección 16): el doctor cachea `state_dir`,
+  el preset shipped se materializa en `<state_dir>/presets` con `mkdir -p` +
+  `writeFile`, la segunda lectura no reescribe ni recrea el directorio, la
+  lista pide `preset list`, el detalle `preset show <id>` y el export
+  `--sanitized`, el diff se resuelve en `update()`, `preset apply` con
+  `--keep-overrides` como argumento, id inválido y nombre inválido no lanzan
+  procesos, un shipped no se borra (sin proceso), borrar un preset del usuario
+  re-lee, guardar manda el slug y el error del backend llega a la UI.
+- Gates estáticos del runner: el preset `b3l0w` es TOML válido, tiene ≥300
+  hojas, no trae `[wallpaper]` / `[plugin_settings]` / `[calendar.account]`,
+  ninguna clave sensible y ninguna ruta `/home/`; `presets_page.luau` no usa
+  `noctalia.*`, no arma procesos ni tiene colores literales; las cinco acciones
+  están en `keys.luau` y en el service; ninguna línea de `preset` pasa por
+  shell.
+- Backend real en copia temporal (`B3L0W_SETTINGS_HOME`,
+  `B3L0W_SETTINGS_NOCTALIA_STATE` y un `noctalia` falso): `preset list` ve
+  `b3l0w` (428 hojas), `show` devuelve el TOML, `save` crea `mi-rice`, aplicar
+  escribe la copia y crea backup, `--keep-overrides` informa
+  `overrides_kept: true` cuando el state tenía un cambio propio, `delete`
+  borra el del usuario y el shipped responde conflicto (exit 2). El
+  `settings.toml` real quedó con el mismo md5 antes y después.

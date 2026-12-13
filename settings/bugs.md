@@ -204,3 +204,46 @@ camino está cubierto por `keybinds_page_spec.luau`.
   Las acciones reales del service son
   `open|refresh|schema|set|reset|nav|structure|save-structure|delete-item|trial-keep|trial-revert`,
   espejadas en `keys.actions`.
+
+## B5 — presets (2026-12-13)
+
+- **El callback de un comando no aguanta el diff de un state real.** El service
+  calculaba el diff (parsear 715 líneas de TOML + aplanar ~1.300 hojas del
+  export + recorrer 446 claves) dentro del callback de
+  `settings noctalia export --json`. El host cortaba el callback con
+  `script callback 'async command callback' exceeded its CPU budget`: sin
+  excepción visible, la página quedaba con el detalle cargado y `CHANGES` en
+  "Pick a preset" para siempre. Fix: el callback sólo decodifica y guarda el
+  documento (`S.prPending`), deja el intervalo en 250 ms y el diff se calcula
+  en el tick de `update()`, que tiene su propio presupuesto. Además el aplanado
+  y el diff tienen caminos rápidos (escalares sin comillas ni espacios,
+  `trim` con early-out) y el tope de 200 filas.
+- **`string.find` con `plain = true` y un patrón escapado no matchea.** El
+  camino rápido de `compact` usaba `find(text, "%[", 1, true)`: con `plain`
+  el `%` es literal y la rama de arrays nunca corría (las listas quedaban con
+  corchetes y comillas y el diff marcaba cambios falsos). Es
+  `find(text, "[", 1, true)` o un patrón sin `plain`.
+- **La regla de secretos no se puede escribir como regex.** Lua/Luau no tiene
+  alternancia (`(^|[_.-])(secret|…)($|[_.-])` no matchea nunca; el primer
+  intento de `isSecret` devolvía `false` siempre y los valores sensibles
+  viajaban crudos al estado). Se resuelve con un set de segmentos y un
+  recorrido de `gmatch`.
+- **El preset shipped no vive en el plugin.** `b3l0w settings preset list`
+  lee `Paths.ShippedPresets` (`<state_dir>/presets`), así que el archivo del
+  plugin no aparece hasta que el service lo copia. Si `pluginDir()` o el
+  `state_dir` del doctor no están disponibles, la página muestra
+  `presets.error.shipped` y sigue listando los del usuario: no se inventa una
+  ruta.
+- Sin resolver en este bloque: el click real en headless sigue sin verificarse
+  (mismo límite que B1-B4), y el `state_dir` que usa la sesión de prueba es el
+  que hereda el daemon (por eso las capturas se hacen con `B3L0W_SETTINGS_*`
+  apuntando a una copia temporal).
+- **Las filas del diff se recortan antes del borde.** En la captura de
+  `wayland-1` el `ui.scroll` del diff clipea sus filas a ~250 px aunque el nodo
+  declara `width = presetsDetailW()` (766): los valores largos se cortan a media
+  palabra. El valor completo viaja en el `tooltip` de la fila, así que no se
+  pierde información. Misma familia que el picker y la altura de la lista que
+  quedaron para B3d; no se toca en B5.
+- **Tooltip fantasma en la captura headless.** El puntero del compositor
+  headless queda sobre la primera fila de la lista y `grim` captura su tooltip
+  (`b3low · shipped`). Es artefacto de la sesión de prueba, no del panel.

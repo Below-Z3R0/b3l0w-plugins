@@ -89,4 +89,27 @@ M.keybinds = {
 	chipH = 24,
 }
 
+-- Pagina de presets (B5): lista a la izquierda, detalle y diff a la derecha.
+-- Mismas medidas explicitas que los otros editores: el host no reparte anchos
+-- entre los hijos de un scroll.
+M.presets = {
+	listW = 300,
+	rowH = 34,
+	headH = 20,
+	padH = 10,
+	gap = 10,
+	buttonH = 28,
+	rowGap = 4,
+	-- Fila del diff: path a la izquierda, valor nuevo a la derecha.
+	diffRowH = 24,
+	pathW = 300,
+	valueW = 300,
+	-- Caja de nombre para "guardar actual".
+	fieldH = 30,
+	-- Fila de confirmacion (aplicar/borrar): dos botones y el aviso.
+	confirmH = 32,
+	chipH = 24,
+	metaH = 22,
+}
+
 return M
