@@ -1,4 +1,4 @@
-# Tests — b3l0w/settings (B1 + B2)
+# Tests — b3l0w/settings (B1 + B2 + B3a + B3b + B3c)
 
 <!-- markdownlint-disable MD013 MD060 -->
 
@@ -9,29 +9,41 @@ cd /home/b3low-z3r0/Documents/Github/Plugins/branches/settings
 bash settings/tests/run.sh
 ```
 
-Salida esperada: un `TOTAL` por chunk (`89`, `105`, `45`), el resumen
-`SUITE: 239 ok, 0 fallas` y exit 0. El runner sale con código ≠ 0 si algún check
-falla, si un chunk no compila o si algún spec no imprime su `TOTAL`.
+Salida esperada: un `TOTAL` por chunk (`89`, `105`, `98`, `45`, `109`, `157`), el
+resumen `SUITE: 603 ok, 0 fallas` y exit 0. No hay specs rojos: los cinco que el
+tester pinneó en B3 se cerraron en B3c y sus checks viven en el verde.
+El runner sale con código ≠ 0 si algún check falla, si un chunk no compila
+o si algún spec no imprime su `TOTAL`. Un spec con fallas ahora imprime su
+`TOTAL` y el `SUITE` rojo: antes el `set -e` mataba el runner en el `error()`
+final del spec y el veredicto no se veía.
 
 ## Qué hace el runner
 
-`tests/run.sh` arma **tres chunks** en `settings/.test/` (se borra al salir):
+`tests/run.sh` arma **seis chunks verdes** en `settings/.test/`
+(se borra al salir):
 
 | Chunk | Módulos inlineados | Spec |
 |---|---|---|
-| `spec_home` | `keys`, `tokens`, `theme`, `layout`, `ui` (`kit`), `prefs`, `home`, los tres de `umbriel/`, `screen` + `targets.luau` generado de `local TARGETS` | `home_cards_spec.luau` |
+| `spec_home` | `keys`, `tokens`, `theme`, `layout`, `ui` (`kit`), `prefs`, `home`, los cinco de `umbriel/`, `screen` + `targets.luau` generado de `local TARGETS` | `home_cards_spec.luau` |
 | `spec_umbriel` | los mismos sin `targets` | `umbriel_page_spec.luau` |
-| `spec_service` | `keys`, `umbriel/schema` y `service.luau` inlineado como entry (globals `update`/`onIpc`/`onExit` y sus locales visibles al spec) | `service_spec.luau` |
+| `spec_structures` | sólo `umbriel/structures` (módulo puro, sin host) | `structures_spec.luau` |
+| `spec_b3_edge` | sólo `umbriel/structures` | `b3_edge_spec.luau` (bordes del tester) |
+| `spec_structure_page` | los mismos de `spec_umbriel` | `structure_page_spec.luau` |
+| `spec_service` | `keys`, `umbriel/schema`, `umbriel/structures` y `service.luau` inlineado como entry (globals `update`/`onIpc`/`onExit` y sus locales visibles al spec) | `service_spec.luau` |
 
 1. `tests/host_stub.luau`: host falso con `ui.*` genérico, `panel.render` que
    captura el árbol, `noctalia.state` con `values`/`config`/`sent`/`watch`,
-   `fire(key, value)`, `noctalia.tr` con sustitución de `{placeholder}` y un
-   `runAsync` que registra cada comando en `commands` y devuelve la respuesta
-   sembrada con `reply_run` / `reply_decode`.
+   `fire(key, value)`, `noctalia.tr` con sustitución de `{placeholder}`, un
+   reloj (`clock.now` para `nowMs()` y `intervals` para `setUpdateInterval`, que
+   usa el trial) y un `runAsync` que registra cada comando en `commands` y
+   devuelve la respuesta sembrada con `reply_run` / `reply_decode`. `encodedValues`
+   guarda el último valor que pasó por `json.encode` (el stub no serializa de
+   verdad: el texto de una tabla siempre es `{}`).
 2. Cada módulo de `lib/` **inlineado** en una función: se le quitan los
    `require("./x.luau")` (el CLI de Luau no los resuelve) y se expone como global
    con el nombre que usa el código (`keys`, `tokens`, `theme`, `layout`, `kit`,
-   `prefs`, `home`, `umbSchema`, `umbControls`, `umbPage`, `screen`).
+   `prefs`, `home`, `umbSchema`, `umbStructures`, `umbControls`, `umbPage`,
+   `structPage`, `screen`).
 
 Por qué no se `require`an los módulos: el host de Noctalia exige
 `require("./x.luau")` con extensión y aísla las globales por VM; el arnés prueba
@@ -79,9 +91,79 @@ captura real).
   plantilla con badge y sin controles, error del backend en franja, estados
   `loading`/`error`/vacío, reintento y compuerta de panel cerrado.
 
-### Service (45 checks)
+### Estructuras (98 checks)
 
-- `keys.actions` y la tabla `ACTIONS` tienen las mismas 5 acciones.
+- Raíces: las siete del bloque en orden, cuatro `array` y tres `map`; una raíz
+  ausente del schema se omite, `keybinds`/`input.device`/`animation.springs`
+  quedan afuera y `rootById` ignora ids desconocidos.
+- Clave-plantilla → raíz: `window_rule`, `window_rule[]`,
+  `window_rule[].match.app_id`, `output.<name>.scale`, `effects.pool.<name>.kind`;
+  `workspaces.foo` no abre `workspace` y una clave suelta no abre nada.
+- Campos: path relativo, tipos, `values`, `min`/`max`, `default`, `format`,
+  grupo por primer segmento, orden del schema, clave `base + path`, base
+  `root[]`/`root.<name>`, tablas intermedias excluidas, sin schema = sin campos.
+- Valor efectivo: default cuando el campo falta, valor del item cuando existe,
+  anidado con default, `getPath`/`setPath` (crear intermedios y borrar con nil).
+- Coerción: int (recorta decimales, rechaza texto), float, bool, `int_or_string`,
+  `string_or_string_array` (escalar vs lista), `string_array`, vacío = desmarcar.
+- Rangos y enum (B3c): un `float`/`int` fuera de `min`/`max` se clampea al borde
+  (también el número ya tipado que llega del slider), un `int` se clampea a
+  entero aunque el borde no lo sea, sin rango el número queda tal cual, `inf`,
+  `-inf` y `nan` se rechazan, y un `enum` acepta solo sus `values` (fuera de la
+  lista es `nil, false`); sin `values` el texto pasa libre. Un check fija que el
+  módulo **no filtra globals** a la VM compartida (`type(base) == "nil"`).
+- Items: array por índice y mapa por clave ordenada (ignora valores no-tabla),
+  labels `name` → `match.app_id` → índice, count, `itemAt`, defaults al crear,
+  agregar (array y mapa con claves únicas `item`, `item2`) sin mutar el original,
+  `put`/`remove`/`rename` (misma clave, duplicada, vacía, array).
+- Preservación: editar un item conserva la clave desconocida; el borrador es
+  copia profunda y `format` de listas/bool/nil es el seed del input.
+
+### Editor de estructuras (109 checks)
+
+- Entrada desde B2: la fila plantilla de Umbriel tiene el botón `Abrir`,
+  publica `{ action = "structure", root }` con la raíz correcta y muestra el
+  estado de carga antes de la respuesta.
+- Cabecera y columnas: título, contador de items, selector con las siete raíces,
+  raíz activa, lista por `name`/`match.app_id`, formulario con la clave del
+  campo, grupos por tabla y `general`, defaults visibles (toggle marcado, enum
+  con `center`), arrays como input de texto, sin aviso de cambios al abrir.
+- Borrador: editar un input no publica nada, aparece `Cambios sin guardar` y
+  `Guardar` se habilita; un número inválido avisa en la cabecera y no rompe.
+- Guardar: publica `save-structure` con la raíz y el bloque completo (2 items),
+  aplica el campo editado y el número válido, preserva la clave desconocida y
+  no toca el otro item.
+- Agregar/borrar: agregar suma un item local con defaults y marca cambios sin
+  escribir; borrar pide confirmación (primer click no escribe) y el segundo
+  publica `delete-item` con el bloque sin el item; la relectura deja la lista
+  en 2.
+- Raíz de mapa: lista por claves ordenadas, campo `Nombre` con la clave,
+  renombrar marca cambios y el guardado escribe la clave nueva sin la vieja y
+  conserva el otro item.
+- Error del backend en la cabecera, estado `error` con reintento que vuelve a
+  pedir la raíz, volver a Umbriel, botón `Estructuras` de la cabecera, `nav`
+  por IPC a `structure`, y compuerta de panel cerrado.
+- Trial (B3b): el banner `st:trial` aparece sólo en `output`, trae `Keep`/`Go back`
+  y no tapa `Guardar`/`Borrar`; su alto se descuenta del formulario
+  (`trialH + gap`); un trial de otra raíz no se dibuja; `Keep` publica
+  `trial-keep` y `Go back` publica `trial-revert`; el borde del banner es
+  `theme.alpha(theme.warnRole(), 0.4)` — un rol de color, no el tono `warn`
+  (B3c).
+- Descarte (B3b): con el borrador sucio, cambiar de raíz no navega y abre
+  `st:discard-view`; `Cancelar` conserva el valor editado y el aviso;
+  `Descartar` publica `structure` con la raíz nueva y limpia el aviso; el mismo
+  flujo al cambiar de item deja el borrador del item elegido.
+- Salir con cambios (B3c): con el borrador sucio, `st:back` abre el pedido de
+  descarte y no repinta Umbriel hasta confirmar; `Cancelar` sigue en el editor
+  con el valor editado y el aviso; `Descartar` vuelve a Umbriel reusando el
+  índice cacheado (`schema`, sin pedir la estructura de nuevo). El close del
+  panel (`st:close`) pregunta igual y `Cancelar` no cierra.
+- Contador: `1 item` usa `countOne` y dos items usan `count`.
+
+### Service (157 checks)
+
+- `keys.actions` y la tabla `ACTIONS` tienen las mismas 11 acciones (incluye
+  `trial-keep` y `trial-revert`).
 - Ningún `argv` usa `sh`/`bash`; el arranque sondea `b3l0w settings doctor`.
 - `schema` lanza `schema` + `snapshot`, publica `status="ready"`, `total`, el
   orden de dominios y los groups; con la VM cacheada no relanza procesos.
@@ -95,22 +177,41 @@ captura real).
 - `nav` por IPC: valida la página, recorta la búsqueda a 64 caracteres y
   publica `b3l0w_settings_nav`; `open {"target":"umbriel"}` navega sin lanzar
   procesos.
+- Estructuras: `structure` lanza `get <root>` como argv separado y publica
+  raíz, forma, raíces y campos; una raíz sin escribir (`clave desconocida o sin
+  valor`) publica la raíz vacía, no un error; una raíz desconocida no lanza
+  procesos; `save-structure` hace `set <root> <json>` y después re-lee;
+  `delete-item` escribe el bloque sin el item; un `set` rechazado no re-lee y
+  publica el mensaje; ninguna estructura usa `sh`/`bash`.
+- Array vacío (B3b): borrar el último item de una raíz `array` manda `[]` sin
+  pasar por `json.encode`; un mapa vacío manda `{}`.
+- Trial (B3b): guardar `window_rule` no abre trial y deja el tick largo; guardar
+  `output` publica `trial = { root, seconds = 15 }` y pide
+  `setUpdateInterval(1000)`; el tick republica el restante (`9` a los 6 s) sin
+  lanzar procesos; `Keep` no escribe y vuelve al tick largo; `Go back` hace
+  `set output` con el bloque previo (`encodedValues`) y re-lee; al vencer
+  `update()` restaura solo; un `set` fallido no abre trial; `trial-keep` por IPC
+  con payload vacío (`""`) también funciona.
 
 ## Gates del runner (además de los specs)
 
 - `plugin.toml`: `plugin_api = 56`, panel `width = 1100` y `height = 760`.
 - i18n: paridad exacta en/es, las 20 claves de tarjeta, al menos 12 labels de
-  `umbriel.domain.*` y las claves de la página (`filter.*`, `badge.*`,
-  `loading.title`, `empty.title`, `error.*`).
+  `umbriel.domain.*`, las claves de la página (`filter.*`, `badge.*`,
+  `loading.title`, `empty.title`, `error.*`), las claves del editor
+  (`structure.title/save/add/delete/deleteConfirm/dirty/count/countOne/open`,
+  `structure.trial.*`, `structure.discard.*`) y los siete labels
+  `umbriel.structure.label.*`.
 - Ningún literal citado con claves de Umbriel hardcodeadas en
   `lib/umbriel/*.luau` (`"appearance.`, `"window_rule`, `"layer_rule`,
-  `"input.device`, `"scratchpad`).
+  `"input.device`, `"scratchpad`). `structures.luau` queda fuera del gate: es el
+  módulo de alcance (raíces), no una página, y sus campos salen del schema.
 - `local TARGETS` de `service.luau` parseable (si desaparece, el runner corta).
 
 El `WARN` de claves no usadas de `check_i18n.py` es un falso positivo: el código
 llama `T(...)` por alias y las claves dinámicas no se ven. El exit es 0.
 
-## Verificación manual (2026-12-13, wayland-1)
+## Verificación manual (wayland-1)
 
 - Home (B1): 5 aperturas/cierres + 45 s abierto, plugin `enabled`, 0 errores
   nuevos en el log, captura oscura y clara revisadas.
@@ -118,3 +219,48 @@ llama `T(...)` por alias y las claves dinámicas no se ven. El exit es 0.
   volver, 5 aperturas/cierres + 45 s con el panel abierto, log sin errores
   nuevos y captura `/tmp/settings-umbriel-final2.png` revisada con
   `vision_analyze`.
+- Editor de estructuras (B3a): home → Umbriel → plantilla → editor, cambio de
+  raíz, edición de un campo, alta y baja de un item y guardado contra una copia
+  temporal de la config (`B3L0W_SETTINGS_UMBRIEL_DIR`/XDG de la sesión), con
+  captura `/tmp/settings-structures.png` revisada y log sin errores nuevos.
+  Como en B1/B2, el click real en headless no está verificado (ver `bugs.md`).
+- Trial de outputs (B3b): con el plugin servido desde el worktree (`source path`)
+  y `HOME` apuntando a una copia temporal de `~/.config/umbriel`, se guardó la
+  raíz `output` por IPC (`save-structure` con `scale` 2.5), se vio el banner
+  "Trial: 15 s · 14 s left" con `Keep`/`Go back` (captura
+  `/tmp/settings-trial.png`), `Keep` dejó el valor, un segundo guardado (3.5) con
+  `Go back` lo restauró a 2.5 y el vencimiento de 15 s restauró solo
+  (`trial de output vencido, se restaura`). La config real del usuario quedó
+  intacta (md5 del `config.toml` igual antes y después).
+
+## Auditoría de B3 en contexto cero (tester)
+
+Specs agregados por el tester; no tocan código de producción.
+
+- `b3_edge_spec.luau` (45 checks, verde): raíces repetidas o declaradas como
+  `table`, `options` que no son tabla, `fields` con root sin id, una option con
+  `<` fuera de la base, `int` con hexadecimal/`1e3`/coma decimal/vacío, listas
+  con segmentos vacíos, `int_or_string_array`, paths con segmentos vacíos
+  (`a..b`, `.a.b`), `setPath` pisando un escalar, `count` vs `items` con datos
+  con forma de TOML, basura no-tabla en un mapa que sobrevive a add/remove/
+  rename, `put`/`remove` con clave no numérica o fuera de rango, labels con
+  `name` no string o `match.app_id` vacío, `format` de números grandes.
+- `service_spec.luau` §13 (23 checks nuevos): borrar un item de `output` abre
+  trial y `Go back` reescribe el item; dos guardados seguidos dejan el trial
+  apuntando al guardado inmediatamente anterior; el trial sobrevive a que el
+  editor mire otra raíz (viaja con `trial.root`); tras `onExit` (reinicio del
+  service) no queda ninguna restauración pendiente.
+- **Rojos documentados: ninguno.** Los cinco de B3 (`min`/`max`, `values` de
+  enum, `inf`, `base` global, volver con borrador sucio) se cerraron en B3c:
+  `b3_red_spec.luau` se borró y sus checks pasaron a `structures_spec.luau`
+  (rangos, no finitos, enum, sin globals) y `structure_page_spec.luau` (volver y
+  close con `dirty`). `run.sh` ya no tiene el chunk rojo ni imprime
+  `ROJOS DOCUMENTADOS`.
+- Regresión de B3c verificada revirtiendo **sólo** los hunks de producción: con
+  `coerce` sin clamp el chunk rojo volvía a `4 fallas` (`un float fuera de max
+  se acepta tal cual — 4`, el `int` en `0`, el enum `nope` aceptado y `inf`
+  aceptado); con el fix, los mismos 5 checks pasan y la suite queda en
+  `603 ok, 0 fallas`.
+- Regresión del fix `[]` verificada revirtiendo **sólo** el hunk de producción
+  (`service.luau:453`): la suite pasa a `576 ok, 2 fallas` con
+  `FALLA: un array vacio se escribe como [] — {}`; restaurado, verde.

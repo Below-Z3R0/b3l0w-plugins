@@ -76,6 +76,77 @@
       "template": "{key} is an array template",
       "encode": "The value could not be encoded"
     },
+    "structure": {
+      "title": "Structures",
+      "openHint": "Open the structure editor",
+      "open": "Open",
+      "save": "Save",
+      "add": "Add item",
+      "delete": "Delete",
+      "deleteConfirm": "Confirm delete",
+      "dirty": "Unsaved changes",
+      "count": "{count} items",
+      "countOne": "{count} item",
+      "trial": {
+        "label": "Trial: 15 s · {seconds} s left",
+        "keep": "Keep",
+        "revert": "Go back"
+      },
+      "discard": {
+        "title": "Discard changes?",
+        "desc": "This item has changes that are not saved.",
+        "cancel": "Cancel",
+        "confirm": "Discard"
+      },
+      "roots": "Structures",
+      "name": "Name",
+      "back": "Back to Umbriel",
+      "loading": "Loading the structure…",
+      "loadingDesc": "One read: the block as Umbriel sees it.",
+      "empty": "Select or add an item to edit its fields.",
+      "retry": "Retry",
+      "page": {
+        "label": "{page} / {pages}",
+        "prev": "Previous page",
+        "next": "Next page"
+      },
+      "error": {
+        "title": "The structure could not be loaded",
+        "schema": "The schema is not available",
+        "schemaDesc": "Read the backend doctor and try again.",
+        "badValue": "The backend returned an unexpected value",
+        "invalid": "Invalid value for {field}",
+        "name": "The name cannot be empty",
+        "duplicate": "There is already an item named {key}",
+        "empty": "There is no item to save"
+      },
+      "label": {
+        "window_rule": "Window rules",
+        "layer_rule": "Layer rules",
+        "scratchpad": "Scratchpads",
+        "workspace": "Workspaces",
+        "output": "Outputs",
+        "effects_pool": "Effects pool",
+        "effects_preset": "Effects preset"
+      },
+      "group": {
+        "general": "General",
+        "match": "Match",
+        "layout": "Layout",
+        "light": "Light",
+        "title_bar": "Title bar",
+        "default_position": "Default position",
+        "default_floating_size": "Default floating size",
+        "default_floating_size_px": "Default floating size (px)",
+        "scrolling": "Scrolling",
+        "dwindle": "Dwindle",
+        "master": "Master",
+        "stacking": "Stacking",
+        "tabs": "Tabs",
+        "struts": "Struts",
+        "drop_zone_actions": "Drop zone actions"
+      }
+    },
     "domain": {
       "animation": "Animation",
       "appearance": "Appearance",

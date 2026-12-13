@@ -11,10 +11,12 @@
 
 local keys = require("./lib/keys.luau")
 local umbSchema = require("./lib/umbriel/schema.luau")
+local umbStructures = require("./lib/umbriel/structures.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
 local UMB_KEY = keys.umbriel
+local STRUCT_KEY = keys.structures
 local NAV_KEY = keys.nav
 local REQUEST_KEY = keys.request
 local BIN = "b3l0w"
@@ -23,6 +25,12 @@ local OPEN_TIMEOUT_MS = 20000
 local SCHEMA_TIMEOUT_MS = 30000
 local WRITE_TIMEOUT_MS = 20000
 local REFRESH_MS = 120000
+-- Trial de outputs (B3b): ventana de arrepentimiento con Keep / Go back.
+-- No hay `setTimeout`: el host llama `update()` y el intervalo lo cambia
+-- `noctalia.setUpdateInterval`.
+local TRIAL_MS = 15000
+local TRIAL_TICK_MS = 1000
+local TRIAL_ROOT = "output"
 
 -- Allowlist de la home. Un target que no esta aca se descarta en silencio con
 -- log: nada de lo que manda el panel llega a un comando armado dinamicamente.
@@ -49,6 +57,14 @@ local S = {
 	keyset = nil :: any,
 	defaults = nil :: any,
 	loading = false,
+	-- editor de estructuras: raiz activa, forma y ultimo valor publicado
+	structRoot = "",
+	structKind = "array",
+	structValue = nil :: any,
+	-- raiz pedida antes de tener el schema: se abre al terminar `schema`
+	pendingRoot = nil :: any,
+	-- trial de outputs: { root, previous, expiresAt } mientras dura la ventana
+	trial = nil :: any,
 }
 
 local probe: () -> ()
@@ -56,6 +72,10 @@ local openRequest: (any) -> ()
 local loadSchema: (any) -> ()
 local writeValue: (any, any) -> ()
 local publishNav: (any) -> ()
+local loadStructure: (string) -> ()
+local writeStructure: (any) -> ()
+local keepTrial: () -> ()
+local revertTrial: (boolean) -> ()
 
 local function cleanText(value: any, limit: number): string?
 	if type(value) ~= "string" or value == "" then return nil end
@@ -71,7 +91,7 @@ local ACTIONS = {
 	-- dibuja; el service solo valida el destino y publica el pedido.
 	nav = function(request: any)
 		local page = tostring(request.page or "")
-		if page ~= "umbriel" and page ~= "home" then
+		if page ~= "umbriel" and page ~= "home" and page ~= "structure" then
 			noctalia.log("settings: nav a pagina desconocida " .. page)
 			return
 		end
@@ -80,9 +100,28 @@ local ACTIONS = {
 			query = cleanText(request.query, 64),
 			filter = cleanText(request.filter, 16),
 			domain = cleanText(request.domain, 64),
+			root = cleanText(request.root or request.domain, 64),
 		})
 	end,
 	set = function(request: any) writeValue(request, request.value) end,
+	-- Editor de estructuras: carga la raiz, guarda el bloque completo o el
+	-- bloque sin un item. El panel nunca escribe: publica la intencion.
+	structure = function(request: any)
+		local root = tostring(request.root or "")
+		if S.schema == nil then
+			-- Sin schema no hay raices: se carga primero y la raiz pedida se
+			-- abre cuando termina (una sola vez, sin procesos duplicados).
+			S.pendingRoot = root
+			loadSchema(request)
+			return
+		end
+		loadStructure(root)
+	end,
+	["save-structure"] = function(request: any) writeStructure(request) end,
+	["delete-item"] = function(request: any) writeStructure(request) end,
+	-- Trial de outputs: Keep deja el valor nuevo; Go back restaura el anterior.
+	["trial-keep"] = function(_request: any) keepTrial() end,
+	["trial-revert"] = function(_request: any) revertTrial(false) end,
 	reset = function(request: any)
 		-- El default lo resuelve el service con su snapshot: el panel no puede
 		-- inventar el valor al que se vuelve.
@@ -219,6 +258,11 @@ local function loadSnapshot(err: any): ()
 		S.keyset = umbSchema.keySet(decoded)
 		S.defaults = umbSchema.defaults(decoded)
 		publishReady(err)
+		local pending = S.pendingRoot
+		if pending ~= nil then
+			S.pendingRoot = nil
+			loadStructure(pending)
+		end
 	end, SCHEMA_TIMEOUT_MS)
 end
 
@@ -226,6 +270,11 @@ loadSchema = function(_request: any): ()
 	if S.snapshot ~= nil then
 		-- Cache de la VM: abrir la pagina dos veces no vuelve a lanzar procesos.
 		publishReady(nil)
+		local pending = S.pendingRoot
+		if pending ~= nil then
+			S.pendingRoot = nil
+			loadStructure(pending)
+		end
 		return
 	end
 	if S.loading then return end
@@ -302,6 +351,216 @@ writeValue = function(request: any, value: any): ()
 	end, WRITE_TIMEOUT_MS)
 end
 
+-- ── Estructuras (B3a) ───────────────────────────────────────────────────────
+
+-- Vista del trial para la UI: raiz y segundos restantes. El valor anterior no
+-- viaja al panel: `Go back` lo resuelve el service.
+local function trialView(): any
+	local trial = S.trial
+	if trial == nil then return nil end
+	local left = trial.expiresAt - noctalia.nowMs()
+	if left < 0 then left = 0 end
+	return {
+		root = trial.root,
+		seconds = math.ceil(left / 1000),
+		remainingMs = left,
+		expiresAt = trial.expiresAt,
+	}
+end
+
+-- Publica raiz activa + campos del schema + valor completo. Los campos viajan
+-- ya derivados para que el panel no necesite el schema entero.
+local function publishStructure(root: string?, status: string, value: any, err: any): ()
+	local roots = umbStructures.roots(S.schema)
+	local info = umbStructures.rootById(roots, root)
+	if info == nil then info = umbStructures.rootById(roots, S.structRoot) end
+	local fields: { any } = {}
+	if info ~= nil then fields = umbStructures.fields(S.schema, info) end
+	noctalia.state.set(STRUCT_KEY, {
+		status = status,
+		root = info and info.id or (root or ""),
+		kind = info and info.kind or S.structKind,
+		roots = roots,
+		fields = fields,
+		value = value,
+		trial = trialView(),
+		error = err,
+		updatedAt = noctalia.nowMs(),
+	})
+end
+
+loadStructure = function(root: string): ()
+	local roots = umbStructures.roots(S.schema)
+	local info = umbStructures.rootById(roots, root)
+	-- Sin raiz explicita (boton "Estructuras" sin estado previo) se abre la
+	-- primera; una raiz desconocida NO cae a otra: se descarta con log.
+	if info == nil and root == "" and #roots > 0 then info = roots[1] end
+	if info == nil then
+		if #roots == 0 then publishStructure(root, "error", nil, T("umbriel.structure.error.schema")) end
+		noctalia.log("settings: raiz de estructura desconocida " .. root)
+		return
+	end
+	local id = info.id
+	S.structRoot = id
+	S.structKind = info.kind
+	publishStructure(id, "loading", nil, nil)
+	noctalia.runAsync({ BIN, "settings", "umbriel", "get", id }, function(result: any)
+		-- Si el usuario cambio de raiz mientras volaba el `get`, se descarta.
+		if S.structRoot ~= id then return end
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		local value: any = nil
+		local err: string? = nil
+		if ok and type(decoded) == "table" then
+			if decoded.value ~= nil then
+				value = decoded.value
+			else
+				local message = tostring(decoded.error or "")
+				-- `clave desconocida o sin valor` no es un error para el
+				-- editor: la raiz no esta escrita y arranca vacia.
+				if string.find(message, "clave desconocida", 1, true) ~= nil or string.find(message, "sin valor", 1, true) ~= nil then
+					value = {}
+				elseif decoded.ok == false then
+					err = message ~= "" and message or ("exit " .. tostring(code))
+				end
+			end
+		elseif code ~= 0 then
+			err = "exit " .. tostring(code)
+		end
+		if value == nil and err == nil then value = {} end
+		if err ~= nil then
+			publishStructure(id, "error", nil, err)
+			return
+		end
+		if type(value) ~= "table" then
+			publishStructure(id, "error", nil, T("umbriel.structure.error.badValue"))
+			return
+		end
+		S.structValue = value
+		publishStructure(id, "ready", value, nil)
+	end, WRITE_TIMEOUT_MS)
+end
+
+-- ── Trial de outputs (B3b) ─────────────────────────────────────────────────
+
+-- JSON del bloque con la forma de la raiz. Luau no distingue un array vacio de
+-- una tabla vacia: `encode({})` da `{}` y el backend responde
+-- `window_rule espera array, llegó map`. `[]` es el unico texto que devuelve
+-- la forma correcta (verificado: `set window_rule '[]'` y `get` -> `[]`). Un
+-- mapa vacio SI es `{}`.
+local function encodeStructure(info: any, value: any): string?
+	if type(value) ~= "table" then return nil end
+	if info ~= nil and info.kind == "array" and #value == 0 then return "[]" end
+	return encode(value)
+end
+
+local function clearTrial(): ()
+	if S.trial == nil then return end
+	S.trial = nil
+	-- Vuelve el intervalo normal del doctor.
+	noctalia.setUpdateInterval(REFRESH_MS)
+end
+
+-- Arranca la ventana de arrepentimiento solo para la raiz `output`: las reglas
+-- y los efectos se guardan directo. El trial es EN MEMORIA: si el service se
+-- reinicia durante los 15 s, el valor escrito queda como se guardo.
+local function startTrial(root: string, previous: any): ()
+	if root ~= TRIAL_ROOT then return end
+	if type(previous) ~= "table" then return end
+	S.trial = {
+		root = root,
+		previous = umbStructures.clone(previous),
+		expiresAt = noctalia.nowMs() + TRIAL_MS,
+	}
+	-- Sin `setTimeout`: `update()` corre cada segundo mientras dura el trial.
+	noctalia.setUpdateInterval(TRIAL_TICK_MS)
+end
+
+keepTrial = function(): ()
+	-- `Keep`: el valor nuevo se queda; solo se apaga el contador.
+	if S.trial == nil then return end
+	clearTrial()
+	if S.structValue ~= nil then publishStructure(S.structRoot, "ready", S.structValue, nil) end
+end
+
+-- `Go back` (o vencimiento): se reescribe el bloque anterior con el mismo
+-- camino que un guardado y se re-lee. Un fallo del backend se publica como
+-- error conservando lo que hay en pantalla.
+revertTrial = function(expired: boolean): ()
+	local trial = S.trial
+	if trial == nil then return end
+	local root = trial.root
+	local previous = trial.previous
+	clearTrial()
+	local info = umbStructures.rootById(umbStructures.roots(S.schema), root)
+	local text = encodeStructure(info, previous)
+	if text == nil then
+		publishStructure(root, "ready", S.structValue, T("umbriel.error.encode"))
+		return
+	end
+	if expired then noctalia.log("settings: trial de " .. root .. " vencido, se restaura") end
+	publishStructure(root, "loading", nil, nil)
+	noctalia.runAsync({ BIN, "settings", "umbriel", "set", root, text }, function(result: any)
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		local message = ""
+		if ok and type(decoded) == "table" and decoded.ok == false then
+			message = tostring(decoded.error or "")
+		end
+		if code ~= 0 or message ~= "" then
+			if message == "" then message = "exit " .. tostring(code) end
+			noctalia.log("settings: no se pudo restaurar " .. root .. ": " .. message)
+			publishStructure(root, "ready", S.structValue, message)
+			return
+		end
+		loadStructure(root)
+	end, WRITE_TIMEOUT_MS)
+end
+
+-- Escritura del bloque completo (guardar o borrar un item). Valida la raiz
+-- contra el schema, encodea el valor y usa argv separado; despues re-lee.
+writeStructure = function(request: any): ()
+	local root = tostring(request.root or "")
+	local info = umbStructures.rootById(umbStructures.roots(S.schema), root)
+	if info == nil then
+		noctalia.log("settings: raiz de estructura desconocida " .. root)
+		return
+	end
+	local value = request.value
+	if type(value) ~= "table" then
+		publishStructure(root, "ready", S.structValue, T("umbriel.structure.error.badValue"))
+		return
+	end
+	-- `previous` es el ultimo valor publicado ANTES de esta escritura: es a lo
+	-- que vuelve `Go back`. Se toma aca porque `loadStructure` lo reemplaza, y
+	-- solo vale si el valor publicado es de ESTA raiz.
+	local previous = nil
+	if S.structRoot == root then previous = S.structValue end
+	local text = encodeStructure(info, value)
+	if text == nil then
+		publishStructure(root, "ready", S.structValue, T("umbriel.error.encode"))
+		return
+	end
+	noctalia.runAsync({ BIN, "settings", "umbriel", "set", root, text }, function(result: any)
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		local message = ""
+		if ok and type(decoded) == "table" and decoded.ok == false then
+			message = tostring(decoded.error or "")
+		end
+		if code ~= 0 or message ~= "" then
+			if message == "" then message = "exit " .. tostring(code) end
+			noctalia.log("settings: estructura " .. root .. " fallo: " .. message)
+			publishStructure(root, "ready", S.structValue, message)
+			return
+		end
+		-- Escritura confirmada: en `output` abre la ventana de 15 s. Si el set
+		-- fallo no hay trial (el contrato ya volvio con error).
+		startTrial(root, previous)
+		loadStructure(root)
+	end, WRITE_TIMEOUT_MS)
+end
+
 local function handle(request: any): ()
 	if type(request) ~= "table" then return end
 	local nonce = tostring(request.nonce or "")
@@ -316,18 +575,31 @@ local function handle(request: any): ()
 end
 
 function update(): ()
+	-- Durante el trial el intervalo es de 1 s: se republica el restante sin
+	-- gastar un proceso por segundo, y al vencer se restaura el valor previo.
+	if S.trial ~= nil then
+		if noctalia.nowMs() >= S.trial.expiresAt then
+			revertTrial(true)
+		elseif S.structValue ~= nil then
+			publishStructure(S.structRoot, "ready", S.structValue, nil)
+		end
+		return
+	end
 	probe()
 end
 
 function onIpc(event: string, payload: string?): ()
-	if event ~= "refresh" and event ~= "open" and event ~= "schema" and event ~= "nav" then
+	-- Cualquier accion del contrato se puede pedir por IPC; las desconocidas
+	-- se descartan con log (no hay tabla de eventos aparte).
+	if ACTIONS[event] == nil then
 		noctalia.log("settings: evento desconocido " .. tostring(event))
 		return
 	end
 	local ok, args = pcall(noctalia.json.decode, payload or "{}")
+	-- `noctalia msg plugin … <event>` sin payload llega como cadena vacia:
+	-- se trata como `{}` y la accion corre igual (Keep / Go back por IPC).
 	if not ok or type(args) ~= "table" then
-		noctalia.log("settings: payload invalido en " .. tostring(event))
-		return
+		ok, args = pcall(noctalia.json.decode, "{}")
 	end
 	args.action = event
 	handle(args)
@@ -359,6 +631,9 @@ end
 
 function onExit(_signal: number, reason: string?): ()
 	S.paused = true
+	-- El trial vive en memoria: sin VM no hay quien restaure. Un reinicio
+	-- durante la ventana deja el valor escrito (documentado en el README).
+	S.trial = nil
 	noctalia.log("settings: exit " .. tostring(reason))
 end
 

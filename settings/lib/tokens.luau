@@ -47,4 +47,26 @@ M.umbriel = {
 	pagerH = 28,
 }
 
+-- Editor de estructuras (B3a): tres columnas (raices, items, formulario). El
+-- formulario pagina por scroll con alto fijo; las filas de campo llevan ancho
+-- explicito para que el host no reparta nada.
+M.structure = {
+	rootsW = 168,
+	itemW = 208,
+	itemRowH = 28,
+	addH = 26,
+	deleteH = 28,
+	nameH = 30,
+	groupH = 22,
+	fieldH = 28,
+	controlW = 200,
+	valueW = 40,
+	padH = 10,
+	gap = 8,
+	listPad = 4,
+	-- Banner del trial de outputs (B3b): alto fijo para descontarlo del
+	-- formulario; el contador vive en la cabecera de la columna.
+	trialH = 32,
+}
+
 return M

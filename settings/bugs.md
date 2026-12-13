@@ -1,19 +1,126 @@
-# Bugs y límites conocidos — b3l0w/settings (B1 + B2)
+# Bugs y límites conocidos — b3l0w/settings (B1 + B2 + B3a + B3b + B3c)
 
 <!-- markdownlint-disable MD013 MD060 -->
 
+## Cerrados (B3c)
+
+- **`coerce` no aplicaba `min`/`max` del schema.** Un `output.scale=99` pasaba al
+  backend, Umbriel lo clampeaba recién al cargar (`scale = 99 out of range,
+  clamped to 4`) y el formulario mostraba un valor que no estaba en efecto.
+  Ahora `structures.coerce` clampea `int`/`float` (el `int` a entero aunque el
+  borde no lo sea, también el número ya tipado de un slider), rechaza `inf`,
+  `-inf` y `nan`, y la página escribe y muestra el valor clampeado.
+- **`coerce` no validaba `values` de un enum.** Cualquier texto se escribía y
+  `umbriel config validate` marcaba la config inválida. Ahora un valor fuera de
+  `field.values` es `nil, false` y el panel muestra el error de campo sin llamar
+  al backend; un enum sin `values` sigue libre.
+- **El banner del trial usaba `theme.alpha("warn", 0.4)`.** `warn` es un tono, no
+  un rol: el host tiraba `alpha suffix requires a color role, got 'warn'` una vez
+  por tick y no dibujaba el borde. El rol (`tertiary`) vive en
+  `theme.warnRole()` y el banner usa `theme.alpha(theme.warnRole(), 0.4)`; `warn`
+  y `tertiary` no se repiten en las vistas ni en los módulos.
+- **`structures.luau` definía `base` dos veces.** Quedaba un global en la VM
+  compartida del plugin (nombre genérico, colisión latente). Ahora hay una sola
+  definición, `local`, arriba del módulo; un check fija que el módulo no filtra
+  globals (`type(base) == "nil"`).
+- **Volver a Umbriel con un borrador sucio no preguntaba.** `st:back` salía del
+  editor sin mirar `dirty` y el borrador se perdía en silencio. `onBack`, el
+  close del panel (`st:close`) y un `nav {page="home"}` con cambios pasan por el
+  mismo pedido de descarte de B3b (`Descartar` navega, `Cancelar` conserva el
+  borrador y no navega).
+
+## Cerrados (B3b)
+
+- **Borrar el último item de un array mandaba `{}` y el backend lo rechazaba.**
+  Ahora `service.luau` encodea según la forma de la raíz: `[]` para un `array`
+  vacío y `{}` para un `map` vacío (`encodeStructure`). Verificado con
+  `umbriel config validate` sobre un archivo temporal: `window_rule = []` valida
+  y `window_rule = {}` no (`expected [[window_rule]] array of tables`).
+- **Cambiar de raíz o de ítem descartaba el borrador.** Con `Cambios sin
+  guardar`, el cambio abre el pedido de descarte (`st:discard-view` con
+  `Descartar`/`Cancelar`); no navega hasta confirmar y `Cancelar` conserva el
+  borrador y el aviso.
+- **El header decía `1 items`.** `countOne`/`count` eligen singular y plural.
+- **Un evento IPC sin payload (`noctalia msg plugin … all trial-keep`) llegaba
+  como cadena vacía y se descartaba.** `onIpc` lo trata como `{}`; verificado
+  con `trial-keep`/`trial-revert` reales en `wayland-1`.
+
 ## Abiertos
 
-### Las claves de array (`[]`) son de solo lectura
+### El remoto afirmaba que el binario no honra `B3L0W_SETTINGS_UMBRIEL_DIR`; sí lo honra
 
-El snapshot publica las plantillas de array del schema (`window_rule[]`,
+Medido el 2026-12-13 con `b3l0w` del harness: `get`, `set` y `snapshot` leen y
+escriben bajo `$B3L0W_SETTINGS_UMBRIEL_DIR`; `set` responde
+`file: <tmp>/b3l0w/general.toml` con `backup: <stamp>` y sin la variable
+`get window_rule` responde `clave desconocida o sin valor`. El reporte de B3b
+que afirmaba lo contrario **era un falso bloqueo**: la variable sí se honra y el
+service escribe ahí dentro de la sesión de prueba. Reprobado por B3c sobre una
+copia temporal (`b3c-probe.*`): el `general.toml` de la copia queda con
+`scale = 99`, `~/.config/umbriel/config.toml` mantiene su md5 y
+`umbriel config validate -c` avisa `scale = 99 out of range, clamped to 4` — por
+eso el clamp tiene que hacerlo el panel (`coerce`), que es lo que hace B3c.
+
+### Las plantillas de array no se editan como escalar
+
+El snapshot publica las plantillas del schema (`window_rule[]`,
 `layer_rule[]`, `scratchpad[]`, `workspace[]`, `input.device[]`, …) como
-escalares con `value = null`. La página las muestra con su valor efectivo y un
-badge `plantilla`, sin control editable, porque el escritor del backend no tiene
-ruta de array: `b3l0w settings umbriel set 'window_rule[].blur' true` **sí** escribe y crea la
-tabla literal `["window_rule[]"]` en `b3l0w/general.toml`
-(reproducido en una copia temporal). El service rechaza la escritura
-(`isTemplate`) y el bloque que las resuelve es B3.
+escalares con `value = null`. La página de B2 las muestra con un badge
+`plantilla` y un botón **Abrir** que entra al editor de estructuras (B3a); el
+`set` de la clave-plantilla sigue rechazado (`isTemplate`) porque el writer
+crearía la tabla literal `["window_rule[]"]` en `b3l0w/general.toml`
+(reproducido en una copia temporal). El editor escribe la raíz completa
+(`window_rule`, no `window_rule[]`).
+
+### Sin reordenar items
+
+Los arrays se listan en el orden del índice y no hay drag/ordenar en este
+bloque. Para cambiar el orden hay que editar el TOML por fuera del panel (el
+editor respeta el orden que lee y conserva el resto del archivo).
+
+### El renombre de clave de un mapa colisiona con error, no con merge
+
+Renombrar `eDP-1` a una clave que ya existe falla con el mensaje del editor y no
+escribe; no hay merge ni sufijo automático.
+
+### La captura en headless no prueba click real
+
+En la sesión `wayland-1` (headless, layer-shell, output escalado) `ydotool`
+mueve el puntero pero el click no llegó al panel: ni las tarjetas ni los botones
+reaccionaron. La captura sí prueba el render; la navegación y el editado están
+cubiertos por los specs, que disparan los `onClick`/`onSubmit`/`onChange` del
+árbol renderizado. Repetir con mouse real antes de dar la UI por cerrada al
+100%.
+
+### El trial de outputs vive en memoria del service
+
+El `Go back` y el auto-revert de los 15 s los ejecuta la VM del service
+(`S.trial`). Si el service se reinicia durante la ventana —`disable`/`enable`,
+caída de la sesión o `config-reload` del plugin— el valor escrito **queda como se
+guardó**: no hay archivo de trial. Es una limitación aceptada en B3b; la
+persistencia del trial es B6. El panel sí muestra el banner segundo a segundo
+mientras la VM vive.
+
+### La lista de items no ocupa el alto del scroll
+
+En la captura de `wayland-1` la columna de items dibuja `Agregar`, la lista y
+`Borrar` pegados arriba: el `ui.scroll` con `height` numérico
+(`layout.structureListH()`) colapsa al alto del contenido y el botón `Borrar`
+queda debajo de la última fila en vez de al pie de la columna. No rompe ninguna
+acción (los specs disparan los mismos `onClick`) y es previo a B3b; queda para el
+bloque de UX que revise el layout del editor.
+
+### `b3l0w plugins build --check` cae al registry por defecto (CLI 0.5.1)
+
+El parser de flags del CLI instalado trata `--check` como flag con valor: en
+`b3l0w plugins build --check --registry <ruta>` consume `--registry` como valor
+y `<ruta>` queda libre, así que el build corre sobre
+`~/Documents/Github/Plugins/b3l0w-plugins` (10 plugins) en vez del worktree y
+**escribe** ese catálogo. Reproducido dos veces; el `git checkout -- catalog.toml`
+del repo ajeno ya se hizo.
+
+Mitigación: usar `b3l0w plugins build --registry "$PWD"` (idempotente; dos
+corridas seguidas dan el mismo md5) y no confiar en `--check` hasta que el CLI
+lo arregle. El gate de catálogo de este bloque es ese build idempotente.
 
 ### El input de texto no tiene submit al perder foco
 
@@ -43,34 +150,12 @@ Durante el arrastre el `onChange` guarda el borrador y no dispara render (un
 repintado por tick rearma 90 filas). El número de al lado se actualiza cuando
 vuelve el snapshot después del `set`, no en vivo.
 
-### `b3l0w plugins build --check` cae al registry por defecto (CLI 0.5.1)
-
-El parser de flags del CLI instalado trata `--check` como flag con valor: en
-`b3l0w plugins build --check --registry <ruta>` consume `--registry` como valor
-y `<ruta>` queda libre, así que el build corre sobre
-`~/Documents/Github/Plugins/b3l0w-plugins` (10 plugins) en vez del worktree y
-**escribe** ese catálogo. Reproducido dos veces; el `git checkout -- catalog.toml`
-del repo ajeno ya se hizo.
-
-Mitigación: usar `b3l0w plugins build --registry "$PWD"` (idempotente; dos
-corridas seguidas dan el mismo md5) y no confiar en `--check` hasta que el CLI
-lo arregle. El gate de catálogo de este bloque es ese build idempotente.
-
-### Navegación no verificada con click real en headless
-
-En la sesión `wayland-1` (headless, layer-shell, output escalado) `ydotool`
-mueve el puntero pero el click no llegó al panel: ni las tarjetas ni los botones
-reaccionaron. La captura sí prueba el render; la navegación (home → Umbriel →
-dominio → búsqueda → filtro → volver) está cubierta por los specs, que disparan
-los `onClick`/`onSubmit` del árbol renderizado. Repetir con mouse real o
-`ydotool` sobre la sesión del usuario antes de dar la UI por cerrada al 100%.
-
 ## Límites a propósito
 
 - `panel.luau` no está declarado en el manifest (el entry montado es
   `float.luau`); existe como gemelo del mismo shell para un futuro modo adjunto.
 - El panel no escribe nada: el único escritor es el service, y el service solo
-  llama a `b3l0w settings umbriel {schema,snapshot,set}` con argv separado.
+  llama a `b3l0w settings umbriel {schema,snapshot,get,set}` con argv separado.
 - `noctalia msg config-set` no se usa: los ajustes de Noctalia son del Settings
   nativo (B5 y presets lo retoman).
 - El selector de tema de la sesión de prueba se cambió por IPC
@@ -78,5 +163,6 @@ los `onClick`/`onSubmit` del árbol renderizado. Repetir con mouse real o
 - El contrato del plan listaba `domain` y `search` como acciones del service; se
   implementaron como estado de vista local del panel porque no necesitan backend
   (un round-trip por tecla no agrega nada y el service no debe recibir UI state).
-  Las acciones reales del service son `open|refresh|schema|set|reset`, espejadas
-  en `keys.actions`.
+  Las acciones reales del service son
+  `open|refresh|schema|set|reset|nav|structure|save-structure|delete-item|trial-keep|trial-revert`,
+  espejadas en `keys.actions`.

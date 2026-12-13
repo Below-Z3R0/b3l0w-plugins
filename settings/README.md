@@ -3,8 +3,9 @@
 <!-- markdownlint-disable MD013 MD060 -->
 
 Panel central de ajustes de b3l0wz3r0-os. Plugin de Noctalia **API 56**
-(host 5.7.0): un shell flotante de 1100x760, un widget de barra, un service y dos
-páginas: **home de 10 tarjetas** y **navegador de los escalares de Umbriel**.
+(host 5.7.0): un shell flotante de 1100x760, un widget de barra, un service y
+tres páginas: **home de 10 tarjetas**, **navegador de los escalares de Umbriel**
+y **editor de estructuras de Umbriel** (B3a).
 
 ## Qué hace
 
@@ -22,8 +23,15 @@ páginas: **home de 10 tarjetas** y **navegador de los escalares de Umbriel**.
   instalada), con sidebar por dominio, búsqueda, filtro
   `Todos`/`Modificados`/`Huérfanos`, badge del archivo que aporta el valor,
   badge `plantilla` para las claves de array y `sin schema` para las huérfanas,
-  **set directo** y **reset al default**. Tablas, arrays, mapas, uniones y
-  patterns quedan para B3/B4.
+  **set directo** y **reset al default**.
+- **Editor de estructuras (B3a)**: lista, crea, edita y borra los items de las
+  siete estructuras de Umbriel —`window_rule`, `layer_rule`, `scratchpad`,
+  `workspace`, `output`, `effects.pool` y `effects.preset`—. Las raíces y los
+  campos salen del schema: selector de raíz, lista de items (por `name`,
+  `match.app_id` o clave del mapa), formulario agrupado por tabla con los
+  controles de B2, defaults del schema para los campos ausentes y **guardado
+  explícito** del bloque completo (`Guardar`, no por tecla). Una plantilla de B2
+  (`window_rule[]`, `output.<name>.scale`) abre su raíz en este editor.
 - **Widget**: glyph `settings`; el tooltip muestra el estado del backend si
   `show_status` está activo. Click abre el panel, click derecho abre los ajustes
   del plugin.
@@ -32,10 +40,11 @@ páginas: **home de 10 tarjetas** y **navegador de los escalares de Umbriel**.
 
 - No escribe configuración desde el panel: ni `settings.toml`, ni TOML de
   Umbriel, ni presets, ni keybinds. La escritura la hace el backend Go
-  (`b3l0w settings umbriel set`), incrementada por el service; el panel solo
+  (`b3l0w settings umbriel set`), orquestada por el service; el panel solo
   publica pedidos.
-- No implementa tablas/arrays/mapas/patterns de Umbriel (B3/B4), ni presets
-  (B5), ni el trial con auto-revert (B6), ni keybinds (B4).
+- No implementa keybinds/global shortcuts (B4), presets (B5), el trial general
+  de otros dominios (B6) ni el picker visual de ventana/capa (B3d). El trial de
+  15 s está acotado a la raíz `output` y vive en memoria del service.
 - No lanza procesos desde el panel; no usa `sh -c`/`bash -c`; no ejecuta
   `pacman`, `docker` ni `sudo`.
 - No reimplementa el Settings nativo de Noctalia: el botón del header y la
@@ -47,8 +56,9 @@ páginas: **home de 10 tarjetas** y **navegador de los escalares de Umbriel**.
 | Pieza | Clave / comando | Forma |
 |---|---|---|
 | Snapshot | `noctalia.state` → `b3l0w_settings_state` | `{ backend = { available, version, reason, noctalia, umbriel, stateDir }, updatedAt }` |
-| Pedidos | `noctalia.state` → `b3l0w_settings_request` | `{ action = "open"\|"refresh"\|"schema"\|"set"\|"reset", key?, value?, target?, nonce }` |
+| Pedidos | `noctalia.state` → `b3l0w_settings_request` | `{ action = "open"\|"refresh"\|"schema"\|"set"\|"reset"\|"structure"\|"save-structure"\|"delete-item"\|"trial-keep"\|"trial-revert", key?, value?, root?, target?, nonce }` |
 | Índice de Umbriel | `noctalia.state` → `b3l0w_settings_umbriel` | `{ status = "loading"\|"ready"\|"error", total, revision, order, domains, error?, message? }` |
+| Estructuras | `noctalia.state` → `b3l0w_settings_structures` | `{ status, root, kind, roots, fields, value, trial? = { root, seconds, remainingMs, expiresAt }, error?, updatedAt }` |
 | IPC refresh | `noctalia msg plugin b3l0w/settings:service all refresh '{}'` | reprobea el doctor |
 | IPC schema | `noctalia msg plugin b3l0w/settings:service all schema '{}'` | carga/retorna el índice cacheado |
 | IPC open | `noctalia msg plugin b3l0w/settings:service all open '{"target":"kitty"}'` | valida el target |
@@ -85,6 +95,82 @@ descarta con log; el panel nunca arma un comando con datos propios.
   abre la página con búsqueda, filtro y dominio ya aplicados (también lo hace
   `open {"target":"umbriel"}`); no lanza procesos.
 
+## Editor de estructuras (B3a)
+
+`lib/umbriel/structures.luau` es puro: recibe el schema y el valor, y devuelve
+raíces, campos, items y operaciones inmutables. `lib/umbriel/structure_page.luau`
+dibuja la página; `screen.luau` guarda el **borrador** y publica pedidos.
+
+| Acción | Qué manda el panel | Qué hace el service |
+|---|---|---|
+| abrir una raíz | `{ action = "structure", root }` | `b3l0w settings umbriel get <root>`; si el backend responde `clave desconocida o sin valor`, publica la raíz **vacía** (`[]`/`{}`), no un error |
+| guardar | `{ action = "save-structure", root, value }` | valida la raíz contra el schema, `json.encode(value)` y `b3l0w settings umbriel set <root> <json>`; después re-lee la raíz |
+| borrar un item | `{ action = "delete-item", root, value }` | mismo `set` con el bloque ya sin el item (el panel manda el valor completo) |
+
+- **Raíces**: las siete del bloque, validadas contra el schema (`array_of_tables`
+  o `map`); si una no está declarada se omite. `keybinds` y `global_shortcuts`
+  son B4. Los **campos** de cada raíz salen de `root[].<path>` o
+  `root.<name>.<path>`: tipos, `values` de enum, `min`/`max`, `format` y
+  `default` viajan del schema; no hay una lista de campos de Umbriel escrita a
+  mano. Los campos se agrupan por el primer segmento (`match`, `layout`,
+  `default_position`, …) y los planos caen en `general`.
+- **Items**: array por índice (`name` → `match.app_id` → índice como label);
+  mapa por clave ordenada (`output`, `effects.pool`, `effects.preset`). En un
+  mapa el formulario tiene un campo **Nombre** que renombra la clave al guardar.
+- **Borrador y guardado**: editar un campo solo cambia el borrador local (aviso
+  `Cambios sin guardar` y `Guardar` habilitado); el backend escribe recién en
+  `Guardar`. Agregar crea el item con los defaults del schema y también espera
+  `Guardar`. Borrar pide confirmación y escribe en el acto.
+- **Preservación**: el item editado conserva las claves que el schema no muestra
+  (se copia el valor completo y solo se toca el path editado); los campos que el
+  item no trae se dibujan con su `default` y no se escriben hasta que cambian.
+- **Validación al escribir**: un `int`/`float` fuera de `min`/`max` se
+  **clampea** al borde y el campo muestra el valor clampeado (un `int` se
+  clampea a entero aunque el borde no lo sea); `inf`/`nan` se rechazan; un `enum`
+  solo acepta un valor de sus `values` y el resto es error de campo, sin llegar
+  al backend. Mandar un fuera de rango no sirve: Umbriel lo corrige recién al
+  cargar y el formulario mostraría un valor que no está en efecto.
+- **Salir con cambios**: `Volver`, el close del panel y `nav {page="home"}` con
+  `Cambios sin guardar` piden confirmación (`Descartar` / `Cancelar`) igual que
+  cambiar de raíz o de item; `Cancelar` deja el borrador y no navega.
+- **Mapas**: la lista son las claves; el formulario edita el item. El trial de
+  la raíz `output` es B3b (ver abajo) y el picker visual es B3d.
+
+## Trial de outputs (B3b)
+
+Guardar la raíz `output` abre una ventana de **15 s** con **Keep / Go back**; las
+otras raíces se guardan directo.
+
+| Acción | Qué manda el panel | Qué hace el service |
+|---|---|---|
+| guardar `output` | `{ action = "save-structure", root = "output", value }` | guarda el valor previo, hace `set output <json>` y publica `trial`; cambia el tick a 1 s |
+| Keep | `{ action = "trial-keep" }` | cierra el trial, deja el valor nuevo y vuelve el tick largo |
+| Go back | `{ action = "trial-revert" }` | `set output <valor previo>` + relectura y cierra el trial |
+
+- **Sin `setTimeout`**: `noctalia.setUpdateInterval(1000)` mientras dura el trial
+  y `update()` compara `noctalia.nowMs()` con `expiresAt`; al vencer restaura el
+  valor previo y publica sin `trial`. Los botones y el IPC comparten las acciones
+  (`noctalia msg plugin b3l0w/settings:service all trial-keep` no necesita
+  payload).
+- **Banner**: `st:trial` arriba de la columna del formulario, con el restante
+  cada segundo, `Keep` y `Go back`. Su alto (`tokens.structure.trialH`) se
+  descuenta del formulario (`layout.structureFormH(hasName, hasBanner)`), así no
+  tapa `Guardar` ni `Borrar`. El borde usa `theme.alpha(theme.warnRole(), 0.4)`:
+  `warn` es un **tono**, no un rol, y pasarlo a `theme.alpha` hacía que el host
+  descartara el color con un warning por tick.
+- **Alcance**: sólo `output`. Un `set` que falla no abre trial; el trial de otra
+  raíz no se dibuja aunque el estado lo traiga.
+- **Array vacío**: al borrar el último item de una raíz `array` el service manda
+  `[]` y no `{}` (Luau no distingue una lista vacía de un mapa vacío); un mapa
+  vacío sigue siendo `{}`. Verificado con `umbriel config validate`:
+  `window_rule = []` valida y `window_rule = {}` no.
+- **En memoria**: si el service se reinicia durante los 15 s, el valor queda como
+  se guardó. No hay archivo de trial en B3b; la persistencia es B6.
+- **Descarte**: cambiar de raíz o de item con `Cambios sin guardar` pide
+  confirmación (`Descartar` / `Cancelar`); `Cancelar` conserva el borrador y no
+  publica nada.
+- **Contador**: `1 item` / `N items` (`countOne` / `count`).
+
 ## Tarjetas
 
 | target | acción |
@@ -108,42 +194,51 @@ descarta con log; el panel nunca arma un comando con datos propios.
 | `float.luau` | 17 |
 | `panel.luau` | 19 |
 | `widget.luau` | 52 |
-| `service.luau` | 369 |
+| `service.luau` | 644 |
 | `lib/home.luau` | 38 |
-| `lib/keys.luau` | 24 |
-| `lib/layout.luau` | 83 |
+| `lib/keys.luau` | 29 |
+| `lib/layout.luau` | 112 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 321 |
-| `lib/theme.luau` | 29 |
-| `lib/tokens.luau` | 50 |
+| `lib/screen.luau` | 718 |
+| `lib/theme.luau` | 32 |
+| `lib/tokens.luau` | 72 |
 | `lib/ui.luau` | 94 |
 | `lib/umbriel/schema.luau` | 186 |
 | `lib/umbriel/controls.luau` | 126 |
-| `lib/umbriel/page.luau` | 360 |
-| `translations/en.json` | 98 |
-| `translations/es.json` | 98 |
-| `tests/run.sh` | 157 |
-| `tests/host_stub.luau` | 127 |
+| `lib/umbriel/page.luau` | 372 |
+| `lib/umbriel/structures.luau` | 497 |
+| `lib/umbriel/structure_page.luau` | 536 |
+| `translations/en.json` | 169 |
+| `translations/es.json` | 169 |
+| `tests/run.sh` | 185 |
+| `tests/host_stub.luau` | 140 |
 | `tests/home_cards_spec.luau` | 158 |
-| `tests/service_spec.luau` | 212 |
+| `tests/service_spec.luau` | 464 |
 | `tests/umbriel_page_spec.luau` | 367 |
+| `tests/structures_spec.luau` | 308 |
+| `tests/structure_page_spec.luau` | 489 |
+| `tests/b3_edge_spec.luau` | 198 |
 
 `panel.luau` es el gemelo no declarado del entry flotante: el manifest monta
 `float.luau` como `b3l0w/settings:panel` (1100x760 flotante). Existe para un
 futuro modo adjunto y compila en las mismas suites; si el modo no llega, se borra.
 
-Los tres módulos de `lib/umbriel/` **no requieren nada** (ni `require`, ni
+Los cinco módulos de `lib/umbriel/` **no requieren nada** (ni `require`, ni
 `noctalia`, ni `ui`): reciben tokens, tema, traductor y callbacks por el
 contexto `C`, así el arnés los inlina sin renombrar requires del host.
+`structures.luau` es además el único que declara el alcance de raíces; el gate
+de claves hardcodeadas de `tests/run.sh` lo excluye a propósito y sigue
+aplicando a las páginas y los controles.
 
 ## Decisiones
 
 - **Geometría derivada**: `tokens.layout` tiene `panelW/panelH/pad/gap/columns/
   rows/cardPad`; `layout.luau` calcula el área interna (1100−2·12 x 760−2·12) y
   el ancho/alto de tarjeta. Las medidas de la página de Umbriel viven en
-  `tokens.umbriel` (sidebar 200, fila 40, control 200, badge 96); `layout.luau`
-  deriva el ancho de la clave y el alto de la lista. Ninguna vista repite
-  medidas ni usa `flexGrow` para repartir ancho.
+  `tokens.umbriel` (sidebar 200, fila 40, control 200, badge 96) y las del
+  editor en `tokens.structure` (raíces 168, items 208, campo 28); `layout.luau`
+  deriva el ancho de la clave/etiqueta y los altos de lista y formulario.
+  Ninguna vista repite medidas ni usa `flexGrow` para repartir ancho.
 - **Raíz sin `fill`**: el host dibuja la superficie; la raíz declara `width` y
   `height` del área interna. Sin `height` numérico + `max_height`.
 - **Colores por rol**: `theme.luau` no tiene ningún hex; el fallback es el
@@ -159,6 +254,14 @@ contexto `C`, así el arnés los inlina sin renombrar requires del host.
 - **Una sola fuente del contrato de acciones**: `keys.actions` y la tabla
   `ACTIONS` del service; la suite compara las dos listas y el `TOTAL` del
   service spec no cierra si divergen.
+- **Alcance explícito, campos del schema**: `structures.luau` declara las siete
+  raíces de B3a y valida cada una contra el schema; todo lo que hay adentro
+  (campos, tipos, rangos, enums, defaults) se deriva del schema. Es la única
+  lista de ids de Umbriel en el plugin y el gate de claves hardcodeadas la
+  excluye a propósito.
+- **Borrador antes del backend**: el panel edita una copia del item; el service
+  recibe el bloque completo solo en `Guardar`/`Borrar`. Un cambio sin guardar
+  nunca toca el estado publicado ni el TOML.
 
 ## Verificación
 
@@ -168,7 +271,7 @@ find settings -name '*.luau' ! -path 'settings/types/*' -print0 | xargs -0 -n1 l
 noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
-bash settings/tests/run.sh          # 3 chunks: 227 checks
+bash settings/tests/run.sh          # 6 chunks verdes: 602 checks, sin rojos
 b3l0w plugins build --registry "$PWD"
 ```
 
@@ -187,9 +290,11 @@ lógicos) y se restaura con `--scale 1`.
 
 ## Estado
 
-B1 (shell + home) mergeado en `dev`; **B2 (páginas del schema de Umbriel)**
-implementado sobre `plugin/settings-b2`: 494 escalares del snapshot, sidebar por
-dominio, búsqueda/filtro, override y reset con escritura por el backend. El
-backend B0 (#58) y el snapshot (#59) están mergeados y la extensión dev está
-instalada. Pendientes por bloque: tablas/arrays (B3), keybinds (B4), presets (B5)
-y trial con auto-revert (B6).
+B1 (shell + home) y B2 (páginas del schema de Umbriel) mergeados en `dev`.
+**B3a (editor de estructuras)** implementado sobre `plugin/settings-b3`: las
+siete raíces (`window_rule`, `layer_rule`, `scratchpad`, `workspace`, `output`,
+`effects.pool`, `effects.preset`) con crear/editar/borrar, defaults del schema,
+preservación de claves desconocidas y guardado por el backend. Pendientes por
+bloque: trial de outputs (B3b), cierre de los hallazgos del tester (B3c), picker
+visual (B3d), keybinds (B4), presets (B5)
+y trial general (B6).

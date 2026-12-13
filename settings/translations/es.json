@@ -76,6 +76,77 @@
       "template": "{key} es una plantilla de array",
       "encode": "No se pudo codificar el valor"
     },
+    "structure": {
+      "title": "Estructuras",
+      "openHint": "Abrir el editor de estructuras",
+      "open": "Abrir",
+      "save": "Guardar",
+      "add": "Agregar item",
+      "delete": "Borrar",
+      "deleteConfirm": "Confirmar borrado",
+      "dirty": "Cambios sin guardar",
+      "count": "{count} items",
+      "countOne": "{count} item",
+      "trial": {
+       "label": "Prueba: 15 s · quedan {seconds} s",
+       "keep": "Mantener",
+       "revert": "Volver atrás"
+      },
+      "discard": {
+       "title": "¿Descartar cambios?",
+       "desc": "Este item tiene cambios sin guardar.",
+       "cancel": "Cancelar",
+       "confirm": "Descartar"
+      },
+      "roots": "Estructuras",
+      "name": "Nombre",
+      "back": "Volver a Umbriel",
+      "loading": "Cargando la estructura…",
+      "loadingDesc": "Una lectura: el bloque tal como lo ve Umbriel.",
+      "empty": "Elegí o agregá un item para editar sus campos.",
+      "retry": "Reintentar",
+      "page": {
+        "label": "{page} / {pages}",
+        "prev": "Página anterior",
+        "next": "Página siguiente"
+      },
+      "error": {
+        "title": "No se pudo cargar la estructura",
+        "schema": "El schema no está disponible",
+        "schemaDesc": "Revisá el doctor del backend y reintentá.",
+        "badValue": "El backend devolvió un valor inesperado",
+        "invalid": "Valor inválido para {field}",
+        "name": "El nombre no puede quedar vacío",
+        "duplicate": "Ya existe un item llamado {key}",
+        "empty": "No hay item para guardar"
+      },
+      "label": {
+        "window_rule": "Reglas de ventana",
+        "layer_rule": "Reglas de capas",
+        "scratchpad": "Scratchpads",
+        "workspace": "Workspaces",
+        "output": "Outputs",
+        "effects_pool": "Pool de efectos",
+        "effects_preset": "Preset de efectos"
+      },
+      "group": {
+        "general": "General",
+        "match": "Coincidencia",
+        "layout": "Layout",
+        "light": "Luz",
+        "title_bar": "Barra de título",
+        "default_position": "Posición por defecto",
+        "default_floating_size": "Tamaño flotante por defecto",
+        "default_floating_size_px": "Tamaño flotante por defecto (px)",
+        "scrolling": "Scrolling",
+        "dwindle": "Dwindle",
+        "master": "Master",
+        "stacking": "Stacking",
+        "tabs": "Pestañas",
+        "struts": "Struts",
+        "drop_zone_actions": "Acciones de zona de drop"
+      }
+    },
     "domain": {
       "animation": "Animación",
       "appearance": "Apariencia",

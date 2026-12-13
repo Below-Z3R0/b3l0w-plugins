@@ -69,6 +69,35 @@ function M.umbrielRowsPerPage(errorH: number?): number
 	return count
 end
 
+-- Ancho y alto del formulario del editor de estructuras. Las tres columnas
+-- caben en el area interna del panel (sin la sidebar de B2).
+function M.structureFormW(): number
+	local S = tokens.structure
+	return M.innerW() - S.rootsW - S.itemW - S.gap * 2
+end
+
+-- Ancho de la etiqueta de un campo: el resto de la fila después del control.
+function M.structureFieldLabelW(): number
+	local S = tokens.structure
+	return M.structureFormW() - S.controlW - S.padH * 2 - S.gap
+end
+
+-- Alto de la lista de items: el cuerpo menos agregar, borrar y sus gaps.
+function M.structureListH(): number
+	local S = tokens.structure
+	return M.bodyH() - S.addH - S.deleteH - S.gap * 2
+end
+
+-- Alto del scroll del formulario, descontando la fila de nombre de los mapas
+-- y el banner del trial cuando esta visible.
+function M.structureFormH(hasName: boolean?, hasBanner: boolean?): number
+	local S = tokens.structure
+	local height = M.bodyH()
+	if hasName then height -= S.nameH + S.gap end
+	if hasBanner then height -= S.trialH + S.gap end
+	return height
+end
+
 -- Raiz del panel flotante: declara el area INTERNA del modo. El host ya
 -- inseta la superficie, asi que la raiz no lleva `fill` ni `padding`.
 function M.page(props: any, children: { any }): any
