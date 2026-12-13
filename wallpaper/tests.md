@@ -2,7 +2,7 @@
 
 Inventario de specs. `tests/run.sh` cubre la pantalla nueva (260 checks en `spec`, 251 en `edge`, sin red);
 `tests/pure.sh` cubre la base F2 (store, panel_size, engine, cli, tema, ui, prefs), los módulos de
-F3a (sources, cycle, probe), las piezas del R3 (thumbs), la paleta por item (colors) y la búsqueda por color (color) con módulos inlinados y stubs del host,
+F3a (sources, cycle, probe), las piezas del R3 (thumbs), la paleta por item (colors), la búsqueda por color (color) y la poda de la caché (cache) con módulos inlinados y stubs del host,
 sin sesión gráfica ni procesos.
 
 El service tiene spec propio desde la revisión de 2026-12-12: `tests/service_stub.luau` hace de
@@ -185,4 +185,17 @@ dentro de la pill del contador, las 5 celdas se siguen contando (las pills son
 
 `run.sh` 262/262 · `run.sh edge` 251/251 · `pure.sh` verde (1977 checks) ·
 `bench` verde (peor 0.33 ms/render).
+
+## Bloque 5 — poda de la caché de Wallhaven
+
+`tests/cache_spec.luau` (35 checks, puro): parse de `ls -l --time-style=+%s`,
+filtro `thumb-*.jpg`, nombres seguros, `keep`/`protect` (la miniatura del
+wallpaper aplicado no se borra nunca), `evictions` (entra en el tope, límite
+inválido, huérfanos primero, fase B sin dejar el set vacío ni el último keep,
+empate determinista) y los comandos `ls`/`rm -f` con quoting y descarte de
+rutas con `/` o `..`.
+
+El service llama `podar()` al final de `thumbs()`: como mucho una vez por
+minuto, no corre durante una búsqueda y no toca el thumb del aplicado.
+`run.sh` 260/260 · `run.sh edge` 251/251 · `pure.sh` verde.
 

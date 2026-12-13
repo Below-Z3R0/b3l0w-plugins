@@ -120,6 +120,7 @@ local S = {
 	colorsAt = 0 :: number,
 	matugenAvailable = nil :: boolean?,
 	colorsTried = nil :: { [string]: number }?,
+	whPodaAt = 0 :: number,
 	statusAt = 0 :: number,
 }
 
