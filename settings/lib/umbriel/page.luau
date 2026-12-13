@@ -204,6 +204,18 @@ local function scalarRow(C: any, row: any): any
 			onClick = function() C.onReset(row) end,
 		})
 	end
+	-- Una plantilla de estructura se abre en el editor de B3a; el resto de las
+	-- filas sigue con su control escalar de B2.
+	local controlSlot: any = C.control(row)
+	if row.template and type(C.onStructure) == "function" then
+		controlSlot = ui.button({
+			key = "umb:open:" .. row.key,
+			text = C.tr("umbriel.structure.open"),
+			controlSize = "sm",
+			variant = "secondary",
+			onClick = function() C.onStructure(row.key) end,
+		})
+	end
 	return ui.row({
 		key = "umb:row:" .. row.key,
 		width = C.layout.umbrielContentW(),
@@ -226,7 +238,7 @@ local function scalarRow(C: any, row: any): any
 			}),
 		}),
 		badgeSlot,
-		ui.row({ width = U.controlW, justify = "end", align = "center" }, { C.control(row) }),
+		ui.row({ width = U.controlW, justify = "end", align = "center" }, { controlSlot }),
 		resetSlot,
 	})
 end

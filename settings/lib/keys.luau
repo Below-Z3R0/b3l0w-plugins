@@ -10,7 +10,9 @@ local M = {
 	request = "b3l0w_settings_request",
 	-- Pagina de Umbriel: indice agrupado por dominio + estado de la carga.
 	umbriel = "b3l0w_settings_umbriel",
-	-- Navegacion por IPC: { page = "home"|"umbriel", query?, filter?, domain? }.
+	-- Editor de estructuras (B3a): raiz, campos, valor completo y estado.
+	structures = "b3l0w_settings_structures",
+	-- Navegacion por IPC: { page = "home"|"umbriel"|"structure", query?, filter?, domain?, root? }.
 	nav = "b3l0w_settings_nav",
 	-- Los muestra el footer del panel; la version viaja en el manifest y se
 	-- repite aca porque el panel no lee el manifest en runtime.
@@ -18,7 +20,10 @@ local M = {
 	backend = "b3l0w settings",
 	-- Contrato de acciones espejado en la tabla ACTIONS del service. La suite
 	-- compara las dos listas: una accion nueva toca este archivo y el service.
-	actions = { "open", "refresh", "schema", "set", "reset", "nav" },
+	actions = {
+		"open", "refresh", "schema", "set", "reset", "nav", "structure",
+		"save-structure", "delete-item", "trial-keep", "trial-revert",
+	},
 }
 
 return M

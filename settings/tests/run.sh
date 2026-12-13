@@ -79,14 +79,32 @@ if len(labels) < 12:
     sys.exit(f"i18n: faltan labels de dominio (hay {len(labels)})")
 for clave in ("umbriel.filter.all", "umbriel.filter.modified", "umbriel.filter.orphan",
               "umbriel.badge.orphan", "umbriel.badge.template", "umbriel.loading.title",
-              "umbriel.empty.title", "umbriel.error.title", "umbriel.error.retry"):
+              "umbriel.empty.title", "umbriel.error.title", "umbriel.error.retry",
+              "umbriel.structure.title", "umbriel.structure.save", "umbriel.structure.add",
+              "umbriel.structure.delete", "umbriel.structure.deleteConfirm",
+              "umbriel.structure.dirty", "umbriel.structure.count", "umbriel.structure.open",
+              "umbriel.structure.countOne", "umbriel.structure.trial.label",
+              "umbriel.structure.trial.keep", "umbriel.structure.trial.revert",
+              "umbriel.structure.discard.title", "umbriel.structure.discard.desc",
+              "umbriel.structure.discard.cancel", "umbriel.structure.discard.confirm"):
     if clave not in en or clave not in es:
         sys.exit("i18n: falta la clave de la pagina " + clave)
 
+# Las siete raices del editor tienen label propio en los dos idiomas.
+for suffix in ("window_rule", "layer_rule", "scratchpad", "workspace", "output",
+               "effects_pool", "effects_preset"):
+    clave = "umbriel.structure.label." + suffix
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta el label de raiz " + clave)
+
 # ── sin claves de Umbriel hardcodeadas en los modulos de la pagina ────────
-# Sólo literales citados: un comentario puede nombrar un dominio.
+# Sólo literales citados: un comentario puede nombrar un dominio. `structures`
+# queda afuera porque declara el ALCANCE de raices (no campos): los campos, los
+# tipos y los rangos siguen saliendo del schema.
 prohibidas = ['"appearance.', '"window_rule', '"layer_rule', '"input.device', '"scratchpad']
 for archivo in sorted((raiz / "lib/umbriel").glob("*.luau")):
+    if archivo.name == "structures.luau":
+        continue
     texto = archivo.read_text(encoding="utf-8")
     for aguja in prohibidas:
         if aguja in texto:
@@ -111,8 +129,9 @@ def inline_entry(nombre):
 
 BASE = [("keys", "keys"), ("tokens", "tokens"), ("theme", "theme"), ("layout", "layout"),
         ("ui", "kit"), ("prefs", "prefs"), ("home", "home")]
-UMBRIEL = [("umbriel/schema", "umbSchema"), ("umbriel/controls", "umbControls"),
-           ("umbriel/page", "umbPage")]
+UMBRIEL = [("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
+           ("umbriel/controls", "umbControls"), ("umbriel/page", "umbPage"),
+           ("umbriel/structure_page", "structPage")]
 
 def chunk(destino, modulos, spec, extra=""):
     partes = [stub]
@@ -124,23 +143,31 @@ def chunk(destino, modulos, spec, extra=""):
     (tmp / destino).write_text("\n".join(partes), encoding="utf-8")
 
 chunk("spec_home.luau", BASE + UMBRIEL + [("screen", "screen")], "home_cards_spec.luau",
-      extra='TARGETS = require("./targets")\n')
-chunk("spec_umbriel.luau", BASE + UMBRIEL + [("screen", "screen")], "umbriel_page_spec.luau")
+      extra='TARGETS = require("./targets")\nstructures = umbStructures\n')
+chunk("spec_umbriel.luau", BASE + UMBRIEL + [("screen", "screen")], "umbriel_page_spec.luau",
+      extra='structures = umbStructures\n')
+chunk("spec_structures.luau", [("umbriel/structures", "umbStructures")], "structures_spec.luau")
+# bordes del tester (entradas raras): mismo modulo puro
+chunk("spec_b3_edge.luau", [("umbriel/structures", "umbStructures")], "b3_edge_spec.luau")
+chunk("spec_structure_page.luau", BASE + UMBRIEL + [("screen", "screen")], "structure_page_spec.luau",
+      extra='structures = umbStructures\n')
 chunk("spec_service.luau",
-      [("keys", "keys"), ("umbriel/schema", "umbSchema")],
+      [("keys", "keys"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures")],
       "service_spec.luau",
       extra=inline_entry("service.luau"))
 PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_service; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"
 		exit 1
 	fi
-	salida="$(luau "$tmp/$spec.luau")"
+	# `|| true`: un spec con fallas termina en `error()` y, con `set -e`, el
+	# runner moria ANTES de imprimir su TOTAL (el veredicto se perdia).
+	salida="$(luau "$tmp/$spec.luau" 2>&1 || true)"
 	echo "$salida"
 	linea="$(echo "$salida" | sed -n 's/^TOTAL: \([0-9]*\) ok, \([0-9]*\) fallas$/\1 \2/p' | tail -1)"
 	if [ -z "$linea" ]; then
@@ -155,3 +182,4 @@ echo "SUITE: $total_ok ok, $total_fallas fallas"
 if [ "$total_fallas" -ne 0 ]; then
 	exit 1
 fi
+
