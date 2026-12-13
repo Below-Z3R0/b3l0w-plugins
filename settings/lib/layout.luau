@@ -98,6 +98,34 @@ function M.structureFormH(hasName: boolean?, hasBanner: boolean?): number
 	return height
 end
 
+-- ── Keybinds (B4) ──────────────────────────────────────────────────────────
+
+-- Dos columnas: lista agrupada y formulario. El alto descuenta la fila de
+-- pestañas y los botones de agregar/borrar de la columna de la lista.
+function M.keybindsListW(): number
+	return tokens.keybinds.listW
+end
+
+function M.keybindsFormW(): number
+	local K = tokens.keybinds
+	return M.innerW() - K.listW - K.gap
+end
+
+-- Alto del scroll de la lista: cuerpo menos pestañas y los dos botones.
+function M.keybindsListH(): number
+	local K = tokens.keybinds
+	return M.bodyH() - K.tabsH - K.gap - K.headH - K.gap - K.buttonH - K.gap - K.buttonH - K.gap
+end
+
+-- Alto del formulario: el mismo que la lista, con el banner del conflicto
+-- descontado cuando esta visible.
+function M.keybindsFormH(hasBanner: boolean?): number
+	local K = tokens.keybinds
+	local height = M.bodyH() - K.tabsH - K.gap
+	if hasBanner then height -= K.bannerH + K.gap end
+	return height
+end
+
 -- Raiz del panel flotante: declara el area INTERNA del modo. El host ya
 -- inseta la superficie, asi que la raiz no lleva `fill` ni `padding`.
 function M.page(props: any, children: { any }): any

@@ -1,0 +1,325 @@
+--!nocheck
+-- Spec de la pagina de atajos (B4) sin sesion grafica: entrada desde Umbriel,
+-- lista agrupada por submapa, formulario, conflicto visible, guardado
+-- explicito del mapa completo, borrado, global shortcuts, errores y salida.
+-- Los pedidos salen por estado; el panel no lanza procesos.
+
+local ok = 0
+local fallas = 0
+
+local function check(nombre, cond, detalle)
+	if cond then
+		ok += 1
+		return
+	end
+	fallas += 1
+	print("FALLA: " .. nombre .. (detalle ~= nil and (" — " .. tostring(detalle)) or ""))
+end
+
+local function walk(node, visit)
+	if type(node) ~= "table" then return end
+	visit(node)
+	for _, child in ipairs(node.children or {}) do walk(child, visit) end
+end
+
+local function nodesWhere(pred)
+	local out = {}
+	walk(captured.tree, function(node)
+		if pred(node) then table.insert(out, node) end
+	end)
+	return out
+end
+
+local function hasText(text)
+	return #nodesWhere(function(node) return node.props and node.props.text == text end) > 0
+end
+
+local function nodeByKey(key)
+	return nodesWhere(function(node) return node.props and node.props.key == key end)[1]
+end
+
+local function requests(action)
+	local out = {}
+	for _, item in ipairs(sent) do
+		if type(item.value) == "table" and item.value.action == action then table.insert(out, item.value) end
+	end
+	return out
+end
+
+local function lastRequest(action)
+	local list = requests(action)
+	return list[#list]
+end
+
+local function rowsWithPrefix(prefix)
+	return nodesWhere(function(node)
+		local key = node.props and node.props.key
+		return type(key) == "string" and string.sub(key, 1, #prefix) == prefix
+	end)
+end
+
+local function input(key)
+	local node = nodeByKey("kb:input:" .. key)
+	if node == nil then return nil end
+	return node
+end
+
+local function typed(node, text)
+	if node == nil then return end
+	if node.props.onSubmit ~= nil then node.props.onSubmit(text) else node.props.onChange(text) end
+end
+
+-- ── fixture: mapa real con forma corta, tabla, submapa y global shortcuts ───
+
+local KEYBINDS = {
+	["Mod+T"] = "spawn kitty",
+	["Mod+Q"] = { action = "close-window" },
+	["Mod+R"] = { action = "resize-mode", submap = "resize", ["repeat"] = false },
+}
+
+local GLOBAL = { kitty = { terminal = "Mod+Shift+Return" } }
+
+local function payload(keybinds, global, err)
+	return { status = "ready", keybinds = keybinds or {}, global = global or {}, error = err, updatedAt = 0 }
+end
+
+values[keys.snapshot] = { backend = { available = true, version = "0.1.0" }, updatedAt = 0 }
+values[keys.structures] = nil
+values[keys.nav] = nil
+values[keys.keybinds] = payload(KEYBINDS, GLOBAL)
+
+screen.open({}, "float")
+
+-- ── 1. entrada desde Umbriel ───────────────────────────────────────────────
+
+local card = nodeByKey("card:umbriel")
+check("la home tiene la tarjeta de Umbriel", card ~= nil)
+if card ~= nil then card.props.onClick() end
+check("Umbriel se dibuja", hasText("umbriel.title"))
+local keybindsButton = nodeByKey("umb:keybinds")
+check("la cabecera de Umbriel ofrece Atajos", keybindsButton ~= nil)
+if keybindsButton ~= nil then keybindsButton.props.onClick() end
+check("la pagina de atajos se dibuja", hasText("umbriel.keybinds.title"))
+check("el mapa ya leido no pide otra lectura", #requests("keybinds") == 0, #requests("keybinds"))
+
+-- ── 2. lista agrupada, pestañas y formulario ───────────────────────────────
+
+check("la lista agrupa por submapa default", hasText("umbriel.keybinds.submapDefault"))
+check("la lista agrupa por submapa propio", hasText("resize"))
+check("la lista muestra los tres atajos", #rowsWithPrefix("kb:row:") == 3, #rowsWithPrefix("kb:row:"))
+check("la fila muestra el chord", nodeByKey("kb:row:Mod+T") ~= nil)
+check("la fila muestra la accion", hasText("spawn kitty"))
+check("hay pestaña de keybinds", nodeByKey("kb:tab:keybinds") ~= nil)
+check("hay pestaña de global shortcuts", nodeByKey("kb:tab:global") ~= nil)
+check("el formulario siembra el chord de la primera fila", input("chord") ~= nil and input("chord").props.value == "Mod+Q", input("chord") and input("chord").props.value)
+check("el formulario siembra la accion", input("action") ~= nil and input("action").props.value == "close-window", input("action") and input("action").props.value)
+check("los chips de submapa incluyen el default", nodeByKey("kb:submap:default") ~= nil)
+check("los chips de submapa incluyen el propio", nodeByKey("kb:submap:resize") ~= nil)
+check("el toggle de repeat arranca como el schema (true)", (function()
+	local toggle = nodeByKey("kb:toggle:repeat")
+	return toggle ~= nil and toggle.props.checked == true
+end)())
+check("el cooldown arranca vacio", input("flag:cooldown_ms") ~= nil and input("flag:cooldown_ms").props.value == "")
+check("el release es un input de accion", input("flag:release") ~= nil)
+check("el boton guardar arranca deshabilitado", (function()
+	local save = nodeByKey("kb:save")
+	return save ~= nil and save.props.enabled ~= true
+end)())
+check("sin cambios no hay aviso", not hasText("umbriel.keybinds.dirty"))
+
+-- ── 3. editar no escribe; el conflicto se ve antes de guardar ─────────────
+
+local selectT = nodeByKey("kb:row:Mod+T")
+check("la lista permite seleccionar otra fila", selectT ~= nil)
+if selectT ~= nil then selectT.props.onClick() end
+check("seleccionar siembra el otro atajo", input("action").props.value == "spawn kitty", input("action") and input("action").props.value)
+
+local writesBefore = #requests("save-keybinds")
+typed(input("chord"), "Mod+Q")
+check("editar no escribe en el backend", #requests("save-keybinds") == writesBefore)
+check("editar marca cambios sin guardar", hasText("umbriel.keybinds.dirty"))
+check("un chord ya tomado muestra el conflicto", nodeByKey("kb:conflict") ~= nil)
+check("el conflicto tiene su texto", hasText("umbriel.keybinds.error.conflict"))
+local save = nodeByKey("kb:save")
+check("guardar se habilita con cambios", save ~= nil and save.props.enabled == true)
+if save ~= nil then save.props.onClick() end
+check("con conflicto no se escribe", #requests("save-keybinds") == writesBefore, #requests("save-keybinds") - writesBefore)
+check("el conflicto queda como error en la cabecera", hasText("umbriel.keybinds.error.conflict"))
+
+-- ── 4. guardar: mapa completo, sin perder submapas ni flags ───────────────
+
+typed(input("chord"), "Mod+N")
+check("sin conflicto el banner desaparece", nodeByKey("kb:conflict") == nil)
+local toggleRepeat = nodeByKey("kb:toggle:repeat")
+check("el toggle sigue en el formulario", toggleRepeat ~= nil)
+if toggleRepeat ~= nil then toggleRepeat.props.onChange(false) end
+typed(input("flag:cooldown_ms"), "300")
+typed(input("flag:release"), "spawn notify-send up")
+
+save = nodeByKey("kb:save")
+if save ~= nil then save.props.onClick() end
+local saved = lastRequest("save-keybinds")
+check("guardar publica save-keybinds", saved ~= nil)
+check("el pedido es el mapa completo", saved ~= nil and type(saved.value) == "table" and saved.value["Mod+Q"] ~= nil and saved.value["Mod+R"] ~= nil, saved and type(saved.value))
+check("el chord renombrado entra", saved ~= nil and saved.value["Mod+N"] ~= nil)
+check("el chord viejo sale", saved ~= nil and saved.value["Mod+T"] == nil)
+check("la otra entrada sigue intacta", saved ~= nil and saved.value["Mod+Q"] ~= nil and saved.value["Mod+Q"].action == "close-window")
+check("guardar conserva el submapa de otra entrada", saved ~= nil and saved.value["Mod+R"].submap == "resize")
+check("guardar conserva el repeat false de otra entrada", saved ~= nil and saved.value["Mod+R"]["repeat"] == false)
+check("guardar escribe el repeat false nuevo", saved ~= nil and saved.value["Mod+N"]["repeat"] == false)
+check("guardar escribe el cooldown", saved ~= nil and saved.value["Mod+N"].cooldown_ms == 300)
+check("guardar escribe el release como accion", saved ~= nil and saved.value["Mod+N"].release == "spawn notify-send up")
+check("la accion editada se conserva", saved ~= nil and saved.value["Mod+N"].action == "spawn kitty", saved and saved.value["Mod+N"].action)
+check("tras guardar no hay aviso", not hasText("umbriel.keybinds.dirty"))
+
+-- ── 5. agregar un atajo con la forma corta y borrarlo ─────────────────────
+
+fire(keys.keybinds, payload(KEYBINDS, GLOBAL))
+check("el estado releido repinta la lista", #rowsWithPrefix("kb:row:") == 3, #rowsWithPrefix("kb:row:"))
+
+local add = nodeByKey("kb:add")
+check("la lista tiene agregar", add ~= nil)
+if add ~= nil then add.props.onClick() end
+check("agregar deja el formulario vacio", input("chord").props.value == "", input("chord") and input("chord").props.value)
+check("agregar marca cambios", hasText("umbriel.keybinds.dirty"))
+check("agregar no escribe todavia", #requests("save-keybinds") == 1)
+
+save = nodeByKey("kb:save")
+if save ~= nil then save.props.onClick() end
+check("un borrador vacio no escribe", #requests("save-keybinds") == 1)
+check("el chord vacio se avisa", hasText("umbriel.keybinds.error.chord"))
+
+typed(input("chord"), "Mod+Alt+Up")
+typed(input("action"), "zoom-in")
+save = nodeByKey("kb:save")
+if save ~= nil then save.props.onClick() end
+local added = lastRequest("save-keybinds")
+check("agregar guarda el atajo nuevo", added ~= nil and added.value["Mod+Alt+Up"] ~= nil)
+check("el atajo nuevo lleva su accion", added ~= nil and added.value["Mod+Alt+Up"].action == "zoom-in")
+check("agregar no pierde los otros atajos", added ~= nil and added.value["Mod+T"] ~= nil and added.value["Mod+R"] ~= nil)
+
+-- borrar: el primer click pregunta, el segundo escribe
+local delete = nodeByKey("kb:delete")
+check("la lista tiene borrar", delete ~= nil)
+if delete ~= nil then delete.props.onClick() end
+check("borrar pide confirmacion", hasText("umbriel.keybinds.deleteConfirm"))
+check("el primer click no escribe", #requests("save-keybinds") == 2)
+delete = nodeByKey("kb:delete")
+if delete ~= nil then delete.props.onClick() end
+local afterDelete = lastRequest("save-keybinds")
+check("confirmar borrar publica el mapa", #requests("save-keybinds") == 3)
+check("el atajo borrado sale del mapa", afterDelete ~= nil and afterDelete.value["Mod+Alt+Up"] == nil)
+check("borrar conserva el resto", afterDelete ~= nil and afterDelete.value["Mod+T"] ~= nil)
+
+-- ── 6. submapas: cambiar de submapa mueve el atajo ────────────────────────
+
+fire(keys.keybinds, payload(KEYBINDS, GLOBAL))
+local selectR = nodeByKey("kb:row:Mod+R")
+if selectR ~= nil then selectR.props.onClick() end
+check("el chip del submapa propio esta marcado", nodeByKey("kb:submap:resize") ~= nil)
+local chipDefault = nodeByKey("kb:submap:default")
+if chipDefault ~= nil then chipDefault.props.onClick() end
+check("el chip mueve el borrador al default", input("submap") ~= nil and input("submap").props.value == "", input("submap") and input("submap").props.value)
+save = nodeByKey("kb:save")
+if save ~= nil then save.props.onClick() end
+local moved = lastRequest("save-keybinds")
+check("mover al default borra el submapa", moved ~= nil and moved.value["Mod+R"] ~= nil and moved.value["Mod+R"].submap == nil)
+
+-- ── 7. global shortcuts: lista, alta, guardado y borrado ──────────────────
+
+fire(keys.keybinds, payload(KEYBINDS, GLOBAL))
+local tabGlobal = nodeByKey("kb:tab:global")
+check("hay pestaña de global shortcuts", tabGlobal ~= nil)
+if tabGlobal ~= nil then tabGlobal.props.onClick() end
+check("la lista global muestra app e id", nodeByKey("kb:grow:kitty.terminal") ~= nil)
+check("la lista global muestra el chord", hasText("Mod+Shift+Return"))
+check("el formulario global pide la app", input("app") ~= nil)
+check("el formulario global pide el id", input("gid") ~= nil)
+check("el formulario global pide el chord", input("gchord") ~= nil)
+
+local addGlobal = nodeByKey("kb:add")
+if addGlobal ~= nil then addGlobal.props.onClick() end
+check("agregar global deja los campos vacios", input("app").props.value == "")
+save = nodeByKey("kb:save")
+if save ~= nil then save.props.onClick() end
+check("un global vacio no escribe", #requests("save-global-shortcuts") == 0)
+check("la app vacia se avisa", hasText("umbriel.keybinds.error.app"))
+
+typed(input("app"), "kitty")
+typed(input("gid"), "terminal")
+typed(input("gchord"), "Mod+Shift+T")
+save = nodeByKey("kb:save")
+if save ~= nil then save.props.onClick() end
+check("un app.id repetido no escribe", #requests("save-global-shortcuts") == 0)
+check("el conflicto global se avisa", hasText("umbriel.keybinds.error.globalConflict"))
+
+typed(input("gid"), "notes")
+save = nodeByKey("kb:save")
+if save ~= nil then save.props.onClick() end
+local savedGlobal = lastRequest("save-global-shortcuts")
+check("guardar global publica el mapa", savedGlobal ~= nil)
+check("el mapa global es anidado", savedGlobal ~= nil and savedGlobal.value.kitty ~= nil and savedGlobal.value.kitty.notes == "Mod+Shift+T", savedGlobal and type(savedGlobal.value))
+check("guardar global conserva las otras entradas", savedGlobal ~= nil and savedGlobal.value.kitty.terminal == "Mod+Shift+Return")
+
+fire(keys.keybinds, payload(KEYBINDS, GLOBAL))
+typed(input("chord"), "")
+local pickRow = nodeByKey("kb:grow:kitty.terminal")
+if pickRow ~= nil then pickRow.props.onClick() end
+check("la pestaña sigue en global", nodeByKey("kb:grow:kitty.terminal") ~= nil)
+delete = nodeByKey("kb:delete")
+if delete ~= nil then delete.props.onClick() end
+delete = nodeByKey("kb:delete")
+if delete ~= nil then delete.props.onClick() end
+local removed = lastRequest("save-global-shortcuts")
+check("borrar un global publica el mapa", #requests("save-global-shortcuts") >= 2)
+check("borrar un global deja el mapa sin esa entrada", removed ~= nil and (removed.value.kitty == nil or removed.value.kitty.terminal == nil))
+
+-- ── 8. mapa vacio: `{}` viaja como mapa vacio ─────────────────────────────
+
+fire(keys.keybinds, payload({}, {}))
+local tabKeybinds = nodeByKey("kb:tab:keybinds")
+if tabKeybinds ~= nil then tabKeybinds.props.onClick() end
+check("un mapa vacio muestra la lista vacia", hasText("umbriel.keybinds.empty"))
+check("un mapa vacio no dibuja filas", #rowsWithPrefix("kb:row:") == 0)
+add = nodeByKey("kb:add")
+if add ~= nil then add.props.onClick() end
+typed(input("chord"), "Mod+K")
+typed(input("action"), "spawn kitty")
+save = nodeByKey("kb:save")
+if save ~= nil then save.props.onClick() end
+local fromEmpty = lastRequest("save-keybinds")
+check("guardar desde vacio escribe el mapa nuevo", fromEmpty ~= nil and fromEmpty.value["Mod+K"] ~= nil)
+
+-- ── 9. error de carga, reintento y salida ─────────────────────────────────
+
+fire(keys.keybinds, { status = "error", message = "boom" })
+check("el error de carga se dibuja", hasText("umbriel.keybinds.error.title") and hasText("boom"))
+local retry = nodeByKey("kb:retry")
+check("el error ofrece reintentar", retry ~= nil)
+local beforeRetry = #requests("keybinds")
+if retry ~= nil then retry.props.onClick() end
+check("reintentar pide la lectura otra vez", #requests("keybinds") == beforeRetry + 1)
+
+fire(keys.keybinds, payload(KEYBINDS, GLOBAL))
+local back = nodeByKey("kb:back")
+check("la pagina tiene volver", back ~= nil)
+if back ~= nil then back.props.onClick() end
+check("volver repinta Umbriel", hasText("umbriel.title"))
+check("volver reusa el indice cacheado", lastRequest("schema") ~= nil)
+
+-- navegacion por IPC
+fire(keys.nav, { page = "keybinds" })
+check("nav abre la pagina de atajos", hasText("umbriel.keybinds.title"))
+fire(keys.nav, { page = "home" })
+check("nav vuelve a la home", hasText("panel.title"))
+
+-- panel cerrado: el watcher de atajos no repinta
+screen.close()
+local rendersBefore = renders.n
+fire(keys.keybinds, payload(KEYBINDS, GLOBAL))
+check("cerrado, el watcher de atajos no repinta", renders.n == rendersBefore, renders.n - rendersBefore)
+
+print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
+if fallas > 0 then
+	error(string.format("%d checks fallaron", fallas))
+end

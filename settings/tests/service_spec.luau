@@ -458,6 +458,117 @@ for _, cmd in ipairs(commands) do
 	end
 end
 
+-- ── 15. atajos (B4): get de los dos mapas, set del mapa completo ──────────
+
+local KBD = keys.keybinds
+local function lastKb()
+	local out = nil
+	for _, item in ipairs(sent) do
+		if item.key == KBD then out = item.value end
+	end
+	return out
+end
+local function lastGet()
+	local list = cmdsWith("b3l0w", "settings", "umbriel", "get")
+	return list[#list]
+end
+
+-- Nada escrito en el TOML: el backend responde `clave desconocida o sin valor`
+-- y el editor arranca con los dos mapas vacios (`{}` es valido, no es error).
+reply_run({ exitCode = 1, stdout = '{"ok":false,"error":"clave desconocida o sin valor: keybinds"}' })
+reply_decode({ ok = false, error = "clave desconocida o sin valor: keybinds" })
+reply_run(OK)
+reply_decode({ ok = true, value = {} })
+antes = #commands
+request({ action = "keybinds", nonce = "b1" })
+check("keybinds lee los dos mapas en serie", #commands == antes + 2, #commands - antes)
+local kbCmd = cmdsWith("b3l0w", "settings", "umbriel", "get")[#cmdsWith("b3l0w", "settings", "umbriel", "get") - 1]
+check("la primera lectura es keybinds", kbCmd ~= nil and kbCmd.argv[5] == "keybinds", kbCmd and kbCmd.argv[5])
+check("la segunda lectura es global_shortcuts", lastGet().argv[5] == "global_shortcuts", lastGet().argv[5])
+local kbState = lastKb()
+check("la lectura de atajos queda lista", kbState ~= nil and kbState.status == "ready", kbState and kbState.status)
+check("un mapa sin valor arranca vacio", kbState ~= nil and next(kbState.keybinds) == nil and next(kbState.global) == nil)
+check("la lectura no deja error", kbState ~= nil and kbState.error == nil)
+
+-- guardar: set del mapa completo y relectura de los dos mapas
+local kbMap = { ["Mod+T"] = { action = "spawn kitty" }, ["Mod+Q"] = "spawn kitty -e yazi" }
+local gMap = { kitty = { terminal = "Mod+Shift+Return" } }
+reply_run(OK)
+reply_decode({ ok = true })
+reply_run(OK)
+reply_decode({ ok = true, value = kbMap })
+reply_run(OK)
+reply_decode({ ok = true, value = gMap })
+antes = #commands
+request({ action = "save-keybinds", value = kbMap, nonce = "b2" })
+check("guardar atajos escribe y re-lee", #commands == antes + 3, #commands - antes)
+local setCmd2 = cmdsWith("b3l0w", "settings", "umbriel", "set")[#cmdsWith("b3l0w", "settings", "umbriel", "set")]
+check("el set lleva el nombre del mapa", setCmd2 ~= nil and setCmd2.argv[5] == "keybinds", setCmd2 and setCmd2.argv[5])
+check("el set lleva el JSON como argumento separado", setCmd2 ~= nil and type(setCmd2.argv[6]) == "string" and setCmd2.argv[6] ~= "")
+check("el set codifica el mapa completo", encodedValues[#encodedValues] == kbMap)
+kbState = lastKb()
+check("tras guardar publica el mapa releido", kbState ~= nil and kbState.keybinds["Mod+T"] ~= nil)
+check("tras guardar publica los global shortcuts", kbState ~= nil and kbState.global.kitty.terminal == "Mod+Shift+Return")
+
+-- mapa vacio: `{}` sin pasar por json.encode de una tabla con claves
+reply_run(OK)
+reply_decode({ ok = true })
+reply_run(OK)
+reply_decode({ ok = true, value = {} })
+reply_run(OK)
+reply_decode({ ok = true, value = {} })
+antes = #commands
+request({ action = "save-keybinds", value = {}, nonce = "b3" })
+check("un mapa de atajos vacio escribe {}", cmdsWith("b3l0w", "settings", "umbriel", "set")[#cmdsWith("b3l0w", "settings", "umbriel", "set")].argv[6] == "{}")
+check("el mapa vacio se codifica sin entradas", type(encodedValues[#encodedValues]) == "table" and next(encodedValues[#encodedValues]) == nil)
+
+-- mapa con forma invalida: no se manda nada
+antes = #commands
+request({ action = "save-keybinds", value = { "no-es-una-tabla-de-chords" }, nonce = "b4" })
+check("un mapa invalido no lanza procesos", #commands == antes, #commands - antes)
+check("el mapa invalido se publica como error", lastKb() ~= nil and lastKb().error ~= nil)
+
+-- global shortcuts: mismo camino con su nombre de raiz
+reply_run(OK)
+reply_decode({ ok = true })
+reply_run(OK)
+reply_decode({ ok = true, value = kbMap })
+reply_run(OK)
+reply_decode({ ok = true, value = { kitty = { terminal = "Mod+Alt+T" } } })
+antes = #commands
+request({ action = "save-global-shortcuts", value = { kitty = { terminal = "Mod+Alt+T" } }, nonce = "b5" })
+check("guardar global escribe y re-lee", #commands == antes + 3, #commands - antes)
+local gCmd = cmdsWith("b3l0w", "settings", "umbriel", "set")[#cmdsWith("b3l0w", "settings", "umbriel", "set")]
+check("el set global usa su raiz", gCmd ~= nil and gCmd.argv[5] == "global_shortcuts", gCmd and gCmd.argv[5])
+check("el global releido se publica", lastKb().global.kitty.terminal == "Mod+Alt+T", lastKb().global.kitty and lastKb().global.kitty.terminal)
+
+-- un global con valor no-string no se manda
+antes = #commands
+request({ action = "save-global-shortcuts", value = { kitty = { terminal = 7 } }, nonce = "b6" })
+check("un global invalido no lanza procesos", #commands == antes, #commands - antes)
+
+-- set rechazado por el backend: no re-lee y conserva el mapa publicado
+reply_run({ exitCode = 2, stdout = '{"ok":false,"error":"bad keybinds"}' })
+reply_decode({ ok = false, error = "bad keybinds" })
+antes = #commands
+request({ action = "save-keybinds", value = kbMap, nonce = "b7" })
+check("un guardado rechazado no re-lee", #commands == antes + 1, #commands - antes)
+check("el error del guardado viaja a la UI", lastKb().error == "bad keybinds", lastKb().error)
+check("el error conserva el mapa leido", lastKb().status == "ready" and lastKb().keybinds["Mod+T"] ~= nil)
+
+-- nav a la pagina de atajos: valida el destino y no lanza procesos
+antes = #commands
+request({ action = "nav", page = "keybinds", nonce = "b8" })
+check("nav a keybinds no lanza procesos", #commands == antes, #commands - antes)
+check("nav a keybinds publica la pagina", lastNav().page == "keybinds", lastNav().page)
+
+-- ningun comando de atajos paso por un shell
+for _, cmd in ipairs(commands) do
+	if type(cmd.argv) == "table" then
+		check("atajos no usan shell", cmd.argv[1] ~= "sh" and cmd.argv[1] ~= "bash", cmd.argv[1])
+	end
+end
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))

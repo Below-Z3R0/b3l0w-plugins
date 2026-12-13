@@ -69,4 +69,24 @@ M.structure = {
 	trialH = 32,
 }
 
+-- Editor de keybinds y global shortcuts (B4): dos pestañas, lista agrupada,
+-- formulario de texto y banner de conflicto. Mismas medidas explicitas que el
+-- editor de estructuras: el host no reparte anchos entre hijos de un scroll.
+M.keybinds = {
+	listW = 340,
+	tabsH = 28,
+	rowH = 26,
+	groupH = 22,
+	headH = 20,
+	formRowH = 30,
+	labelW = 190,
+	controlW = 300,
+	padH = 10,
+	gap = 10,
+	bannerH = 28,
+	buttonH = 28,
+	-- Chips de submapa: alto y ancho maximo de la fila que los contiene.
+	chipH = 24,
+}
+
 return M
