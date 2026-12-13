@@ -9,11 +9,15 @@
 -- Las reglas puras (filtros, página de la API, numeración, merge sin
 -- duplicados y tamaño del lote) viven en `lib/sources/wallhaven.luau`.
 
+local cache = require("../cache.luau")
+
 local M = {}
 
 -- Tope de resultados de Wallhaven: el ajuste permite llegar a las ~2.400 que
 -- devuelve la API para una búsqueda amplia.
 local WALLHAVEN_CAP = 1200
+-- La poda del caché de miniaturas corre como mucho una vez por minuto.
+local PODA_MS = 60000
 
 type Deps = {
 	S: any,
@@ -44,6 +48,33 @@ function M.make(deps: Deps): Wallhaven
 		return math.max(24, math.min(2400, math.floor(value)))
 	end
 
+	-- Poda de la caché: si `thumb-*.jpg` supera el tope, se borran los más
+	-- viejos (huérfanos primero) sin tocar la miniatura del wallpaper aplicado.
+	local function podar()
+		if S.wallhaven.loading then
+			return
+		end
+		if deps.now() - (S.whPodaAt or 0) < PODA_MS then
+			return
+		end
+		S.whPodaAt = deps.now()
+		local dir = deps.wallhaven_dir()
+		noctalia.runAsync(cache.command(dir), function(result: any)
+			if type(result) ~= "table" or type(result.stdout) ~= "string" then
+				return
+			end
+			local files = cache.thumbs(cache.parse_ls(result.stdout))
+			local keep = cache.keep_names(S.wallhaven.items)
+			local protect = cache.protect_names(S.state.last, files)
+			local out = cache.evictions(files, cache.limit_mb, keep, protect)
+			if #out == 0 then
+				return
+			end
+			noctalia.runAsync(cache.rm_command(dir, out))
+			noctalia.log(string.format("[wallhaven] poda: %d thumbs", #out))
+		end, 10000)
+	end
+
 	-- Miniaturas de Wallhaven: la API no deja pedir varias y `ui.image` no carga
 	-- URLs, así que se bajan a disco. Se republica cada 4 para no re-renderizar
 	-- el panel por imagen.
@@ -69,6 +100,7 @@ function M.make(deps: Deps): Wallhaven
 			end
 		end
 		deps.publish_catalog()
+		podar()
 	end
 
 	local function has_more(page: number): boolean
