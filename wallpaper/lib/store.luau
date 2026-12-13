@@ -24,14 +24,20 @@ export type LayoutState = {
 	w: number,
 	h: number,
 	progress: boolean, -- sólo tiene efecto en el carrusel
-	-- Cuántos wallpapers se ven a la vez en el carrusel (3 o 5). En la grilla no
-	-- aplica: siempre vale 5 (el máximo).
+	-- Cuántos wallpapers se ven a la vez en el carrusel (3, 5, 7 o 9). En la
+	-- grilla no aplica: siempre vale 5 (el máximo).
 	slots: number,
 	-- Ancho pedido para el panel de esta vista (0 = automático). El host no sabe
 	-- redimensionar un panel abierto, así que el plugin declara una escalera de
 	-- entries con anchos fijos (cada 100 px entre 800 y 1900) y abre la que
 	-- corresponde; este valor elige el escalón.
 	panel_w: number,
+	-- El arco del carrusel: cuánto encogen las laterales (0 = sin arco).
+	falloff: number,
+	-- El piso de encogimiento de las laterales (20..100).
+	min_scale: number,
+	-- El lift: cuánto se levantan las laterales (0..100).
+	lift: number,
 }
 
 type ViewState = {
@@ -270,12 +276,12 @@ end
 local function cleanLayout(value: any, with_progress: boolean): LayoutState
 	local raw = asTable(value)
 	-- `slots` (cuántos wallpapers se ven en el carrusel) sólo aplica al
-	-- carrusel: en la grilla no hay tira. Se normaliza a un impar entre 3 y 5
+	-- carrusel: en la grilla no hay tira. Se normaliza a un impar entre 3 y 9
 	-- porque el wallpaper enfocado va en el centro y los demás se reparten a
 	-- partes iguales a cada lado.
 	local slots = 5
 	if with_progress then
-		local valor = clampInt(asNumber(raw.slots), 3, 3, 5)
+		local valor = clampInt(asNumber(raw.slots), 3, 3, 9)
 		-- Impar: con 4 no hay reparto equitativo.
 		if valor % 2 == 0 then
 			valor = valor + 1
@@ -289,6 +295,12 @@ local function cleanLayout(value: any, with_progress: boolean): LayoutState
 		progress = with_progress and raw.progress ~= false or false,
 		slots = slots,
 		panel_w = clampInt(asNumber(raw.panel_w), 0, 0, 1900),
+		-- El arco del carrusel: los defaults son los de `lib/panel_size`
+		-- (falloff 15, min_scale 50, lift 0); se repiten porque el store no
+		-- depende de la geometría.
+		falloff = clampInt(asNumber(raw.falloff), 15, 0, 100),
+		min_scale = clampInt(asNumber(raw.min_scale), 50, 20, 100),
+		lift = clampInt(asNumber(raw.lift), 0, 0, 100),
 	}
 end
 
@@ -392,11 +404,31 @@ function M.defaults(): State
 			spacing = DEFAULT_SPACING,
 			apply_on = true,
 			view_label = true,
-			carousel = { layout = "full", w = 0, h = 0, progress = true, slots = 5, panel_w = 0 },
+			carousel = {
+				layout = "full",
+				w = 0,
+				h = 0,
+				progress = true,
+				slots = 5,
+				panel_w = 0,
+				falloff = 15,
+				min_scale = 50,
+				lift = 0,
+			},
 			-- La grilla declara `slots`/`panel_w` como `cleanLayout`: sin ellos,
 			-- el `State` de una instalación nueva no cumple su propio tipo y el
 			-- primer consumidor que compare `panel_w < 800` explota.
-			grid = { layout = "full", w = 0, h = 0, progress = false, slots = 5, panel_w = 0 },
+			grid = {
+				layout = "full",
+				w = 0,
+				h = 0,
+				progress = false,
+				slots = 5,
+				panel_w = 0,
+				falloff = 15,
+				min_scale = 50,
+				lift = 0,
+			},
 		},
 		favorites = {},
 	}
