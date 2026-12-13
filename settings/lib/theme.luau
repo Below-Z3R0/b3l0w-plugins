@@ -18,12 +18,15 @@ function M.alpha(name: string, alpha: number): string
 	return string.format("%s/%.2f", name, value)
 end
 
+-- `warn` es un TONO (chip, banner), no un rol: para `theme.alpha` se necesita
+-- el nombre del rol, que vive aca y no repetido en las vistas.
+function M.warnRole(): string return "tertiary" end
 function M.text(): string return role("on_surface") or "on_surface" end
 function M.muted(): string return role("on_surface_variant") or "on_surface_variant" end
 function M.dim(): string return role("outline_variant") or "outline_variant" end
 function M.border(): string return role("outline_variant") or "outline" end
 function M.accent(): string return role("primary") or "primary" end
 function M.ok(): string return role("primary") or "primary" end
-function M.warn(): string return role("tertiary") or "tertiary" end
+function M.warn(): string return role(M.warnRole()) or M.warnRole() end
 function M.danger(): string return role("error") or "error" end
 return M
