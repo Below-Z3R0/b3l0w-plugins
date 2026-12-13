@@ -147,6 +147,47 @@
         "drop_zone_actions": "Drop zone actions"
       }
     },
+    "keybinds": {
+      "title": "Keybinds",
+      "open": "Keybinds",
+      "openHint": "Umbriel keybinds and global shortcuts",
+      "back": "Back to Umbriel",
+      "save": "Save",
+      "add": "Add binding",
+      "delete": "Delete",
+      "deleteConfirm": "Confirm delete",
+      "dirty": "Unsaved changes",
+      "list": "Bindings",
+      "empty": "No bindings yet. Use Add binding.",
+      "count": "{count} bindings",
+      "countOne": "{count} binding",
+      "retry": "Retry",
+      "submapDefault": "default",
+      "hint": "Chord: Mod+T, Mod+Shift+S. The action runs in the compositor (spawn …).",
+      "globalHint": "App → id → chord. Only Umbriel shortcuts: Noctalia keybinds stay in the native settings.",
+      "tab": { "keybinds": "Keybinds", "global": "Global shortcuts" },
+      "field": { "chord": "Chord", "action": "Action", "submap": "Submap", "app": "Application", "id": "Identifier" },
+      "flag": {
+        "repeat": "Repeat while held",
+        "release": "On release",
+        "cooldown_ms": "Cooldown (ms)",
+        "allow_when_inhibited": "Allow when inhibited",
+        "allow_when_locked": "Allow when locked"
+      },
+      "loading": "Loading the shortcuts…",
+      "loadingDesc": "Two reads: keybinds and global shortcuts.",
+      "error": {
+        "title": "The shortcuts could not be loaded",
+        "chord": "The chord cannot be empty",
+        "action": "The action cannot be empty",
+        "app": "The application cannot be empty",
+        "id": "The identifier cannot be empty",
+        "conflict": "{chord} is already bound in this submap",
+        "globalConflict": "{chord} is already bound for this app",
+        "badMap": "The map has an invalid shape",
+        "backend": "The backend is not available"
+      }
+    },
     "domain": {
       "animation": "Animation",
       "appearance": "Appearance",
