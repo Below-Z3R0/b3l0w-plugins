@@ -24,16 +24,46 @@
       "missing": "Backend not installed"
     },
     "card": {
-      "kitty": { "title": "Terminal", "desc": "Kitty, the desktop terminal" },
-      "yazi": { "title": "Files", "desc": "Yazi file manager in Kitty" },
-      "nvim": { "title": "Editor", "desc": "Neovim in Kitty" },
-      "easyeffects": { "title": "Audio", "desc": "EasyEffects: equalizer and effects" },
-      "shelly": { "title": "Shelly", "desc": "System app store" },
-      "sunshine": { "title": "Sunshine", "desc": "Game streaming on localhost:47990" },
-      "tailscale": { "title": "Tailscale", "desc": "Private network status" },
-      "btop": { "title": "Resources", "desc": "System monitor in Kitty" },
-      "noctalia": { "title": "Noctalia settings", "desc": "Bar, panels, widgets and OSD" },
-      "umbriel": { "title": "Umbriel settings", "desc": "Windows, rules and keybinds" }
+      "kitty": {
+        "title": "Terminal",
+        "desc": "Kitty, the desktop terminal"
+      },
+      "yazi": {
+        "title": "Files",
+        "desc": "Yazi file manager in Kitty"
+      },
+      "nvim": {
+        "title": "Editor",
+        "desc": "Neovim in Kitty"
+      },
+      "easyeffects": {
+        "title": "Audio",
+        "desc": "EasyEffects: equalizer and effects"
+      },
+      "shelly": {
+        "title": "Shelly",
+        "desc": "System app store"
+      },
+      "sunshine": {
+        "title": "Sunshine",
+        "desc": "Game streaming on localhost:47990"
+      },
+      "tailscale": {
+        "title": "Tailscale",
+        "desc": "Private network status"
+      },
+      "btop": {
+        "title": "Resources",
+        "desc": "System monitor in Kitty"
+      },
+      "noctalia": {
+        "title": "Noctalia settings",
+        "desc": "Bar, panels, widgets and OSD"
+      },
+      "umbriel": {
+        "title": "Umbriel settings",
+        "desc": "Windows, rules and keybinds"
+      }
     }
   },
   "umbriel": {
@@ -43,7 +73,9 @@
     "search": "Search keys…",
     "rows": "{shown} of {total}",
     "reset": "Reset to default",
-    "domains": { "title": "Domains" },
+    "domains": {
+      "title": "Domains"
+    },
     "page": {
       "label": "{page} / {pages}",
       "prev": "Previous page",
@@ -165,8 +197,17 @@
       "submapDefault": "default",
       "hint": "Chord: Mod+T, Mod+Shift+S. The action runs in the compositor (spawn …).",
       "globalHint": "App → id → chord. Only Umbriel shortcuts: Noctalia keybinds stay in the native settings.",
-      "tab": { "keybinds": "Keybinds", "global": "Global shortcuts" },
-      "field": { "chord": "Chord", "action": "Action", "submap": "Submap", "app": "Application", "id": "Identifier" },
+      "tab": {
+        "keybinds": "Keybinds",
+        "global": "Global shortcuts"
+      },
+      "field": {
+        "chord": "Chord",
+        "action": "Action",
+        "submap": "Submap",
+        "app": "Application",
+        "id": "Identifier"
+      },
       "flag": {
         "repeat": "Repeat while held",
         "release": "On release",
@@ -206,5 +247,61 @@
       "scratchpad": "Scratchpads",
       "workspace": "Workspace"
     }
+  },
+  "presets": {
+    "title": "Presets",
+    "open": "Presets",
+    "openHint": "Noctalia presets: apply, diff, save the current config",
+    "back": "Back home",
+    "refresh": "Reload the preset list",
+    "retry": "Retry",
+    "list": "AVAILABLE PRESETS",
+    "empty": "No presets. The backend did not ship `b3l0w` and you have not saved one yet.",
+    "count": "{count} presets",
+    "countOne": "{count} preset",
+    "keys": "{count} keys",
+    "updated": "updated {date}",
+    "immutable": "immutable",
+    "kind": {
+      "shipped": "shipped",
+      "user": "user"
+    },
+    "apply": "Apply",
+    "applyAsk": "Apply this preset:",
+    "applyReplace": "Replace everything",
+    "applyKeep": "Keep my overrides",
+    "applyKeepHint": "Keeps the keys you changed since the last preset applied",
+    "save": "Save current",
+    "saveHint": "Name for a copy of the current config (no secrets)",
+    "delete": "Delete",
+    "deleteAsk": "Delete preset {id}?",
+    "deleteConfirm": "Delete for real",
+    "cancel": "Cancel",
+    "applied": "Applied {id}",
+    "appliedOverrides": "Applied {id} keeping overrides",
+    "diffTitle": "CHANGES",
+    "diffSummary": "{total} keys change · {added} new · {removed} lost",
+    "diffNone": "The current config already matches this preset.",
+    "diffEmpty": "Pick a preset",
+    "loading": "Reading presets",
+    "loadingDesc": "Listing shipped and user presets",
+    "pick": "Pick a preset from the list to see its changes",
+    "error": {
+      "title": "Could not read the presets",
+      "nameEmpty": "Give the preset a name",
+      "nameInvalid": "The name needs at least one letter or number",
+      "nameLong": "The name is too long (40 characters max)",
+      "id": "Invalid preset id",
+      "shipped": "The shipped preset is not available: the plugin could not install it",
+      "shippedDelete": "A shipped preset cannot be deleted",
+      "list": "Could not list the presets",
+      "show": "Could not read the preset",
+      "export": "Could not read the current config for the diff",
+      "apply": "Could not apply the preset",
+      "save": "Could not save the preset",
+      "delete": "Could not delete the preset"
+    },
+    "diffMore": "+{count} more keys (not listed)",
+    "diffPending": "Computing changes…"
   }
 }

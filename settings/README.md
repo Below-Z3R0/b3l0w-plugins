@@ -241,14 +241,14 @@ Decisiones del bloque:
 | `float.luau` | 17 |
 | `panel.luau` | 19 |
 | `widget.luau` | 52 |
-| `service.luau` | 789 |
+| `service.luau` | 1132 |
 | `lib/home.luau` | 38 |
-| `lib/keys.luau` | 32 |
-| `lib/layout.luau` | 140 |
+| `lib/keys.luau` | 36 |
+| `lib/layout.luau` | 166 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 1096 |
+| `lib/screen.luau` | 1272 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 92 |
+| `lib/tokens.luau` | 115 |
 | `lib/ui.luau` | 94 |
 | `lib/umbriel/schema.luau` | 186 |
 | `lib/umbriel/controls.luau` | 126 |
@@ -257,12 +257,12 @@ Decisiones del bloque:
 | `lib/umbriel/structure_page.luau` | 536 |
 | `lib/umbriel/keybinds.luau` | 438 |
 | `lib/umbriel/keybinds_page.luau` | 507 |
-| `translations/en.json` | 210 |
-| `translations/es.json` | 210 |
-| `tests/run.sh` | 218 |
-| `tests/host_stub.luau` | 140 |
+| `translations/en.json` | 307 |
+| `translations/es.json` | 307 |
+| `tests/run.sh` | 308 |
+| `tests/host_stub.luau` | 161 |
 | `tests/home_cards_spec.luau` | 158 |
-| `tests/service_spec.luau` | 575 |
+| `tests/service_spec.luau` | 755 |
 | `tests/umbriel_page_spec.luau` | 367 |
 | `tests/structures_spec.luau` | 308 |
 | `tests/structure_page_spec.luau` | 489 |
@@ -348,3 +348,69 @@ página con dos pestañas, lista agrupada por submapa, formulario con flags,
 conflicto visible, guardado del mapa completo por el backend y global shortcuts
 `app → id → chord`. Pendientes por bloque: captura física de teclas y picker de
 acciones con búsqueda (B4b/B4c), presets (B5) y trial general (B6).
+
+## Presets de Noctalia (B5)
+
+Página **Presets** (`lib/presets_page.luau`): lista shipped/usuario, detalle y
+**diff** contra el state actual, aplicar (reemplazar o mantener overrides),
+guardar la config actual como preset propio y borrar los del usuario. Un preset
+**shipped es inmutable**: se aplica, no se borra.
+
+- **Preset shipped `b3l0w`** (`presets/noctalia/b3l0w.toml`, 715 líneas,
+  428 hojas): sale de `~/.config/noctalia/config.toml` saneado con la MISMA
+  regla del backend (`sanitizeDoc`): sin `[wallpaper]`,
+  `[plugin_settings.*]`, `[calendar.account.*]`, sin claves
+  `secret|token|password|*_key` y sin valores con rutas `/home/`.
+- **Dónde lo lee el backend:** `Paths.ShippedPresets` =
+  `$B3L0W_SETTINGS_HOME` o `~/.local/state/b3l0w/settings/presets`; **no** es
+  el directorio del plugin. El service lo materializa ahí
+  (`pluginDir()/presets/noctalia/b3l0w.toml` -> `<state_dir>/presets/b3l0w.toml`
+  con `mkdir -p` + `writeFile`) y compara el texto para no reescribirlo: es la
+  única escritura fuera de `pluginDataDir` y es idempotente.
+- **Contrato de acciones** (`lib/keys.luau` <-> tabla `ACTIONS` del service):
+  `presets`, `preset-show`, `preset-apply`, `preset-save`, `preset-delete`.
+  Toda llamada al backend va con argv separado, nunca por shell; el id se
+  valida con `presets.validID` (sin separadores de path) y el nombre con
+  `presets.validName` (mismo slug que el backend) antes de lanzar el proceso.
+- **Diff:** el service lee el TOML del preset (`preset show`) y el state
+  efectivo (`noctalia export --json --sanitized`), los aplana a
+  `path -> valor textual` y cuenta agregadas / cambiadas / perdidas. Publica
+  hasta 200 filas (`truncated` dice cuántas quedaron afuera y la UI lo avisa) y
+  enmascara (`***`) todo path sensible. El cálculo corre en el tick de
+  `update()`, no en el callback del comando: con cientos de claves ese callback
+  se pasa del presupuesto de CPU del host y el diff no llegaba nunca (ver
+  `bugs.md`).
+- **Aplicar** pregunta **Reemplazar todo** o **Mantener mis overrides**
+  (`--keep-overrides`); el resultado publica el backup y si se conservaron
+  overrides. **Guardar actual** crea una copia de usuario saneada y la
+  selecciona. **Borrar** pide un segundo click y sólo aplica a presets del
+  usuario.
+- Entradas: botón **Presets** en la cabecera de la home y navegación por IPC
+  (`nav {"page":"presets"}`).
+
+### Archivos de B5
+
+| Archivo | Líneas |
+|---|---|
+| `plugin.toml` | 54 |
+| `float.luau` | 17 |
+| `panel.luau` | 19 |
+| `widget.luau` | 52 |
+| `service.luau` | 1132 |
+| `lib/home.luau` | 38 |
+| `lib/screen.luau` | 1272 |
+| `lib/ui.luau` | 94 |
+| `lib/layout.luau` | 166 |
+| `lib/tokens.luau` | 115 |
+| `lib/theme.luau` | 32 |
+| `lib/keys.luau` | 36 |
+| `lib/prefs.luau` | 13 |
+| `lib/presets_page.luau` | 503 |
+| `lib/umbriel/presets.luau` | 377 |
+| `presets/noctalia/b3l0w.toml` | 715 |
+| `translations/en.json` | 307 |
+| `translations/es.json` | 307 |
+| `tests/run.sh` | 308 |
+| `tests/host_stub.luau` | 161 |
+| `tests/presets_spec.luau` | 197 |
+| `tests/presets_page_spec.luau` | 292 |

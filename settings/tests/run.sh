@@ -124,6 +124,89 @@ for clave in claves_atajos:
     if clave not in en or clave not in es:
         sys.exit("i18n: falta la clave de atajos " + clave)
 
+# Presets (B5): lista, detalle, diff, aplicar/guardar/borrar y errores.
+claves_presets = [
+    "presets.title", "presets.open", "presets.openHint", "presets.back",
+    "presets.refresh", "presets.retry", "presets.list", "presets.empty",
+    "presets.count", "presets.countOne", "presets.keys", "presets.updated",
+    "presets.immutable", "presets.kind.shipped", "presets.kind.user",
+    "presets.apply", "presets.applyAsk", "presets.applyReplace", "presets.applyKeep",
+    "presets.applyKeepHint", "presets.save", "presets.saveHint", "presets.delete",
+    "presets.deleteAsk", "presets.deleteConfirm", "presets.cancel", "presets.applied",
+    "presets.appliedOverrides", "presets.diffTitle", "presets.diffSummary",
+    "presets.diffNone", "presets.diffEmpty", "presets.diffMore", "presets.diffPending", "presets.loading", "presets.loadingDesc",
+    "presets.pick", "presets.error.title", "presets.error.nameEmpty",
+    "presets.error.nameInvalid", "presets.error.nameLong", "presets.error.id",
+    "presets.error.shipped", "presets.error.shippedDelete", "presets.error.list",
+    "presets.error.show", "presets.error.export", "presets.error.apply",
+    "presets.error.save", "presets.error.delete",
+]
+for clave in claves_presets:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de presets " + clave)
+# La paridad no prueba el idioma: el bloque de presets tiene que estar en su
+# idioma en cada archivo (una copia cruzada pasa el chequeo simetrico).
+if en.get("presets.save") != "Save current" or en.get("presets.applyKeep") != "Keep my overrides":
+    sys.exit("i18n: en.json/presets no esta en ingles")
+if es.get("presets.save") != "Guardar actual" or es.get("presets.applyKeep") != "Mantener mis overrides":
+    sys.exit("i18n: es.json/presets no esta en espanol")
+
+# ── el preset shipped `b3l0w` ─────────────────────────────────────────────
+# El backend lee los shipped de `<state_dir>/presets`; el plugin los trae en
+# `presets/noctalia/`. Se valida el archivo: TOML valido, con la config de
+# referencia y SIN lo que sanitizeDoc del backend excluye.
+import tomllib
+
+preset_path = raiz / "presets/noctalia/b3l0w.toml"
+if not preset_path.exists():
+    sys.exit("falta el preset shipped presets/noctalia/b3l0w.toml")
+preset_doc = tomllib.loads(preset_path.read_text(encoding="utf-8"))
+for tabla in ("wallpaper", "plugin_settings"):
+    if tabla in preset_doc:
+        sys.exit("el preset b3l0w no puede traer [" + tabla + "]")
+if "account" in preset_doc.get("calendar", {}):
+    sys.exit("el preset b3l0w no puede traer [calendar.account.*]")
+SECRET_RE = re.compile(r"(?i)(^|[_.-])(secret|token|password|api_key|access_key|private_key|client_secret)($|[_.-])")
+HOME_RE = re.compile(r"/home/[A-Za-z0-9._-]+")
+preset_leaves = list(hojas(preset_doc))
+if len(preset_leaves) < 300:
+    sys.exit(f"el preset b3l0w tiene {len(preset_leaves)} hojas: falta la config de referencia")
+for clave in preset_leaves:
+    if SECRET_RE.search(clave):
+        sys.exit("el preset b3l0w filtra una clave sensible: " + clave)
+for clave in ("bar.bar.thickness", "bar.order", "theme.mode"):
+    if clave not in preset_leaves:
+        sys.exit("el preset b3l0w no trae " + clave + ": no salio de la config de referencia")
+preset_text = preset_path.read_text(encoding="utf-8")
+for linea in preset_text.splitlines():
+    if linea.lstrip().startswith("#"):
+        continue
+    if HOME_RE.search(linea):
+        sys.exit("el preset b3l0w trae una ruta /home/: no esta saneado")
+
+# ── la pagina de presets no habla con el host ni escribe ──────────────────
+page_src = (raiz / "lib/presets_page.luau").read_text(encoding="utf-8")
+for aguja in ("noctalia.run", "noctalia.state", "runAsync", "sh -c", "bash -c"):
+    if aguja in page_src:
+        sys.exit("presets_page.luau no puede usar " + aguja)
+if re.search(r"#[0-9a-fA-F]{6}", page_src):
+    sys.exit("presets_page.luau no puede tener colores literales")
+
+# El contrato de acciones del service y keys tiene que estar espejado: la
+# pagina publica estas cinco y las cinco existen en los dos lados.
+service_src = (raiz / "service.luau").read_text(encoding="utf-8")
+keys_src = (raiz / "lib/keys.luau").read_text(encoding="utf-8")
+for accion in ("presets", "preset-show", "preset-apply", "preset-save", "preset-delete"):
+    if f'"{accion}"' not in keys_src:
+        sys.exit("keys.luau: falta la accion " + accion)
+    if f'["{accion}"]' not in service_src and f"\t{accion} = function" not in service_src:
+        sys.exit("service.luau: falta la accion " + accion)
+# argv separado, sin shell, en las cinco llamadas al backend de presets.
+for linea in service_src.splitlines():
+    if '"preset"' in linea and "settings" in linea and "{ BIN" in linea:
+        if '"sh"' in linea or '"bash"' in linea or '"-c"' in linea:
+            sys.exit("service.luau: preset no puede pasar por un shell: " + linea.strip())
+
 # ── sin claves de Umbriel hardcodeadas en los modulos de la pagina ────────
 # Sólo literales citados: un comentario puede nombrar un dominio. `structures`
 # queda afuera porque declara el ALCANCE de raices (no campos): los campos, los
@@ -179,10 +262,18 @@ chunk("spec_b3_edge.luau", [("umbriel/structures", "umbStructures")], "b3_edge_s
 chunk("spec_structure_page.luau", BASE + UMBRIEL + [("screen", "screen")], "structure_page_spec.luau",
       extra='structures = umbStructures\n')
 chunk("spec_service.luau",
-      [("keys", "keys"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures")],
+      [("keys", "keys"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
+       ("umbriel/presets", "presets")],
       "service_spec.luau",
       extra=inline_entry("service.luau"))
 chunk("spec_keybinds.luau", [("umbriel/keybinds", "umbKeybinds")], "keybinds_spec.luau")
+chunk("spec_presets.luau", [("umbriel/presets", "umbPresets")], "presets_spec.luau",
+      extra='presets = umbPresets\n')
+chunk("spec_presets_page.luau",
+      [("tokens", "tokens"), ("theme", "theme"), ("layout", "layout"), ("ui", "kit"),
+       ("umbriel/presets", "umbPresets"), ("presets_page", "prPage")],
+      "presets_page_spec.luau",
+      extra='presets = umbPresets\npresetsPage = prPage\n')
 chunk("spec_keybinds_page.luau",
       BASE + UMBRIEL + [("umbriel/keybinds", "umbKeybinds"), ("umbriel/keybinds_page", "kbPage")]
       + [("screen", "screen")],
@@ -192,7 +283,7 @@ PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_keybinds_page; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_keybinds_page spec_presets spec_presets_page; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"
@@ -215,4 +306,3 @@ echo "SUITE: $total_ok ok, $total_fallas fallas"
 if [ "$total_fallas" -ne 0 ]; then
 	exit 1
 fi
-
