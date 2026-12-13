@@ -49,6 +49,17 @@ function M.chrome(parts: { number }): number
 	return total
 end
 
+-- ── el alto de la fila ─────────────────────────────────────────────────
+
+-- El alto de fila según la densidad. UNA sola tabla para las dos
+-- pantallas (el desktop y el compacto): con dos tablas, la misma
+-- densidad mostraba filas de alto distinto según el panel (FA-10).
+--
+-- Si la densidad no se reconoce, el alto es el de referencia: el mismo
+-- fallback en los dos lectores.
+M.ROW_H_BY_DENSITY = { compact = 62, cozy = 70, comfortable = 78 }
+M.ROW_H_DEFAULT = 70
+
 -- ── el ancho ─────────────────────────────────────────────────────────
 
 -- El ancho de la SUPERFICIE (la raíz del render): SIEMPRE explícito.
