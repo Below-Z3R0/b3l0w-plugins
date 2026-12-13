@@ -19,6 +19,7 @@ local gpuprobe = require("./lib/gpuprobe.luau")
 local panel_size = require("./lib/panel_size.luau")
 local cycle_lib = require("./lib/cycle.luau")
 local outputs_lib = require("./lib/outputs.luau")
+local compat = require("./lib/compat.luau")
 local probe = require("./lib/probe.luau")
 local playback = require("./lib/playback.luau")
 local src_engine = require("./lib/sources/engine.luau")
@@ -738,7 +739,7 @@ local function stop(output: string?)
 	S.status.compat = nil
 	-- `last` es lo que el arranque usa para relanzar: si queda puesto, al
 	-- recargar el shell el wallpaper vuelve solo.
-	S.state.last = { id = nil, output = nil }
+	S.state.last = store.empty_last()
 	save()
 	publish_store()
 	publish_status()
@@ -780,16 +781,40 @@ local function apply(id: string, output: string?, force: boolean?)
 		-- "*" = todas las salidas (lo que hace `setWallpaper` sin conector).
 		if output == "*" then
 			local opts = options_for(id)
+			local targets: { string } = {}
 			for _, entry in ipairs(noctalia.outputs()) do
-				local target = entry.name
+				if type(entry.name) == "string" and entry.name ~= "" then
+					targets[#targets + 1] = entry.name
+				end
+			end
+			if #targets == 0 then
+				noctalia.notifyError(noctalia.tr("panel.apply_failed"), tostring(item.title or id))
+				return
+			end
+			-- El comodín se persiste como tal: al recargar el shell hay que
+			-- relanzar en TODAS las salidas, no sólo en la última que
+			-- respondió (F-review-2). Antes se guardaba la salida concreta y
+			-- los demás monitores quedaban sin wallpaper al reiniciar.
+			local pending = #targets
+			local applied = 0
+			for _, target in ipairs(targets) do
 				launch(item, target, opts, function(ok: boolean)
 					if ok then
-						mark_applied(item, target, opts.fps)
+						applied = applied + 1
+						mark_running(item, target, opts.fps)
+					end
+					pending = pending - 1
+					if pending == 0 then
+						if applied > 0 then
+							S.state.last = { id = item.id, output = "*" }
+							save()
+							publish_store()
+						end
+						S.status.output = "*"
+						publish_status()
 					end
 				end)
 			end
-			S.status.output = "*"
-			publish_status()
 			return
 		end
 
@@ -983,7 +1008,10 @@ local function poll_status()
 		end
 		local mapped = playback.map_status(decoded)
 		-- Poda: sólo quedan las salidas que `we status` sigue reportando como
-		-- vivas, así el probe no restaura un id fantasma (F3a-08).
+		-- vivas, así el probe no restaura un id fantasma (F3a-08). Dentro de
+		-- la ventana de gracia NO se poda: un apply recién lanzado puede
+		-- todavía no figurar en `we status` y, si se podara, las opciones no
+		-- lo relanzarían (F-review-7).
 		local alive: { [string]: boolean } = {}
 		for _, entry in ipairs(playback.processes(decoded)) do
 			local name = entry.output or entry.screen or entry.screen_root
@@ -991,16 +1019,22 @@ local function poll_status()
 				alive[name] = true
 			end
 		end
-		S.procs = outputs_lib.prune(S.procs, alive)
+		S.procs = outputs_lib.prune(S.procs, alive, now() < S.status.graceUntil)
 		if mapped.running then
 			S.status.running = true
-			S.status.paused = mapped.paused == true
+			-- La pausa sólo se pisa si el backend la dice: si el campo no
+			-- viene, se conserva la que puso el usuario (si no, cada poll la
+			-- apagaba y no había forma de reanudar) (F-review-3).
+			S.status.paused = playback.merge_paused(S.status.paused, mapped)
+			-- El compat del item en pantalla: si el backend no pudo resolver
+			-- el índice, el anterior era de otro item y no puede quedar
+			-- pegado (F-review-9).
+			S.status.compat = compat.for_status(mapped, S.status.compat, S.status.id)
 			S.status.id = mapped.id or S.status.id
 			S.status.title = mapped.title or S.status.title
 			S.status.output = mapped.output or S.status.output
 			S.status.since = mapped.since or S.status.since
 			S.status.fps = mapped.fps or S.status.fps
-			S.status.compat = mapped.compat or S.status.compat
 		elseif S.status.kind == "process" then
 			-- Lo que corría ya no está: se limpia salvo que estemos dentro de
 			-- la ventana de gracia de un apply recién lanzado.
@@ -1395,7 +1429,10 @@ local function act_color(req: any)
 		noctalia.setWallpaper(target, path)
 		noctalia.setWallpaperEnabled(target, true)
 		S.state.color = "#" .. hex
-		S.state.last = nil
+		-- `last` nunca es nil: `store.copyState` indexaba `state.last.id` y
+		-- reventaba toda mutación del store (favoritos, opciones, bloqueo).
+		-- La misma forma que deja `stop()`.
+		S.state.last = store.empty_last()
 		save()
 		publish_store()
 		S.status.id = "color:#" .. hex
@@ -1638,18 +1675,22 @@ publish_status()
 -- recién cuando el CLI confirma: si falla, `last` sigue siendo el intento y no
 -- hay estado "aplicado" fantasma (F3a-04).
 local last = S.state.last
-if type(last) == "table" and type(last.id) == "string" and type(last.output) == "string" then
-	local target = last.output
+if type(last) == "table" and type(last.id) == "string" and last.id ~= "" then
 	local lastId = last.id
-	resolve_item(lastId, function(item: any?)
-		if item then
-			local opts = options_for(lastId)
-			launch(item, target, opts, function(ok: boolean)
-				if ok then
-					mark_running(item, target, opts.fps)
-					publish_status()
-				end
-			end)
-		end
-	end)
+	-- `last.output` puede ser el comodín "*": entonces hay que relanzar en
+	-- todas las salidas reales, no sólo en una (F-review-2).
+	for _, job in ipairs(outputs_lib.last_jobs(last, noctalia.outputs())) do
+		local target = job.output
+		resolve_item(lastId, function(item: any?)
+			if item then
+				local opts = options_for(lastId)
+				launch(item, target, opts, function(ok: boolean)
+					if ok then
+						mark_running(item, target, opts.fps)
+						publish_status()
+					end
+				end)
+			end
+		end)
+	end
 end

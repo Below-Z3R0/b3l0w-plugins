@@ -64,12 +64,45 @@ function M.jobs(procs: any, status: any, list: any): { { id: string, output: str
 	return out
 end
 
+-- El `last` guardado puede ser el comodín "*" (se aplicó a todas las
+-- salidas): al arrancar hay que relanzar en cada salida real, no sólo en la
+-- última que respondió.
+function M.last_jobs(last: any, list: any): { { id: string, output: string } }
+	local out: { { id: string, output: string } } = {}
+	if type(last) ~= "table" then
+		return out
+	end
+	local id = last.id
+	if type(id) ~= "string" or id == "" then
+		return out
+	end
+	local output = last.output
+	if type(output) ~= "string" or output == "" then
+		return out
+	end
+	if output == "*" then
+		for _, name in ipairs(M.real(list)) do
+			out[#out + 1] = { id = id, output = name }
+		end
+		return out
+	end
+	out[#out + 1] = { id = id, output = output }
+	return out
+end
+
 -- Poda de procesos: deja sólo las salidas que siguen vivas según `we status`.
--- Un pidfile/estado fantasma no puede reaparecer en `probe_finish` como si
--- estuviera en pantalla (F3a-08).
-function M.prune(procs: any, alive: any): { [string]: any }
+-- Dentro de la ventana de gracia NO se poda: un apply recién lanzado puede
+-- todavía no figurar en `we status` y, si se podara, las opciones no lo
+-- relanzarían (F3a-08).
+function M.prune(procs: any, alive: any, grace: boolean?): { [string]: any }
 	local out: { [string]: any } = {}
 	if type(procs) ~= "table" or type(alive) ~= "table" then
+		return out
+	end
+	if grace == true then
+		for output, proc in pairs(procs) do
+			out[output] = proc
+		end
 		return out
 	end
 	for output, proc in pairs(procs) do
