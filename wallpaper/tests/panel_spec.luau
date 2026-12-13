@@ -529,6 +529,19 @@ check(marco("w1") ~= nil and marco("w1").props.border == theme.warn() and marco(
 	"compat: carrusel partial pinta borde warn")
 TEST.reset()
 
+-- Paleta por item: el borde base usa el acento; el foco/selección sigue
+-- mandando (por eso el carrusel se prueba en un vecino, no en la central).
+TEST.store.view.mode = "grid"
+TEST.catalog.items[2].colors = { dark = "#ff8800", light = "#ff8800" }
+abrir("compact", 1500, "panel")
+check(marco("w2") ~= nil and marco("w2").props.border == "#ff8800",
+	"colors: grilla pinta el acento del item")
+TEST.store.view.mode = "carousel"
+abrir("compact", 1500, "panel")
+check(marco("w2") ~= nil and marco("w2").props.border == "#ff8800", "colors: carrusel pinta el acento en un vecino")
+TEST.catalog.items[2].colors = nil
+TEST.reset()
+
 -- ── Selección y ciclo ──────────────────────────────────────────────────
 
 abrir("compact", 1500, "panel")

@@ -24,7 +24,7 @@ trap 'rm -f "$raiz"/.pure-*.luau "$raiz"/.pure-*.err' EXIT
 # formas de escribir lo mismo.
 modulo() {
 	sed -E \
-		-e 's#^local (keys|engine|tokens|theme|prefs|size|gpuprobe|cli|compat) = require\("[^"]+"\)#-- \1 inline#' \
+		-e 's#^local (keys|engine|tokens|theme|prefs|size|gpuprobe|cli|compat|colors) = require\("[^"]+"\)#-- \1 inline#' \
 		-e 's|^export type |type |' \
 		"$1"
 }
@@ -67,6 +67,10 @@ preludio() {
 	printf '\nend)()\n'
 	printf 'local size = (function()\n'
 	modulo "$raiz/lib/panel_size.luau"
+	printf '\nend)()\n'
+	# Paleta por item: puro (parseo de matugen, ruta de cache y comando).
+	printf 'local colors = (function()\n'
+	modulo "$raiz/lib/colors.luau"
 	printf '\nend)()\n'
 	# Geometría de la grilla: pura (no toca ui ni el store).
 	printf 'local grid = (function()\n'
@@ -154,6 +158,8 @@ preludio_service() {
 		src_engine:lib/sources/engine.luau \
 		src_local:lib/sources/local.luau \
 		src_wh:lib/sources/wallhaven.luau \
+		colors_util:lib/colors.luau \
+		colors_service:lib/service/colors.luau \
 		thumb_util:lib/thumbs.luau \
 		thumbs_service:lib/service/thumbs.luau \
 		wallhaven_service:lib/service/wallhaven.luau
@@ -198,7 +204,7 @@ correr_service() {
 
 casos=("$@")
 if [ ${#casos[@]} -eq 0 ]; then
-	casos=(store panel_size engine grid cli ui tema prefs sources thumbs cycle probe playback outputs compat edge_store edge_panel_size edge_grid edge_cli edge_ui edge_theme edge_prefs service)
+	casos=(store panel_size engine grid colors cli ui tema prefs sources thumbs cycle probe playback outputs compat edge_store edge_panel_size edge_grid edge_cli edge_ui edge_theme edge_prefs service)
 fi
 
 fallos=()
@@ -209,6 +215,7 @@ for caso in "${casos[@]}"; do
 		panel_size) correr panel_size panel_size_spec.luau || estado=$? ;;
 		engine) correr engine engine_spec.luau || estado=$? ;;
 		grid) correr grid grid_spec.luau || estado=$? ;;
+		colors) correr colors colors_spec.luau || estado=$? ;;
 		edge_grid) correr edge_grid edge_grid.luau || estado=$? ;;
 		cli) correr cli cli_spec.luau || estado=$? ;;
 		ui) correr ui ui_spec.luau || estado=$? ;;
