@@ -96,7 +96,9 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 		ui.column({ width = COL_CPU, align = "stretch" }, {
 			kit.usageBar("", cpu / 100, string.format("%.1f%%", cpu), theme.info()),
 		}),
-		ui.column({ width = COL_MEM, align = "stretch", tooltip = if container.memCache then tostring(container.memUsage) .. " (" .. tostring(container.memCache) .. " cache)" else nil }, {
+		-- El tooltip de memoria sale de las stats de la fila: el snapshot no trae
+		-- `memCache` ni `memUsage`, y sin stats no hay dato que mostrar.
+		ui.column({ width = COL_MEM, align = "stretch", tooltip = if fila and fila.memCache then tostring(fila.memUsage) .. " (" .. tostring(fila.memCache) .. " cache)" else nil }, {
 			kit.usageBar("", mem / 100, string.format("%.0f%%", mem), theme.warn()),
 		}),
 		ui.row({ width = COL_ACTIONS, gap = 2, align = "center" }, {
