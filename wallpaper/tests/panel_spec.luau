@@ -157,6 +157,12 @@ end) == 2, "carrusel: dos zonas de hover")
 check(contar("column", function(node)
 	return node.props.border ~= nil and node.props.borderWidth ~= nil
 end) == 5, "carrusel: 5 celdas (slots)")
+-- Look del overview: el contador y el título van en pills (arriba y abajo).
+check(buscar("row", function(node)
+	return node.props.key == "carousel-count"
+end) ~= nil and buscar("row", function(node)
+	return node.props.key == "carousel-caption"
+end) ~= nil, "carrusel: pills de contador y de título")
 
 -- La barra de progreso sólo va en flotante; en compacto queda el contador.
 abrir("float", 1500, "float")
@@ -172,6 +178,12 @@ check(buscar("progress") == nil, "minimal: sin barra en compacto")
 check(buscar("label", function(node)
 	return type(node.props.text) == "string" and string.match(node.props.text, "^%d+/%d+$") ~= nil
 end) == nil, "minimal: sin contador N/total")
+-- En minimal no hay pills: ni contador ni título en capsule.
+check(buscar("row", function(node)
+	return node.props.key == "carousel-count"
+end) == nil and buscar("row", function(node)
+	return node.props.key == "carousel-caption"
+end) == nil, "minimal: sin pills de carrusel")
 check(not hayTexto("panel.title"), "minimal sin show_header: sin título")
 check(not hayTexto("panel.subtitle"), "minimal sin show_header: sin subtítulo")
 check(buscar("label", function(node)
