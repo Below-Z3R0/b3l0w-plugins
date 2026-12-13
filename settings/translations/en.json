@@ -38,18 +38,61 @@
   },
   "umbriel": {
     "title": "Umbriel",
-    "badge": "B2",
     "back": "Back to home",
-    "desc": "The full Umbriel pages are generated from `umbriel config schema --json` in B2. This block only wires the shell and the home.",
-    "planned": { "title": "Planned pages" },
-    "plan": {
-      "appearance": "Appearance: colors, animation and effects",
-      "windows": "Windows: layout, workspaces and scratchpads",
-      "input": "Input: keyboard, mouse, touchpad and focus",
-      "rules": "Rules: window and layer rules",
-      "keybinds": "Keybinds: binds, submaps and global shortcuts",
-      "outputs": "Outputs: displays, mode, scale and position",
-      "presets": "Presets: apply the b3l0w preset and keep your own copy"
+    "count": "{count} scalars",
+    "search": "Search keys…",
+    "rows": "{shown} of {total}",
+    "reset": "Reset to default",
+    "domains": { "title": "Domains" },
+    "page": {
+      "label": "{page} / {pages}",
+      "prev": "Previous page",
+      "next": "Next page"
+    },
+    "filter": {
+      "all": "All",
+      "modified": "Modified",
+      "orphan": "Orphans"
+    },
+    "badge": {
+      "orphan": "no schema",
+      "template": "template"
+    },
+    "loading": {
+      "title": "Loading the schema…",
+      "desc": "Umbriel schema and effective values in one snapshot."
+    },
+    "empty": {
+      "title": "No keys match",
+      "desc": "Clear the search or switch the filter back to All."
+    },
+    "error": {
+      "title": "Umbriel is not available",
+      "retry": "Retry",
+      "invalid": "Invalid value for {key}",
+      "snapshot": "The backend did not return a snapshot",
+      "backend": "b3l0w settings is not installed",
+      "unknown": "{key} is not in the snapshot",
+      "template": "{key} is an array template",
+      "encode": "The value could not be encoded"
+    },
+    "domain": {
+      "animation": "Animation",
+      "appearance": "Appearance",
+      "colors": "Colors",
+      "effects": "Effects",
+      "events": "Events",
+      "general": "General",
+      "hot_corners": "Hot corners",
+      "input": "Input",
+      "layout": "Layout",
+      "overview": "Overview",
+      "screencast": "Screencast",
+      "workspaces": "Workspaces",
+      "window_rule": "Window rules",
+      "layer_rule": "Layer rules",
+      "scratchpad": "Scratchpads",
+      "workspace": "Workspace"
     }
   }
 }

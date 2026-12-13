@@ -16,6 +16,20 @@ local values = {}
 local config = {}
 local watchers = {}
 local sent = {}
+-- Service: cada `runAsync` se registra en `commands`; `reply_run` siembra el
+-- resultado que recibe el callback y `reply_decode` el valor que devuelve
+-- `json.decode` (el stub no parsea JSON de verdad).
+local commands = {}
+local replies = {}
+local decoded_queue = {}
+
+local function reply_run(result)
+	table.insert(replies, result)
+end
+
+local function reply_decode(value)
+	table.insert(decoded_queue, value)
+end
 
 -- Cualquier ui.* devuelve el mismo nodo generico: el spec mira props y
 -- children, no la implementacion del control.
@@ -39,8 +53,17 @@ panel = setmetatable({
 barWidget = setmetatable({}, { __index = function() return noop end })
 
 noctalia = setmetatable({
-	tr = function(k) return tostring(k) end,
-	trp = function(k) return tostring(k) end,
+	-- Placeholders: `{name}` se sustituye para poder medir textos con números.
+	tr = function(k, args)
+		local text = tostring(k)
+		if type(args) == "table" then
+			for name, value in pairs(args) do
+				text = string.gsub(text, "{" .. name .. "}", tostring(value))
+			end
+		end
+		return text
+	end,
+	trp = function(k, args) return noctalia.tr(k, args) end,
 	getColor = function() return nil end,
 	isDarkMode = function() return true end,
 	nowMs = function(override) return override or 0 end,
@@ -49,12 +72,30 @@ noctalia = setmetatable({
 	-- `if noctalia.getConfig(clave)` queda verdadero para toda clave.
 	getConfig = function(key) return config[key] end,
 	getSetting = function() return nil end,
+	commandExists = function() return true end,
 	pluginDataDir = function() return "/tmp/noctalia-host-stub" end,
 	readFile = function() return nil end,
 	writeFile = function() return true end,
-	json = { encode = function() return "{}" end, decode = function() return {} end },
+	json = {
+		encode = function(value)
+			local kind = type(value)
+			if kind == "boolean" or kind == "number" then return tostring(value) end
+			if kind == "string" then return '"' .. value .. '"' end
+			return "{}"
+		end,
+		decode = function(_text)
+			local queued = table.remove(decoded_queue, 1)
+			if queued ~= nil then return queued end
+			return {}
+		end,
+	},
 	string = { trim = function(s) return s end },
-	runAsync = function() return true end,
+	runAsync = function(argv, onDone, timeout)
+		table.insert(commands, { argv = argv, timeout = timeout })
+		local queued = table.remove(replies, 1)
+		if queued ~= nil and type(onDone) == "function" then onDone(queued) end
+		return true
+	end,
 	loadFont = function() return nil, nil end,
 	osd = { show = noop },
 	sound = {

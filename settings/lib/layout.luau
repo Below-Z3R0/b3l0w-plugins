@@ -39,6 +39,36 @@ function M.cardH(): number
 	return math.floor((M.bodyH() - L.gap * (L.rows - 1)) / L.rows)
 end
 
+-- Pagina de Umbriel: contenido a la derecha de la barra lateral.
+function M.umbrielContentW(): number
+	return M.innerW() - tokens.umbriel.sidebarW - L.gap
+end
+
+-- Ancho de la clave: lo que queda después del control, el badge y el reset.
+-- Reservar el badge aunque la fila no lo dibuje mantiene las columnas alineadas.
+function M.umbrielKeyW(): number
+	local U = tokens.umbriel
+	return M.umbrielContentW() - U.rowPadH * 2 - U.controlW - U.badgeW - U.resetW - U.colGap * 3
+end
+
+-- Alto de la lista: el cuerpo menos la fila de filtros y el paginador.
+function M.umbrielListH(errorH: number?): number
+	local U = tokens.umbriel
+	local used = U.filterH + U.pagerH
+	if errorH ~= nil and errorH > 0 then used += errorH + L.gap end
+	return M.bodyH() - used - L.gap * 2
+end
+
+-- Filas por página: la lista se pagina en vez de scrollear. El host no reparte
+-- anchos entre los hijos de un `ui.scroll` (clipa las columnas fijas), así que
+-- una página fija da columnas alineadas y un alto determinista.
+function M.umbrielRowsPerPage(errorH: number?): number
+	local stride = tokens.umbriel.rowH + tokens.umbriel.colGap
+	local count = math.floor((M.umbrielListH(errorH) + tokens.umbriel.colGap) / stride)
+	if count < 1 then count = 1 end
+	return count
+end
+
 -- Raiz del panel flotante: declara el area INTERNA del modo. El host ya
 -- inseta la superficie, asi que la raiz no lleva `fill` ni `padding`.
 function M.page(props: any, children: { any }): any
