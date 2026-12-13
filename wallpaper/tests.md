@@ -1,8 +1,8 @@
 # tests.md — b3l0w/wallpaper
 
-Inventario de specs. `tests/run.sh` cubre la pantalla nueva (254 checks en `spec`, 251 en `edge`, sin red);
+Inventario de specs. `tests/run.sh` cubre la pantalla nueva (260 checks en `spec`, 251 en `edge`, sin red);
 `tests/pure.sh` cubre la base F2 (store, panel_size, engine, cli, tema, ui, prefs), los módulos de
-F3a (sources, cycle, probe), las piezas del R3 (thumbs) y la paleta por item (colors) con módulos inlinados y stubs del host,
+F3a (sources, cycle, probe), las piezas del R3 (thumbs), la paleta por item (colors) y la búsqueda por color (color) con módulos inlinados y stubs del host,
 sin sesión gráfica ni procesos.
 
 El service tiene spec propio desde la revisión de 2026-12-12: `tests/service_stub.luau` hace de
@@ -153,4 +153,15 @@ estable y distinto por ruta, `command` con quoting y redirección, y
 `run.sh` 254/254 y `run.sh edge` 251/251: grilla y carrusel pintan el borde
 base con `item.colors` y caen al borde del tema sin paleta; el foco, la
 selección y los estados (aplicado, pureza, compat) conservan sus roles.
+
+## Bloque 4 — búsqueda por color (sólo grilla)
+
+`tests/color_spec.luau` (28 checks, puro): `hue_key` de rojo/verde/azul y
+grises, diff circular con wrap, cromático vs gris (999), `matches` por
+segmento, lista de Wallhaven (elige el más saturado), acento del bloque 3
+(dark/light) y `segment_hex`.
+
+`run.sh` 260/260: la grilla full dibuja 32 chips + grises + "todos"; el click
+en un segmento filtra (sólo quedan los azules), "×" limpia y el carrusel no
+muestra chips ni filtra. `run.sh edge` 251/251.
 

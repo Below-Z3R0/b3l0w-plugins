@@ -56,6 +56,8 @@
 	"panel.apply_on": "Apply on",
 	"panel.back": "Back to wallpapers",
 	"panel.color_invalid": "Invalid color",
+	"panel.color_all": "All colors",
+	"panel.color_gray": "Grays",
 	"panel.compat_badge": "Converted scene (MP4): the video plays, scene interactivity is gone",
 	"panel.configure": "Configure this wallpaper",
 	"panel.cycle_needs_selection": "Select at least one wallpaper before starting a cycle",

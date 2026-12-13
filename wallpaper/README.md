@@ -88,10 +88,10 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `widget.luau` | 209 | Bar widget: tooltip, texto según `show_label`, click/derecho/medio/rueda y resolución de entrada. |
 | `plugin.toml` | 363 | Manifest API 56: settings (incl. `engine_fps` 15..60), widget, 11 escalones + base + flotante, service. |
 | `translations/en.json`, `es.json` | 233 | i18n **plana** (`"panel.title": …`), 228 claves con paridad exacta y sin claves muertas. |
-| `lib/screen.luau` | 1162 | Estado, modo/ancho, pestañas, `context()`, `render`, footer, teclas, watchers, animación, `desired()` y `loadMore`; delega el cromo en `lib/screen/chrome.luau`. |
+| `lib/screen.luau` | 1183 | Estado, modo/ancho, pestañas, `context()`, `render`, footer, teclas, watchers, animación, `desired()` y `loadMore`; delega el cromo en `lib/screen/chrome.luau`. |
 | `lib/screen/chrome.luau` | 431 | Cromo (`M.fn(ctx)`): `outputRow`, `nowPlaying`, `iconButton`, `sourceSelect`, `searchInput`, `toolbar`, `headerActions`, `compactHeader`, `headerOptions`, `minutesControl`, `orderControl`, `cycleBar` y `emptyState`. |
 | `lib/views/carousel.luau` | 403 | Tira coverflow ajustada al ancho, geometría, firma de animación, celdas, caption y borde de compatibilidad. |
-| `lib/views/grid.luau` | 288 | Columnas automáticas por ancho, celdas que llenan la fila, scroll virtualizado, huecos, `revealKey`, disparo de lotes al final y borde de compatibilidad. |
+| `lib/views/grid.luau` | 349 | Columnas automáticas por ancho, celdas que llenan la fila, scroll virtualizado, huecos, `revealKey`, disparo de lotes al final, borde de compatibilidad y la barra de chips de color (32 segmentos + grises). |
 | `lib/views/wallhaven.luau` | 304 | Barra de filtros, chips, paginador (1/1 sin resultados), “Cargar más” y banner de la fuente activa. |
 | `lib/views/options.luau` | 946 | Engine (FIELDS) en bloques colapsables, fps en Performance, viewport del scroll, wallhaven, disposición, ajustes (incl. aviso de compatibilidad) y GPU. |
 | `lib/views/properties.luau` | 79 | Tarjeta de propiedades del proyecto. |
@@ -104,6 +104,7 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `lib/thumbs.luau` | 89 | Miniaturas de video: ruta de origen, caché por hash, comando `we still` y enganche. |
 | `lib/service/thumbs.luau` | 128 | Dominio thumbs del service (`M.make(deps)`): `thumbs_dir`, `video_thumb_path`, `apply_cached_thumbs` (caché del listado 15 s) y `video_thumbs` (frames de a cuatro). |
 | `lib/colors.luau` | 103 | Paleta por item: hash/`cache_path`, comando de matugen (`--dry-run --json hex`), `parse` de las formas de salida y `accent_for` por modo del tema. |
+| `lib/color.luau` | 181 | Búsqueda por color: HSL del hex, bucket de 32 segmentos, diff circular, grises aparte, hex del segmento y `matches` por item (Wallhaven o acento del bloque 3). |
 | `lib/service/colors.luau` | 140 | Dominio colors del service (`M.make(deps)`): `source_path`, `apply_cached_colors` y `generate_colors` (máximo 3 por tick, sin reintento por sesión). |
 | `lib/service/wallhaven.luau` | 189 | Dominio Wallhaven del service (`M.make(deps)`): `cap`, `thumbs` (baja a disco), `has_more` y `fetch` (secuencia, error+reintento, merge, lote y publicación). |
 | `service.luau` | 1708 | Orquestador: catálogo, aplicación (incluido el comodín `*` sobre todas las salidas), ciclo, probe, publicación (incl. `compat` en `wes_status`) e IPC; arma los dominios `lib/service/*` con `deps` y les delega thumbs y Wallhaven. |
