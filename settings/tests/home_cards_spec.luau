@@ -104,7 +104,7 @@ check("el pedido es open", pedido ~= nil and pedido.value.action == "open", pedi
 check("el pedido lleva el target de la tarjeta", pedido ~= nil and pedido.value.target == "kitty", pedido and pedido.value.target)
 check("el pedido lleva nonce", pedido ~= nil and type(pedido.value.nonce) == "string" and pedido.value.nonce ~= "")
 
--- ── 3. placeholder de Umbriel (pagina local, sin proceso) ───────────────────
+-- ── 3. Umbriel: pagina del schema (B2) ──────────────────────────────────────
 
 local sentAntes = #sent
 local umbrielCard
@@ -114,9 +114,11 @@ end
 check("la home tiene la tarjeta de Umbriel", umbrielCard ~= nil)
 if umbrielCard ~= nil then
 	umbrielCard.props.onClick()
-	check("Umbriel abre una pagina local", hasText("umbriel.title"))
-	check("Umbriel no publica pedidos", #sent == sentAntes, #sent - sentAntes)
-	check("la pagina lista lo previsto para B2", hasTextContaining("umbriel.plan.appearance"))
+	check("Umbriel abre la pagina del schema", hasText("umbriel.title"))
+	check("abrir Umbriel pide el schema al service", #sent == sentAntes + 1, #sent - sentAntes)
+	local schemaPedido = sent[#sent]
+	check("el pedido de Umbriel es schema", schemaPedido ~= nil and schemaPedido.value.action == "schema", schemaPedido and schemaPedido.value.action)
+	check("sin snapshot la pagina muestra que carga", hasText("umbriel.loading.title"))
 	local back = nodesWhere(function(node) return node.props and node.props.glyph == "arrow-left" end)[1]
 	check("la pagina de Umbriel tiene volver", back ~= nil)
 	if back ~= nil then
