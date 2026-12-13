@@ -9,6 +9,7 @@ local M = {}
 -- salen de `panel_size`: una sola fuente con el carrusel y el service.
 local size = require("../panel_size.luau")
 local compat = require("../compat.luau")
+local colors = require("../colors.luau")
 
 -- Relleno propio de la grilla dentro del panel: no es el cromo del panel.
 M.GRID_PAD_H = 8
@@ -74,10 +75,15 @@ function M.geometry(ctx: any): (number, number)
 	return columns, widths[1]
 end
 
+-- Borde base con el acento del item (paleta matugen); sin paleta, el del tema.
+local function card_border(ctx: any, item: any): string
+	return colors.accent_for(item.colors, ctx.theme.isDark()) or ctx.theme.border()
+end
+
 local function frame(ctx: any, item: any, width: number, height: number): any
 	local applied = ctx.current == item.id
 	local selected = ctx.isSelected(tostring(item.id))
-	local border = ctx.theme.border()
+	local border = card_border(ctx, item)
 	local borderWidth = 1
 	if selected then
 		border, borderWidth = ctx.theme.accent(), 2
