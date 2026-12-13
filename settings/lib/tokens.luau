@@ -28,4 +28,23 @@ M.layout = {
 	chipPadH = 8,
 }
 
+-- Pagina de Umbriel (B2): barra lateral, fila de un escalar y columna del
+-- control. La vista no repite ninguna de estas medidas.
+M.umbriel = {
+	sidebarW = 200,
+	sidebarRowH = 26,
+	sidebarHeadH = 20,
+	filterH = 30,
+	rowH = 40,
+	controlW = 200,
+	valueW = 44,
+	badgeW = 96,
+	resetW = 28,
+	colGap = 10,
+	rowPadH = 10,
+	searchW = 220,
+	errorH = 26,
+	pagerH = 28,
+}
+
 return M
