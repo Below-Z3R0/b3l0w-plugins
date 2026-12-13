@@ -13,6 +13,54 @@ local M = {}
 
 local STATES: { [string]: boolean } = { full = true, partial = true, unsupported = true }
 
+-- `duration` son segundos: número (o texto numérico). Un catálogo viejo no
+-- lo manda: entonces no hay duración, nunca cero inventado.
+local function normalize_duration(value: any): number?
+	local n = tonumber(value)
+	if type(n) ~= "number" or n ~= n then
+		return nil
+	end
+	return n
+end
+
+-- `updated` llega como ISO UTC (texto) o como época en segundos (número):
+-- se normaliza a ISO. Si el host no expone `os.date`, el número se
+-- conserva tal cual (es mejor un número que perder la fecha).
+local function normalize_updated(value: any): any
+	if type(value) == "string" then
+		return value ~= "" and value or nil
+	end
+	if type(value) == "number" and value == value then
+		local ok, iso = pcall(function()
+			return os.date("!%Y-%m-%dT%H:%M:%SZ", math.floor(value))
+		end)
+		if ok and type(iso) == "string" then
+			return iso
+		end
+		return value
+	end
+	return nil
+end
+
+-- El compat que se publica para el item en pantalla. Si el backend no pudo
+-- resolver el índice (no vino `compat`), el anterior era de otro item y no
+-- puede quedar pegado: se reinicia a `unknown`.
+-- `previousId` es el id del item que estaba en pantalla antes del sondeo.
+function M.for_status(mapped: any, previous: any, previousId: string?): any
+	if type(mapped) ~= "table" then
+		return M.normalize(previous)
+	end
+	if mapped.compat ~= nil then
+		return M.normalize(mapped.compat)
+	end
+	local prev_id = previousId
+	local new_id = type(mapped.id) == "string" and mapped.id or nil
+	if type(prev_id) == "string" and type(new_id) == "string" and prev_id ~= new_id then
+		return { state = "unknown" }
+	end
+	return M.normalize(previous)
+end
+
 -- Forma estable para el panel: siempre una tabla con `state` válido.
 function M.normalize(raw: any): any
 	if type(raw) ~= "table" then
@@ -23,13 +71,11 @@ function M.normalize(raw: any): any
 		state = "unknown"
 	end
 	local video = raw.video
-	local duration = raw.duration
-	local updated = raw.updated
 	return {
 		state = state,
 		video = (type(video) == "string" and video ~= "") and video or nil,
-		duration = (type(duration) == "number" and duration == duration) and duration or nil,
-		updated = (type(updated) == "string" and updated ~= "") and updated or nil,
+		duration = normalize_duration(raw.duration),
+		updated = normalize_updated(raw.updated),
 	}
 end
 

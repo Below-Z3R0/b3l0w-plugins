@@ -138,11 +138,13 @@ local function panelEntry(): string
 		width = size.grid(math.floor(tonumber((type(view.grid) == "table" and view.grid or {}).panel_w) or 0))
 	else
 		local conf = type(view.carousel) == "table" and view.carousel or {}
-		width = size.carousel(
+		width = size.carouselLayout(
 			math.floor(tonumber(conf.slots) or 5),
 			math.max(0, math.min(100, tonumber(view.spacing) or 15)),
 			tonumber(conf.w) or 0,
-			math.floor(tonumber(conf.panel_w) or 0)
+			math.floor(tonumber(conf.panel_w) or 0),
+			tonumber(conf.falloff) or size.CAROUSEL_FALLOFF_DEFAULT,
+			tonumber(conf.min_scale) or size.CAROUSEL_MIN_SCALE_DEFAULT
 		)
 	end
 	return size.entryFor(width)

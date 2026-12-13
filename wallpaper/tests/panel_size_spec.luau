@@ -82,29 +82,110 @@ eq(size.maxCard(3, 8), 596, "maxCard: tope con 3 celdas")
 
 -- ── carrusel ───────────────────────────────────────────────────────────
 
+-- Carrusel 2.0: la central manda y las laterales encogen con la distancia,
+-- así que el panel es el que pide la TIRA (no el reparto de celdas iguales).
 local w5, c5 = size.carousel(5, 8, 0, 0)
-eq(w5, 1500, "carousel: 5 celdas de 268 entran en 1500")
-eq(c5, 268, "carousel: celda automática")
+eq(w5, 1300, "carousel: 5 cartas (central 268) entran en 1300")
+eq(c5, 268, "carousel: la central automática")
 
 local w3, c3 = size.carousel(3, 8, 0, 0)
-eq(w3, 1000, "carousel: 3 celdas piden un panel más chico")
-eq(c3, 268, "carousel: la celda automática no cambia al pasar a 3")
+eq(w3, 900, "carousel: 3 cartas piden un panel más chico")
+eq(c3, 268, "carousel: la central automática no cambia al pasar a 3")
 
 local wide_w, wide_c = size.carousel(5, 8, 300, 0)
-eq(wide_w, 1700, "carousel: tarjeta ancha estira el panel")
-eq(wide_c, 300, "carousel: la tarjeta pedida se respeta")
+eq(wide_w, 1400, "carousel: central ancha estira el panel")
+eq(wide_c, 300, "carousel: la central pedida se respeta")
 
 local huge_w, huge_c = size.carousel(5, 8, 9999, 0)
 eq(huge_w, 1900, "carousel: el panel no pasa del máximo")
-eq(huge_c, 354, "carousel: la tarjeta se recorta al tope del panel más ancho")
+eq(huge_c, 666, "carousel: la central se recorta al tope del panel más ancho")
 
 local fixed_w, fixed_c = size.carousel(5, 8, 0, 1200)
 eq(fixed_w, 1200, "carousel: panel_w fijado manda")
-eq(fixed_c, 214, "carousel: las celdas se reparten en el ancho fijado")
+eq(fixed_c, 268, "carousel: la central se respeta en el ancho fijado")
 
 local odd_w, odd_c = size.carousel(5, 8, 0, 1350)
 eq(odd_w, 1400, "carousel: panel_w no alineado sube al escalón")
-eq(odd_c, 254, "carousel: celda 254 con panel no alineado")
+eq(odd_c, 268, "carousel: la central no cambia con el panel no alineado")
+
+-- ── carrusel 2.0: la geometría completa ────────────────────────────────
+
+-- La ventana: `2*half + 1` cartas, la central en el medio.
+local panel, central, widths, half = size.carouselLayout(5, 15, 0, 1900, 15, 50)
+eq(panel, 1900, "carouselLayout: el panel pedido manda")
+eq(central, 268, "carouselLayout: la central automática")
+eq(half, 2, "carouselLayout: 5 cartas = 2 a cada lado")
+eq(#widths, 5, "carouselLayout: la ventana tiene 5 anchos")
+eq(widths[3], central, "carouselLayout: el ancho del medio es la central")
+ok(widths[2] < widths[3] and widths[3] > widths[4], "carouselLayout: las laterales encogen con la distancia")
+eq(widths[1], widths[5], "carouselLayout: la ventana es simétrica")
+ok(widths[1] <= widths[2], "carouselLayout: el ancho decrece con la distancia")
+
+-- 9 slots en el panel más ancho: la tira completa entra (con caída 20).
+local p9, c9, w9, h9 = size.carouselLayout(9, 15, 0, 1900, 20, 50)
+eq(h9, 4, "carouselLayout: 9 cartas = 4 a cada lado")
+eq(#w9, 9, "carouselLayout: la ventana de 9 cartas")
+local suma9 = 0
+for _, width in ipairs(w9) do
+	suma9 += width
+end
+ok(suma9 + 8 * 15 <= size.stripBudget(1900), "carouselLayout: la tira de 9 entra en 1900")
+
+-- 9 slots en un panel chico: se recorta la ventana (mínimo 3 cartas), NO se
+-- encogen todas.
+local _, c_chico, w_chico, h_chico = size.carouselLayout(9, 15, 0, 1000, 15, 50)
+eq(h_chico, 1, "carouselLayout: la ventana se recorta a 1 por lado")
+eq(#w_chico, 3, "carouselLayout: la ventana mínima son 3 cartas")
+eq(c_chico, 268, "carouselLayout: la central no se encoge al recortar")
+local suma_chica = 0
+for _, width in ipairs(w_chico) do
+	suma_chica += width
+end
+ok(suma_chica + 2 * 15 <= size.stripBudget(1000), "carouselLayout: la ventana recortada entra")
+
+-- La central pedida manda: con `card_w` el ancho del medio es ese.
+local _, c500, w500 = size.carouselLayout(3, 15, 500, 1900, 20, 50)
+eq(c500, 500, "carouselLayout: la central pedida se respeta")
+eq(w500[2], 500, "carouselLayout: el ancho del medio es la central pedida")
+
+-- Caída 0: sin arco, las laterales miden igual que la central.
+local _, c0, w0 = size.carouselLayout(5, 15, 0, 1900, 0, 50)
+for _, width in ipairs(w0) do
+	eq(width, c0, "carouselLayout: con caída 0 todas miden igual que la central")
+end
+
+-- Piso 100: sin encogimiento (aunque la caída pida más).
+local _, c100, w100 = size.carouselLayout(5, 15, 0, 1900, 100, 100)
+for _, width in ipairs(w100) do
+	eq(width, c100, "carouselLayout: con piso 100 todas miden igual que la central")
+end
+
+-- Piso 20: es un piso real (encima de la caída, la escala no baja de 0.2).
+eq(size.carouselScale(0, 100, 20), 1, "escala: la central no se encoge")
+eq(size.carouselScale(20, 100, 20), 0.2, "escala: el piso 20 se respeta")
+ok(size.carouselScale(3, 100, 50) >= 0.5, "escala: el piso 50 se respeta")
+ok(size.carouselScale(1, 100, 50) < 1, "escala: con caída 100 la lateral encoge")
+
+-- El tope del control de ancho: la central que entra con TODA la ventana.
+eq(size.maxCentralIn(1500, 5, 15, 15, 50), 324, "maxCentralIn: 5 cartas en 1500")
+eq(size.maxCentralIn(1500, 3, 15, 15, 50), 512, "maxCentralIn: 3 cartas entran más anchas")
+eq(size.maxCentralIn(1500, 9, 15, 15, 50), 195, "maxCentralIn: 9 cartas entran más angostas")
+local tope = size.maxCentralIn(1500, 5, 15, 15, 50)
+local _, _, w_tope, h_tope = size.carouselLayout(5, 15, tope, 1500, 15, 50)
+eq(h_tope, 2, "maxCentralIn: con el tope entran las 5 cartas")
+local suma_tope = 0
+for _, width in ipairs(w_tope) do
+	suma_tope += width
+end
+ok(suma_tope + 4 * 15 <= size.stripBudget(1500), "maxCentralIn: la tira del tope entra")
+
+-- El lift: la central es la más alta del arco y las laterales se levantan
+-- menos (o nada, en el borde).
+eq(size.carouselLift(0, 100, 20, 50, 4), 80, "lift: la central sube 80 px")
+ok(size.carouselLift(1, 100, 20, 50, 4) > 0, "lift: la lateral también se levanta")
+ok(size.carouselLift(1, 100, 20, 50, 4) < 80, "lift: la lateral sube menos que la central")
+eq(size.carouselLift(4, 100, 20, 50, 4), 0, "lift: el borde del arco no se levanta")
+eq(size.carouselLift(0, 0, 20, 50, 4), 0, "lift: sin lift no hay arco")
 
 -- ── tira completa (sin tarjeta cortada) ────────────────────────────────
 
@@ -140,7 +221,7 @@ end
 -- El `fixed` del usuario manda SIEMPRE, también en minimal: el recorte a 140
 -- es sólo del alto automático. Si esto se rompe, el slider de alto no hace nada.
 eq(size.CARD_MIN_H, 40, "alto: piso del control")
-eq(size.CARD_MAX_H, 420, "alto: tope del control")
+eq(size.CARD_MAX_H, 560, "alto: tope del control (Carrusel 2.0 lo sube a 560)")
 eq(size.CARD_RATIO, 9 / 16, "alto: relación 16:9")
 eq(size.MINIMAL_AUTO_H, 140, "alto: tope del auto en minimal")
 eq(size.MINIMAL_CARD_MAX, size.MINIMAL_AUTO_H, "alto: alias histórico del tope del auto")
@@ -148,28 +229,28 @@ eq(size.cardHeight(268, 420, true), 420, "alto: fixed 420 manda en minimal")
 eq(size.cardHeight(268, 420, false), 420, "alto: fixed 420 manda en full")
 eq(size.cardHeight(268, 60, true), 60, "alto: fixed 60 se respeta en minimal")
 eq(size.cardHeight(268, 300, true), 300, "alto: fixed intermedio se respeta en minimal")
-eq(size.cardHeight(268, 421, true), 420, "alto: fixed se acota a CARD_MAX_H")
+eq(size.cardHeight(268, 561, true), 560, "alto: fixed se acota a CARD_MAX_H")
 eq(size.cardHeight(268, 40, true), 40, "alto: fixed en el piso se respeta")
 eq(size.cardHeight(268, 0, true), 140, "alto: auto minimal recortado a 140")
 eq(size.cardHeight(800, 0, true), 140, "alto: auto ancho en minimal también recorta")
 eq(size.cardHeight(268, 0, false), 150, "alto: auto full = 9:16 del ancho")
 eq(size.cardHeight(48, 0, false), size.CARD_MIN_H, "alto: el auto no baja del piso")
 eq(size.cardHeight(1, 0, false), size.CARD_MIN_H, "alto: ancho degenerado cae al piso")
-eq(size.cardHeight(800, 0, false), size.CARD_MAX_H, "alto: auto full se acota a CARD_MAX_H")
+eq(size.cardHeight(800, 0, false), 450, "alto: auto full de 800 = 9:16 (ya no llega al tope)")
 eq(size.cardHeight(100, 39, true), 56, "alto: 39 no es fixed, cae al auto")
 
 -- ── alto: matriz del `fixed` (el override manda sobre minimal) ─────────
 
 -- `fixed >= CARD_MIN_H` manda SIEMPRE: minimal no lo recorta, porque el
 -- usuario lo eligió y el slider de alto existe para eso. El único recorte es
--- el tope del control (por encima de 420 la tarjeta no entra en el panel).
+-- el tope del control (por encima de 560 la tarjeta no entra en el panel).
 for _, minimal in ipairs({ true, false }) do
 	eq(size.cardHeight(268, 40, minimal), 40, "alto: fixed 40 en el piso (" .. tostring(minimal) .. ")")
 	eq(size.cardHeight(268, 41, minimal), 41, "alto: fixed 41 un px sobre el piso no se recorta (" .. tostring(minimal) .. ")")
-	eq(size.cardHeight(268, 420, minimal), 420, "alto: fixed 420 en el tope no se toca (" .. tostring(minimal) .. ")")
-	eq(size.cardHeight(268, 421, minimal), 420, "alto: fixed 421 se acota al tope (" .. tostring(minimal) .. ")")
-	eq(size.cardHeight(268, 900, minimal), 420, "alto: fixed 900 (h viejo del store) se acota (" .. tostring(minimal) .. ")")
-	eq(size.cardHeight(268, 2000, minimal), 420, "alto: fixed absurdo se acota (" .. tostring(minimal) .. ")")
+	eq(size.cardHeight(268, 560, minimal), 560, "alto: fixed 560 en el tope no se toca (" .. tostring(minimal) .. ")")
+	eq(size.cardHeight(268, 561, minimal), 560, "alto: fixed 561 se acota al tope (" .. tostring(minimal) .. ")")
+	eq(size.cardHeight(268, 900, minimal), 560, "alto: fixed 900 (h viejo del store) se acota (" .. tostring(minimal) .. ")")
+	eq(size.cardHeight(268, 2000, minimal), 560, "alto: fixed absurdo se acota (" .. tostring(minimal) .. ")")
 end
 eq(size.cardHeight(268, 39, true), 140, "alto: 39 no es fixed, cae al auto minimal")
 
