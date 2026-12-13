@@ -64,6 +64,38 @@ eq(podado["HDMI-A-1"], nil, "prune borra la salida muerta")
 eq(next(outputs.prune({ ["eDP-1"] = { id = "1" } }, {})), nil, "prune sin vivos vacia la tabla")
 eq(next(outputs.prune(nil, { ["eDP-1"] = true })), nil, "prune sin procesos")
 
+-- F-review-7: dentro de la ventana de gracia NO se poda. Un apply recién
+-- lanzado puede todavía no figurar en `we status` y, si se podara, las
+-- opciones no lo relanzarían.
+local procs = { ["eDP-1"] = { id = "1" }, ["HDMI-A-1"] = { id = "2" } }
+local con_gracia = outputs.prune(procs, { ["HDMI-A-1"] = true }, true)
+eq(con_gracia["eDP-1"] ~= nil, true, "prune con gracia conserva el proceso recién lanzado")
+eq(con_gracia["HDMI-A-1"] ~= nil, true, "prune con gracia conserva la salida viva")
+local sin_gracia = outputs.prune(procs, { ["HDMI-A-1"] = true }, false)
+eq(sin_gracia["eDP-1"], nil, "prune sin gracia borra la salida que no está viva")
+eq(sin_gracia["HDMI-A-1"] ~= nil, true, "prune sin gracia deja la salida viva")
+local sin_ventana = outputs.prune(procs, { ["HDMI-A-1"] = true }, nil)
+eq(sin_ventana["eDP-1"], nil, "prune sin ventana poda como antes")
+eq(sin_ventana["HDMI-A-1"] ~= nil, true, "prune sin ventana deja la salida viva")
+
+-- F-review-2: el `last` guardado puede ser el comodín "*" (se aplicó a todas
+-- las salidas): al arrancar hay que relanzar en cada salida real, no sólo en
+-- la última que respondió.
+local star = outputs.last_jobs({ id = "123", output = "*" }, host)
+eq(#star, 2, "last_jobs expande el comodín a todas las salidas")
+eq(star[1].output, "eDP-1", "last_jobs primer trabajo")
+eq(star[1].id, "123", "last_jobs conserva el id")
+eq(star[2].output, "HDMI-A-1", "last_jobs segundo trabajo")
+eq(star[2].id, "123", "last_jobs conserva el id en cada salida")
+local uno = outputs.last_jobs({ id = "123", output = "HDMI-A-1" }, host)
+eq(#uno, 1, "last_jobs con salida concreta hace un trabajo")
+eq(uno[1].output, "HDMI-A-1", "last_jobs respeta la salida concreta")
+eq(#outputs.last_jobs({ id = "123", output = "*" }, {}), 0, "last_jobs sin salidas reales no hace nada")
+eq(#outputs.last_jobs({ id = "123" }, host), 0, "last_jobs sin salida no hace nada")
+eq(#outputs.last_jobs({ output = "*" }, host), 0, "last_jobs sin id no hace nada")
+eq(#outputs.last_jobs({ id = "", output = "*" }, host), 0, "last_jobs con id vacío no hace nada")
+eq(#outputs.last_jobs(nil, host), 0, "last_jobs sin last no hace nada")
+
 print(string.format("  %d/%d checks OK", total - fallos, total))
 if fallos > 0 then
 	error(string.format("%d fallos", fallos))
