@@ -38,18 +38,61 @@
   },
   "umbriel": {
     "title": "Umbriel",
-    "badge": "B2",
     "back": "Volver a la home",
-    "desc": "Las páginas completas de Umbriel se generan desde `umbriel config schema --json` en B2. Este bloque solo arma el shell y la home.",
-    "planned": { "title": "Páginas previstas" },
-    "plan": {
-      "appearance": "Apariencia: colores, animación y efectos",
-      "windows": "Ventanas: layout, workspaces y scratchpads",
-      "input": "Input: teclado, mouse, touchpad y foco",
-      "rules": "Reglas: window rules y layer rules",
-      "keybinds": "Keybinds: binds, submaps y atajos globales",
-      "outputs": "Outputs: monitores, modo, escala y posición",
-      "presets": "Presets: aplicar el preset b3l0w y guardar una copia propia"
+    "count": "{count} escalares",
+    "search": "Buscar claves…",
+    "rows": "{shown} de {total}",
+    "reset": "Restablecer al default",
+    "domains": { "title": "Dominios" },
+    "page": {
+      "label": "{page} / {pages}",
+      "prev": "Página anterior",
+      "next": "Página siguiente"
+    },
+    "filter": {
+      "all": "Todos",
+      "modified": "Modificados",
+      "orphan": "Huérfanos"
+    },
+    "badge": {
+      "orphan": "sin schema",
+      "template": "plantilla"
+    },
+    "loading": {
+      "title": "Cargando el schema…",
+      "desc": "Schema de Umbriel y valores efectivos en un solo snapshot."
+    },
+    "empty": {
+      "title": "Ninguna clave coincide",
+      "desc": "Limpiá la búsqueda o volvé el filtro a Todos."
+    },
+    "error": {
+      "title": "Umbriel no está disponible",
+      "retry": "Reintentar",
+      "invalid": "Valor inválido para {key}",
+      "snapshot": "El backend no devolvió un snapshot",
+      "backend": "b3l0w settings no está instalado",
+      "unknown": "{key} no está en el snapshot",
+      "template": "{key} es una plantilla de array",
+      "encode": "No se pudo codificar el valor"
+    },
+    "domain": {
+      "animation": "Animación",
+      "appearance": "Apariencia",
+      "colors": "Colores",
+      "effects": "Efectos",
+      "events": "Eventos",
+      "general": "General",
+      "hot_corners": "Esquinas activas",
+      "input": "Entrada",
+      "layout": "Layout",
+      "overview": "Vista general",
+      "screencast": "Screencast",
+      "workspaces": "Espacios de trabajo",
+      "window_rule": "Reglas de ventana",
+      "layer_rule": "Reglas de capas",
+      "scratchpad": "Scratchpads",
+      "workspace": "Espacio de trabajo"
     }
   }
 }

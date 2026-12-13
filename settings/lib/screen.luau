@@ -1,7 +1,7 @@
 --!strict
--- Nucleo del panel: home de 10 tarjetas + placeholder de Umbriel.
--- No define callbacks globales del host: `float.luau` es el wrapper fino.
--- El panel NO lanza procesos: publica un pedido y el service valida el target.
+-- Nucleo del panel: router `home` / `umbriel`. No define callbacks globales del
+-- host: `float.luau` es el wrapper fino. El panel NO lanza procesos ni escribe
+-- TOML: publica un pedido y el service es el unico que habla con el backend.
 
 local layout = require("./layout.luau")
 local theme = require("./theme.luau")
@@ -10,13 +10,28 @@ local tokens = require("./tokens.luau")
 local keys = require("./keys.luau")
 local home = require("./home.luau")
 local prefs = require("./prefs.luau")
+local umbSchema = require("./umbriel/schema.luau")
+local umbControls = require("./umbriel/controls.luau")
+local umbPage = require("./umbriel/page.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
 local REQUEST_KEY = keys.request
+local UMB_KEY = keys.umbriel
+local NAV_KEY = keys.nav
 local L = tokens.layout
 
-local S = { page = "home", req = 0, open = false, data = nil :: any }
+-- `umb` es estado de vista (busqueda, filtro, dominio activo): no viaja al
+-- service, que solo recibe escrituras. `error` guarda el mensaje local o el
+-- que devolvio el backend en el ultimo `set`.
+local S = {
+	page = "home",
+	req = 0,
+	open = false,
+	data = nil :: any,
+	umbData = nil :: any,
+	umb = { query = "", filter = "all", domain = nil :: any, page = 1, error = nil :: any },
+}
 local M = {}
 
 -- `render` se llama desde las vistas (volver de Umbriel) y todavia no existe
@@ -35,13 +50,16 @@ local function backend(): { [string]: any }
 end
 
 -- Un pedido por click: nonce unico para que el service no lo ejecute dos veces.
-local function publish(action: string, target: string?): ()
-	S.req = S.req + 1
-	noctalia.state.set(REQUEST_KEY, {
+local function publish(action: string, extra: any?): ()
+	S.req += 1
+	local payload: any = {
 		action = action,
-		target = target,
 		nonce = tostring(noctalia.nowMs()) .. ":" .. tostring(S.req),
-	})
+	}
+	if type(extra) == "table" then
+		for name, value in pairs(extra) do payload[name] = value end
+	end
+	noctalia.state.set(REQUEST_KEY, payload)
 end
 
 local function statusChip(): any?
@@ -63,14 +81,128 @@ local function statusChip(): any?
 	return kit.statusChip(T("home.status.checking"), "muted")
 end
 
+-- ── Umbriel ─────────────────────────────────────────────────────────────────
+
+local function umbrielIndex(): any?
+	local d = S.umbData
+	if type(d) == "table" and type(d.order) == "table" and type(d.domains) == "table" then
+		return { order = d.order, domains = d.domains, total = d.total, revision = d.revision }
+	end
+	return nil
+end
+
+local function openUmbriel(): ()
+	S.page = "umbriel"
+	S.umb.error = nil
+	-- El service cachea: si ya tiene el snapshot responde al toque.
+	publish("schema")
+	render()
+end
+
+local function umbrielError(): string?
+	if type(S.umb.error) == "string" then return S.umb.error end
+	local d = S.umbData
+	if type(d) == "table" and type(d.error) == "table" then return tostring(d.error.message or "") end
+	return nil
+end
+
+-- Contexto de la pagina: modulos, estado de vista y callbacks. `page.luau` y
+-- `controls.luau` no requieren nada, asi que el arnes los inlina tal cual.
+local function umbrielContext(): any
+	local index = umbrielIndex()
+	local view = nil
+	if index ~= nil then view = umbSchema.view(index, S.umb.query, S.umb.filter) end
+	local trailing: { any } = {
+		ui.button({
+			key = "umb:refresh",
+			glyph = "refresh",
+			controlSize = "sm",
+			variant = "ghost",
+			tooltip = T("panel.refresh"),
+			onClick = function()
+				S.umb.error = nil
+				publish("schema")
+			end,
+		}),
+	}
+	local close = kit.closeAction(T("panel.close"))
+	if close ~= nil then table.insert(trailing, close) end
+	local ctx: any = {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		format = umbSchema.format,
+		modes = umbSchema.modes(),
+		labelKey = umbSchema.domainLabelKey,
+		data = S.umbData,
+		index = index,
+		view = view,
+		state = S.umb,
+		errorText = umbrielError(),
+		trailing = trailing,
+		onBack = function()
+			S.page = "home"
+			S.umb.error = nil
+			render()
+		end,
+		onSearch = function(query: string, submit: boolean?)
+			S.umb.query = query
+			if submit then S.umb.domain = nil end
+			S.umb.page = 1
+			render()
+		end,
+		onFilter = function(mode: string)
+			S.umb.filter = umbSchema.clampMode(mode)
+			S.umb.domain = nil
+			S.umb.page = 1
+			render()
+		end,
+		onDomain = function(id: string)
+			S.umb.domain = id
+			S.umb.page = 1
+			render()
+		end,
+		onPage = function(delta: number)
+			S.umb.page = math.max(1, (tonumber(S.umb.page) or 1) + delta)
+			render()
+		end,
+		onSet = function(row: any, value: any)
+			if row.template then return end
+			S.umb.error = nil
+			publish("set", { key = row.key, value = value })
+		end,
+		onReset = function(row: any)
+			S.umb.error = nil
+			publish("reset", { key = row.key })
+		end,
+		onRetry = function()
+			S.umb.error = nil
+			S.umbData = nil
+			publish("schema")
+			render()
+		end,
+		onInvalid = function(row: any)
+			S.umb.error = T("umbriel.error.invalid", { key = row.key })
+			render()
+		end,
+	}
+	-- El control se arma con el mismo contexto: recibe tokens/theme y los
+	-- callbacks por `C`, sin requires propios.
+	ctx.control = function(row: any) return umbControls.build(ctx, row) end
+	return ctx
+end
+
+-- ── Home ────────────────────────────────────────────────────────────────────
+
 local function activate(card: any): ()
 	-- La pagina de Umbriel es local: no hay proceso que lanzar.
 	if card.target == "umbriel" then
-		S.page = "umbriel"
-		render()
+		openUmbriel()
 		return
 	end
-	publish("open", card.target)
+	publish("open", { target = card.target })
 end
 
 -- 2 columnas x 5 filas. Los anchos salen de `layout`, no de la vista.
@@ -89,55 +221,9 @@ local function cardsView(): any
 			end
 		end
 		table.insert(rows, ui.row({ gap = L.gap, align = "start" }, cells))
-		index = index + L.columns
+		index += L.columns
 	end
 	return ui.column({ height = layout.bodyH(), gap = L.gap, align = "stretch" }, rows)
-end
-
--- Placeholder de Umbriel: B1 solo navega; las paginas del schema son B2.
-local function umbrielView(): any
-	local inner = layout.innerW() - tokens.space.xl * 2
-	local children: { any } = {
-		ui.row({ gap = tokens.space.sm, align = "center" }, {
-			ui.button({
-				glyph = "arrow-left",
-				controlSize = "sm",
-				variant = "ghost",
-				tooltip = T("umbriel.back"),
-				onClick = function()
-					S.page = "home"
-					render()
-				end,
-			}),
-			ui.label({ text = T("umbriel.title"), fontSize = tokens.font.hero, fontWeight = "bold", color = theme.text(), maxLines = 1 }),
-			kit.statusChip(T("umbriel.badge"), "muted"),
-		}),
-		ui.label({ text = T("umbriel.desc"), fontSize = tokens.font.body, color = theme.muted(), maxWidth = inner, maxLines = 3 }),
-		ui.separator({ spacing = tokens.space.sm }),
-		ui.label({ text = T("umbriel.planned.title"), fontSize = tokens.font.label, fontWeight = "bold", color = theme.text(), maxLines = 1 }),
-	}
-	for _, key in ipairs({ "appearance", "windows", "input", "rules", "keybinds", "outputs", "presets" }) do
-		table.insert(children, ui.label({
-			text = "· " .. T("umbriel.plan." .. key),
-			fontSize = tokens.font.body,
-			color = theme.muted(),
-			maxWidth = inner,
-			maxLines = 1,
-		}))
-	end
-	return ui.column({
-		height = layout.bodyH(),
-		gap = tokens.space.md,
-		padding = tokens.space.xl,
-		align = "stretch",
-		fill = theme.alpha("surface_container", 0.35),
-		radius = tokens.radius.lg,
-	}, children)
-end
-
-local function body(): any
-	if S.page == "umbriel" then return umbrielView() end
-	return cardsView()
 end
 
 local function footerText(): string
@@ -148,6 +234,15 @@ render = function(): ()
 	-- La VM del entry sigue viva tras onClose: sin esta compuerta, el watcher
 	-- seguiria pintando sobre una superficie cerrada.
 	if not S.open then return end
+	if S.page == "umbriel" then
+		local ctx = umbrielContext()
+		panel.render(layout.page({}, {
+			umbPage.header(ctx),
+			umbPage.body(ctx),
+			kit.footer(footerText()),
+		}))
+		return
+	end
 	local actions: { any } = {
 		ui.button({ glyph = "refresh", controlSize = "sm", variant = "ghost", tooltip = T("panel.refresh"), onClick = function() publish("refresh", nil) end }),
 		ui.button({ glyph = "settings", controlSize = "sm", variant = "ghost", tooltip = T("panel.settings"), onClick = function() noctalia.openSettings() end }),
@@ -158,7 +253,7 @@ render = function(): ()
 	if chip ~= nil then table.insert(actions, 1, chip) end
 	panel.render(layout.page({}, {
 		kit.header(T("panel.title"), T("panel.subtitle"), actions),
-		body(),
+		cardsView(),
 		kit.footer(footerText()),
 	}))
 end
@@ -167,6 +262,12 @@ function M.open(_context: any, _mode: string?): ()
 	S.open = true
 	S.page = "home"
 	S.data = noctalia.state.get(KEY)
+	S.umbData = noctalia.state.get(UMB_KEY)
+	S.umb.query = ""
+	S.umb.filter = "all"
+	S.umb.domain = nil
+	S.umb.page = 1
+	S.umb.error = nil
 	render()
 end
 
@@ -186,6 +287,35 @@ noctalia.state.watch(KEY, function(value: any)
 	if type(value) ~= "table" then return end
 	S.data = value
 	if S.open then render() end
+end)
+
+noctalia.state.watch(UMB_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.umbData = value
+	if S.open and S.page == "umbriel" then render() end
+end)
+
+-- Navegacion pedida por IPC: `open {"target":"umbriel"}` o `nav {...}`. Abre la
+-- pagina y aplica búsqueda/filtro/dominio si vinieron en el pedido.
+noctalia.state.watch(NAV_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	local page = tostring(value.page or "")
+	if page ~= "umbriel" and page ~= "home" then return end
+	if page == "home" then
+		S.page = "home"
+		S.umb.error = nil
+		if S.open then render() end
+		return
+	end
+	S.page = "umbriel"
+	S.umb.error = nil
+	if type(value.query) == "string" then S.umb.query = value.query end
+	if type(value.filter) == "string" then S.umb.filter = umbSchema.clampMode(value.filter) end
+	if type(value.domain) == "string" then S.umb.domain = value.domain end
+	S.umb.page = 1
+	-- El service cachea: el pedido no cuesta un proceso por apertura.
+	publish("schema")
+	render()
 end)
 
 return M

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Corre el spec del shell de b3l0w/settings sin sesion grafica.
+# Corre los specs de b3l0w/settings sin sesion grafica.
 #
 # El host de Noctalia carga los plugins de una forma que el CLI de Luau no
 # imita:
 #   1. resuelve `require("./lib/x.luau")` CON extension; Luau CLI la rechaza.
 #   2. un modulo requireado no ve las globales del host (`ui`, `noctalia`).
 #
-# El runner arma UN chunk: host_stub + cada modulo lib/ inlineado en una funcion
-# (sin sus require y expuestos como global con el nombre que el codigo usa) +
-# el spec. El fuente del plugin no se toca; lo generado vive en .test/ y se
-# borra al salir.
+# El runner arma UN chunk por spec: host_stub + cada modulo inlineado en una
+# funcion (sin sus require y expuestos como global con el nombre que el codigo
+# usa) + el spec. El fuente del plugin no se toca; lo generado vive en .test/ y
+# se borra al salir.
 #
 #   bash settings/tests/run.sh
 
@@ -68,34 +68,90 @@ home = (raiz / "lib/home.luau").read_text(encoding="utf-8")
 claves_home = re.findall(r'(?:title|subtitle) = "([a-z0-9_.]+)"', home)
 if len(claves_home) != 20:
     sys.exit(f"home.luau: esperaba 20 claves de tarjeta, hay {len(claves_home)}")
-dinamicas = claves_home + ["umbriel.plan." + p for p in (
-    "appearance", "windows", "input", "rules", "keybinds", "outputs", "presets"
-)]
-for clave in dinamicas:
+for clave in claves_home:
     if clave not in en or clave not in es:
         sys.exit("i18n: falta la clave dinamica " + clave)
 
-# ── el chunk: host stub + modulos inlineados + spec ────────────────────────
-partes = [(raiz / "tests/host_stub.luau").read_text(encoding="utf-8")]
-orden = [("keys", "keys"), ("tokens", "tokens"), ("theme", "theme"), ("layout", "layout"),
-         ("ui", "kit"), ("prefs", "prefs"), ("home", "home"), ("screen", "screen")]
-for archivo, global_ in orden:
+# Los dominios de Umbriel salen del snapshot, pero su label es i18n: se exige
+# un minimo de labels para que borrar el bloque no pase en silencio.
+labels = [k for k in en if k.startswith("umbriel.domain.")]
+if len(labels) < 12:
+    sys.exit(f"i18n: faltan labels de dominio (hay {len(labels)})")
+for clave in ("umbriel.filter.all", "umbriel.filter.modified", "umbriel.filter.orphan",
+              "umbriel.badge.orphan", "umbriel.badge.template", "umbriel.loading.title",
+              "umbriel.empty.title", "umbriel.error.title", "umbriel.error.retry"):
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de la pagina " + clave)
+
+# ── sin claves de Umbriel hardcodeadas en los modulos de la pagina ────────
+# Sólo literales citados: un comentario puede nombrar un dominio.
+prohibidas = ['"appearance.', '"window_rule', '"layer_rule', '"input.device', '"scratchpad']
+for archivo in sorted((raiz / "lib/umbriel").glob("*.luau")):
+    texto = archivo.read_text(encoding="utf-8")
+    for aguja in prohibidas:
+        if aguja in texto:
+            sys.exit(f"{archivo.name}: clave de Umbriel hardcodeada ({aguja})")
+
+# ── los chunks: host stub + modulos inlineados + spec ─────────────────────
+stub = (raiz / "tests/host_stub.luau").read_text(encoding="utf-8")
+REQUIRE = re.compile(r'^local \w+ = require\("\./[a-z_/]+\.luau"\)\n', re.M)
+
+def inline_lib(archivo, global_):
     src = (raiz / "lib" / f"{archivo}.luau").read_text(encoding="utf-8")
     if src.startswith("--!strict\n"):
         src = src[len("--!strict\n"):]
-    src = re.sub(r'^local \w+ = require\("\./[a-z_]+\.luau"\)\n', "", src, flags=re.M)
-    partes.append(f"-- mod {archivo}\n{global_} = (function()\n{src}\nend)()\n")
-partes.append('TARGETS = require("./targets")\n')
-partes.append((raiz / "tests/home_cards_spec.luau").read_text(encoding="utf-8"))
+    src = REQUIRE.sub("", src)
+    return f"-- mod {archivo}\n{global_} = (function()\n{src}\nend)()\n"
 
-destino = tmp / "spec.luau"
-destino.write_text("\n".join(partes), encoding="utf-8")
+def inline_entry(nombre):
+    src = (raiz / nombre).read_text(encoding="utf-8")
+    if src.startswith("--!strict\n"):
+        src = src[len("--!strict\n"):]
+    return f"-- entry {nombre}\n{REQUIRE.sub('', src)}\n"
+
+BASE = [("keys", "keys"), ("tokens", "tokens"), ("theme", "theme"), ("layout", "layout"),
+        ("ui", "kit"), ("prefs", "prefs"), ("home", "home")]
+UMBRIEL = [("umbriel/schema", "umbSchema"), ("umbriel/controls", "umbControls"),
+           ("umbriel/page", "umbPage")]
+
+def chunk(destino, modulos, spec, extra=""):
+    partes = [stub]
+    for archivo, global_ in modulos:
+        partes.append(inline_lib(archivo, global_))
+    if extra:
+        partes.append(extra)
+    partes.append((raiz / "tests" / spec).read_text(encoding="utf-8"))
+    (tmp / destino).write_text("\n".join(partes), encoding="utf-8")
+
+chunk("spec_home.luau", BASE + UMBRIEL + [("screen", "screen")], "home_cards_spec.luau",
+      extra='TARGETS = require("./targets")\n')
+chunk("spec_umbriel.luau", BASE + UMBRIEL + [("screen", "screen")], "umbriel_page_spec.luau")
+chunk("spec_service.luau",
+      [("keys", "keys"), ("umbriel/schema", "umbSchema")],
+      "service_spec.luau",
+      extra=inline_entry("service.luau"))
 PYGEN
 
-if ! luau-compile --binary "$tmp/spec.luau" >/dev/null 2>"$tmp/compile.err"; then
-	echo "el chunk generado no compila:"
-	cat "$tmp/compile.err"
+total_ok=0
+total_fallas=0
+for spec in spec_home spec_umbriel spec_service; do
+	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
+		echo "el chunk $spec no compila:"
+		cat "$tmp/compile.err"
+		exit 1
+	fi
+	salida="$(luau "$tmp/$spec.luau")"
+	echo "$salida"
+	linea="$(echo "$salida" | sed -n 's/^TOTAL: \([0-9]*\) ok, \([0-9]*\) fallas$/\1 \2/p' | tail -1)"
+	if [ -z "$linea" ]; then
+		echo "el chunk $spec no imprimio su TOTAL"
+		exit 1
+	fi
+	total_ok=$((total_ok + $(echo "$linea" | cut -d' ' -f1)))
+	total_fallas=$((total_fallas + $(echo "$linea" | cut -d' ' -f2)))
+done
+
+echo "SUITE: $total_ok ok, $total_fallas fallas"
+if [ "$total_fallas" -ne 0 ]; then
 	exit 1
 fi
-
-luau "$tmp/spec.luau"
