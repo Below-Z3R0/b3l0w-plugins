@@ -242,6 +242,7 @@ TEST.reset()
 TEST.config.animations = false
 abrir("compact", 1500, "panel")
 onKey("Right", true)
+onKey("Right", false)
 eq(geometry().focus, 1, "frameTick: sin animación el foco salta en el acto")
 renders = 0
 onFrameTick(16)
@@ -252,6 +253,7 @@ eq(renders, 0, "frameTick: delta nil no rompe ni repinta")
 TEST.reset()
 abrir("compact", 1500, "panel")
 onKey("Right", true)
+onKey("Right", false)
 onFrameTick(0.016)
 check(geometry().focus < 1, "frameTick: delta en segundos anima, no salta")
 for _ = 1, 40 do
@@ -261,6 +263,45 @@ eq(geometry().focus, 1, "frameTick: la animación llega al destino")
 renders = 0
 onFrameTick(16)
 eq(renders, 0, "frameTick: terminada la animación no repinta")
+TEST.config.animations = nil
+
+-- ── screen: spring y auto-repeat ──────────────────────────────────────
+
+TEST.reset()
+abrir("compact", 1500, "panel")
+onKey("Right", true)
+onKey("Right", false)
+onFrameTick(16)
+check(geometry().focus > 0 and geometry().focus < 0.5, "spring: un frame de 16 ms avanza sin saltar")
+for _ = 1, 60 do
+	onFrameTick(16)
+end
+eq(geometry().focus, 1, "spring: converge al destino")
+renders = 0
+onFrameTick(16)
+eq(renders, 0, "spring: quieto no repinta")
+
+TEST.reset()
+TEST.config.animations = false
+abrir("compact", 1500, "panel")
+onKey("Right", true)
+eq(geometry().focus, 1, "hold: el press salta con animaciones apagadas")
+for _ = 1, 3 do
+	onFrameTick(100)
+end
+eq(geometry().focus, 1, "hold: antes de 400 ms no repite")
+onFrameTick(100)
+eq(geometry().focus, 2, "hold: a los 400 ms repite una vez")
+for _ = 1, 2 do
+	onFrameTick(100)
+end
+eq(geometry().focus, 4, "hold: sigue repitiendo cada 90 ms")
+onKey("Right", false)
+local antes = geometry().focus
+for _ = 1, 10 do
+	onFrameTick(100)
+end
+eq(geometry().focus, antes, "hold: el key-up corta el repeat")
 TEST.config.animations = nil
 
 -- ── Vistas: carrusel degenerado ───────────────────────────────────────
