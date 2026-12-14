@@ -227,7 +227,10 @@
         "globalConflict": "{chord} is already bound for this app",
         "badMap": "The map has an invalid shape",
         "backend": "The backend is not available"
-      }
+      },
+      "capture": "Capture",
+      "captureCancel": "Cancel",
+      "capturing": "Press the combination… (Escape cancels)"
     },
     "domain": {
       "animation": "Animation",

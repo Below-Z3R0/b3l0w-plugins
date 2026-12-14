@@ -101,6 +101,9 @@ M.keybinds = {
 	buttonH = 28,
 	-- Chips de submapa: alto y ancho maximo de la fila que los contiene.
 	chipH = 24,
+	-- Boton Capturar del chord (B4b): ancho fijo al lado del input; entra
+	-- "Capturar" y "Cancelar" en el mismo boton sin recortar el texto.
+	captureW = 96,
 }
 
 -- Pagina de presets (B5): lista a la izquierda, detalle y diff a la derecha.

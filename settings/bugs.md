@@ -1,6 +1,36 @@
-# Bugs y límites conocidos — b3l0w/settings (B1 → B6)
+# Bugs y límites conocidos — b3l0w/settings (B1 → B7)
 
 <!-- markdownlint-disable MD013 MD060 -->
+
+## B4b — captura de teclas
+
+- **La lista de `capture_keys` es estática en el manifest.** El host entrega a
+  `onKey` sólo el literal declarado en `plugin.toml`, así que una tecla que no
+  esté en la lista (F13–F24, media keys, símbolos con modificador, `Shift+<letra>`)
+  **no se puede capturar**: queda el input de texto. No hay forma de pedirle al
+  host "todas las teclas" por panel en la API 56; `ui.pixelStream`/`onKeyEvent`
+  no entregó pulsaciones en la medición de `wayland-1`.
+- **Escape no llega al panel.** Con `capture_keys = ["Escape"]` el host lo
+  consume antes: cierra el panel y `onKey` no lo recibe. La salida real de la
+  captura es el botón **Cancelar**; el ruteo de Escape en `screen.onKey` queda
+  vivo por si el host cambia de comportamiento.
+- **El chord capturado se escribe en el campo, no se valida contra Umbriel.**
+  `chord.luau` normaliza la forma (`Ctrl+Shift+t`) y rechaza vacío /
+  sólo-modificadores / modificadores desconocidos, pero no comprueba que el
+  chord exista en el compositor: un chord sintácticamente válido que Umbriel no
+  mapee se guarda igual (misma familia que el resto de B4: valida el backend).
+- **Los modificadores con un solo nombre están en la lista.** `Ctrl+Alt+Shift+t`
+  y sus variantes están declaradas, pero el host no entrega la tecla si el par
+  exacto (modificadores + tecla, en ese orden) no coincide con el manifest: el
+  panel declara `Ctrl+Alt+Shift+a` etc. para las letras, no para los dígitos ni
+  las teclas de función con tres modificadores.
+- **Sin click real en headless.** La captura visual de B4b
+  (`/tmp/b4b-capture.png`) prueba el render del botón `Capture` al lado del
+  campo `Chord`; **no** se pudo capturar el estado armado: en `wayland-1`
+  `ydotool mousemove --absolute` mueve el puntero pero el click no llega al
+  panel (mismo síntoma que B1–B7, reproducido dos veces con capturas idénticas).
+  Armar la captura, apretar la combinación y cancelar se verifican en el spec,
+  que dispara los `onClick`/`onKey` del árbol renderizado.
 
 ## Límites de B6
 
@@ -234,6 +264,10 @@ B4 no captura teclas ni valida el chord contra el parser de Umbriel: un typo
 `set` sólo falla si el backend valida el mapa; si acepta el archivo con un chord
 inválido, el error aparece recién en `umbriel config validate -c`.
 
+**Cerrado en B4b** para las teclas declaradas en `capture_keys`: el botón
+`Capturar` arma la espera y `chord.luau` normaliza el chord. Sigue abierto para
+las teclas fuera de esa lista (ver la sección de B4b arriba).
+
 ### Una app con valor no-tabla no se lista
 
 `global_shortcuts.<app>` que no es tabla (forma vieja o a mano) se preserva en
@@ -407,15 +441,12 @@ del scroll".
 
 ### BAJO — El panel no maneja el teclado
 
-`settings/plugin.toml` declara `keyboard_focus = "exclusive"` para el panel,
-pero en todo el plugin no hay ni un `onKeyEvent`, `onKey` ni `capture_keys`
-(`settings/*.luau` y `settings/lib/**` dan cero resultados). La API 56 los
-ofrece (`settings/types/noctalia.d.luau:487` `UiKeyEventHandler` y `:1089` el
-`onKey` de panel), así que la navegación por teclado del panel (y un `Escape`
-propio) no está cableada. No se puede afirmar que el host no cierre el panel
-con `Escape` por su cuenta: eso no se verificó (el click real tampoco se
-verificó en headless). Lo que sí es cierto es que **el plugin** no aporta
-atajos de teclado ni foco gestionado.
+**Actualizado en B4b**: el panel ya declara `capture_keys` y cablea `onKey`
+(`float.luau`, `panel.luau` → `screen.onKey`) para la captura de chords. Lo que
+sigue sin existir es navegación general por teclado (tab/flechas entre
+controles) y un `Escape` propio garantizado: el host consume Escape antes de
+entregarlo (medido en B4b), así que el cierre por teclado es del host, no del
+plugin.
 
 ### Límite de procedimiento — El daemon de la sesión de prueba no trae los overrides del sandbox
 

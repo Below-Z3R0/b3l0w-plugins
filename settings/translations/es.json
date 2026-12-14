@@ -227,7 +227,10 @@
         "globalConflict": "{chord} ya está tomado para esta aplicación",
         "badMap": "El mapa tiene una forma inválida",
         "backend": "El backend no está disponible"
-      }
+      },
+      "capture": "Capturar",
+      "captureCancel": "Cancelar",
+      "capturing": "Presioná la combinación… (Escape cancela)"
     },
     "domain": {
       "animation": "Animación",

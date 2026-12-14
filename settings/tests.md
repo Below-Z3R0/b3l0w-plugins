@@ -10,8 +10,8 @@ bash settings/tests/run.sh
 ```
 
 Salida esperada: un `TOTAL` por chunk (`89`, `105`, `98`, `45`, `101`, `879`,
-`76`, `92`, `66`, `55`, `37`, `29`, `16`, `44`), el resumen
-`SUITE: 1732 ok, 0 fallas` y exit 0.
+`76`, `133`, `66`, `55`, `37`, `29`, `16`, `44`), el resumen
+`SUITE: 1773 ok, 0 fallas` y exit 0.
 Antes de los chunks el runner corre el gate de espaciado (`OK: spacing`). No hay
 specs rojos: los cinco que el
 tester pinneó en B3 se cerraron en B3c y sus checks viven en el verde.
@@ -22,7 +22,7 @@ final del spec y el veredicto no se veía.
 
 ## Qué hace el runner
 
-`tests/run.sh` arma **seis chunks verdes** en `settings/.test/`
+`tests/run.sh` arma **catorce chunks verdes** en `settings/.test/`
 (se borra al salir):
 
 | Chunk | Módulos inlineados | Spec |
@@ -35,7 +35,7 @@ final del spec y el veredicto no se veía.
 | `spec_service` | `keys`, `umbriel/schema`, `umbriel/structures` y `service.luau` inlineado como entry (globals `update`/`onIpc`/`onExit` y sus locales visibles al spec) | `service_spec.luau` |
 | `spec_presets_page` | `tokens`, `theme`, `layout`, `ui` (`kit`), `umbriel/presets`, `presets_page` | `presets_page_spec.luau` |
 | `spec_keybinds` | sólo `umbriel/keybinds` | `keybinds_spec.luau` |
-| `spec_keybinds_page` | los de `spec_umbriel` + `umbriel/keybinds`, `umbriel/keybinds_page`, `screen` | `keybinds_page_spec.luau` |
+| `spec_keybinds_page` | los de `spec_umbriel` + `umbriel/keybinds`, `umbriel/chord`, `umbriel/keybinds_page`, `screen` | `keybinds_page_spec.luau` |
 | `spec_presets` | sólo `umbriel/presets` | `presets_spec.luau` |
 | `spec_backups` | sólo `umbriel/backups` | `backups_spec.luau` |
 | `spec_backups_page` | `tokens`, `theme`, `layout`, `ui` (`kit`), `umbriel/backups`, `backups_page` | `backups_page_spec.luau` |
@@ -342,6 +342,44 @@ la relectura. El `config.toml` real del usuario quedó intacto
 - **Rojos documentados: ninguno.** No hay chunks rojos en B4 y `run.sh` sigue
   sin imprimir `ROJOS DOCUMENTADOS`.
 
+## B4b — captura física de teclas
+
+La suite pasa de `1732` a **`1773 ok, 0 fallas`**; el único chunk que crece es
+`spec_keybinds_page` (`92 → 133`) con la sección §10. El runner inlina además
+`umbriel/chord` y el gate de i18n exige las tres claves nuevas
+(`capture`, `captureCancel`, `capturing`).
+
+| Check | Qué fija |
+|---|---|
+| botón y estado | `kb:capture:chord` / `kb:capture:gchord` existen, el texto pasa de `Capturar` a `Cancelar`, y armado aparece `kb:capture-state` con `umbriel.keybinds.capturing` |
+| input sellado | con la captura armada el input queda `enabled = false`, vacío, y `typed()` no toca el borrador (si tocara, `Mod+Z` entraría al mapa guardado) |
+| chord normalizado | `screen.onKey("Ctrl+Shift+t", true)` deja `draft.chord = "Ctrl+Shift+t"`, repinta, marca `dirty` y apaga la captura |
+| guardado explícito | capturar **no** publica `save-keybinds`; recién el click en `Guardar` escribe, con el chord capturado y la acción intacta, y sin `Mod+Z` |
+| Escape | con captura armada la cancela y **no** cierra el panel; un chord que no normaliza (`Hyper+k`) la deja armada |
+| botón Cancelar | el segundo click desarma la captura sin escribir (es la salida real: el host se queda con Escape) |
+| pestaña global | `gchord` captura `F5` y el `set` publica `{kitty:{terminal="F5"}}` |
+| cancelación implícita | elegir otra fila desarma la captura (un chord no cae en otro formulario) |
+| B7 intacto | sin captura, una tecla no repinta y `Escape` llama a `panel.close()` una vez (el stub lo intercepta) |
+
+Medición real de los límites de la vía de teclas en `wayland-1`
+(`plugin.toml` con `capture_keys` estático):
+
+- `capture_keys = ["Ctrl+Shift+t"]` → `onKey` recibe el **literal**
+  `"Ctrl+Shift+t"`; una combinación no declarada no llega nunca.
+- `capture_keys = ["Escape"]` **no** entrega Escape: el host lo consume antes y
+  cierra el panel. Por eso el botón Cancelar.
+- `ui.pixelStream` con `onKeyEvent` no entregó pulsaciones en la misma sesión.
+- `Shift+<letra>` no se captura (el host entrega la letra en minúscula y el par
+  de la lista no coincide).
+
+Captura visual: `/tmp/b4b-capture.png` (1280x720, panel abierto en Keybinds con
+el botón `Capture` al lado del campo `Chord`, sin clipping). **No** hay captura
+del estado armado: en la sesión `wayland-1` el puntero de `ydotool` se mueve pero
+el click no llega al panel (se reprodujo de nuevo: dos capturas idénticas con el
+botón en `Capture`, ver `bugs.md`), así que la captura del estado
+(`kb:capture-state` + `Cancel`) queda cubierta sólo por el spec, que dispara el
+`onClick` del árbol renderizado.
+
 ## Presets (B5)
 
 `bash settings/tests/run.sh` — **1519 ok, 0 fallas** (10 chunks).
@@ -517,17 +555,17 @@ Salida real medida:
 
 | Gate | Resultado |
 |---|---|
-| `tests/run.sh` | `SUITE: 1732 ok, 0 fallas` — 14 chunks, todos con `TOTAL` |
+| `tests/run.sh` | `SUITE: 1773 ok, 0 fallas` — 14 chunks, todos con `TOTAL` |
 | `check_spacing.py` | `OK: spacing` (exit 0) |
-| `check_i18n.py` | `i18n OK: 257 claves, en/es en paridad` (exit 0; 212 claves "no usadas" es el falso positivo ya documentado) |
-| `check_readme_table.py` | `OK: 63 filas coinciden con wc -l` (exit 0) |
+| `check_i18n.py` | `i18n OK: 260 claves, en/es en paridad` (exit 0; 215 claves "no usadas" es el falso positivo ya documentado) |
+| `check_readme_table.py` | `OK: 43 filas coinciden con wc -l` (exit 0) |
 | `noctalia plugins lint settings/` | `0 errores, 0 advertencias` (exit 0) |
 | `luau-compile` de `settings/*.luau` y `settings/lib/*.luau` | exit 0 |
 
-El 1732 es real: el runner imprime un `TOTAL` por chunk (89/105/98/45/101/879/
-76/92/66/55/37/29/16/44) y `exit ≠ 0` ante cualquier check rojo, chunk que no
+El 1773 es real: el runner imprime un `TOTAL` por chunk (89/105/98/45/101/879/
+76/133/66/55/37/29/16/44) y `exit ≠ 0` ante cualquier check rojo, chunk que no
 compila o spec sin `TOTAL`. La tabla de líneas del README se verificó
-archivo por archivo contra `wc -l`: **las 45 entradas coinciden**.
+archivo por archivo contra `wc -l`: **las 43 entradas coinciden**.
 
 ### Matriz funcional por IPC (`wayland-1`, backend real)
 
