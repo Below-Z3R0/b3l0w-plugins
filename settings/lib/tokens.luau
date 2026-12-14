@@ -21,12 +21,12 @@ M.gap = {
 	page = M.space.lg,      -- separacion entre secciones de pagina
 }
 
--- El manifest declara 1100x760; `pad` es el inset que el host ya aplica a la
+-- El manifest declara 1100x700; `pad` es el inset que el host ya aplica a la
 -- superficie (Style::panelPadding). La raiz declara el area interna y no
 -- vuelve a sumar padding (ui-and-layout.md regla 8).
 M.layout = {
 	panelW = 1100,
-	panelH = 760,
+	panelH = 700,
 	pad = 12,
 	gap = 12,
 	headerH = 44,

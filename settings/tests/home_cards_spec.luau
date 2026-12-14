@@ -85,7 +85,7 @@ check("el panel dibuja el arbol", captured.tree ~= nil)
 
 local root = captured.tree
 check("la raiz declara el ancho interno (1076)", root ~= nil and root.props.width == 1076, root and root.props.width)
-check("la raiz declara el alto interno (736)", root ~= nil and root.props.height == 736, root and root.props.height)
+check("la raiz declara el alto interno (676)", root ~= nil and root.props.height == 676, root and root.props.height)
 check("la raiz no lleva fill", root ~= nil and root.props.fill == nil)
 
 check("la home dibuja 10 tarjetas", #cards() == 10, #cards())

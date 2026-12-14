@@ -1,7 +1,7 @@
 --!strict
 -- Gemelo del entry flotante: mismo shell, cableado identico. El manifest monta
 -- `float.luau` como panel `b3l0w/settings:panel` porque el modo elegido en B1 es
--- el flotante de 1100x760; este archivo queda para un futuro modo adjunto y
+-- el flotante de 1100x700; este archivo queda para un futuro modo adjunto y
 -- compila en las mismas suites.
 
 local screen = require("./lib/screen.luau")

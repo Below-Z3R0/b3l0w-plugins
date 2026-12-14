@@ -208,7 +208,7 @@ check("la home tiene la tarjeta de Umbriel", card ~= nil)
 if card ~= nil then card.props.onClick() end
 
 check("la pagina de Umbriel se dibuja", captured.tree ~= nil)
-check("la raiz conserva el tamaño del panel", captured.tree.props.width == 1076 and captured.tree.props.height == 736)
+check("la raiz conserva el tamaño del panel", captured.tree.props.width == 1076 and captured.tree.props.height == 676)
 check("la cabecera muestra el titulo", hasText("umbriel.title"))
 check("la cabecera muestra el contador", hasText("umbriel.count"))
 check("la cabecera tiene busqueda", nodeByKey("umb:search") ~= nil)
