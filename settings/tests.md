@@ -9,8 +9,10 @@ cd /home/b3low-z3r0/Documents/Github/Plugins/branches/settings
 bash settings/tests/run.sh
 ```
 
-Salida esperada: un `TOTAL` por chunk (`89`, `105`, `98`, `45`, `109`, `157`), el
-resumen `SUITE: 603 ok, 0 fallas` y exit 0. No hay specs rojos: los cinco que el
+Salida esperada: un `TOTAL` por chunk (`89`, `105`, `98`, `45`, `109`, `790`,
+`76`, `92`, `66`, `55`, `44`), el resumen `SUITE: 1569 ok, 0 fallas` y exit 0.
+Antes de los chunks el runner corre el gate de espaciado (`OK: spacing`). No hay
+specs rojos: los cinco que el
 tester pinneó en B3 se cerraron en B3c y sus checks viven en el verde.
 El runner sale con código ≠ 0 si algún check falla, si un chunk no compila
 o si algún spec no imprime su `TOTAL`. Un spec con fallas ahora imprime su
@@ -30,6 +32,11 @@ final del spec y el veredicto no se veía.
 | `spec_b3_edge` | sólo `umbriel/structures` | `b3_edge_spec.luau` (bordes del tester) |
 | `spec_structure_page` | los mismos de `spec_umbriel` | `structure_page_spec.luau` |
 | `spec_service` | `keys`, `umbriel/schema`, `umbriel/structures` y `service.luau` inlineado como entry (globals `update`/`onIpc`/`onExit` y sus locales visibles al spec) | `service_spec.luau` |
+| `spec_presets_page` | `tokens`, `theme`, `layout`, `ui` (`kit`), `umbriel/presets`, `presets_page` | `presets_page_spec.luau` |
+| `spec_keybinds` | sólo `umbriel/keybinds` | `keybinds_spec.luau` |
+| `spec_keybinds_page` | los de `spec_umbriel` + `umbriel/keybinds`, `umbriel/keybinds_page`, `screen` | `keybinds_page_spec.luau` |
+| `spec_presets` | sólo `umbriel/presets` | `presets_spec.luau` |
+| `spec_spacing` | `tokens`, `theme`, `ui` (`kit`): design system sin páginas | `spacing_spec.luau` |
 
 1. `tests/host_stub.luau`: host falso con `ui.*` genérico, `panel.render` que
    captura el árbol, `noctalia.state` con `values`/`config`/`sent`/`watch`,
@@ -207,6 +214,12 @@ captura real).
   `"input.device`, `"scratchpad`). `structures.luau` queda fuera del gate: es el
   módulo de alcance (raíces), no una página, y sus campos salen del schema.
 - `local TARGETS` de `service.luau` parseable (si desaparece, el runner corta).
+- **Espaciado**: `check_spacing.py` de la skill corre antes de los chunks y falla
+  (`FAIL <archivo>:<línea>: gap = N`) si una página de `lib/` fija `gap`,
+  `padding`, `margin` o una variante con número. El design system
+  (`tokens.luau`, `layout.luau`, `ui.luau`) queda excluido: ahí viven los
+  números. Probado inyectando un `gap = 2` en una copia: el gate sale con 1 y
+  nombra el archivo y la línea.
 
 El `WARN` de claves no usadas de `check_i18n.py` es un falso positivo: el código
 llama `T(...)` por alias y las claves dinámicas no se ven. El exit es 0.
@@ -366,3 +379,34 @@ la relectura. El `config.toml` real del usuario quedó intacto
   `overrides_kept: true` cuando el state tenía un cambio propio, `delete`
   borra el del usuario y el shipped responde conflicto (exit 2). El
   `settings.toml` real quedó con el mismo md5 antes y después.
+
+## B5c — escala de espacio (1569 checks)
+
+El bug del usuario (la fila `Apply`/`Save current` de Presets con espacios
+distintos de Keybinds/Estructuras) era de sistema: cada página armaba sus filas
+con números propios. B5c lo cierra con la escala de la skill, sin features
+nuevas.
+
+- `spec_spacing.luau` (**44 checks**): la escala (`none/hairline/xxs/xs/sm/md/lg/
+  xl/xxl`, creciente), los cinco atajos de `tokens.gap` derivados de `space`
+  (sin números nuevos), y el spacing de las seis primitivas: `toolbar` (fila,
+  `gap.row`, `align=center`, props de geometría pero no de gap), `actions`
+  (`gap.inline`, más ajustada que `toolbar`), `field` (columna, `gap.field`,
+  label + control), `section` (columna, `gap.section`, título opcional), `listRow`
+  (fila, `gap.row`, `paddingH=space.md`, `paddingV=space.sm`, `radius.sm`) y
+  `card` (columna, `gap.field`, `padding=space.md`, `radius.md`, fill sin hex).
+  Cierra con la tarjeta de la home: su stack de texto usa `space.xxs` (antes un
+  `gap = 2` literal dentro del design system).
+- `presets_page_spec.luau` (**55 checks**, 5 nuevos): la fila `pr:actions` es una
+  `toolbar` (`gap.row`, centrada) con un `spacer` y un bloque `actions`
+  (`gap.inline`); aplicar queda a la izquierda y guardar/borrar a la derecha;
+  `pr:confirm` usa la misma `toolbar`.
+- Migración: los 11 `gap = 1/2` de `umbriel/page.luau` (2),
+  `umbriel/structure_page.luau` (3), `umbriel/keybinds_page.luau` (5) y
+  `presets_page.luau` (1) pasaron a `tokens.space.hairline`/`xxs`; la fila
+  `Apply`/`Save current` y la confirmación de Presets pasaron a
+  `C.kit.toolbar`/`C.kit.actions`.
+- Gate: `python3 …/check_spacing.py settings/` corre primero en `tests/run.sh`.
+  Con los 11 gaps daba `SPACING: 11 valores numéricos` y exit 1; ahora imprime
+  `OK: spacing`. Se probó el gate inyectando un `gap = 2` en una copia del
+  plugin: exit 1 con `FAIL lib/home.luau:40`.

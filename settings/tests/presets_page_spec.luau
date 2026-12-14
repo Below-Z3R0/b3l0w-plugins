@@ -173,6 +173,42 @@ local userC = fixture({ data = readyData(), entry = USER, state = { id = "mi-ric
 render(userC)
 check("un preset del usuario si ofrece borrar", nodeByKey("pr:delete") ~= nil)
 
+-- ── 3b. la fila de acciones es la primitiva, no un row a mano ────────────
+-- Es el bug que ve el usuario: Presets armaba su fila con un gap propio y
+-- quedaba distinta de las otras paginas. La fila tiene que ser
+-- toolbar (gap.row) + spacer + actions (gap.inline).
+
+check("las acciones usan la toolbar", (function()
+	local bar = nodeByKey("pr:actions")
+	if bar == nil then return false end
+	return bar.props.gap == tokens.gap.row and bar.props.align == "center"
+end)())
+check("la toolbar lleva spacer y bloque de botones", (function()
+	local bar = nodeByKey("pr:actions")
+	if bar == nil then return false end
+	local spacer, block = false, nil
+	for _, child in ipairs(bar.children) do
+		if child.__name == "spacer" then spacer = true end
+		if child.__name == "row" then block = child end
+	end
+	return spacer and block ~= nil and block.props.gap == tokens.gap.inline
+end)())
+check("el bloque de botones conserva guardar y borrar", (function()
+	local found = 0
+	for _, child in ipairs(nodeByKey("pr:actions").children) do
+		if child.__name == "row" then
+			for _, inner in ipairs(child.children) do
+				if inner.props.key == "pr:save" or inner.props.key == "pr:delete" then found += 1 end
+			end
+		end
+	end
+	return found == 2
+end)())
+check("aplicar queda a la izquierda del spacer", (function()
+	local bar = nodeByKey("pr:actions")
+	return bar ~= nil and bar.children[1].props.key == "pr:apply"
+end)())
+
 -- ── 4. aplicar: reemplazar o mantener overrides ──────────────────────────
 
 calls = {}
@@ -190,6 +226,11 @@ check("la confirmacion pregunta como aplicar", hasText("presets.applyAsk"))
 check("ofrece reemplazar", nodeByKey("pr:apply-replace") ~= nil)
 check("ofrece mantener overrides", nodeByKey("pr:apply-keep") ~= nil)
 check("ofrece cancelar", nodeByKey("pr:cancel") ~= nil)
+check("la confirmacion usa la misma toolbar", (function()
+	local bar = nodeByKey("pr:confirm")
+	if bar == nil then return false end
+	return bar.props.gap == tokens.gap.row and bar.props.align == "center"
+end)())
 nodeByKey("pr:apply-replace").props.onClick()
 local replaceCall = lastCall("apply")
 check("reemplazar no manda overrides", replaceCall ~= nil and replaceCall.args[1] == "b3l0w" and replaceCall.args[2] == false)

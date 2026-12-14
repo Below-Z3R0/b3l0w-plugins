@@ -21,6 +21,12 @@ trap 'rm -rf "$tmp"' EXIT
 rm -rf "$tmp"
 mkdir -p "$tmp"
 
+# ── gate de espaciado ─────────────────────────────────────────────────────
+# Una pagina no fija `gap`/`padding` numerico: usa tokens.space/tokens.gap o
+# una primitiva de lib/ui.luau. Falla con `archivo:linea` y el valor.
+skill="$HOME/.hermes/profiles/coding/skills/noctalia-plugin-development"
+python3 "$skill/scripts/check_spacing.py" "$raiz"
+
 python3 - "$raiz" "$tmp" <<'PYGEN'
 import json, pathlib, re, sys
 
@@ -279,11 +285,14 @@ chunk("spec_keybinds_page.luau",
       + [("screen", "screen")],
       "keybinds_page_spec.luau",
       extra='structures = umbStructures\nkeybinds = umbKeybinds\nkeybindsPage = kbPage\n')
+# design system de espaciado: tokens.gap + primitivas de lib/ui.luau
+chunk("spec_spacing.luau", [("tokens", "tokens"), ("theme", "theme"), ("ui", "kit")],
+      "spacing_spec.luau")
 PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_keybinds_page spec_presets spec_presets_page; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_keybinds_page spec_presets spec_presets_page spec_spacing; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"

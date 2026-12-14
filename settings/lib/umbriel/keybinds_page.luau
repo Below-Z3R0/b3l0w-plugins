@@ -267,7 +267,7 @@ local function listView(C: any): any
 			height = K.headH,
 			maxLines = 1,
 		}),
-		ui.scroll({ key = "kb:list", width = K.listW, height = C.layout.keybindsListH(), gap = 2 }, scrollChildren),
+		ui.scroll({ key = "kb:list", width = K.listW, height = C.layout.keybindsListH(), gap = tokens.space.xxs }, scrollChildren),
 		ui.button({
 			key = "kb:add",
 			text = C.tr("umbriel.keybinds.add"),
@@ -437,7 +437,7 @@ local function keybindForm(C: any): any
 	table.insert(children, fieldRow(C, "submap", label(C, "umbriel.keybinds.field.submap", "Submap"), input(C, "submap", C.draft.submap, function(text: string) C.onSubmap(text) end)))
 	table.insert(children, submapChips(C))
 	for _, row in ipairs(flagRows(C)) do table.insert(children, row) end
-	table.insert(children, ui.column({ width = width, gap = 2, paddingH = K.padH, align = "start" }, {
+	table.insert(children, ui.column({ width = width, gap = tokens.space.xxs, paddingH = K.padH, align = "start" }, {
 		ui.label({
 			text = C.tr("umbriel.keybinds.hint"),
 			fontSize = tokens.font.micro,
@@ -450,7 +450,7 @@ local function keybindForm(C: any): any
 		key = "kb:form",
 		width = width,
 		height = C.layout.keybindsFormH(C.conflict ~= nil),
-		gap = 2,
+		gap = tokens.space.xxs,
 		align = "start",
 	}, children)
 end
@@ -465,7 +465,7 @@ local function globalForm(C: any): any
 	table.insert(children, fieldRow(C, "app", label(C, "umbriel.keybinds.field.app", "App"), input(C, "app", C.draft.app, function(text: string) C.onGlobalField("app", text) end)))
 	table.insert(children, fieldRow(C, "id", label(C, "umbriel.keybinds.field.id", "ID"), input(C, "gid", C.draft.id, function(text: string) C.onGlobalField("id", text) end)))
 	table.insert(children, fieldRow(C, "gchord", label(C, "umbriel.keybinds.field.chord", "Chord"), input(C, "gchord", C.draft.chord, function(text: string) C.onGlobalField("chord", text) end)))
-	table.insert(children, ui.column({ width = width, gap = 2, paddingH = K.padH, align = "start" }, {
+	table.insert(children, ui.column({ width = width, gap = tokens.space.xxs, paddingH = K.padH, align = "start" }, {
 		ui.label({
 			text = C.tr("umbriel.keybinds.globalHint"),
 			fontSize = tokens.font.micro,
@@ -478,7 +478,7 @@ local function globalForm(C: any): any
 		key = "kb:form:global",
 		width = width,
 		height = C.layout.keybindsFormH(C.conflict ~= nil),
-		gap = 2,
+		gap = tokens.space.xxs,
 		align = "start",
 	}, children)
 end

@@ -248,8 +248,8 @@ Decisiones del bloque:
 | `lib/prefs.luau` | 13 |
 | `lib/screen.luau` | 1272 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 115 |
-| `lib/ui.luau` | 94 |
+| `lib/tokens.luau` | 129 |
+| `lib/ui.luau` | 157 |
 | `lib/umbriel/schema.luau` | 186 |
 | `lib/umbriel/controls.luau` | 126 |
 | `lib/umbriel/page.luau` | 372 |
@@ -259,7 +259,7 @@ Decisiones del bloque:
 | `lib/umbriel/keybinds_page.luau` | 507 |
 | `translations/en.json` | 307 |
 | `translations/es.json` | 307 |
-| `tests/run.sh` | 308 |
+| `tests/run.sh` | 317 |
 | `tests/host_stub.luau` | 161 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 755 |
@@ -269,6 +269,7 @@ Decisiones del bloque:
 | `tests/keybinds_spec.luau` | 227 |
 | `tests/keybinds_page_spec.luau` | 325 |
 | `tests/b3_edge_spec.luau` | 198 |
+| `tests/spacing_spec.luau` | 112 |
 
 `panel.luau` es el gemelo no declarado del entry flotante: el manifest monta
 `float.luau` como `b3l0w/settings:panel` (1100x760 flotante). Existe para un
@@ -280,6 +281,35 @@ contexto `C`, así el arnés los inlina sin renombrar requires del host.
 `structures.luau` es además el único que declara el alcance de raíces; el gate
 de claves hardcodeadas de `tests/run.sh` lo excluye a propósito y sigue
 aplicando a las páginas y los controles.
+
+## Escala de espacio (B5c)
+
+El bug que el usuario veía —dos filas con `Apply`/`Save current` y gaps distintos—
+era de sistema: cada página armaba sus filas con números propios. Ahora el
+espaciado sale de un solo lugar:
+
+- `tokens.space = { none = 0, hairline = 1, xxs = 2, xs = 4, sm = 6, md = 8,
+  lg = 12, xl = 16, xxl = 24 }` y los atajos semánticos `tokens.gap = { inline =
+  xs, field = xs, row = sm, section = md, page = lg }`. `hairline`/`xxs` existen
+  para los stacks ajustados (título + subtítulo, filas de un `ui.scroll`).
+- `lib/ui.luau` suma las primitivas `toolbar` (fila de trabajo, `gap.row`),
+  `actions` (botones hermanos, `gap.inline`), `field` (label + control,
+  `gap.field`), `section` (bloque de página, `gap.section`), `listRow`
+  (`gap.row`, `paddingH = space.md`, `paddingV = space.sm`) y `card`
+  (`gap.field`, `padding = space.md`, `radius`). Todas aceptan `props` para la
+  geometría (`width`/`height`/`key`/`fill`/`border`/`onClick`) pero fijan el gap.
+- La fila `Apply`/`Save current` de Presets es `toolbar` + `ui.spacer` +
+  `actions`: aplicar a la izquierda, el nombre y los botones en el bloque de la
+  derecha. La confirmación de aplicar/borrar usa la misma `toolbar`.
+- Una página no pasa `gap`, `padding`, `margin` ni sus variantes numéricas; `0`
+  se escribe `tokens.space.none`. Lo verifica `scripts/check_spacing.py` de la
+  skill (excluye el design system: `tokens.luau`, `layout.luau`, `ui.luau`) y
+  corre en `tests/run.sh` antes de los chunks.
+- Migración B5c: los 11 `gap = 1/2` de `umbriel/page.luau`,
+  `umbriel/structure_page.luau`, `umbriel/keybinds_page.luau` y
+  `presets_page.luau` pasaron a `tokens.space.hairline`/`xxs` (mismos píxeles,
+  ahora nombrados) y `tests/spacing_spec.luau` fija la escala y el spacing de
+  cada primitiva.
 
 ## Decisiones
 
@@ -313,6 +343,10 @@ aplicando a las páginas y los controles.
 - **Borrador antes del backend**: el panel edita una copia del item; el service
   recibe el bloque completo solo en `Guardar`/`Borrar`. Un cambio sin guardar
   nunca toca el estado publicado ni el TOML.
+- **Espaciado con una sola fuente**: una página no escribe `gap`, `padding` ni
+  `margin` numéricos; pide `tokens.gap.*`/`tokens.space.*` o una primitiva
+  (`ui.toolbar/actions/field/section/listRow/card`) y `check_spacing.py` falla
+  en `tests/run.sh` si aparece un número.
 
 ## Verificación
 
@@ -322,7 +356,8 @@ find settings -name '*.luau' ! -path 'settings/types/*' -print0 | xargs -0 -n1 l
 noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
-bash settings/tests/run.sh          # 8 chunks verdes: 860 checks, sin rojos
+python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
+bash settings/tests/run.sh          # 11 chunks verdes: 1569 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 
@@ -399,18 +434,18 @@ guardar la config actual como preset propio y borrar los del usuario. Un preset
 | `service.luau` | 1132 |
 | `lib/home.luau` | 38 |
 | `lib/screen.luau` | 1272 |
-| `lib/ui.luau` | 94 |
+| `lib/ui.luau` | 157 |
 | `lib/layout.luau` | 166 |
-| `lib/tokens.luau` | 115 |
+| `lib/tokens.luau` | 129 |
 | `lib/theme.luau` | 32 |
 | `lib/keys.luau` | 36 |
 | `lib/prefs.luau` | 13 |
-| `lib/presets_page.luau` | 503 |
+| `lib/presets_page.luau` | 511 |
 | `lib/umbriel/presets.luau` | 377 |
 | `presets/noctalia/b3l0w.toml` | 715 |
 | `translations/en.json` | 307 |
 | `translations/es.json` | 307 |
-| `tests/run.sh` | 308 |
+| `tests/run.sh` | 317 |
 | `tests/host_stub.luau` | 161 |
 | `tests/presets_spec.luau` | 197 |
-| `tests/presets_page_spec.luau` | 292 |
+| `tests/presets_page_spec.luau` | 333 |
