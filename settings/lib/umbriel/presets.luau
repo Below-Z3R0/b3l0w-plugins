@@ -157,7 +157,12 @@ end
 function M.short(path: string, value: any): string
 	if M.isSecret(path) then return MASK end
 	local text = value
-	if type(text) ~= "string" then text = tostring(text) end
+	if type(text) == "number" then
+		-- Mismo formato que la pagina B2/estructuras: sin colas de float.
+		text = (text == math.floor(text)) and string.format("%.0f", text) or string.format("%.4g", text)
+	elseif type(text) ~= "string" then
+		text = tostring(text)
+	end
 	text = string.gsub(trim(text), "%s+", " ")
 	if #text > MAX_VALUE then text = string.sub(text, 1, MAX_VALUE - 1) .. "…" end
 	return text
