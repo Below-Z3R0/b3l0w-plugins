@@ -14,6 +14,10 @@ local M = {
 	structures = "b3l0w_settings_structures",
 	-- Atajos de Umbriel (B4): mapa de keybinds + global shortcuts releidos.
 	keybinds = "b3l0w_settings_keybinds",
+	-- Picker de acciones (B4c): acciones de `umbriel msg --help` ya parseadas,
+	-- agrupadas como las agrupa el help. `actions` (abajo) sigue siendo el
+	-- contrato de acciones del SERVICE: no se mezclan.
+	actionPicker = "b3l0w_settings_actions",
 	-- Presets de Noctalia (B5): lista shipped/user, detalle, diff y resultado
 	-- de la ultima aplicacion.
 	presets = "b3l0w_settings_presets",
@@ -34,7 +38,7 @@ local M = {
 	actions = {
 		"open", "refresh", "schema", "set", "reset", "nav", "structure",
 		"save-structure", "delete-item", "trial-keep", "trial-revert",
-		"keybinds", "save-keybinds", "save-global-shortcuts",
+		"keybinds", "save-keybinds", "save-global-shortcuts", "actions",
 		"presets", "preset-show", "preset-apply", "preset-save", "preset-delete",
 		"backups", "backup-refresh", "backup-restore",
 	},

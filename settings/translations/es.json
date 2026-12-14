@@ -249,6 +249,27 @@
       "layer_rule": "Reglas de capas",
       "scratchpad": "Scratchpads",
       "workspace": "Espacio de trabajo"
+    },
+    "actions": {
+      "open": "Elegir…",
+      "title": "Elegir una acción",
+      "search": "Buscar acción",
+      "count": "{count} acciones",
+      "countOne": "1 acción",
+      "empty": "Ninguna acción coincide con la búsqueda.",
+      "loading": "Leyendo las acciones de Umbriel…",
+      "hint": "Enter elige la acción resaltada · los botones de flecha mueven · Escape vuelve",
+      "up": "Acción anterior",
+      "down": "Acción siguiente",
+      "manual": "Escribir a mano",
+      "manualHint": "Escribí el nombre y los argumentos en el campo.",
+      "back": "Volver al formulario",
+      "retry": "Reintentar",
+      "error": {
+        "title": "No se pudieron leer las acciones de Umbriel",
+        "backend": "Umbriel no respondió al pedir las acciones",
+        "parse": "Umbriel respondió, pero no se pudo leer ninguna acción del help"
+      }
     }
   },
   "presets": {

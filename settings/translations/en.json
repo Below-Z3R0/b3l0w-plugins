@@ -249,6 +249,27 @@
       "layer_rule": "Layer rules",
       "scratchpad": "Scratchpads",
       "workspace": "Workspace"
+    },
+    "actions": {
+      "open": "Choose…",
+      "title": "Choose an action",
+      "search": "Search actions",
+      "count": "{count} actions",
+      "countOne": "1 action",
+      "empty": "No action matches that search.",
+      "loading": "Loading the actions from Umbriel…",
+      "hint": "Enter picks the highlighted action · arrow buttons move · Escape goes back",
+      "up": "Previous action",
+      "down": "Next action",
+      "manual": "Type it myself",
+      "manualHint": "Type the name and its arguments in the field.",
+      "back": "Back to the form",
+      "retry": "Retry",
+      "error": {
+        "title": "The actions from Umbriel could not be read",
+        "backend": "Umbriel did not answer when asked for its actions",
+        "parse": "Umbriel answered, but no action could be read from the help"
+      }
     }
   },
   "presets": {
