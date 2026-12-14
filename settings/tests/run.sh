@@ -72,8 +72,8 @@ if faltan:
 
 home = (raiz / "lib/home.luau").read_text(encoding="utf-8")
 claves_home = re.findall(r'(?:title|subtitle) = "([a-z0-9_.]+)"', home)
-if len(claves_home) != 22:
-    sys.exit(f"home.luau: esperaba 22 claves de tarjeta, hay {len(claves_home)}")
+if len(claves_home) != 24:
+    sys.exit(f"home.luau: esperaba 24 claves de tarjeta, hay {len(claves_home)}")
 for clave in claves_home:
     if clave not in en or clave not in es:
         sys.exit("i18n: falta la clave dinamica " + clave)
@@ -386,7 +386,8 @@ UMBRIEL = [("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructure
            ("backups_page", "bkPage"), ("umbriel/matches", "umbMatches"),
            ("store", "storeMod"), ("updates", "updatesMod"),
            ("store_page", "storePage"), ("updates_page", "updPage"),
-           ("noctalia/model", "noctaliaModel"), ("noctalia_page", "noctaliaPage")]
+           ("noctalia/model", "noctaliaModel"), ("noctalia_page", "noctaliaPage"),
+           ("network_model", "netModel"), ("network_page", "netPage")]
 
 def chunk(destino, modulos, spec, extra=""):
     partes = [stub]
@@ -411,7 +412,7 @@ chunk("spec_service.luau",
        ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
        ("umbriel/presets", "presets"), ("umbriel/backups", "backups"),
        ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"),
-       ("noctalia/model", "noctaliaModel")],
+       ("noctalia/model", "noctaliaModel"), ("network_model", "netModel")],
       "service_spec.luau",
       extra=inline_entry("service.luau"))
 chunk("spec_keybinds.luau", [("umbriel/keybinds", "umbKeybinds")], "keybinds_spec.luau")
@@ -457,14 +458,25 @@ chunk("spec_noctalia_page.luau",
       extra='noctaliaModel = noctaliaModel\n')
 chunk("spec_service_store.luau",
       [("keys", "keys"), ("store", "store"), ("updates", "updates"),
-       ("noctalia/model", "noctaliaModel")],
+       ("noctalia/model", "noctaliaModel"), ("network_model", "netModel")],
       "service_store_spec.luau",
+      extra=inline_entry("service.luau"))
+# Red (P2): el modelo puro, la pagina y el service de red.
+chunk("spec_network_model.luau", [("network_model", "netModel")],
+      "network_model_spec.luau",
+      extra='netModel = netModel\n')
+chunk("spec_network_page.luau", BASE + UMBRIEL + [("screen", "screen")],
+      "network_page_spec.luau",
+      extra='netModel = netModel\nnetPage = netPage\n')
+chunk("spec_service_network.luau",
+      [("keys", "keys"), ("network_model", "netModel")],
+      "service_network_spec.luau",
       extra=inline_entry("service.luau"))
 PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"
