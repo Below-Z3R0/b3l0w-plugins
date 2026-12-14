@@ -71,6 +71,10 @@
       "network": {
         "title": "Network",
         "desc": "Wifi, bluetooth and firewall state"
+      },
+      "audio": {
+        "title": "Sound",
+        "desc": "Devices, codecs and EasyEffects"
       }
     }
   },
@@ -632,6 +636,76 @@
       "bt": "The bluetooth action failed",
       "verb": "That firewall action is not allowed",
       "terminal": "No terminal was found on this system"
+    }
+  },
+  "audio": {
+    "title": "Audio",
+    "back": "Back",
+    "refresh": "Refresh the audio state",
+    "retry": "Try again",
+    "loading": "Reading the audio state…",
+    "loadingDesc": "The service is asking wpctl, pactl and easyeffects.",
+    "tab": {
+      "devices": "Devices",
+      "codecs": "Codecs",
+      "easyeffects": "EasyEffects"
+    },
+    "devices": {
+      "sinks": "Outputs",
+      "sources": "Inputs",
+      "cards": "Hardware",
+      "default": "Default",
+      "muted": "Muted",
+      "volume": "{value}%",
+      "down": "-5%",
+      "up": "+5%",
+      "unmute": "Unmute",
+      "mute": "Mute",
+      "setDefault": "Set as default",
+      "empty": "Nothing to show. Press Refresh to read it again."
+    },
+    "codecs": {
+      "title": "Active formats",
+      "note": "The format and the sample rate come from pactl: they are the values in use right now.",
+      "empty": "No device with an active format.",
+      "bt": "Bluetooth codec",
+      "btNone": "There is no bluetooth audio device connected, so there is no codec to show.",
+      "wp": "WirePlumber codec preference",
+      "wpValue": "{value} (in {file})",
+      "wpNone": "No explicit preference: WirePlumber uses its default.",
+      "wpPath": "Config: {path}",
+      "wpReadOnly": "Read only. Changing it needs editing that file and restarting WirePlumber: this panel never writes it."
+    },
+    "ee": {
+      "title": "EasyEffects",
+      "state": {
+        "on": "Running",
+        "off": "Not running"
+      },
+      "hint": "EasyEffects is not running: its filters are not in the audio graph. Open EasyEffects to load a preset.",
+      "loaded": "Loaded preset — input: {input}, output: {output}",
+      "bypass": {
+        "on": "Enabled",
+        "off": "Disabled",
+        "unknown": "Unknown"
+      },
+      "bypassToggle": "Toggle",
+      "output": "Output presets",
+      "input": "Input presets",
+      "load": "Load",
+      "applied": "EasyEffects updated",
+      "bypassLabel": "Global bypass"
+    },
+    "applied": "Applied",
+    "error": {
+      "title": "The audio state could not be read",
+      "device": "That audio device is not valid",
+      "volume": "That volume is not valid",
+      "op": "That audio action is not allowed",
+      "apply": "The change could not be applied",
+      "preset": "That preset could not be loaded",
+      "bypass": "The bypass could not be changed",
+      "inactive": "EasyEffects is not running: open it first"
     }
   }
 }
