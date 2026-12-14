@@ -9,6 +9,16 @@ local M = {}
 
 local L = tokens.layout
 
+-- `props` opcional gana sobre el gap/align fijo de la primitiva: una pagina
+-- puede pasar ancho, alto, `key`, `paddingH`, fill o borde, pero no el spacing
+-- interno de la fila.
+local function merge(base: any, extra: any?): any
+	local out = {}
+	for k, v in pairs(base) do out[k] = v end
+	for k, v in pairs(extra or {}) do out[k] = v end
+	return out
+end
+
 -- Cabecera del panel: titulo + subtitulo a la izquierda, acciones a la derecha.
 function M.header(title: string, subtitle: string?, actions: { any }?): any
 	local left: { any } = {
@@ -76,7 +86,7 @@ function M.homeCard(card: { id: string, icon: string, title: string, subtitle: s
 		}, {
 			ui.glyph({ name = card.icon, size = L.iconSize, color = theme.accent() }),
 		}),
-		ui.column({ width = textW, gap = 2, align = "start" }, {
+		ui.column({ width = textW, gap = tokens.space.xxs, align = "start" }, {
 			ui.label({ text = card.title, fontSize = tokens.font.label, fontWeight = "bold", color = theme.text(), maxWidth = textW, maxLines = 1 }),
 			ui.label({ text = card.subtitle, fontSize = tokens.font.small, color = theme.muted(), maxWidth = textW, maxLines = 1 }),
 		}),
@@ -89,6 +99,59 @@ function M.footer(text: string): any
 	return ui.row({ height = L.footerH, gap = tokens.space.sm, align = "center" }, {
 		ui.label({ text = text, fontSize = tokens.font.micro, color = theme.dim(), maxLines = 1 }),
 	})
+end
+
+-- ── primitivas de composicion ───────────────────────────────────────────────
+-- Una pagina no arma una fila con `gap` numerico: pide la primitiva y esta
+-- fija el spacing una sola vez (references/ui-and-layout.md §Escala de espacio).
+-- `props` personaliza geometria/estado (width, height, key, fill, border,
+-- onClick, paddingH) pero no el gap interno.
+
+-- Fila de trabajo: input + botones a la derecha, con `ui.spacer` en el medio.
+function M.toolbar(children: { any }, props: any?): any
+	return ui.row(merge({ gap = tokens.gap.row, align = "center" }, props), children)
+end
+
+-- Fila de botones hermanos (apply/save/cancel): el gap mas ajustado del sistema.
+function M.actions(children: { any }, props: any?): any
+	return ui.row(merge({ gap = tokens.gap.inline, align = "center" }, props), children)
+end
+
+-- Campo de formulario: label arriba, control abajo.
+function M.field(label: any, control: any, props: any?): any
+	return ui.column(merge({ gap = tokens.gap.field, align = "stretch" }, props), { label, control })
+end
+
+-- Bloque de pagina: titulo opcional + hijos, separados por gap.section.
+function M.section(title: string?, children: { any }, props: any?): any
+	local nodes: { any } = {}
+	if title ~= nil and title ~= "" then
+		table.insert(nodes, ui.label({ text = title, fontSize = tokens.font.label, fontWeight = "bold", color = theme.text(), maxLines = 1 }))
+	end
+	for _, child in ipairs(children) do table.insert(nodes, child) end
+	return ui.column(merge({ gap = tokens.gap.section, align = "stretch" }, props), nodes)
+end
+
+-- Fila de lista: mismo padding y gap en todas las listas del plugin.
+function M.listRow(children: { any }, props: any?): any
+	return ui.row(merge({
+		gap = tokens.gap.row,
+		paddingH = tokens.space.md,
+		paddingV = tokens.space.sm,
+		align = "center",
+		radius = tokens.radius.sm,
+	}, props), children)
+end
+
+-- Tarjeta: superficie del host con alpha, nunca un bloque solido.
+function M.card(children: { any }, props: any?): any
+	return ui.column(merge({
+		gap = tokens.gap.field,
+		padding = tokens.space.md,
+		align = "stretch",
+		fill = theme.alpha("surface_container", 0.5),
+		radius = tokens.radius.md,
+	}, props), children)
 end
 
 return M

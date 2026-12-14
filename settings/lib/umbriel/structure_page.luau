@@ -270,7 +270,7 @@ local function rootsView(C: any, roots: any): any
 			height = tokens.umbriel.sidebarHeadH,
 			maxLines = 1,
 		}),
-		rows[1] ~= nil and ui.column({ width = S.rootsW, gap = 2, align = "start" }, rows) or ui.column({ width = S.rootsW }, {}),
+		rows[1] ~= nil and ui.column({ width = S.rootsW, gap = tokens.space.xxs, align = "start" }, rows) or ui.column({ width = S.rootsW }, {}),
 	})
 end
 local function itemsView(C: any, items: any): any
@@ -311,7 +311,7 @@ local function itemsView(C: any, items: any): any
 			variant = "secondary",
 			onClick = function() C.onAdd() end,
 		}),
-		ui.scroll({ key = "st:items", width = S.itemW, height = C.layout.structureListH(), gap = 2 }, rows),
+		ui.scroll({ key = "st:items", width = S.itemW, height = C.layout.structureListH(), gap = tokens.space.xxs }, rows),
 		ui.button({
 			key = "st:delete",
 			text = deleteText,
@@ -466,7 +466,7 @@ local function formView(C: any): any
 			table.insert(rows, fieldRow(C, entry.field, C.draft))
 		end
 	end
-	table.insert(children, ui.column({ key = "st:form:" .. tostring(C.rootInfo and C.rootInfo.id or ""), width = width, height = formH - pagerH, gap = 2, align = "start" }, rows))
+	table.insert(children, ui.column({ key = "st:form:" .. tostring(C.rootInfo and C.rootInfo.id or ""), width = width, height = formH - pagerH, gap = tokens.space.xxs, align = "start" }, rows))
 	table.insert(children, ui.row({
 		width = width,
 		height = pagerH,

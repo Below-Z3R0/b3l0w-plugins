@@ -3,9 +3,23 @@
 
 local M = {}
 
-M.space = { none = 0, xs = 4, sm = 6, md = 8, lg = 12, xl = 16, xxl = 24 }
+-- `hairline`/`xxs` existen para los stacks ajustados (titulo + subtitulo, filas
+-- de un scroll de lista): sin ellos la pagina escribe `gap = 2` a mano y el
+-- espaciado deja de ser un sistema (check_spacing.py lo marca como FAIL).
+M.space = { none = 0, hairline = 1, xxs = 2, xs = 4, sm = 6, md = 8, lg = 12, xl = 16, xxl = 24 }
 M.radius = { sm = 6, md = 8, lg = 12, xl = 16, pill = 999 }
 M.font = { micro = 10, small = 11, body = 12, label = 13, title = 16, hero = 20 }
+
+-- Atajos semanticos: una pagina usa `tokens.gap.row`, nunca un numero. Los
+-- consume `lib/ui.luau` (toolbar/actions/field/section/listRow/card); una vista
+-- que necesita un gap suelto usa `tokens.gap.*` o `tokens.space.*`.
+M.gap = {
+	inline = M.space.xs,    -- botones hermanos en una fila de acciones
+	field = M.space.xs,     -- label + control
+	row = M.space.sm,       -- hijos de una fila de lista / toolbar
+	section = M.space.md,   -- bloques de una columna
+	page = M.space.lg,      -- separacion entre secciones de pagina
+}
 
 -- El manifest declara 1100x760; `pad` es el inset que el host ya aplica a la
 -- superficie (Style::panelPadding). La raiz declara el area interna y no

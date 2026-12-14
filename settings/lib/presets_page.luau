@@ -3,9 +3,11 @@
 -- diff contra el state actual, aplicar (reemplazar o mantener overrides),
 -- guardar la config actual como preset propio y borrar los del usuario.
 --
--- Modulo sin host: `ui`, `theme`, `tokens`, `layout`, el traductor y el modulo
--- puro `presets` llegan en `C`. No escribe ni lanza nada: cada accion delega en
--- los callbacks de `C` y el service es el unico que llama al backend.
+-- Modulo sin host para los datos: `ui`, `theme`, `tokens`, `layout`, el
+-- traductor y el modulo puro `presets` llegan en `C`. No escribe ni lanza nada:
+-- cada accion delega en los callbacks de `C` y el service es el unico que llama
+-- al backend. Las filas de acciones salen de las primitivas de `./ui.luau`
+-- (`C.kit.toolbar`/`C.kit.actions`), no de un `ui.row` con gap propio.
 --
 -- Un preset SHIPPED es inmutable: se puede aplicar, nunca borrar (el backend
 -- responde conflicto y aca ni se ofrece el boton).
@@ -245,6 +247,7 @@ end
 local function confirmView(C: any): any?
 	local tokens = C.tokens
 	local theme = C.theme
+	local kit = C.kit
 	local P = tokens.presets
 	local confirm = C.state.confirm
 	if type(confirm) ~= "table" then return nil end
@@ -296,62 +299,56 @@ local function confirmView(C: any): any?
 		variant = "ghost",
 		onClick = function() C.onCancel() end,
 	}))
-	return ui.row({
+	return kit.toolbar(children, {
 		key = "pr:confirm",
 		width = width,
 		height = P.confirmH,
 		paddingH = P.padH,
-		gap = tokens.space.sm,
-		align = "center",
 		fill = theme.alpha("surface_container_high", 0.6),
 		radius = tokens.radius.sm,
 		border = theme.alpha(C.theme.warnRole(), 0.35),
 		borderWidth = 1,
-	}, children)
+	})
 end
 
 -- Acciones del detalle: aplicar, guardar la config actual con nombre y borrar
--- (solo un preset del usuario).
+-- (solo un preset del usuario). Es la MISMA fila que Keybinds/Estructuras:
+-- `ui.toolbar` (gap.row) con un spacer y `ui.actions` (gap.inline) a la
+-- derecha; antes se armaba a mano y el gap no coincidia entre paginas.
 local function actionsView(C: any, entry: any): any
 	local tokens = C.tokens
-	local theme = C.theme
+	local kit = C.kit
 	local P = tokens.presets
 	local width = C.layout.presetsDetailW()
 	local busy = C.state.busy == true
-	local children: { any } = {
-		ui.button({
-			key = "pr:apply",
-			text = C.tr("presets.apply"),
+	local deletable = C.presets.deletable(entry)
+	-- Dos gaps de toolbar (aplicar | spacer | acciones) mas los del bloque de
+	-- acciones: el ancho del input se descuenta de esos gaps, no de un numero.
+	local gaps = tokens.gap.row * 2 + tokens.gap.inline * (if deletable then 3 else 2)
+	local nameW = width - P.pathW - P.padH * 2 - gaps - P.buttonH * 2
+	if nameW < 120 then nameW = 120 end
+	local right: { any } = {
+		ui.input({
+			key = "pr:name",
+			width = nameW,
 			controlSize = "sm",
-			variant = "secondary",
+			fontSize = tokens.font.small,
+			value = C.state.name,
+			onChange = function(text: any) C.onName(tostring(text or "")) end,
+			onSubmit = function(text: any) C.onSave(tostring(text or "")) end,
+		}),
+		ui.button({
+			key = "pr:save",
+			text = C.tr("presets.save"),
+			controlSize = "sm",
+			variant = "ghost",
+			tooltip = C.tr("presets.saveHint"),
 			enabled = not busy,
-			onClick = function() C.onConfirm("apply", entry.id) end,
+			onClick = function() C.onSave(C.state.name) end,
 		}),
 	}
-	local controls = P.pathW
-	local nameW = width - controls - P.padH * 2 - tokens.space.sm * 3 - P.buttonH * 2
-	if nameW < 120 then nameW = 120 end
-	table.insert(children, ui.spacer({ flexGrow = 1 }))
-	table.insert(children, ui.input({
-		key = "pr:name",
-		width = nameW,
-		controlSize = "sm",
-		fontSize = tokens.font.small,
-		value = C.state.name,
-		onChange = function(text: any) C.onName(tostring(text or "")) end,
-		onSubmit = function(text: any) C.onSave(tostring(text or "")) end,
-	}))
-	table.insert(children, ui.button({
-		key = "pr:save",
-		text = C.tr("presets.save"),
-		controlSize = "sm",
-		variant = "ghost",
-		tooltip = C.tr("presets.saveHint"),
-		enabled = not busy,
-		onClick = function() C.onSave(C.state.name) end,
-	}))
-	if C.presets.deletable(entry) then
-		table.insert(children, ui.button({
+	if deletable then
+		table.insert(right, ui.button({
 			key = "pr:delete",
 			text = C.tr("presets.delete"),
 			controlSize = "sm",
@@ -360,7 +357,18 @@ local function actionsView(C: any, entry: any): any
 			onClick = function() C.onConfirm("delete", entry.id) end,
 		}))
 	end
-	return ui.row({ key = "pr:actions", width = width, height = P.buttonH, gap = tokens.space.sm, align = "center" }, children)
+	return kit.toolbar({
+		ui.button({
+			key = "pr:apply",
+			text = C.tr("presets.apply"),
+			controlSize = "sm",
+			variant = "secondary",
+			enabled = not busy,
+			onClick = function() C.onConfirm("apply", entry.id) end,
+		}),
+		ui.spacer({ flexGrow = 1 }),
+		kit.actions(right),
+	}, { key = "pr:actions", width = width, height = P.buttonH })
 end
 
 -- Una fila del diff: path y valores. `before` es el state actual, `after` el
@@ -455,7 +463,7 @@ local function diffView(C: any): any
 		key = "pr:diff",
 		width = width,
 		height = C.layout.presetsDiffH(hasConfirm, enterName),
-		gap = 2,
+		gap = tokens.space.xxs,
 	}, rows))
 	return ui.column({ key = "pr:detail", width = width, height = C.layout.bodyH(), gap = P.gap, align = "start" }, children)
 end

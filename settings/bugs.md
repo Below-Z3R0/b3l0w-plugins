@@ -2,6 +2,30 @@
 
 <!-- markdownlint-disable MD013 MD060 -->
 
+## Cerrados (B5c)
+
+- **Dos filas de acciones con espacios distintos.** La fila `Apply`/`Save
+  current` de Presets se armaba a mano (`ui.row` con `gap = tokens.space.sm`) y
+  quedaba distinta de las otras páginas; la confirmación de aplicar/borrar tenía
+  otro `gap` más. Ahora las dos son `C.kit.toolbar` (`gap.row`) + `ui.spacer` +
+  `C.kit.actions` (`gap.inline`), la misma primitiva en todas las páginas.
+- **Once `gap = 1/2` numéricos en páginas.** `umbriel/page.luau` (2),
+  `umbriel/structure_page.luau` (3), `umbriel/keybinds_page.luau` (5) y
+  `presets_page.luau` (1) fijaban el spacing a mano: dos stacks equivalentes
+  quedaban a 1 px y a 2 px según la página. Pasan a `tokens.space.hairline`/`xxs`
+  (mismos píxeles, ahora nombrados) y `check_spacing.py` corre en
+  `tests/run.sh`, así un número nuevo falla el build.
+- **La home escapaba de la escala.** `ui.homeCard` tenía un `gap = 2` literal en
+  el stack de texto (el design system puede tener números, pero no uno que no
+  esté en `tokens.space`); ahora usa `tokens.space.xxs`.
+
+### Límite de B5c
+
+- `check_spacing.py` recorre `settings/lib/` (páginas y controladores). Los
+  entries (`float.luau`, `panel.luau`, `widget.luau`) no se escanean: hoy no
+  pasan spacing. El design system (`tokens.luau`, `layout.luau`, `ui.luau`) queda
+  excluido a propósito: es el único lugar con números.
+
 ## Cerrados (B3c)
 
 - **`coerce` no aplicaba `min`/`max` del schema.** Un `output.scale=99` pasaba al
