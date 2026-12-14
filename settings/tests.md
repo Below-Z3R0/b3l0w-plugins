@@ -69,7 +69,7 @@ captura real).
 - Todo `target` de la home existe en la allowlist del service y no hay
   duplicados; la allowlist tiene 10 entradas.
 - Render con `doctor` sembrado (backend listo): raíz con `width=1076`,
-  `height=736`, sin `fill`; 10 tarjetas dibujadas; cabecera, chip de versión y
+  `height=676`, sin `fill`; 10 tarjetas dibujadas; cabecera, chip de versión y
   pie.
 - Click de tarjeta: publica exactamente un pedido en `b3l0w_settings_request`
   con `action="open"`, `target` y `nonce`; el panel no lanza procesos.
@@ -206,7 +206,7 @@ captura real).
 
 ## Gates del runner (además de los specs)
 
-- `plugin.toml`: `plugin_api = 56`, panel `width = 1100` y `height = 760`.
+- `plugin.toml`: `plugin_api = 56`, panel `width = 1100` y `height = 700`.
 - i18n: paridad exacta en/es, las 20 claves de tarjeta, al menos 12 labels de
   `umbriel.domain.*`, las claves de la página (`filter.*`, `badge.*`,
   `loading.title`, `empty.title`, `error.*`), las claves del editor
@@ -494,3 +494,162 @@ nuevas.
   Con los 11 gaps daba `SPACING: 11 valores numéricos` y exit 1; ahora imprime
   `OK: spacing`. Se probó el gate inyectando un `gap = 2` en una copia del
   plugin: exit 1 con `FAIL lib/home.luau:40`.
+
+## B7 — auditoría final en contexto cero (tester)
+
+Auditoría del plugin completo (B1 → B7) como tester externo: docs contra
+código, matriz funcional por IPC en la sesión `wayland-1`, seguridad y
+regresiones. **No se corrigió código ni se commiteó nada**: los hallazgos
+quedaron en `bugs.md`.
+
+### Suite y gates (reproducible)
+
+```bash
+cd /home/b3low-z3r0/Documents/Github/Plugins/branches/settings
+bash settings/tests/run.sh
+python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
+python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
+python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
+noctalia plugins lint settings/
+```
+
+Salida real medida:
+
+| Gate | Resultado |
+|---|---|
+| `tests/run.sh` | `SUITE: 1732 ok, 0 fallas` — 14 chunks, todos con `TOTAL` |
+| `check_spacing.py` | `OK: spacing` (exit 0) |
+| `check_i18n.py` | `i18n OK: 257 claves, en/es en paridad` (exit 0; 212 claves "no usadas" es el falso positivo ya documentado) |
+| `check_readme_table.py` | `OK: 63 filas coinciden con wc -l` (exit 0) |
+| `noctalia plugins lint settings/` | `0 errores, 0 advertencias` (exit 0) |
+| `luau-compile` de `settings/*.luau` y `settings/lib/*.luau` | exit 0 |
+
+El 1732 es real: el runner imprime un `TOTAL` por chunk (89/105/98/45/101/879/
+76/92/66/55/37/29/16/44) y `exit ≠ 0` ante cualquier check rojo, chunk que no
+compila o spec sin `TOTAL`. La tabla de líneas del README se verificó
+archivo por archivo contra `wc -l`: **las 45 entradas coinciden**.
+
+### Matriz funcional por IPC (`wayland-1`, backend real)
+
+La sesión se armó con el helper y **con overrides del sandbox** para que
+ninguna escritura cayera en la config del usuario:
+
+```bash
+S=~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/noctalia-test-session.sh
+export B3L0W_SETTINGS_HOME=/tmp/b7sbx/state \
+       B3L0W_SETTINGS_UMBRIEL_DIR=/tmp/b7sbx/umbriel \
+       B3L0W_SETTINGS_NOCTALIA_STATE=/tmp/b7sbx/noctalia/settings.toml \
+       B3L0W_SETTINGS_PRESETS_DIR=/tmp/b7sbx/state/presets
+bash $S stop && bash $S start
+```
+
+Se verificó en `/proc/<pid>/environ` del daemon `noctalia` de la sesión que las
+cuatro variables están presentes (sin esto las escrituras van a la config real:
+ver el límite de procedimiento en `bugs.md`).
+
+| Caso | Comando | Resultado verificado |
+|---|---|---|
+| Allowlist: acción desconocida | `… all no-such-action '{}'` | descartada con log `settings: evento desconocido no-such-action` |
+| Allowlist: target desconocido | `… all open '{"target":"rm -rf /; curl evil"}'` | descartada con log `settings: target desconocido …`; **no** se ejecutó nada |
+| Allowlist: página desconocida | `… all nav '{"page":"../../etc"}'` | log `settings: nav a pagina desconocida ../../etc` |
+| Allowlist: raíz desconocida | `… all structure '{"root":"passwd"}'` | log `settings: raiz de estructura desconocida passwd`; no lanzó proceso |
+| `set` de clave fuera del snapshot | `… all set '{"key":"b3l0w.inventada","value":1}'` | no escribió nada (grep del sandbox: vacío) |
+| `set` de clave-plantilla | `… all set '{"key":"window_rule[]","value":[]}'` | rechazada (`isTemplate`) |
+| `reset` sin default | `… all reset '{"key":"b3l0w.inventada"}'` | log `settings: sin default para b3l0w.inventada`; no escribió |
+| `set`/`reset` de escalar (ida y vuelta) | `… all set '{"key":"appearance.blur.enabled","value":false}'` → `… all reset …` | `appearance.toml` quedó `enabled = false` y tras el reset `enabled = true` |
+| `save-structure` (escritura) | `… all save-structure '{"root":"window_rule","value":[{"match":{"app_id":"kitty"}}]}'` | escribió `b3l0w/rules.toml` **en el sandbox** |
+| Trial: `Go back` | `… all trial-revert` | restauró el valor anterior (`b7probe` volvió al archivo) |
+| Trial: auto-revert a los 15 s | se esperó 16 s | restauró solo; log `settings: trial de window_rule vencido, se restaura` |
+| Trial: `Keep` | `… all trial-keep` | el valor nuevo se quedó |
+| Trial de atajos | `… all save-keybinds '{"value":{"Mod+Z":{…}}}'` | el trial se abrió con destino `keybinds`: al vencer (15 s) el log dice `settings: trial de keybinds vencido, se restaura` y el archivo volvió al valor anterior (`Mod+X`) |
+| `save-keybinds` | `… all save-keybinds '{"value":{"Mod+B7":{"action":"spawn kitty","repeat":false}}}'` | `b3l0w/keybinds.toml` con `Mod+B7` y `repeat = false` |
+| `save-global-shortcuts` | `… all save-global-shortcuts '{"value":{"kitty":{"terminal":"Mod+Shift+Return"}}}'` | escribió, **pero en `general.toml`** y no en `keybinds.toml` → hallazgo ALTO en `bugs.md` |
+| Mapa de atajos inválido | `… all save-keybinds '{"Mod+B7":{…}}'` (sin envoltorio `value`) | log `settings: mapa de atajos invalido para keybinds`; no escribió |
+| `backup-restore` con id con traversal | `… all backup-restore '{"id":"../../etc/passwd"}'` | rechazado (`backups.validID`); no lanzó proceso |
+| `backup-restore` con id válido | `… all backup-restore '{"id":"20261213-230207"}'` | restauró `rules.toml` al estado previo |
+| `preset-save` | `… all preset-save '{"name":"b7probe"}'` | creó `<state>/user/b7probe.toml` (saneado) |
+| `preset-apply` | `… all preset-apply '{"id":"b3l0w","keep":true}'` | `{"ok":true,…,"overrides_kept":false}`; el `settings.toml` real **no** cambió (md5 igual) |
+| `preset-delete` de un preset de usuario | `… all preset-delete '{"id":"b7probe"}'` | borró el archivo del usuario |
+| `preset-delete` del shipped | `… all preset-delete '{"id":"b3l0w"}'` | **no** borra (`presets.deletable`); el archivo sigue |
+| `preset-apply` con id con traversal | `… all preset-apply '{"id":"../../etc/passwd"}'` | rechazado (`presets.validID`); no lanzó proceso |
+| Materialización del preset shipped | automática al abrir Presets | `<state>/presets/b3l0w.toml` (428 hojas), idempotente |
+
+### Config real intacta
+
+Comprobado antes y después de toda la matriz:
+
+```text
+c1fc546e480bcc911648a7a898e05075  ~/.config/umbriel/config.toml      (sin cambios)
+929a10eeb01516339616efdb2b44a374  ~/.local/state/noctalia/settings.toml (sin cambios)
+ls ~/.config/umbriel/b3l0w → No such file or directory                (nunca se creó)
+```
+
+### Capturas (1280x720, la resolución que motivó el fix de B7)
+
+| Captura | Qué muestra | Veredicto |
+|---|---|---|
+| `/tmp/b7audit-home.png` | home de 10 tarjetas en grilla 2×5 | entra completo; sin clipping |
+| `/tmp/b7audit-umbriel.png` | navegador de escalares | entra completo |
+| `/tmp/b7audit-struct.png` | editor de estructuras (selector de raíz, lista de items, formulario con paginación `1 / 6`) | entra completo |
+| `/tmp/b7audit-kb.png` | atajos (pestañas, lista por submapa, formulario con flags) | entra completo |
+| `/tmp/b7audit-pr.png` | presets (1 preset shipped, diff con `236 keys change · 67 new · 105 lost`) | entra completo; los floats con precisión cruda (hallazgo MEDIO) |
+| `/tmp/b7audit-bk.png` | backups (16 backups, detalle con `FILES AND TARGETS`) | entra completo, pero las últimas filas de la lista quedan **encima del pie** (hallazgo BAJO, preexistente) |
+| `/tmp/b7audit-trial.png` | banner del trial con `Keep`/`Go back` | el banner **no** tapa el contenido; el cuerpo se recalcula con `layout.setBanner` |
+
+El panel mide 1100×700 (`settings/plugin.toml`) y entra en 1280×720 sin
+recorte: confirmado en las seis capturas.
+
+### Seguridad (revisión estática + runtime)
+
+- **Sin shell en ningún lado.** `settings/lib/**` no contiene ni una llamada a
+  `noctalia.run`/`runAsync`; el service usa `noctalia.runAsync` siempre con
+  argv como tabla. No hay `os.execute`, `io.popen`, `loadstring` ni `dofile` en
+  el plugin. El backend, por su lado, usa `exec.Command(bin, args...)` con
+  allowlist `{"noctalia","umbriel"}` (`backend.go:145-170`).
+- **Allowlist de la home** (`service.luau:50-61`): diez entradas fijas, argv
+  literal; un target desconocido se descarta con log (verificado).
+- **URLs**: sólo `http://localhost:47990`, revalidada por `allowedUrl` antes de
+  `xdg-open` (`service.luau:235-239, 288-294`).
+- **Ids de backup y de preset**: validados antes de armar el argv
+  (`backups.validID`, `presets.validID`: sin `/`, `\`, `.`, `..`, espacios ni
+  nombres largos). Verificado en runtime: el id con traversal no lanzó proceso.
+- **Id del trial**: lo genera el service (`trial-<ms>-<objetivo>`), no lo
+  acepta del panel.
+- **Secretos**: `presets.isSecret` enmascara con `***` por segmento
+  (`secret`, `token`, `password`, `api_key`, `access_key`, `private_key`,
+  `client_secret`); los presets se guardan saneados. El preset shipped del
+  plugin no trae `[wallpaper]`, `[plugin_settings.*]`, `[calendar.account.*]`
+  ni rutas `/home/` (gate del runner).
+- **Escrituras fuera de la config del usuario**: la única es materializar el
+  preset shipped en `<state_dir>/presets/` (`mkdir -p` + `writeFile`, con
+  comparación de texto para no reescribir), que es idempotente y está
+  documentado en el README.
+- **Persistencia**: `noctalia msg config-set` y `umbriel msg config set` son
+  runtime; la persistencia la garantiza el backend escribiendo el archivo.
+  Verificado: el valor quedó en el archivo del sandbox y se releyó.
+
+### Límites honestos de esta auditoría
+
+- **El click real en headless no funciona** (ya declarado en `bugs.md`): toda la
+  matriz se disparó por IPC (`noctalia msg plugin b3l0w/settings:service all …`).
+  Las capturas prueban el render, no el click. No se cuenta como fallo del
+  plugin.
+- **La extensión instalada es B0** (`b3l0w settings trial get` → `comando
+  desconocido: trial`): el trial queda **sólo en memoria** del service y se
+  avisa con **un** log por VM (`settings: el backend no tiene 'trial': el trial
+  queda en memoria`, verificado en el log). La persistencia del trial, su
+  adopción al arrancar y el `pre_backup` del restore se verificaron **contra el
+  contrato y el stub**, no contra un backend B6 instalado: el binario B6 no se
+  instaló (por instrucción) y no se probó.
+- **El `pre_backup` no se vio en runtime**: con B0 el `backup restore` no lo
+  devuelve, así que la UI no promete un undo que no existe. El camino del
+  plugin que lo consume está cubierto por el spec.
+- **Sin teclado**: no hay `onKeyEvent`/`onKey` en el plugin; no se probó si el
+  host cierra el panel con `Escape` por su cuenta.
+- **El diff de presets se midió sobre un preset real** (236 cambios) pero el
+  preset del usuario no tenía overrides: `overrides_kept` salió `false` en
+  runtime; el camino `true` está cubierto por el spec del service.
+- **No se verificó el picker visual de ventana/capa (B3d) ni la captura física
+  de teclas (B4c)**: no existen en el código.
+- La sesión de prueba quedó **parada** al terminar (el helper `stop`); el
+  sandbox `/tmp/b7sbx*` es temporal y se puede borrar.

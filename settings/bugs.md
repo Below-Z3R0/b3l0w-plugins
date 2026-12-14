@@ -315,3 +315,122 @@ camino está cubierto por `keybinds_page_spec.luau`.
 - **Tooltip fantasma en la captura headless.** El puntero del compositor
   headless queda sobre la primera fila de la lista y `grim` captura su tooltip
   (`b3low · shipped`). Es artefacto de la sesión de prueba, no del panel.
+
+## B7 — auditoría final (tester, contexto cero)
+
+### ALTO — `global_shortcuts` se escribe en `general.toml` y puede quedar tapado por `keybinds.toml`
+
+El service escribe el mapa entero con la clave raíz `global_shortcuts`
+(`settings/service.luau:195`, la acción `save-global-shortcuts` →
+`writeKeybindMap("global_shortcuts", …)`, que arma
+`umbriel set global_shortcuts <json>` en `settings/service.luau:860-881`). El
+backend mapea prefijos a archivo de dominio
+(`Cli/branches/settings-b6/internal/plugins/settings/umbriel.go:176-202`)
+y la regla es `{"global_shortcuts.", "keybinds.toml"}`: con punto final, así
+que sólo las claves **hijas** (`global_shortcuts.kitty`) caen en
+`keybinds.toml`; la clave raíz cae en `general.toml` (regla "resto"). El
+propio README del backend (`…/internal/plugins/settings/README.md:78`) anuncia
+`keybinds, global_shortcuts. → b3l0w/keybinds.toml`, que no es lo que pasa con
+la raíz.
+
+Reproducido en un sandbox temporal (copia de `~/.config/umbriel`):
+
+```text
+set global_shortcuts '{"kitty":{"terminal":"Mod+Shift+Return"}}'
+→ {"ok":true,"key":"global_shortcuts","file":"<tmp>/b3l0w/general.toml"}
+
+grep -A1 include.optional <tmp>/config.toml
+→ files = […, "b3l0w/general.toml", "b3l0w/keybinds.toml"]
+```
+
+Como el include es *último gana* y el orden de los includes lo determina el
+**orden de escritura**, el mapa guardado por el panel puede quedar invisible:
+agregando a mano `[global_shortcuts.foot]` en `b3l0w/keybinds.toml` (un archivo
+que el usuario puede tener, y que el backend documenta como el destino de los
+global shortcuts), la lectura efectiva pasa a devolver **sólo** `foot` y el atajo
+que el panel acababa de guardar desaparece de la vista:
+
+```text
+get global_shortcuts  → {"value":{"foot":{"terminal":"Mod+Alt+F"}}, …}
+```
+
+Es decir: el panel escribe, el backend responde `ok`, y el valor guardado no
+es el que queda en efecto. Dos arreglos posibles: (a) en el backend, agregar la
+raíz `global_shortcuts` a la regla de `keybinds.toml` (y al README); (b) en el
+plugin, escribir cada clave hija (`global_shortcuts.<id>`) en vez de la raíz.
+El defecto está en el backend; el plugin es quien lo dispara.
+
+### MEDIO — El diff de presets muestra los floats con la precisión cruda
+
+`settings/lib/umbriel/presets.luau:157-164` (`M.short`) convierte el valor con
+`tostring` sin recortar decimales, mientras la página de Umbriel (B2) sí
+recorta los floats. En la captura de 1280x720 (`/tmp/b7audit-pr.png`) el diff
+muestra `bar.barcapsule_thickness 0.75999999046325684` y
+`dock.background_opacity 0.87999999523162842`. Ruido visual en una columna que
+compara valores; el valor real viaja en el tooltip de la fila.
+
+### MEDIO — La sección "Estado" del README quedó en B4
+
+`settings/README.md:443-451` sigue diciendo que B4 "está implementado sobre
+`plugin/settings-b4`" y que quedan pendientes "presets (B5) y trial general
+(B6)". Los dos bloques existen y están mergeados (página de presets y trial
+general, con sus specs). El lector que llegue por el README conclude que el
+plugin no tiene presets ni trial.
+
+### BAJO — El bloque "Verificación" del README anuncia la suite de B5c
+
+`settings/README.md:425` documenta `bash settings/tests/run.sh  # 11 chunks
+verdes: 1569 checks, spacing 0`. La suite real es de **14 chunks y 1732 checks**
+(medido: `SUITE: 1732 ok, 0 fallas`). Drift de documentación, no del código.
+
+### BAJO — El README cuenta mal los módulos de `lib/umbriel/`
+
+`settings/README.md:343` dice "Los **cinco** módulos de `lib/umbriel/` no
+requieren nada". En el árbol hay nueve archivos en `lib/umbriel/` y **los
+nueve** están sin `require` (comprobado archivo por archivo): seis puros
+(`schema`, `controls`, `structures`, `keybinds`, `presets`, `backups`) y tres
+páginas que también reciben todo por el contexto `C` (`page`,
+`structure_page`, `keybinds_page`).
+
+### BAJO — La lista de backups se dibuja debajo del pie del panel
+
+En 1280x720 las últimas filas de la lista de backups quedan **encima** del pie
+(`v0.1.0 · b3l0w settings`): `/tmp/b7audit-bk.png` y el recorte del borde
+inferior izquierdo muestran `20261213-225826` dibujado sobre el texto del pie.
+La lista es un `ui.scroll` con `height = layout.backupsListH()`
+(`settings/lib/backups_page.luau`, `settings/lib/layout.luau:182-184`) y el
+host no recorta el alto: la columna se pasa del área del cuerpo. **Es
+preexistente**, no lo introdujo el fix de B7: la captura de referencia
+`/tmp/b7-1280-backups.png` del bloque anterior muestra el mismo solapamiento.
+Misma familia que el límite ya anotado de "la lista de items no ocupa el alto
+del scroll".
+
+### BAJO — El panel no maneja el teclado
+
+`settings/plugin.toml` declara `keyboard_focus = "exclusive"` para el panel,
+pero en todo el plugin no hay ni un `onKeyEvent`, `onKey` ni `capture_keys`
+(`settings/*.luau` y `settings/lib/**` dan cero resultados). La API 56 los
+ofrece (`settings/types/noctalia.d.luau:487` `UiKeyEventHandler` y `:1089` el
+`onKey` de panel), así que la navegación por teclado del panel (y un `Escape`
+propio) no está cableada. No se puede afirmar que el host no cierre el panel
+con `Escape` por su cuenta: eso no se verificó (el click real tampoco se
+verificó en headless). Lo que sí es cierto es que **el plugin** no aporta
+atajos de teclado ni foco gestionado.
+
+### Límite de procedimiento — El daemon de la sesión de prueba no trae los overrides del sandbox
+
+El service es el único escritor y escribe con el backend; el backend resuelve
+sus rutas con `B3L0W_SETTINGS_HOME`, `B3L0W_SETTINGS_UMBRIEL_DIR`,
+`B3L0W_SETTINGS_NOCTALIA_STATE` y `B3L0W_SETTINGS_PRESETS_DIR`
+(`Cli/branches/settings-b6/internal/plugins/settings/backend.go:89-116`). El
+daemon de `wayland-1` que levanta el helper **no hereda esas variables**
+(comprobado en `/proc/<pid>/environ` del proceso `noctalia` de la sesión: sólo
+`HOME`, `XDG_*`, `WAYLAND_DISPLAY` y `UMBRIEL_SOCKET`). Consecuencia: si se
+envía `save-structure`, `save-keybinds`, `preset-apply`, `preset-save` o
+`backup-restore` por IPC contra esa sesión **sin** arrancar el daemon con esas
+variables, la escritura cae en `~/.config/umbriel/`,
+`~/.local/state/noctalia/settings.toml` y `~/.local/state/b3l0w/settings/` del
+usuario real. El plugin no decide esto (el backend sí), pero el procedimiento
+de prueba tiene que arrancar la sesión con los overrides; la prueba de B7 lo
+hizo así y verificó que la config real quedó intacta (md5 igual antes y
+después).

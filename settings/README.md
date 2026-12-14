@@ -3,7 +3,7 @@
 <!-- markdownlint-disable MD013 MD060 -->
 
 Panel central de ajustes de b3l0wz3r0-os. Plugin de Noctalia **API 56**
-(host 5.7.0): un shell flotante de 1100x760, un widget de barra, un service y
+(host 5.7.0): un shell flotante de 1100x700, un widget de barra, un service y
 seis páginas: **home de 10 tarjetas**, **navegador de los escalares de Umbriel**
 (B2), **editor de estructuras de Umbriel** (B3a), **atajos** (B4), **presets**
 (B5) y **backups** (B6).
@@ -337,10 +337,10 @@ Decisiones del bloque:
 | `tests/spacing_spec.luau` | 112 |
 
 `panel.luau` es el gemelo no declarado del entry flotante: el manifest monta
-`float.luau` como `b3l0w/settings:panel` (1100x760 flotante). Existe para un
+`float.luau` como `b3l0w/settings:panel` (1100x700 flotante). Existe para un
 futuro modo adjunto y compila en las mismas suites; si el modo no llega, se borra.
 
-Los cinco módulos de `lib/umbriel/` **no requieren nada** (ni `require`, ni
+Los nueve archivos de `lib/umbriel/` **no requieren nada** (ni `require`, ni
 `noctalia`, ni `ui`): reciben tokens, tema, traductor y callbacks por el
 contexto `C`, así el arnés los inlina sin renombrar requires del host.
 `structures.luau` es además el único que declara el alcance de raíces; el gate
@@ -379,7 +379,7 @@ espaciado sale de un solo lugar:
 ## Decisiones
 
 - **Geometría derivada**: `tokens.layout` tiene `panelW/panelH/pad/gap/columns/
-  rows/cardPad`; `layout.luau` calcula el área interna (1100−2·12 x 760−2·12) y
+  rows/cardPad`; `layout.luau` calcula el área interna (1100−2·12 x 700−2·12) y
   el ancho/alto de tarjeta. Las medidas de la página de Umbriel viven en
   `tokens.umbriel` (sidebar 200, fila 40, control 200, badge 96) y las del
   editor en `tokens.structure` (raíces 168, items 208, campo 28); `layout.luau`
@@ -422,7 +422,7 @@ noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
-bash settings/tests/run.sh          # 11 chunks verdes: 1569 checks, spacing 0
+bash settings/tests/run.sh          # 14 chunks verdes: 1732 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 
@@ -435,19 +435,19 @@ noctalia msg panel-toggle b3l0w/settings:panel
 grim /tmp/settings-umbriel.png
 ```
 
-El sesión headless expone 1280x720: para que el panel de 760 de alto entre, se
-escala el output (`wlr-randr --output HEADLESS-1 --scale 0.6666` → 1920x1080
-lógicos) y se restaura con `--scale 1`.
+El panel mide 1100x700: entra nativo en 1280x720. La sesión headless arranca en
+1280x720; para la captura 1920x1080 usá
+`wlr-randr --output HEADLESS-1 --custom-mode 1920x1080` y volvé con
+`--custom-mode 1280x720`.
 
 ## Estado
 
-B1 (shell + home), B2 (páginas del schema de Umbriel) y B3 (editor de
-estructuras, trial de outputs y fixes del tester) mergeados en `dev`.
-**B4 (keybinds y global shortcuts)** implementado sobre `plugin/settings-b4`:
-página con dos pestañas, lista agrupada por submapa, formulario con flags,
-conflicto visible, guardado del mapa completo por el backend y global shortcuts
-`app → id → chord`. Pendientes por bloque: captura física de teclas y picker de
-acciones con búsqueda (B4b/B4c), presets (B5) y trial general (B6).
+B1–B6 mergeados en `dev`: shell + home, páginas del schema de Umbriel,
+editor de estructuras, keybinds + global shortcuts, presets y trial general
++ backups. **B7 (cierre) en curso**: panel 1100x700 para entrar nativo en
+1280x720, capturas 1920/1280, tester final en contexto cero y release.
+Post-MVP: captura física de teclas y picker de acciones (B4b/B4c), picker
+visual de ventana/capa (B3d), tienda b3l0w y actualizaciones.
 
 ## Presets de Noctalia (B5)
 
