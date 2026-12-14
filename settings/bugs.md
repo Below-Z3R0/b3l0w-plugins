@@ -1,6 +1,50 @@
-# Bugs y límites conocidos — b3l0w/settings (B1 + B2 + B3a + B3b + B3c)
+# Bugs y límites conocidos — b3l0w/settings (B1 → B6)
 
 <!-- markdownlint-disable MD013 MD060 -->
+
+## Límites de B6
+
+- **El trial persiste solo si el backend tiene el subcomando `trial`.** El
+  backend instalado hoy es **B0** (`backup list|restore` sí, `trial` no). Al
+  cargar la VM, el service lo descubre con `b3l0w settings trial get`: si el
+  comando falla, marca `S.trialSupported = false` y el trial queda **solo en
+  memoria** del service, con un log que lo dice. **No** se lanza
+  `trial set`/`trial clear` en cada escritura si el backend no los soporta (serían
+  procesos que siempre fallan) y **no** se inventó otra ruta de persistencia.
+  Con el backend B6 el mismo código persiste, borra y adopta el trial al
+  arrancar.
+- **El aviso sale una vez por VM.** El sondeo del arranque ya dice que el
+  backend no soporta `trial`; las escrituras siguientes no repiten el log.
+  Un trial abierto **antes** de que el sondeo termine espera (`S.trialPending`)
+  en vez de escribirse a ciegas; si el sondeo dice que el backend sí lo
+  soporta, se persiste ahí; si dice que no, se descarta.
+- **El soporte se sondea al cargar la VM, no solo con `onEnable`.** Con el
+  sondeo solo en `onEnable`, una service recargada sin `onEnable` creía que el
+  backend soportaba `trial` y lanzaba un `trial set` doomed en cada escritura
+  (bug encontrado en la captura de B6, corregido antes de entregar).
+- **Sin `pre_backup`, el restore no se puede deshacer.** El `backup restore`
+  del backend B0 devuelve `{ok, id, restored}` y **no** deja un backup del
+  estado anterior. La UI muestra el `pre_backup` solo cuando el backend lo
+  manda; con B0 no promete un undo que no existe. El backend B6 agrega
+  `pre_backup` al mismo contrato: el plugin ya lo consume.
+- **El trial necesita un valor previo publicado.** `previous` es el último
+  valor **publicado** de esa raíz o mapa (`S.structPrev[root]`, `S.kbKeybinds`,
+  `S.kbGlobal`). Una raíz que el service nunca leyó no abre trial: no se puede
+  volver a un valor que no se conoce. En la UI esto es invisible (la raíz se
+  lee antes de editarla) pero es la regla real.
+- **El trial del service vive 15 s, no 15 s de reloj de pared.** El tick es de
+  1 s (`setUpdateInterval(1000)`) y el vencimiento se compara con
+  `noctalia.nowMs()`. Si la VM del host se congela, el vencimiento se corre.
+- **El banner del trial vive en el shell, no en una página.** Se ve en
+  Estructuras, Atajos y Backups. En la página de Umbriel y en la home **no**
+  sale, aunque haya un trial vivo: esas páginas no editan lo que el trial
+  protects. Es una decisión de alcance, no un olvido.
+- **El restore relee el snapshot, los atajos y los presets**, pero la página de
+  estructuras se relee cuando el usuario vuelve a abrir la raíz: el service no
+  fuerza la relectura de una raíz que el panel no está mostrando.
+- **Sin captura real del click.** El click en headless no se verificó (mismo
+  límite que B1–B5): la captura de B6 muestra el panel dibujado, no un click
+  real sobre `Keep`/`Go back`/`Restore`.
 
 ## Cerrados (B5c)
 
