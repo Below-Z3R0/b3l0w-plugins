@@ -1,6 +1,6 @@
 # b3l0w Settings — panel central de ajustes del escritorio.
 #
-# Shell del bloque B1: manifest API 56, panel flotante de 1100x760, widget de
+# Shell del bloque B1: manifest API 56, panel flotante de 1100x700, widget de
 # barra y service. La home abre las apps del sistema; el service es el unico
 # que ejecuta procesos y degrada a "backend no instalado" si `b3l0w settings`
 # no existe todavia (el backend B0 vive en PR #58 de b3l0w-cli).
@@ -41,13 +41,13 @@ entry = "service.luau"
 id = "settings"
 entry = "widget.luau"
 
-# Shell unico: flotante de 1100x760, en la capa del shell. `layer = "follow"`
+# Shell unico: flotante de 1100x700, en la capa del shell. `layer = "follow"`
 # (API 49) lo deja en la capa del shell y no tapa una ventana maximizada.
 [[panel]]
 id = "panel"
 entry = "float.luau"
 width = 1100
-height = 760
+height = 700
 placement = "floating"
 layer = "follow"
 keyboard_focus = "exclusive"

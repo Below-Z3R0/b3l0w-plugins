@@ -50,7 +50,7 @@ toml = (raiz / "plugin.toml").read_text(encoding="utf-8")
 plugin_api = re.search(r"^plugin_api\s*=\s*(\d+)", toml, re.M)
 if plugin_api is None or plugin_api.group(1) != "56":
     sys.exit("plugin.toml: plugin_api tiene que ser 56")
-for campo, valor in (("width", "1100"), ("height", "760")):
+for campo, valor in (("width", "1100"), ("height", "700")):
     if not re.search(r"^%s\s*=\s*%s\s*$" % (campo, valor), toml, re.M):
         sys.exit(f"plugin.toml: el panel tiene que declarar {campo} = {valor}")
 
