@@ -4,8 +4,9 @@
 
 Panel central de ajustes de b3l0wz3r0-os. Plugin de Noctalia **API 56**
 (host 5.7.0): un shell flotante de 1100x760, un widget de barra, un service y
-tres páginas: **home de 10 tarjetas**, **navegador de los escalares de Umbriel**
-y **editor de estructuras de Umbriel** (B3a).
+seis páginas: **home de 10 tarjetas**, **navegador de los escalares de Umbriel**
+(B2), **editor de estructuras de Umbriel** (B3a), **atajos** (B4), **presets**
+(B5) y **backups** (B6).
 
 ## Qué hace
 
@@ -32,6 +33,14 @@ y **editor de estructuras de Umbriel** (B3a).
   controles de B2, defaults del schema para los campos ausentes y **guardado
   explícito** del bloque completo (`Guardar`, no por tecla). Una plantilla de B2
   (`window_rule[]`, `output.<name>.scale`) abre su raíz en este editor.
+- **Trial general (B6)**: guardar cualquiera de las **siete raíces** de
+  estructuras o de los **dos mapas de atajos** abre una ventana de
+  arrepentimiento de **15 s** con **Keep / Go back**. El banner es **global**:
+  lo dibuja el shell y se ve en Estructuras, Atajos y Backups.
+- **Backups (B6)**: página propia con el historial del backend (`id`, fecha,
+  archivos y destinos), detalle y **Restore con confirmación**. El resultado
+  publica el `pre_backup` (el backup del estado anterior) cuando el backend lo
+  devuelve, para deshacer el restore.
 - **Widget**: glyph `settings`; el tooltip muestra el estado del backend si
   `show_status` está activo. Click abre el panel, click derecho abre los ajustes
   del plugin.
@@ -42,9 +51,13 @@ y **editor de estructuras de Umbriel** (B3a).
   Umbriel, ni presets, ni keybinds. La escritura la hace el backend Go
   (`b3l0w settings umbriel set`), orquestada por el service; el panel solo
   publica pedidos.
-- No implementa keybinds/global shortcuts (B4), presets (B5), el trial general
-  de otros dominios (B6) ni el picker visual de ventana/capa (B3d). El trial de
-  15 s está acotado a la raíz `output` y vive en memoria del service.
+- No implementa el picker visual de ventana/capa (B3d) ni la captura física de
+  teclas (B4c).
+- El trial de 15 s es **best-effort**: si el backend no tiene el subcomando
+  `trial` (hoy el instalado es B0), el trial vive **solo en memoria** del
+  service y se avisa con log. El plugin no inventa otra ruta de persistencia.
+- El restore de backups **no** promete un undo con el backend B0: sin
+  `pre_backup` en la respuesta, la UI lo dice en vez de prometerlo.
 - No lanza procesos desde el panel; no usa `sh -c`/`bash -c`; no ejecuta
   `pacman`, `docker` ni `sudo`.
 - No reimplementa el Settings nativo de Noctalia: el botón del header y la
@@ -56,9 +69,11 @@ y **editor de estructuras de Umbriel** (B3a).
 | Pieza | Clave / comando | Forma |
 |---|---|---|
 | Snapshot | `noctalia.state` → `b3l0w_settings_state` | `{ backend = { available, version, reason, noctalia, umbriel, stateDir }, updatedAt }` |
-| Pedidos | `noctalia.state` → `b3l0w_settings_request` | `{ action = "open"\|"refresh"\|"schema"\|"set"\|"reset"\|"structure"\|"save-structure"\|"delete-item"\|"trial-keep"\|"trial-revert", key?, value?, root?, target?, nonce }` |
+| Pedidos | `noctalia.state` → `b3l0w_settings_request` | `{ action = "open"\|"refresh"\|"schema"\|"set"\|"reset"\|"structure"\|"save-structure"\|"delete-item"\|"keybinds"\|"save-keybinds"\|"save-global-shortcuts"\|"presets"\|"preset-show"\|"preset-apply"\|"preset-save"\|"preset-delete"\|"trial-keep"\|"trial-revert"\|"backups"\|"backup-refresh"\|"backup-restore", key?, value?, root?, target?, id?, nonce }` |
 | Índice de Umbriel | `noctalia.state` → `b3l0w_settings_umbriel` | `{ status = "loading"\|"ready"\|"error", total, revision, order, domains, error?, message? }` |
-| Estructuras | `noctalia.state` → `b3l0w_settings_structures` | `{ status, root, kind, roots, fields, value, trial? = { root, seconds, remainingMs, expiresAt }, error?, updatedAt }` |
+| Estructuras | `noctalia.state` → `b3l0w_settings_structures` | `{ status, root, kind, roots, fields, value, error?, updatedAt }` |
+| Trial (B6) | `noctalia.state` → `b3l0w_settings_trial` | `{ active, id?, kind? = "structure"\|"keybinds", target?, seconds?, remainingMs?, expiresAt?, updatedAt }` |
+| Backups (B6) | `noctalia.state` → `b3l0w_settings_backups` | `{ status = "loading"\|"ready"\|"error"\|"restoring", list = { id, createdAt, files, targets }, id?, error?, restored? = { id, restored, preBackup }, updatedAt }` |
 | IPC refresh | `noctalia msg plugin b3l0w/settings:service all refresh '{}'` | reprobea el doctor |
 | IPC schema | `noctalia msg plugin b3l0w/settings:service all schema '{}'` | carga/retorna el índice cacheado |
 | IPC open | `noctalia msg plugin b3l0w/settings:service all open '{"target":"kitty"}'` | valida el target |
@@ -136,40 +151,82 @@ dibuja la página; `screen.luau` guarda el **borrador** y publica pedidos.
 - **Mapas**: la lista son las claves; el formulario edita el item. El trial de
   la raíz `output` es B3b (ver abajo) y el picker visual es B3d.
 
-## Trial de outputs (B3b)
+## Trial general y backups (B6)
 
-Guardar la raíz `output` abre una ventana de **15 s** con **Keep / Go back**; las
-otras raíces se guardan directo.
+Guardar cualquiera de las **siete raíces** de estructuras
+(`window_rule`, `layer_rule`, `scratchpad`, `workspace`, `output`,
+`effects.pool`, `effects.preset`) o de los **dos mapas de atajos** abre una
+ventana de **15 s** con **Keep / Go back**.
 
 | Acción | Qué manda el panel | Qué hace el service |
 |---|---|---|
-| guardar `output` | `{ action = "save-structure", root = "output", value }` | guarda el valor previo, hace `set output <json>` y publica `trial`; cambia el tick a 1 s |
-| Keep | `{ action = "trial-keep" }` | cierra el trial, deja el valor nuevo y vuelve el tick largo |
-| Go back | `{ action = "trial-revert" }` | `set output <valor previo>` + relectura y cierra el trial |
+| guardar una raíz | `{ action = "save-structure", root, value }` | guarda el valor previo de ESA raíz, hace `set <root> <json>`, publica el trial y cambia el tick a 1 s |
+| guardar atajos | `{ action = "save-keybinds"\|"save-global-shortcuts", value }` | idem con el mapa publicado como valor previo |
+| Keep | `{ action = "trial-keep" }` | cierra el trial, deja el valor nuevo, borra el trial persistido y vuelve el tick largo |
+| Go back | `{ action = "trial-revert" }` | `set <target> <valor previo>` + relectura de la página afectada y cierre del trial |
+| listar backups | `{ action = "backups"\|"backup-refresh" }` | `b3l0w settings backup list` y publica la lista normalizada |
+| restaurar | `{ action = "backup-restore", id }` | `b3l0w settings backup restore <id>` y publica el resultado con el `pre_backup` |
+
+### El trial
 
 - **Sin `setTimeout`**: `noctalia.setUpdateInterval(1000)` mientras dura el trial
   y `update()` compara `noctalia.nowMs()` con `expiresAt`; al vencer restaura el
-  valor previo y publica sin `trial`. Los botones y el IPC comparten las acciones
+  valor previo. Los botones y el IPC comparten las acciones
   (`noctalia msg plugin b3l0w/settings:service all trial-keep` no necesita
   payload).
-- **Banner**: `st:trial` arriba de la columna del formulario, con el restante
-  cada segundo, `Keep` y `Go back`. Su alto (`tokens.structure.trialH`) se
-  descuenta del formulario (`layout.structureFormH(hasName, hasBanner)`), así no
-  tapa `Guardar` ni `Borrar`. El borde usa `theme.alpha(theme.warnRole(), 0.4)`:
-  `warn` es un **tono**, no un rol, y pasarlo a `theme.alpha` hacía que el host
-  descartara el color con un warning por tick.
-- **Alcance**: sólo `output`. Un `set` que falla no abre trial; el trial de otra
-  raíz no se dibuja aunque el estado lo traiga.
+- **`previous` es el último valor PUBLICADO de esa raíz/mapa**
+  (`S.structPrev[root]`, `S.kbKeybinds`, `S.kbGlobal`). Si la raíz nunca se leyó
+  no hay valor previo y **no hay trial**: no se puede volver a un valor
+  desconocido. Un `set` que falla tampoco abre trial.
+- **Banner global**: lo dibuja el shell (`lib/screen.luau`), **no** una página.
+  Se ve en Estructuras, Atajos y Backups mientras haya trial, con el
+  `kind`/`target`, los segundos restantes, `Keep` y `Go back`. Su alto
+  (`tokens.layout.bannerH`) lo descuenta `layout.bodyH()` vía
+  `layout.setBanner(...)`, así que **no tapa** el contenido. El borde usa
+  `theme.alpha(theme.warnRole(), 0.4)`: `warn` es un **tono**, no un rol, y
+  pasarlo a `theme.alpha` hacía que el host descartara el color con un warning
+  por tick. La página de estructuras ya **no** dibuja banner: si lo hiciera se
+  verían dos.
+- **El `previous` no viaja al panel**: el service lo conserva y el panel solo
+  recibe `kind`, `target` y los segundos.
+- **Persistencia best-effort**: al abrir el trial el service intenta
+  `b3l0w settings trial set <json>` (id, kind, target, previous, created_at,
+  expires_at) y al cerrarlo `b3l0w settings trial clear`. El **soporte se
+  sondea al cargar la VM** (`b3l0w settings trial get`), no solo con
+  `onEnable`: una service recargada igual lo sabe. Con el backend B0 (sin ese
+  subcomando) el service deja el trial **solo en memoria**, lo avisa con **un**
+  log por VM y **no vuelve a lanzar procesos inútiles**. Un trial abierto
+  antes de que termine el sondeo **espera** en vez de escribirse a ciegas. No
+  hay una segunda ruta de persistencia inventada.
+- **Adopción al arrancar**: al habilitar el service (y al volver de una
+  suspensión) se lee `trial get`. Un trial **vivo** se adopta con su cuenta
+  regresiva; uno **vencido** (la VM estaba caída) restaura el valor anterior y
+  borra el archivo. Un flag evita el doble restore.
 - **Array vacío**: al borrar el último item de una raíz `array` el service manda
   `[]` y no `{}` (Luau no distingue una lista vacía de un mapa vacío); un mapa
   vacío sigue siendo `{}`. Verificado con `umbriel config validate`:
   `window_rule = []` valida y `window_rule = {}` no.
-- **En memoria**: si el service se reinicia durante los 15 s, el valor queda como
-  se guardó. No hay archivo de trial en B3b; la persistencia es B6.
 - **Descarte**: cambiar de raíz o de item con `Cambios sin guardar` pide
   confirmación (`Descartar` / `Cancelar`); `Cancelar` conserva el borrador y no
   publica nada.
 - **Contador**: `1 item` / `N items` (`countOne` / `count`).
+
+### La página de Backups
+
+- **Lista a la izquierda, detalle a la derecha**: fecha local, `id`, cantidad de
+  archivos y de destinos por backup; el detalle lista los archivos y los
+  destinos de la entrada elegida.
+- **Restore con confirmación**: el primer click abre la confirmación (que avisa
+  que se guarda un backup del estado actual antes de restaurar); el segundo
+  confirma; `Cancelar` vuelve atrás.
+- **`pre_backup`**: si el backend lo devuelve (B6), la UI nombra el backup del
+  estado anterior y ofrece el hint para deshacer. **Con el backend B0 el
+  restore no deja red de seguridad** y la UI no promete un undo que no existe.
+- **Después de restaurar** el service relee el snapshot, los atajos y los
+  presets para que la UI muestre el estado nuevo.
+- **Ids validados**: un id con `/`, `\`, `..` o espacios no lanza el proceso
+  (`backups.validID`).
+- **Estados**: cargando, error (con reintentar), lista vacía y resultado.
 
 ## Atajos de Umbriel (B4)
 
@@ -241,33 +298,41 @@ Decisiones del bloque:
 | `float.luau` | 17 |
 | `panel.luau` | 19 |
 | `widget.luau` | 52 |
-| `service.luau` | 1132 |
+| `service.luau` | 1476 |
 | `lib/home.luau` | 38 |
-| `lib/keys.luau` | 36 |
-| `lib/layout.luau` | 166 |
+| `lib/keys.luau` | 43 |
+| `lib/layout.luau` | 206 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 1272 |
+| `lib/screen.luau` | 1489 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 129 |
+| `lib/tokens.luau` | 146 |
 | `lib/ui.luau` | 157 |
+| `lib/backups_page.luau` | 406 |
 | `lib/umbriel/schema.luau` | 186 |
 | `lib/umbriel/controls.luau` | 126 |
 | `lib/umbriel/page.luau` | 372 |
 | `lib/umbriel/structures.luau` | 497 |
-| `lib/umbriel/structure_page.luau` | 536 |
+| `lib/umbriel/structure_page.luau` | 477 |
 | `lib/umbriel/keybinds.luau` | 438 |
 | `lib/umbriel/keybinds_page.luau` | 507 |
-| `translations/en.json` | 307 |
-| `translations/es.json` | 307 |
-| `tests/run.sh` | 317 |
+| `lib/umbriel/presets.luau` | 377 |
+| `lib/umbriel/backups.luau` | 120 |
+| `translations/en.json` | 349 |
+| `translations/es.json` | 349 |
+| `tests/run.sh` | 369 |
 | `tests/host_stub.luau` | 161 |
 | `tests/home_cards_spec.luau` | 158 |
-| `tests/service_spec.luau` | 755 |
+| `tests/service_spec.luau` | 1000 |
 | `tests/umbriel_page_spec.luau` | 367 |
 | `tests/structures_spec.luau` | 308 |
-| `tests/structure_page_spec.luau` | 489 |
+| `tests/structure_page_spec.luau` | 458 |
 | `tests/keybinds_spec.luau` | 227 |
 | `tests/keybinds_page_spec.luau` | 325 |
+| `tests/presets_spec.luau` | 197 |
+| `tests/presets_page_spec.luau` | 333 |
+| `tests/backups_spec.luau` | 110 |
+| `tests/backups_page_spec.luau` | 217 |
+| `tests/trial_banner_spec.luau` | 159 |
 | `tests/b3_edge_spec.luau` | 198 |
 | `tests/spacing_spec.luau` | 112 |
 
@@ -431,21 +496,21 @@ guardar la config actual como preset propio y borrar los del usuario. Un preset
 | `float.luau` | 17 |
 | `panel.luau` | 19 |
 | `widget.luau` | 52 |
-| `service.luau` | 1132 |
+| `service.luau` | 1476 |
 | `lib/home.luau` | 38 |
-| `lib/screen.luau` | 1272 |
+| `lib/screen.luau` | 1489 |
 | `lib/ui.luau` | 157 |
-| `lib/layout.luau` | 166 |
-| `lib/tokens.luau` | 129 |
+| `lib/layout.luau` | 206 |
+| `lib/tokens.luau` | 146 |
 | `lib/theme.luau` | 32 |
-| `lib/keys.luau` | 36 |
+| `lib/keys.luau` | 43 |
 | `lib/prefs.luau` | 13 |
 | `lib/presets_page.luau` | 511 |
 | `lib/umbriel/presets.luau` | 377 |
 | `presets/noctalia/b3l0w.toml` | 715 |
-| `translations/en.json` | 307 |
-| `translations/es.json` | 307 |
-| `tests/run.sh` | 317 |
+| `translations/en.json` | 349 |
+| `translations/es.json` | 349 |
+| `tests/run.sh` | 369 |
 | `tests/host_stub.luau` | 161 |
 | `tests/presets_spec.luau` | 197 |
 | `tests/presets_page_spec.luau` | 333 |

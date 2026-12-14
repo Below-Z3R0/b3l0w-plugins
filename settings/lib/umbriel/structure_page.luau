@@ -71,63 +71,6 @@ local function stateView(C: any, title: string, desc: string?, retry: boolean?):
 	}, children)
 end
 
--- Trial de outputs: solo cuenta si la ventana es de ESTA raiz (`output`).
-local function trialOf(C: any): any?
-	local trial = C.trial
-	if type(trial) ~= "table" then return nil end
-	local root = C.rootInfo
-	if type(root) ~= "table" or trial.root ~= root.id then return nil end
-	return trial
-end
-
--- Banner del trial: contador de segundos, Keep y Go back. Vive arriba de la
--- columna del formulario y su alto se descuenta del formulario, asi no tapa
--- Guardar ni Borrar (que estan en la cabecera y en la lista).
-local function trialBanner(C: any, trial: any): any
-	local tokens = C.tokens
-	local theme = C.theme
-	local S = tokens.structure
-	local width = C.layout.structureFormW()
-	local labelW = width - S.padH * 2 - tokens.space.xxl - tokens.font.label - S.gap * 3
-	if labelW < 0 then labelW = 0 end
-	return ui.row({
-		key = "st:trial",
-		width = width,
-		height = S.trialH,
-		paddingH = S.padH,
-		gap = S.gap,
-		align = "center",
-		fill = theme.alpha("surface_container_high", 0.7),
-		radius = tokens.radius.sm,
-		border = theme.alpha(theme.warnRole(), 0.4),
-		borderWidth = 1,
-	}, {
-		ui.glyph({ name = "alert-triangle", size = tokens.font.label, color = theme.warn() }),
-		ui.label({
-			text = C.tr("umbriel.structure.trial.label", { seconds = tostring(tonumber(trial.seconds) or 0) }),
-			fontSize = tokens.font.small,
-			color = theme.text(),
-			maxWidth = labelW,
-			maxLines = 1,
-		}),
-		ui.spacer({ flexGrow = 1 }),
-		ui.button({
-			key = "st:trial-keep",
-			text = C.tr("umbriel.structure.trial.keep"),
-			controlSize = "sm",
-			variant = "secondary",
-			onClick = function() C.onTrialKeep() end,
-		}),
-		ui.button({
-			key = "st:trial-revert",
-			text = C.tr("umbriel.structure.trial.revert"),
-			controlSize = "sm",
-			variant = "ghost",
-			onClick = function() C.onTrialRevert() end,
-		}),
-	})
-end
-
 -- Pedido de descarte: cambiar de raiz o de item tira el borrador, asi que se
 -- confirma antes. `Cancelar` no toca nada y el borrador sigue en pantalla.
 local function discardView(C: any): any
@@ -387,12 +330,10 @@ local function formView(C: any): any
 	local S = tokens.structure
 	local width = C.layout.structureFormW()
 	local isMap = C.rootInfo ~= nil and C.rootInfo.kind == "map"
-	-- El banner del trial se lleva su alto: el formulario se pagina sobre lo
-	-- que queda, asi nada se sale del panel.
-	local trial = trialOf(C)
-	local formH = C.layout.structureFormH(isMap, trial ~= nil)
+	-- El banner del trial es global (lo dibuja el shell), asi que el
+	-- formulario usa todo el cuerpo que le queda.
+	local formH = C.layout.structureFormH(isMap)
 	local children: { any } = {}
-	if trial ~= nil then table.insert(children, trialBanner(C, trial)) end
 	if isMap then
 		table.insert(children, ui.row({
 			width = width,

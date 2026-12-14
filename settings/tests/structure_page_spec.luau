@@ -346,55 +346,24 @@ check("nav abre el editor de una raiz", lastRequest("structure").root == "output
 fire(keys.nav, { page = "umbriel" })
 check("nav a Umbriel repinta la pagina", hasText("umbriel.title"))
 
--- ── 10. trial de outputs (B3b): banner, Keep y Go back ────────────────────
-
-local function trialPayload(root, kind, fields, value, seconds)
-	local base = payload(root, kind, fields, value)
-	base.trial = { root = root, seconds = seconds or 15, remainingMs = (seconds or 15) * 1000, expiresAt = 15000 }
-	return base
-end
+-- ── 10. el trial (B6) NO se dibuja en la pagina: el banner es del shell ────
+--
+-- El banner global vive en `lib/screen.luau` (visible en Estructuras, Atajos
+-- y Backups). La pagina de estructuras solo dibuja su cuerpo: si tambien
+-- dibujara el banner, el usuario veria DOS. Su cobertura esta en
+-- `tests/trial_banner_spec.luau`.
 
 fire(keys.nav, { page = "structure", root = "output" })
-fire(keys.structures, trialPayload("output", "map", outputFields, outputValue, 15))
-check("el banner del trial se ve en la raiz output", nodeByKey("st:trial") ~= nil)
-check("el banner tiene su texto", hasText("umbriel.structure.trial.label"))
-check("el banner ofrece Keep", nodeByKey("st:trial-keep") ~= nil)
-check("el banner ofrece Go back", nodeByKey("st:trial-revert") ~= nil)
-check("el banner no tapa Guardar", nodeByKey("st:save") ~= nil)
-check("el banner no tapa Borrar", nodeByKey("st:delete") ~= nil)
-check("el borde del banner usa un rol, no el tono warn", (function()
-	local banner = nodeByKey("st:trial")
-	if banner == nil then return false end
-	-- `warn` es un tono: el host descarta `warn/0.40` como color de borde.
-	return banner.props.border == theme.alpha(theme.warnRole(), 0.4) and theme.warnRole() == "tertiary"
-end)())
-
--- el banner se lleva su alto: el formulario se pagina sobre lo que queda
-local formWithTrial = nodeByKey("st:form:output")
-local heightWith = formWithTrial ~= nil and formWithTrial.props.height or nil
 fire(keys.structures, payload("output", "map", outputFields, outputValue))
-local formWithoutTrial = nodeByKey("st:form:output")
-check("sin trial el banner desaparece", nodeByKey("st:trial") == nil)
-check("el banner descuenta su alto del formulario", heightWith ~= nil and formWithoutTrial ~= nil
-	and formWithoutTrial.props.height - heightWith == tokens.structure.trialH + tokens.structure.gap,
-	heightWith and formWithoutTrial and (formWithoutTrial.props.height - heightWith))
+check("la pagina no dibuja el banner del trial", nodeByKey("trial:banner") == nil)
+check("la pagina no dibuja Keep", nodeByKey("trial:keep") == nil)
+check("la pagina no dibuja Go back", nodeByKey("trial:revert") == nil)
+check("la pagina sigue mostrando Guardar", nodeByKey("st:save") ~= nil)
+check("la pagina sigue mostrando Borrar", nodeByKey("st:delete") ~= nil)
 
--- un trial de otra raiz no se dibuja aca
-local foreignTrial = payload("window_rule", "array", windowFields, windowValue)
-foreignTrial.trial = { root = "output", seconds = 15, remainingMs = 15000, expiresAt = 15000 }
-fire(keys.structures, foreignTrial)
-check("el trial de output no se dibuja en window_rule", nodeByKey("st:trial") == nil)
-
--- Keep y Go back publican la accion; el service hace el resto
-fire(keys.structures, trialPayload("output", "map", outputFields, outputValue, 12))
-local keepButton = nodeByKey("st:trial-keep")
-check("Keep esta visible con el trial", keepButton ~= nil)
-if keepButton ~= nil then keepButton.props.onClick() end
-check("Keep publica trial-keep", lastRequest("trial-keep") ~= nil)
-local revertButton = nodeByKey("st:trial-revert")
-if revertButton ~= nil then revertButton.props.onClick() end
-check("Go back publica trial-revert", lastRequest("trial-revert") ~= nil)
-check("el banner no escribe estructuras", lastRequest("save-structure").root == "output")
+-- El cuerpo de la pagina usa todo el alto: el banner lo descuenta el shell.
+local form = nodeByKey("st:form:output")
+check("el formulario toma el alto del cuerpo", form ~= nil and form.props.height > 0, form and form.props.height)
 
 -- ── 11. confirmacion de descarte y singular del contador ──────────────────
 
