@@ -4,18 +4,20 @@
 
 Panel central de ajustes de b3l0wz3r0-os. Plugin de Noctalia **API 56**
 (host 5.7.0): un shell flotante de 1100x700, un widget de barra, un service y
-diez páginas: **home de 13 tarjetas**, **navegador de los escalares de Umbriel**
+doce páginas: **home de 13 tarjetas**, **navegador de los escalares de Umbriel**
 (B2), **editor de estructuras de Umbriel** (B3a), **atajos** (B4), **presets**
 (B5), **backups** (B6), **tienda b3l0w**, **ventana de actualizaciones** (016),
-**huecos de Noctalia** (P1), **Red** (P2) y **Audio** (P3).
+**huecos de Noctalia** (P1), **Red** (P2), **Audio** (P3), **Tailscale** (P7)
+y **Sunshine** (P7).
 
 ## Qué hace
 
 - **Home**: 13 tarjetas en grilla 2x7 (`kitty`, `yazi`, `nvim`, `easyeffects`,
   `shelly`, `sunshine`, `tailscale`, `btop`, ajustes de Noctalia, ajustes de
   Umbriel, **tienda b3l0w**, **Red** y **Audio**). Cada click publica un pedido; el service
-  valida el target contra su allowlist y ejecuta. La tienda, Umbriel, Red y Audio son
-  páginas locales (no lanzan proceso).
+  valida el target contra su allowlist y ejecuta. La tienda, Umbriel, Red, Audio,
+  Tailscale y Sunshine son páginas locales (no lanzan proceso). Las tarjetas
+  `tailscale` y `sunshine` abren sus páginas (P7); se conservan las 13 tarjetas.
 - **Estado del backend**: el service corre `b3l0w settings doctor` (argv, sin
   shell, timeout 15 s). Si el CLI o la extensión no están, publica
   `{ available = false, reason = "not-installed" | "extension-missing" }` y la UI
@@ -104,6 +106,14 @@ diez páginas: **home de 13 tarjetas**, **navegador de los escalares de Umbriel*
   dentro de la terminal del usuario, si hace falta).
 - No toca la red real desde el panel salvo que el usuario apriete Conectar o
   Desconectar: el resto son lecturas.
+- No ejecuta `sudo` desde el panel: Tailscale (`tailscale up/down` o login) que
+  pide root o AuthURL se **abre en una terminal** con `kitty -e tailscale <verbo>`.
+- No edita `sunshine.conf` ni `apps.json` (solo lectura) y **nunca** lee ni
+  muestra las credenciales de Sunshine.
+- Iniciar/detener Sunshine usa la unidad de **usuario**
+  (`systemctl --user start|stop sunshine`), sin root; si el argv no coincide
+  exactamente con `--user <is-active|start|stop> <sunshine|tailscaled>` no se
+  ejecuta.
 
 ## Cómo lo consume otro módulo
 
@@ -116,6 +126,8 @@ diez páginas: **home de 13 tarjetas**, **navegador de los escalares de Umbriel*
 | Trial (B6) | `noctalia.state` → `b3l0w_settings_trial` | `{ active, id?, kind? = "structure"\|"keybinds", target?, seconds?, remainingMs?, expiresAt?, updatedAt }` |
 | Backups (B6) | `noctalia.state` → `b3l0w_settings_backups` | `{ status = "loading"\|"ready"\|"error"\|"restoring", list = { id, createdAt, files, targets }, id?, error?, restored? = { id, restored, preBackup }, updatedAt }` |
 | Red (P2) | `noctalia.state` → `b3l0w_settings_network` | `{ status = "loading"\|"ready", wifi = { list = { ssid, signal, security, active }, device, connected }, bluetooth = { devices = { address, name }, info = { [clave] = valor } }, rfkill = { list = { id, name, soft, hard }, blocked? }, firewall = { state = "active"\|"inactive"\|"unknown" }, error?, result?, updatedAt }` — **nunca** lleva la contraseña |
+| Tailscale (P7) | `noctalia.state` → `b3l0w_settings_tailscale` | `{ status = "loading"\|"ready"\|"error", data = { backendState, version, authUrl, tailnet, magicDns, ips, self = { name, dnsName, os, online, ip }, peers = { id, name, dnsName, os, online, lastSeen, ip }, onlineCount, health }, rootRequired, error?, result?, message?, updatedAt }` |
+| Sunshine (P7) | `noctalia.state` → `b3l0w_settings_sunshine` | `{ status = "loading"\|"ready"\|"error", data = { serviceState = "active"\|"inactive"\|"unknown", version, conf = { capture, encoder, output_name, sunshine_name }, apps = { env, apps = { name, command, image } } }, error?, result?, updatedAt }` — **nunca** credenciales |
 | IPC refresh | `noctalia msg plugin b3l0w/settings:service all refresh '{}'` | reprobea el doctor |
 | IPC schema | `noctalia msg plugin b3l0w/settings:service all schema '{}'` | carga/retorna el índice cacheado |
 | IPC open | `noctalia msg plugin b3l0w/settings:service all open '{"target":"kitty"}'` | valida el target |
@@ -454,8 +466,8 @@ app → id → chord).
 | `nvim` | `kitty -e nvim` |
 | `easyeffects` | `easyeffects` |
 | `shelly` | `shelly` |
-| `sunshine` | `xdg-open http://localhost:47990` (allowlist `http(s)` + `localhost`/`127.0.0.1`) |
-| `tailscale` | `kitty -e tailscale status` |
+| `sunshine` | página local `sunshine` (P7, sin proceso al abrir; el manager web es `sunshine-open` → `xdg-open http://localhost:47990`) |
+| `tailscale` | página local `tailscale` (P7, sin proceso al abrir; `tailscale` lee `status --json`; up/down en terminal si pide root) |
 | `btop` | `kitty -e btop` |
 | `noctalia` | `noctalia msg settings-open` |
 | `umbriel` | página local (sin proceso) |
@@ -469,14 +481,14 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 2931 |
-| `lib/home.luau` | 48 |
-| `lib/keys.luau` | 78 |
+| `service.luau` | 3257 |
+| `lib/home.luau` | 49 |
+| `lib/keys.luau` | 87 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 2786 |
+| `lib/screen.luau` | 3028 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 258 |
+| `lib/tokens.luau` | 296 |
 | `lib/ui.luau` | 157 |
 | `lib/backups_page.luau` | 406 |
 | `lib/presets_page.luau` | 511 |
@@ -496,10 +508,10 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 448 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 173 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 711 |
-| `translations/es.json` | 711 |
-| `tests/run.sh` | 556 |
-| `tests/host_stub.luau` | 169 |
+| `translations/en.json` | 815 |
+| `translations/es.json` | 815 |
+| `tests/run.sh` | 648 |
+| `tests/host_stub.luau` | 173 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1000 |
 | `tests/umbriel_page_spec.luau` | 367 |
@@ -525,6 +537,16 @@ app → id → chord).
 | `tests/audio_model_spec.luau` | 291 | modelo puro de Audio con las salidas reales medidas (P3) |
 | `tests/audio_page_spec.luau` | 260 | pagina de Audio: pestanas, volumen/mute/default y EasyEffects (P3) |
 | `tests/service_audio_spec.luau` | 271 | service de Audio: allowlist, argv y timeouts (P3) |
+| `lib/tailscale_model.luau` | 226 | modelo puro de Tailscale: parseo de `status --json`, estados, rootRequired (P7) |
+| `lib/tailscale_page.luau` | 378 | pagina de Tailscale: estado, IPs, nodos y acciones/terminal (P7) |
+| `lib/sunshine_model.luau` | 185 | modelo puro de Sunshine: `sunshine.conf`, `apps.json`, version y estado (P7) |
+| `lib/sunshine_page.luau` | 336 | pagina de Sunshine: servicio, config y apps en solo lectura + manager web (P7) |
+| `tests/tailscale_model_spec.luau` | 156 | modelo de Tailscale con la salida real medida (P7) |
+| `tests/tailscale_page_spec.luau` | 225 | pagina de Tailscale: estado/nodos, acciones, root/login y Escape (P7) |
+| `tests/service_tailscale_spec.luau` | 186 | service de Tailscale: allowlist, argv, timeouts, root y terminal (P7) |
+| `tests/sunshine_model_spec.luau` | 116 | modelo de Sunshine con conf/apps/version reales (P7) |
+| `tests/sunshine_page_spec.luau` | 205 | pagina de Sunshine: config/apps, manager, start/stop, sin credenciales (P7) |
+| `tests/service_sunshine_spec.luau` | 205 | service de Sunshine: systemctl --user validado, conf/apps, manager web (P7) |
 
 `panel.luau` es el gemelo no declarado del entry flotante: el manifest monta
 `float.luau` como `b3l0w/settings:panel` (1100x700 flotante). Existe para un
@@ -622,7 +644,7 @@ noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
-bash settings/tests/run.sh          # 24 chunks verdes: 3122 checks, spacing 0
+bash settings/tests/run.sh          # 33 chunks verdes: 4056 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 
@@ -869,3 +891,59 @@ service es el único que llama a las herramientas.
   PipeWire/WirePlumber, no toca hardware ni kernel, y no administra red (eso
   es P2). El `pw-dump` (200 KB) solo se lanza cuando hay un nodo de bluetooth
   de audio: sin él, no se pide.
+
+## Tailscale y Sunshine (P7)
+
+Dos páginas propias más (`lib/tailscale_page.luau` con el modelo puro
+`lib/tailscale_model.luau`; `lib/sunshine_page.luau` con
+`lib/sunshine_model.luau`). Las tarjetas `tailscale` y `sunshine` que ya
+existían en la home se redirigieron a estas páginas (siguen siendo **13
+tarjetas**; `TARGETS.tailscale` y `TARGETS.sunshine` pasan a `kind = "page"`).
+
+- **Tailscale (P7)**: estado del backend (`BackendState`, tono del chip),
+  versión, hostname, IPs propias y tailnet desde `tailscale status --json`;
+  lista de **nodos** (nombre, IP, SO, chip online/offline, última vez) parseando
+  el mapa `Peer` por nodekey y ordenando online primero y luego por nombre.
+  **Conectar/Desconectar** publican `tailscale-up`/`tailscale-down`. Medido en
+  el equipo: `tailscale status --json` funciona como usuario
+  (`BackendState = Running`, 1.106.5), pero `tailscale debug prefs` **no trae
+  `OperatorUser`** y el socket `/run/tailscale/tailscaled.sock` es
+  `srw-rw-rw- root:root`: las escrituras (`up`/`down`) piden root. El service
+  detecta el fallo de permisos (`tailscale_model.rootRequired`) y publica
+  `rootRequired = true`; la página muestra el aviso y **Abrir en terminal**
+  (`kitty -e tailscale up|down`, argv separado, **sin `sudo`**). Con `AuthURL`
+  pendiente (`NeedsLogin`) el botón de login también abre `tailscale up` en
+  una terminal.
+- **Sunshine (P7)**: estado del servicio (`systemctl --user is-active
+  sunshine`), versión (`sunshine --version`; la salida mezcla logs y el modelo
+  parsea la línea `Sunshine version:`), configuración de `sunshine.conf`
+  (`capture`, `encoder`, `output_name`, `sunshine_name`) y apps de `apps.json`
+  (nombre + comando), **todo en solo lectura**. Las credenciales de Sunshine
+  **NO se leen ni se muestran**: el service solo abre
+  `~/.config/sunshine/sunshine.conf` y `~/.config/sunshine/apps.json` (con
+  `HOME` de `noctalia.getenv`). **Abrir manager web** publica `sunshine-open`
+  y el service corre `xdg-open http://localhost:47990` (URL fija que pasa
+  `allowedUrl`). Con el servicio inactivo se ofrece **Iniciar**
+  (`systemctl --user start sunshine`) y **Abrir en terminal**; con el activo,
+  **Detener**. Start/stop usan la unidad de **usuario** (medido:
+  `systemd --user` activo; no piden root) y el service valida el argv exacto
+  con `validSystemctlUser`: `systemctl --user <is-active|start|stop>
+  <sunshine|tailscaled>` (cualquier otra forma se descarta antes de ejecutar).
+- **IPC nuevos** (`lib/keys.luau:79-83`, `service.luau:389-395`): `tailscale`
+  (lee estado), `tailscale-up` / `tailscale-down` (con `terminal = true` abre
+  kitty), `sunshine` (lee estado/config/apps; `op = "start"|"stop"` directo o
+  `terminal = true` con kitty) y `sunshine-open`. `nav { page = "tailscale" }`
+  y `nav { page = "sunshine" }` abren las páginas por IPC.
+- **Allowlist**: `TS_BINS = { tailscale, kitty }` y `SUN_BINS = { sunshine,
+  systemctl, kitty, xdg-open }` (`service.luau`), argv separado, sin `sh -c`;
+  timeouts de **5 s** para lecturas y **15 s** para up/down/start/stop. El
+  panel nunca ejecuta `sudo`.
+- **Tests**: `spec_tailscale_model` (61), `spec_tailscale_page` (63),
+  `spec_service_tailscale` (158), `spec_sunshine_model` (51),
+  `spec_sunshine_page` (54) y `spec_service_sunshine` (221); suite **4056 ok /
+  0 fallas** con **33 chunks**. Gates `check_spacing`, `check_i18n` (601
+  claves, paridad), `luau-compile` y `noctalia plugins lint` verdes.
+- **Capturas** (`wayland-1`, plugin cargado desde este worktree):
+  `/tmp/p7-tailscale.png` (1280x720), `/tmp/p7-tailscale-1920.png`,
+  `/tmp/p7-sunshine.png` (1280x720) y `/tmp/p7-sunshine-1920.png`; revisadas
+  sin clipping ni solapamiento del footer. Límites en `bugs.md` (sección P7).

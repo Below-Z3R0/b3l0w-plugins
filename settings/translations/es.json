@@ -707,5 +707,109 @@
       "bypass": "No se pudo cambiar el bypass",
       "inactive": "EasyEffects no está corriendo: abrilo primero"
     }
+  },
+  "tailscale": {
+    "title": "Tailscale",
+    "back": "Volver",
+    "refresh": "Leer el estado de Tailscale",
+    "retry": "Reintentar",
+    "loading": "Leyendo Tailscale…",
+    "loadingDesc": "Ejecuta tailscale status --json",
+    "state": {
+      "title": "Este equipo",
+      "backend": "Estado del backend",
+      "running": "Conectado",
+      "stopped": "Desconectado",
+      "needsLogin": "Pide login",
+      "needsMachineAuth": "Pide auth de máquina",
+      "starting": "Iniciando",
+      "noState": "Sin estado",
+      "other": "Desconocido",
+      "version": "Versión",
+      "hostname": "Hostname",
+      "ip": "IPs de Tailscale",
+      "tailnet": "Tailnet"
+    },
+    "action": {
+      "connect": "Conectar",
+      "disconnect": "Desconectar",
+      "terminal": "Abrir en terminal",
+      "terminalHint": "Ejecuta tailscale up/down en una terminal (hace falta cuando el comando pide root)",
+      "login": "Iniciar sesión en terminal",
+      "loginHint": "Abre tailscale up en una terminal para completar el login con la AuthURL"
+    },
+    "authPending": "Login pendiente: abrí una terminal para completarlo con la AuthURL.",
+    "rootNote": "Conectar/desconectar pide root en este equipo: usá «Abrir en terminal».",
+    "nodes": {
+      "title": "Nodos",
+      "empty": "No hay pares en este tailnet.",
+      "online": "En línea",
+      "offline": "Sin conexión",
+      "lastSeen": "Visto {time}",
+      "count": "{online} en línea · {total} en total"
+    },
+    "opened": "Terminal abierta",
+    "error": {
+      "title": "No se pudo leer Tailscale",
+      "missing": "El binario tailscale no está instalado.",
+      "read": "tailscale status --json no devolvió JSON válido.",
+      "action": "La acción de Tailscale falló.",
+      "root": "Tailscale pide root; usá «Abrir en terminal».",
+      "terminal": "kitty no está instalado: no se puede abrir una terminal."
+    }
+  },
+  "sunshine": {
+    "title": "Sunshine",
+    "back": "Volver",
+    "refresh": "Leer el estado de Sunshine",
+    "retry": "Reintentar",
+    "loading": "Leyendo Sunshine…",
+    "loadingDesc": "Ejecuta systemctl --user is-active sunshine y sunshine --version",
+    "service": {
+      "title": "Servicio",
+      "active": "Activo",
+      "inactive": "Inactivo",
+      "unknown": "Desconocido",
+      "version": "Versión",
+      "start": "Iniciar",
+      "stop": "Detener",
+      "startHint": "Inicia el servicio de usuario: systemctl --user start sunshine",
+      "stopHint": "Detiene el servicio de usuario: systemctl --user stop sunshine",
+      "note": "Iniciar/detener usan el servicio de usuario (sin root)."
+    },
+    "config": {
+      "title": "Configuración",
+      "readOnly": "Solo lectura: sunshine.conf se muestra pero este panel nunca lo edita.",
+      "capture": "Captura",
+      "encoder": "Encoder",
+      "outputName": "Salida",
+      "sunshineName": "Nombre del equipo",
+      "empty": "No se encontró sunshine.conf para este usuario."
+    },
+    "apps": {
+      "title": "Apps",
+      "empty": "No hay apps definidas en apps.json.",
+      "noCommand": "Sin comando"
+    },
+    "manager": {
+      "open": "Abrir manager web",
+      "openHint": "Abre http://localhost:47990 en el navegador",
+      "url": "http://localhost:47990"
+    },
+    "action": {
+      "terminal": "Abrir en terminal",
+      "terminalHint": "Ejecuta systemctl --user start sunshine en una terminal"
+    },
+    "result": {
+      "opened": "Navegador abierto",
+      "started": "Servicio iniciado",
+      "stopped": "Servicio detenido",
+      "terminal": "Terminal abierta"
+    },
+    "error": {
+      "title": "No se pudo leer Sunshine",
+      "action": "La acción de Sunshine falló.",
+      "terminal": "kitty no está instalado: no se puede abrir una terminal."
+    }
   }
 }

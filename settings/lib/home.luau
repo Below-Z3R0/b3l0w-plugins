@@ -1,7 +1,8 @@
 --!strict
 -- Catalogo de la home: 13 tarjetas que abren las apps del sistema, la tienda
--- b3l0w (016) y las paginas de Red (P2) y Audio (P3). Shelly es una app
--- externa; la tienda, Red y Audio son paginas propias.
+-- b3l0w (016) y las paginas de Red (P2), Audio (P3), Sunshine y Tailscale
+-- (P7). Shelly es una app externa; la tienda, Red, Audio, Sunshine y
+-- Tailscale son paginas propias.
 -- Modulo puro: `build(C)` recibe el traductor y devuelve las tarjetas ya
 -- resueltas. Los targets son los ids; el service los valida contra su allowlist.
 

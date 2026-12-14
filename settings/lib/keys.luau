@@ -45,9 +45,14 @@ local M = {
 	-- EasyEffects (estado, presets, preset cargado, bypass). El service
 	-- publica lo leido (wpctl / pactl / pw-dump / easyeffects).
 	audio = "b3l0w_settings_audio",
+	-- Tailscale (P7): estado del backend, IPs propias y nodos (status --json).
+	tailscale = "b3l0w_settings_tailscale",
+	-- Sunshine (P7): estado del servicio, version, config y apps en solo
+	-- lectura (NUNCA credenciales).
+	sunshine = "b3l0w_settings_sunshine",
 	-- Navegacion por IPC: { page = "home"|"umbriel"|"structure"|"keybinds"|
-	-- "presets"|"backups"|"store"|"updates", query?, filter?, domain?, root?,
-	-- tab?, section? }.
+	-- "presets"|"backups"|"store"|"updates"|"noctalia"|"network"|"audio"|
+	-- "tailscale"|"sunshine", query?, filter?, domain?, root?, tab?, section? }.
 	nav = "b3l0w_settings_nav",
 	-- Los muestra el footer del panel; la version viaja en el manifest y se
 	-- repite aca porque el panel no lee el manifest en runtime.
@@ -72,6 +77,10 @@ local M = {
 		-- Audio (P3): lectura del estado, cambios de volumen/mute/default y
 		-- las acciones de EasyEffects (preset, bypass, refresco).
 		"audio", "audio-set", "ee-preset", "ee-bypass", "ee-refresh",
+		-- Tailscale y Sunshine (P7): lectura de estado/config y acciones de
+		-- usuario; lo que pide root se abre en terminal.
+		"tailscale", "tailscale-up", "tailscale-down",
+		"sunshine", "sunshine-open",
 	},
 }
 
