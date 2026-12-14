@@ -6,8 +6,15 @@
 -- puro `keybinds` llegan en `C`. No escribe nada: cada accion delega en los
 -- callbacks de `C`, y el service es el unico que habla con el backend.
 --
--- B4 usa inputs de texto a proposito: la captura fisica de teclas y el picker
--- de acciones con busqueda son B4b/B4c.
+-- B4b agrego la captura fisica del chord. B4c agrega el picker de acciones:
+-- la lista sale de `umbriel msg --help` (parseada por el service en el modulo
+-- puro `actions`) y el campo Accion deja de ser un nombre de memoria. El input
+-- de texto sigue como "Escribir a mano" para acciones con argumentos.
+--
+-- Teclado del picker: la busqueda es un `ui.input` (filtrar tipeando y Enter
+-- por `onSubmit`), y las flechas quedan FUERA de `capture_keys` a proposito
+-- (plugin.toml:60-63: declararlas rompe el cursor de los campos de texto), por
+-- eso el paso arriba/abajo tambien esta como boton.
 
 local M = {}
 
@@ -335,6 +342,258 @@ local function input(C: any, key: string, value: string, onChange: (any) -> (), 
 	})
 end
 
+-- ── campo Accion + picker (B4c) ────────────────────────────────────────────
+-- El campo es input + boton "Elegir...". El input NO desaparece: es el fallback
+-- para acciones con argumentos, acciones nuevas y para cuando el service no
+-- pudo leer el help de Umbriel.
+
+local function actionInput(C: any, width: number): any
+	local tokens = C.tokens
+	return ui.input({
+		key = "kb:input:action",
+		width = width,
+		controlSize = "sm",
+		fontSize = tokens.font.small,
+		value = C.draft.action,
+		submitOnEnter = false,
+		onChange = function(text: any) C.onAction(tostring(text or "")) end,
+		onSubmit = function(text: any) C.onAction(tostring(text or "")) end,
+	})
+end
+
+local function actionRow(C: any): any
+	local tokens = C.tokens
+	local K = tokens.keybinds
+	local inputW = K.controlW - K.pickW - tokens.space.sm
+	if inputW < 0 then inputW = 0 end
+	local button = ui.button({
+		key = "kb:pick",
+		text = C.tr("umbriel.actions.open"),
+		width = K.pickW,
+		controlSize = "sm",
+		variant = "secondary",
+		onClick = function() C.onPickOpen() end,
+	})
+	return fieldRow(C, "action", label(C, "umbriel.keybinds.field.action", "Action"), ui.row({
+		width = K.controlW,
+		gap = tokens.space.sm,
+		align = "center",
+		justify = "end",
+	}, { actionInput(C, inputW), button }))
+end
+
+-- Aviso del fallback: con "Escribir a mano" el usuario escribe el nombre y los
+-- argumentos; el picker no inventa valores.
+local function manualHint(C: any): any
+	local tokens = C.tokens
+	local K = tokens.keybinds
+	return ui.row({ key = "kb:manual", width = C.layout.keybindsFormW(), height = K.headH, paddingH = K.padH, align = "center" }, {
+		ui.label({
+			text = C.tr("umbriel.actions.manualHint"),
+			fontSize = tokens.font.micro,
+			color = C.theme.muted(),
+			maxWidth = C.layout.keybindsFormW() - K.padH * 2,
+			maxLines = 1,
+		}),
+	})
+end
+
+-- Una fila del picker: nombre, argumentos (si los lleva) y descripcion. El
+-- resaltado es el que mueven las flechas y el que elige Enter.
+local function pickRow(C: any, action: any, index: number, highlighted: boolean, inner: number): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local K = tokens.keybinds
+	local nameW = math.floor(inner * 0.34)
+	local argsW = math.floor(inner * 0.16)
+	-- El ancho util descuenta el padding de la fila y los dos gaps: si no,
+	-- la descripcion se sale del panel (medido en wayland-1).
+	local descW = inner - nameW - argsW - tokens.space.sm * 2 - K.padH * 2
+	if descW < 0 then descW = 0 end
+	return ui.row({
+		key = "kb:pick:row:" .. tostring(action.name),
+		width = inner,
+		height = K.pickRowH,
+		paddingH = K.padH,
+		gap = tokens.space.sm,
+		align = "center",
+		fill = if highlighted then theme.alpha("primary", 0.16) else theme.alpha("surface_container", 0.25),
+		radius = tokens.radius.sm,
+		tooltip = tostring(action.name) .. " " .. tostring(action.args or "") .. " — " .. tostring(action.desc or ""),
+		onClick = function() C.onPickAction(action) end,
+	}, {
+		ui.label({
+			text = tostring(action.name),
+			fontSize = tokens.font.small,
+			color = if highlighted then theme.text() else theme.muted(),
+			maxWidth = nameW,
+			maxLines = 1,
+		}),
+		ui.label({
+			text = tostring(action.args or ""),
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = argsW,
+			maxLines = 1,
+		}),
+		ui.label({
+			text = tostring(action.desc or ""),
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = descW,
+			maxLines = 1,
+		}),
+	})
+end
+
+local function pickGroupHead(C: any, text: string, inner: number): any
+	local tokens = C.tokens
+	return ui.row({ key = "kb:pick:group:" .. text, width = inner, height = tokens.keybinds.groupH, paddingH = tokens.keybinds.padH, align = "center" }, {
+		ui.label({
+			text = text,
+			fontSize = tokens.font.micro,
+			fontWeight = "bold",
+			color = C.theme.dim(),
+			width = inner - tokens.keybinds.padH * 2,
+			maxWidth = inner - tokens.keybinds.padH * 2,
+			maxLines = 1,
+		}),
+	})
+end
+
+-- Picker completo: encabezado con contador, buscador, lista agrupada y pie con
+-- el paso arriba/abajo y el fallback de texto. Reemplaza al formulario en la
+-- misma columna y con el mismo alto: nada se dibuja encima de otra pagina.
+local function pickerView(C: any): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local K = tokens.keybinds
+	local width = C.layout.keybindsFormW()
+	local inner = width - K.padH * 2
+	if inner < 0 then inner = 0 end
+	local height = C.layout.keybindsFormH(C.conflict ~= nil)
+	-- Alto de la lista: lo que queda del formulario despues del encabezado, el
+	-- buscador, el aviso de teclas y el pie.
+	local listH = height - K.buttonH - K.pickSearchH - K.headH - K.gap * 3
+	if listH < 0 then listH = 0 end
+	local status = C.picker.status
+	-- Las acciones del picker van en la CABECERA: si el host no recorta el
+	-- scroll (la lista de atajos ya se sale del panel), los botones siguen
+	-- visibles y el pie no queda fuera de alcance.
+	local head: { any } = {
+		ui.label({
+			text = C.tr("umbriel.actions.title"),
+			fontSize = tokens.font.label,
+			fontWeight = "bold",
+			color = theme.text(),
+			maxWidth = inner - K.pickW * 3,
+			maxLines = 1,
+		}),
+	}
+	if status == "ready" then
+		table.insert(head, chip(C, C.tr("umbriel.actions.count", { count = tostring(C.picker.total) }), "accent", K.pickW))
+	end
+	table.insert(head, ui.spacer({ flexGrow = 1 }))
+	if status == "error" then
+		table.insert(head, ui.button({
+			key = "kb:pick:retry",
+			text = C.tr("umbriel.actions.retry"),
+			controlSize = "sm",
+			variant = "secondary",
+			onClick = function() C.onActionsRetry() end,
+		}))
+	end
+	table.insert(head, ui.button({
+		key = "kb:pick:up",
+		glyph = "arrow-up",
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = C.tr("umbriel.actions.up"),
+		enabled = status == "ready",
+		onClick = function() C.onPickStep(-1) end,
+	}))
+	table.insert(head, ui.button({
+		key = "kb:pick:down",
+		glyph = "arrow-down",
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = C.tr("umbriel.actions.down"),
+		enabled = status == "ready",
+		onClick = function() C.onPickStep(1) end,
+	}))
+	table.insert(head, ui.button({
+		key = "kb:pick:manual",
+		text = C.tr("umbriel.actions.manual"),
+		controlSize = "sm",
+		variant = "secondary",
+		onClick = function() C.onPickManual() end,
+	}))
+	table.insert(head, ui.button({
+		key = "kb:pick:close",
+		text = C.tr("umbriel.actions.back"),
+		controlSize = "sm",
+		variant = "ghost",
+		onClick = function() C.onPickClose() end,
+	}))
+	local children: { any } = {
+		ui.row({ key = "kb:pick:head", width = width, height = K.buttonH, paddingH = K.padH, gap = tokens.space.sm, align = "center" }, head),
+		ui.row({ key = "kb:pick:search", width = width, height = K.pickSearchH, paddingH = K.padH, align = "center" }, {
+			ui.input({
+				key = "kb:pick:input",
+				width = inner,
+				controlSize = "sm",
+				fontSize = tokens.font.small,
+				value = C.picker.query,
+				placeholder = C.tr("umbriel.actions.search"),
+				submitOnEnter = true,
+				onChange = function(text: any) C.onPickQuery(tostring(text or "")) end,
+				onSubmit = function(text: any)
+					C.onPickQuery(tostring(text or ""))
+					-- Enter en el buscador elige el resaltado: es el Enter del picker
+					-- sin declarar Return en `capture_keys` (rompe los campos).
+					C.onPickConfirm()
+				end,
+			}),
+		}),
+	}
+	local bodyRows: { any } = {}
+	if status == "loading" then
+		table.insert(bodyRows, ui.row({ width = inner, height = K.rowH * 2, align = "center" }, {
+			ui.label({ text = C.tr("umbriel.actions.loading"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = inner, maxLines = 2 }),
+		}))
+	elseif status == "error" then
+		table.insert(bodyRows, ui.column({ width = inner, gap = tokens.space.xs, paddingH = K.padH, align = "start" }, {
+			ui.label({ text = C.tr("umbriel.actions.error.title"), fontSize = tokens.font.small, fontWeight = "bold", color = theme.text(), maxWidth = inner - K.padH * 2, maxLines = 2 }),
+			ui.label({ text = tostring(C.picker.message or ""), fontSize = tokens.font.micro, color = theme.muted(), maxWidth = inner - K.padH * 2, maxLines = 3 }),
+		}))
+	else
+		local counter = 0
+		for _, group in ipairs(C.picker.groups) do
+			table.insert(bodyRows, pickGroupHead(C, tostring(group.name), inner))
+			for _, action in ipairs(group.entries) do
+				counter += 1
+				table.insert(bodyRows, pickRow(C, action, counter, counter == C.picker.index, inner))
+			end
+		end
+		if #bodyRows == 0 then
+			table.insert(bodyRows, ui.row({ width = inner, height = K.rowH * 2, align = "center" }, {
+				ui.label({ text = C.tr("umbriel.actions.empty"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = inner, maxLines = 2 }),
+			}))
+		end
+	end
+	table.insert(children, ui.row({ key = "kb:pick:hint", width = width, height = K.headH, paddingH = K.padH, align = "center" }, {
+		ui.label({
+			text = C.tr("umbriel.actions.hint"),
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = inner,
+			maxLines = 1,
+		}),
+	}))
+	table.insert(children, ui.scroll({ key = "kb:pick:list", width = width, height = listH, gap = tokens.space.xxs }, bodyRows))
+	return ui.column({ key = "kb:pick", width = width, height = height, gap = K.gap, align = "start" }, children)
+end
+
 -- ── captura fisica del chord (B4b) ─────────────────────────────────────────
 -- El boton Capturar arma la espera y el boton Cancelar la desarma: el host
 -- entrega la pulsacion por `onKey` (screen.onKey) y ahi se normaliza. Escape
@@ -508,7 +767,8 @@ local function keybindForm(C: any): any
 	if C.conflict ~= nil then table.insert(children, bannerView(C)) end
 	table.insert(children, chordRow(C, "chord", label(C, "umbriel.keybinds.field.chord", "Chord"), "chord", C.draft.chord, function(text: string) C.onChord(text) end))
 if capturing(C, "chord") then table.insert(children, captureHint(C)) end
-	table.insert(children, fieldRow(C, "action", label(C, "umbriel.keybinds.field.action", "Action"), input(C, "action", C.draft.action, function(text: string) C.onAction(text) end)))
+	table.insert(children, actionRow(C))
+	if C.picker.manual then table.insert(children, manualHint(C)) end
 	table.insert(children, fieldRow(C, "submap", label(C, "umbriel.keybinds.field.submap", "Submap"), input(C, "submap", C.draft.submap, function(text: string) C.onSubmap(text) end)))
 	table.insert(children, submapChips(C))
 	for _, row in ipairs(flagRows(C)) do table.insert(children, row) end
@@ -569,8 +829,11 @@ function M.body(C: any): any
 	if data.status == "error" then
 		return stateView(C, C.tr("umbriel.keybinds.error.title"), tostring(data.message or ""), true)
 	end
+	-- El picker ocupa la columna del formulario, con su alto: no se dibuja
+	-- encima de la lista ni de los campos (nada de overlays en el host).
 	local form = keybindForm(C)
 	if C.mode == "global" then form = globalForm(C) end
+	if C.picker.open and C.mode ~= "global" then form = pickerView(C) end
 	return ui.column({ width = C.layout.innerW(), height = C.layout.bodyH(), gap = tokens.keybinds.gap, align = "start" }, {
 		tabsView(C),
 		ui.row({ width = C.layout.innerW(), height = C.layout.bodyH() - tokens.keybinds.tabsH - tokens.keybinds.gap, gap = tokens.keybinds.gap, align = "start", justify = "start" }, {

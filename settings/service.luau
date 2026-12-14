@@ -14,6 +14,7 @@ local umbSchema = require("./lib/umbriel/schema.luau")
 local umbStructures = require("./lib/umbriel/structures.luau")
 local presets = require("./lib/umbriel/presets.luau")
 local backups = require("./lib/umbriel/backups.luau")
+local actionList = require("./lib/umbriel/actions.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -24,7 +25,16 @@ local PR_KEY = keys.presets
 local TRIAL_KEY = keys.trial
 local BK_KEY = keys.backups
 local NAV_KEY = keys.nav
+local ACT_KEY = keys.actionPicker
 local REQUEST_KEY = keys.request
+-- B4c: las acciones del picker salen del help de Umbriel, no del backend
+ -- `b3l0w settings` (ese es el de escritura y no se toca).
+local UMBRIEL_BIN = "umbriel"
+local ACTIONS_TIMEOUT_MS = 5000
+-- El callback de `runAsync` tiene ~1 ms de CPU (medido: 2,1 ms de parseo lo
+-- revienta), asi que el help se parsea por tramos en los ticks de `update()`.
+local ACTIONS_LINES_PER_TICK = 40
+local ACTIONS_TICK_MS = 20
 local BIN = "b3l0w"
 local DOCTOR_TIMEOUT_MS = 15000
 local OPEN_TIMEOUT_MS = 20000
@@ -107,6 +117,15 @@ local S = {
 	kbLoading = false,
 	kbKeybinds = nil :: any,
 	kbGlobal = nil :: any,
+	-- acciones del picker (B4c): lista plana ya parseada del help y el tramo
+	-- que se esta leyendo (`actText` crudo -> `actLines` -> acumulador).
+	actLoading = false,
+	actActions = nil :: any,
+	actText = nil :: any,
+	actLines = nil :: any,
+	actIndex = 1,
+	actCurrent = nil :: any,
+	actParts = nil :: any,
 	-- presets (B5): lista publicada, preset en detalle y su diff contra el
 	-- state actual. `stateDir` lo publica el doctor y es donde el backend lee
 	-- los shipped (Paths.ShippedPresets).
@@ -133,6 +152,7 @@ local publishNav: (any) -> ()
 local loadStructure: (string) -> ()
 local writeStructure: (any) -> ()
 local loadKeybinds: () -> ()
+local loadActions: () -> ()
 local writeKeybindMap: (string, any) -> ()
 local keepTrial: () -> ()
 local revertTrial: (boolean) -> ()
@@ -193,6 +213,9 @@ local ACTIONS = {
 	keybinds = function(_request: any) loadKeybinds() end,
 	["save-keybinds"] = function(request: any) writeKeybindMap("keybinds", request.value) end,
 	["save-global-shortcuts"] = function(request: any) writeKeybindMap("global_shortcuts", request.value) end,
+	-- Picker de acciones (B4c): lee `umbriel msg --help` y publica la lista
+	-- parseada. Es solo lectura: no toca el backend de escritura.
+	actions = function(_request: any) loadActions() end,
 	-- Presets (B5): lista, detalle con diff, aplicar (replace o con
 	-- `--keep-overrides`), guardar la config actual y borrar uno del usuario.
 	presets = function(_request: any) loadPresets() end,
@@ -767,6 +790,94 @@ local function publishKeybinds(status: string, kb: any, gs: any, err: any): ()
 		error = err,
 		updatedAt = noctalia.nowMs(),
 	})
+end
+
+-- ── Acciones del picker (B4c) ──────────────────────────────────────────────
+-- `umbriel msg --help` es la unica fuente: lista las acciones agrupadas y con
+-- sus argumentos, y es lo mismo que muestra el cheatsheet del compositor. Se
+-- parsea en el service (modulo puro `actions`) y la pagina solo filtra.
+
+local function publishActions(status: string, list: any, err: any): ()
+	local groups: any = {}
+	local actions: any = {}
+	if type(list) == "table" then
+		groups = actionList.groups(list)
+		actions = list
+	end
+	noctalia.state.set(ACT_KEY, {
+		status = status,
+		groups = groups,
+		actions = actions,
+		error = err,
+		updatedAt = noctalia.nowMs(),
+	})
+end
+
+-- Un tramo por tick: parte lineas, lee ACTIONS_LINES_PER_TICK y publica el
+-- resultado al llegar al final. Es la unica forma de parsear 219 lineas sin
+-- pasarse del presupuesto de CPU de un callback.
+local function advanceActions(): ()
+	if S.actLines == nil then
+		S.actLines = actionList.lines(S.actText)
+		S.actIndex = 1
+		S.actParts = { groups = {}, actions = {} }
+		S.actCurrent = nil
+	end
+	local lines = S.actLines
+	local last = S.actIndex + ACTIONS_LINES_PER_TICK - 1
+	if last > #lines then last = #lines end
+	if last >= S.actIndex then
+		local part = actionList.chunk(lines, S.actIndex, last, S.actCurrent)
+		S.actCurrent = part.current
+		actionList.merge(S.actParts, part)
+		S.actIndex = last + 1
+	end
+	if S.actIndex <= #lines then return end
+	-- Fin del help: se publica una sola vez y se restaura el intervalo.
+	local list = S.actParts.actions
+	S.actText = nil
+	S.actLines = nil
+	S.actIndex = 1
+	S.actCurrent = nil
+	S.actParts = nil
+	S.actLoading = false
+	if type(list) ~= "table" or #list == 0 then
+		-- Un help legible pero sin acciones NO se inventa: la pagina cae al
+		-- input de texto (fallback del encargo).
+		publishActions("error", nil, T("umbriel.actions.error.parse"))
+	else
+		S.actActions = list
+		publishActions("ready", list, nil)
+	end
+	noctalia.setUpdateInterval(if S.trial ~= nil then TRIAL_TICK_MS else REFRESH_MS)
+end
+
+loadActions = function(): ()
+	if S.actLoading then return end
+	-- La lista ya parseada se reusa: abrir el picker no gasta un proceso.
+	local cached = S.actActions
+	if type(cached) == "table" and #cached > 0 then
+		publishActions("ready", cached, nil)
+		return
+	end
+	if not noctalia.commandExists(UMBRIEL_BIN) then
+		publishActions("error", nil, T("umbriel.actions.error.backend"))
+		return
+	end
+	S.actLoading = true
+	publishActions("loading", nil, nil)
+	-- argv separado, sin shell: el binario y dos palabras fijas.
+	noctalia.runAsync({ UMBRIEL_BIN, "msg", "--help" }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			S.actLoading = false
+			publishActions("error", nil, "exit " .. tostring(code))
+			return
+		end
+		-- El callback solo guarda el texto: parsearlo aca revienta el budget.
+		S.actText = tostring(result and result.stdout or "")
+		noctalia.setUpdateInterval(ACTIONS_TICK_MS)
+	end, ACTIONS_TIMEOUT_MS)
 end
 
 -- `get <mapa>` con la regla del editor: una clave no escrita NO es un error
@@ -1384,6 +1495,12 @@ local function handle(request: any): ()
 end
 
 function update(): ()
+	-- Parseo por tramos de las acciones (B4c): un tramo por tick y se vuelve al
+	-- intervalo normal al terminar. Va primero para que el trial no lo frene.
+	if S.actText ~= nil then
+		advanceActions()
+		return
+	end
 	-- Diff pendiente de un preset: se calcula aca, con el presupuesto de este
 	-- callback, y se vuelve al intervalo normal.
 	if S.prPending ~= nil then
