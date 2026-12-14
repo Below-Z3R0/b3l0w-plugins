@@ -72,8 +72,8 @@ if faltan:
 
 home = (raiz / "lib/home.luau").read_text(encoding="utf-8")
 claves_home = re.findall(r'(?:title|subtitle) = "([a-z0-9_.]+)"', home)
-if len(claves_home) != 24:
-    sys.exit(f"home.luau: esperaba 24 claves de tarjeta, hay {len(claves_home)}")
+if len(claves_home) != 26:
+    sys.exit(f"home.luau: esperaba 26 claves de tarjeta, hay {len(claves_home)}")
 for clave in claves_home:
     if clave not in en or clave not in es:
         sys.exit("i18n: falta la clave dinamica " + clave)
@@ -280,6 +280,47 @@ for accion in ("store", "store-install", "store-uninstall", "update-check",
     if f'["{accion}"]' not in service_src and f"\t{accion} = function" not in service_src:
         sys.exit("service.luau: falta la accion " + accion)
 
+# Audio (P3): pestanas, dispositivos, codecs, EasyEffects y errores, en los
+# dos idiomas.
+claves_audio = [
+    "audio.title", "audio.back", "audio.refresh", "audio.retry",
+    "audio.loading", "audio.loadingDesc",
+    "audio.tab.devices", "audio.tab.codecs", "audio.tab.easyeffects",
+    "audio.devices.sinks", "audio.devices.sources", "audio.devices.cards",
+    "audio.devices.default", "audio.devices.muted", "audio.devices.volume",
+    "audio.devices.down", "audio.devices.up", "audio.devices.unmute",
+    "audio.devices.mute", "audio.devices.setDefault", "audio.devices.empty",
+    "audio.codecs.title", "audio.codecs.note", "audio.codecs.empty",
+    "audio.codecs.bt", "audio.codecs.btNone", "audio.codecs.wp",
+    "audio.codecs.wpValue", "audio.codecs.wpNone", "audio.codecs.wpPath",
+    "audio.codecs.wpReadOnly",
+    "audio.ee.title", "audio.ee.state.on", "audio.ee.state.off",
+    "audio.ee.hint", "audio.ee.loaded", "audio.ee.bypassLabel",
+    "audio.ee.bypassToggle", "audio.ee.bypass.on", "audio.ee.bypass.off",
+    "audio.ee.bypass.unknown", "audio.ee.output", "audio.ee.input",
+    "audio.ee.load", "audio.ee.applied",
+    "audio.applied",
+    "audio.error.title", "audio.error.device", "audio.error.volume",
+    "audio.error.op", "audio.error.apply", "audio.error.preset",
+    "audio.error.bypass", "audio.error.inactive",
+]
+for clave in claves_audio:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de audio " + clave)
+# La paridad no prueba el idioma: el bloque de audio esta en su idioma.
+if en.get("audio.codecs.wpReadOnly") != "Read only. Changing it needs editing that file and restarting WirePlumber: this panel never writes it.":
+    sys.exit("i18n: en.json/audio no esta en ingles")
+if es.get("audio.codecs.wpReadOnly") != "Solo lectura. Cambiarla pide editar ese archivo y reiniciar WirePlumber: este panel nunca lo escribe.":
+    sys.exit("i18n: es.json/audio no esta en espanol")
+
+# La pagina de audio no habla con el host ni ejecuta: el service es el unico
+# que llama a wpctl, pactl, pw-dump y easyeffects.
+for nombre in ("audio_page.luau",):
+    page_src = (raiz / "lib" / nombre).read_text(encoding="utf-8")
+    for aguja in ("noctalia.run", "noctalia.state", "runAsync", "sh -c", "bash -c"):
+        if aguja in page_src:
+            sys.exit(f"{nombre} no puede usar " + aguja)
+
 # ── el preset shipped `b3l0w` ─────────────────────────────────────────────
 # El backend lee los shipped de `<state_dir>/presets`; el plugin los trae en
 # `presets/noctalia/`. Se valida el archivo: TOML valido, con la config de
@@ -387,7 +428,8 @@ UMBRIEL = [("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructure
            ("store", "storeMod"), ("updates", "updatesMod"),
            ("store_page", "storePage"), ("updates_page", "updPage"),
            ("noctalia/model", "noctaliaModel"), ("noctalia_page", "noctaliaPage"),
-           ("network_model", "netModel"), ("network_page", "netPage")]
+           ("network_model", "netModel"), ("network_page", "netPage"),
+           ("audio_model", "audioModel"), ("audio_page", "audioPage")]
 
 def chunk(destino, modulos, spec, extra=""):
     partes = [stub]
@@ -412,7 +454,8 @@ chunk("spec_service.luau",
        ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
        ("umbriel/presets", "presets"), ("umbriel/backups", "backups"),
        ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"),
-       ("noctalia/model", "noctaliaModel"), ("network_model", "netModel")],
+       ("noctalia/model", "noctaliaModel"), ("network_model", "netModel"),
+       ("audio_model", "audioModel")],
       "service_spec.luau",
       extra=inline_entry("service.luau"))
 chunk("spec_keybinds.luau", [("umbriel/keybinds", "umbKeybinds")], "keybinds_spec.luau")
@@ -458,7 +501,8 @@ chunk("spec_noctalia_page.luau",
       extra='noctaliaModel = noctaliaModel\n')
 chunk("spec_service_store.luau",
       [("keys", "keys"), ("store", "store"), ("updates", "updates"),
-       ("noctalia/model", "noctaliaModel"), ("network_model", "netModel")],
+       ("noctalia/model", "noctaliaModel"), ("network_model", "netModel"),
+       ("audio_model", "audioModel")],
       "service_store_spec.luau",
       extra=inline_entry("service.luau"))
 # Red (P2): el modelo puro, la pagina y el service de red.
@@ -469,14 +513,25 @@ chunk("spec_network_page.luau", BASE + UMBRIEL + [("screen", "screen")],
       "network_page_spec.luau",
       extra='netModel = netModel\nnetPage = netPage\n')
 chunk("spec_service_network.luau",
-      [("keys", "keys"), ("network_model", "netModel")],
+      [("keys", "keys"), ("network_model", "netModel"), ("audio_model", "audioModel")],
       "service_network_spec.luau",
+      extra=inline_entry("service.luau"))
+# Audio (P3): el modelo puro, la pagina y el service de audio.
+chunk("spec_audio_model.luau", [("audio_model", "audioModel")],
+      "audio_model_spec.luau",
+      extra='audioModel = audioModel\n')
+chunk("spec_audio_page.luau", BASE + UMBRIEL + [("screen", "screen")],
+      "audio_page_spec.luau",
+      extra='audioModel = audioModel\naudioPage = audioPage\n')
+chunk("spec_service_audio.luau",
+      [("keys", "keys"), ("network_model", "netModel"), ("audio_model", "audioModel")],
+      "service_audio_spec.luau",
       extra=inline_entry("service.luau"))
 PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"

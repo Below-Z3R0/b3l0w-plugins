@@ -212,6 +212,8 @@ function M.networkListH(hasPassword: boolean?): number
 	return height
 end
 
+-- ── Audio (P3) ────────────────────────────────────────────────────────────
+
 -- ── Tienda (016) ──────────────────────────────────────────────────────────
 
 -- Ancho del detalle: lo que queda del area interna despues de la lista.

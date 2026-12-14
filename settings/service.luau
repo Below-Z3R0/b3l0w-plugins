@@ -20,6 +20,7 @@ local actionList = require("./lib/umbriel/actions.luau")
 local matchModel = require("./lib/umbriel/matches.luau")
 local noctaliaModel = require("./lib/noctalia/model.luau")
 local netModel = require("./lib/network_model.luau")
+local audioModel = require("./lib/audio_model.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -86,6 +87,9 @@ local TARGETS = {
 	store = { kind = "page", page = "store" },
 	-- 12.ª tarjeta (P2): la pagina de Red es local (wifi/bluetooth/firewall).
 	network = { kind = "page", page = "network" },
+	-- 13.ª tarjeta (P3): la pagina de Audio (dispositivos, codecs y
+	-- EasyEffects) es local: el service es el que llama a las herramientas.
+	audio = { kind = "page", page = "audio" },
 }
 
 -- Secciones del Settings nativo a las que el panel puede ENLAZAR (G1-G4).
@@ -243,6 +247,14 @@ local btScan: () -> ()
 local btDevice: (string, any) -> ()
 local firewallStatus: () -> ()
 local firewallTerminal: (any) -> ()
+-- Audio (P3): el service es el dueno de `wpctl`, `pactl`, `pw-dump` y
+-- `easyeffects`. Las locales van adelante porque la tabla de acciones las
+-- referencia.
+local loadAudio: () -> ()
+local audioSet: (any) -> ()
+local eePreset: (any) -> ()
+local eeBypass: (any) -> ()
+local eeRefresh: () -> ()
 
 local function cleanText(value: any, limit: number): string?
 	if type(value) ~= "string" or value == "" then return nil end
@@ -258,7 +270,7 @@ local ACTIONS = {
 	-- dibuja; el service solo valida el destino y publica el pedido.
 	nav = function(request: any)
 		local page = tostring(request.page or "")
-		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" then
+		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" then
 			noctalia.log("settings: nav a pagina desconocida " .. page)
 			return
 		end
@@ -345,6 +357,14 @@ local ACTIONS = {
 	["bt-forget"] = function(request: any) btDevice("forget", request) end,
 	["firewall-status"] = function(_request: any) firewallStatus() end,
 	["firewall-terminal"] = function(request: any) firewallTerminal(request) end,
+	-- Audio (P3): el service es el unico que llama a `wpctl`, `pactl`,
+	-- `pw-dump` y `easyeffects` (allowlist `AUDIO_BINS`, argv separado, sin
+	-- shell). El panel publica la intencion y nunca ejecuta.
+	audio = function(_request: any) loadAudio() end,
+	["audio-set"] = function(request: any) audioSet(request) end,
+	["ee-preset"] = function(request: any) eePreset(request) end,
+	["ee-bypass"] = function(request: any) eeBypass(request) end,
+	["ee-refresh"] = function(_request: any) eeRefresh() end,
 	reset = function(request: any)
 		-- El default lo resuelve el service con su snapshot: el panel no puede
 		-- inventar el valor al que se vuelve.
@@ -2439,6 +2459,364 @@ firewallTerminal = function(request: any): ()
 		end
 	end, NET_STATUS_TIMEOUT_MS)
 	publishNet("ready", { result = T("network.firewall.opened") })
+end
+
+-- ── Audio (P3) ──────────────────────────────────────────────────────────────
+--
+-- El service es el UNICO que llama a `wpctl`, `pactl`, `pw-dump` y
+-- `easyeffects`. La allowlist es por binario y el argv va separado: no hay
+-- `sh -c`, ni `sudo`, ni nada que pida root.
+--
+-- El VOLUMEN es el factor lineal de wpctl (1.00 = 100 %). Medido contra
+-- `pactl`: `wpctl status` muestra `[vol: 1.20]` y `wpctl set-volume 59 1.20`
+-- deja el sink real en 120 %.
+--
+-- EasyEffects: el CLI se CUELGA si el daemon esta apagado (medido: imprime
+-- la lista y sigue esperando; con `timeout 6` sale con 124 y la salida ya
+-- escrita). Por eso el service solo lo llama cuando la grafica de EasyEffects
+-- esta presente en `wpctl status` (filtros `easyeffects_sink`), y el panel
+-- ofrece "Abrir EasyEffects" cuando esta apagado.
+--
+-- La preferencia de codecs de WirePlumber es de SOLO LECTURA: el service
+-- lista y lee los `.conf` del usuario y publica el valor con su ruta. El
+-- panel nunca escribe esa config ni reinicia WirePlumber.
+
+local AUDIO_BINS = {
+	wpctl = true,
+	pactl = true,
+	["pw-dump"] = true,
+	easyeffects = true,
+}
+local AUDIO_READ_TIMEOUT_MS = 5000
+local AUDIO_ACTION_TIMEOUT_MS = 15000
+
+-- Estado publicado de la pagina de Audio.
+local audioData: any = {
+	devices = { sinks = {}, sources = {}, cards = {} },
+	codecs = {
+		sinks = {},
+		sources = {},
+		bluetooth = nil,
+		wireplumber = { found = false, value = "", file = "", path = "" },
+	},
+	ee = {
+		active = false,
+		presets = { output = {}, input = {} },
+		loaded = { input = "", output = "" },
+		bypass = "unknown",
+	},
+}
+
+local function publishAudio(status: string, extra: any?): ()
+	local out: any = {
+		status = status,
+		devices = audioData.devices,
+		codecs = audioData.codecs,
+		ee = audioData.ee,
+		updatedAt = noctalia.nowMs(),
+	}
+	if type(extra) == "table" then
+		for name, value in pairs(extra) do out[name] = value end
+	end
+	noctalia.state.set(keys.audio, out)
+end
+
+-- Corre un comando de audio: el binario tiene que estar en la allowlist y el
+-- argv va separado (el host lo ejecuta sin shell).
+local function audioExec(argv: { string }, timeoutMs: number, onDone: (any) -> ()): ()
+	if not AUDIO_BINS[argv[1]] then
+		noctalia.log("settings: binario de audio fuera de la allowlist: " .. tostring(argv[1]))
+		onDone(nil)
+		return
+	end
+	noctalia.runAsync(argv, onDone, timeoutMs)
+end
+
+-- Corre una lista de pasos de lectura y entrega el resultado de cada uno.
+-- Cada paso es { key, argv, parse, when? }: `when` se evalua con los
+-- resultados que ya hay, asi una lectura condicional (el `pw-dump` de
+-- bluetooth) no se lanza si no hace falta.
+local function audioChain(steps: { any }, index: number, results: any, done: (any) -> ()): ()
+	if index > #steps then
+		done(results)
+		return
+	end
+	local step = steps[index]
+	if step.when ~= nil and step.when(results) ~= true then
+		audioChain(steps, index + 1, results, done)
+		return
+	end
+	audioExec(step.argv, AUDIO_READ_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		local value = nil
+		if code == 0 and step.parse ~= nil then
+			local ok, parsed = pcall(step.parse, stdout)
+			if ok then value = parsed end
+		end
+		results[step.key] = value
+		-- El texto crudo se guarda: hay pasos que lo necesitan (la presencia
+		-- de la grafica de EasyEffects en `wpctl status`).
+		results[step.key .. "Raw"] = stdout
+		audioChain(steps, index + 1, results, done)
+	end)
+end
+
+-- Las lecturas de audio. Todas de solo lectura y sin root.
+local AUDIO_STEPS = {
+	{
+		key = "status",
+		argv = { "wpctl", "status" },
+		parse = audioModel.parseStatus,
+	},
+	{
+		key = "listSinks",
+		argv = { "wpctl", "list", "audio", "sinks" },
+		parse = audioModel.parseWpctlList,
+	},
+	{
+		key = "listSources",
+		argv = { "wpctl", "list", "audio", "sources" },
+		parse = audioModel.parseWpctlList,
+	},
+	{
+		key = "pactlSinks",
+		argv = { "pactl", "list", "sinks", "short" },
+		parse = audioModel.parsePactlShort,
+	},
+	{
+		key = "pactlSources",
+		argv = { "pactl", "list", "sources", "short" },
+		parse = audioModel.parsePactlShort,
+	},
+}
+
+-- Las lecturas de EasyEffects: SOLO con el daemon vivo (si no, el CLI
+-- cuelga y el callback nunca llega).
+local AUDIO_EE_STEPS = {
+	{
+		key = "presets",
+		argv = { "easyeffects", "-p" },
+		parse = audioModel.parsePresets,
+	},
+	{
+		key = "loaded",
+		argv = { "easyeffects", "-s" },
+		parse = audioModel.parseLastPresets,
+	},
+	{
+		key = "bypass",
+		argv = { "easyeffects", "-b", "3" },
+		parse = audioModel.parseBypass,
+	},
+}
+
+-- La preferencia de codecs de WirePlumber (SOLO LECTURA).
+local function readWireplumberCodecs(): any
+	local out: any = { found = false, value = "", file = "", path = "" }
+	local ok, home = pcall(noctalia.getenv, "HOME")
+	if not ok or type(home) ~= "string" or home == "" then return out end
+	local dir = home .. "/.config/wireplumber/wireplumber.conf.d"
+	out.path = dir
+	local okList, entries = pcall(noctalia.listDir, dir)
+	if not okList or type(entries) ~= "table" then return out end
+	local files: { string } = {}
+	for _, entry in ipairs(entries) do
+		local name = tostring(entry)
+		-- `listDir` puede devolver la ruta completa: el nombre es la ultima
+		-- parte.
+		name = string.match(name, "([^/]+)$") or name
+		if string.match(name, "%.conf$") ~= nil then table.insert(files, name) end
+	end
+	table.sort(files)
+	local contents: { any } = {}
+	for _, name in ipairs(files) do
+		local okRead, text = pcall(noctalia.readFile, dir .. "/" .. name)
+		if okRead and type(text) == "string" then
+			table.insert(contents, { name = name, text = text })
+		end
+	end
+	local pref = audioModel.parseCodecPreference(contents)
+	out.found = pref.found
+	out.value = pref.value
+	out.file = pref.file
+	return out
+end
+
+-- El estado completo de la pagina: dispositivos, codecs y EasyEffects.
+loadAudio = function(): ()
+	if S.paused then return end
+	publishAudio("loading")
+	audioChain(AUDIO_STEPS, 1, {}, function(results: any)
+		local status = results.status
+		local built = audioModel.buildDevices(
+			status,
+			results.listSinks,
+			results.listSources,
+			results.pactlSinks,
+			results.pactlSources
+		)
+		audioData.devices = built.devices
+		audioData.codecs.sinks = built.codecs.sinks
+		audioData.codecs.sources = built.codecs.sources
+		audioData.codecs.wireplumber = readWireplumberCodecs()
+		-- EasyEffects esta vivo si su grafica aparece en `wpctl status`.
+		audioData.ee.active = audioModel.hasEasyEffects(results.statusRaw)
+		-- El codec de bluetooth solo se pide si hay un nodo bluez (el
+		-- `pw-dump` pesa 200 KB: no se lanza sin motivo).
+		local wantsBluetooth = audioModel.hasBluetoothNode(built.devices.sinks)
+			or audioModel.hasBluetoothNode(built.devices.sources)
+		local function finish(): ()
+			if audioData.ee.active then
+				audioChain(AUDIO_EE_STEPS, 1, {}, function(eeResults: any)
+					local presets = eeResults.presets
+					if type(presets) == "table" then audioData.ee.presets = presets end
+					local loaded = eeResults.loaded
+					if type(loaded) == "table" then audioData.ee.loaded = loaded end
+					local bypass = eeResults.bypass
+					if type(bypass) == "string" then audioData.ee.bypass = bypass end
+					publishAudio("ready")
+				end)
+				return
+			end
+			publishAudio("ready")
+		end
+		if not wantsBluetooth then
+			finish()
+			return
+		end
+		audioExec({ "pw-dump" }, AUDIO_READ_TIMEOUT_MS, function(result: any)
+			local code = result and result.exitCode or -1
+			if code == 0 then
+				local codec = audioModel.parseBluezCodec(tostring(result and result.stdout or ""))
+				if codec ~= nil then audioData.codecs.bluetooth = codec end
+			end
+			finish()
+		end)
+	end)
+end
+
+-- El volumen, el mute y el default de un dispositivo. El id y el valor se
+-- validan ANTES de armar el argv: lo que llega del panel nunca se interpola
+-- en una linea de comando.
+audioSet = function(request: any): ()
+	if S.paused then return end
+	local id = request.id
+	if not audioModel.validDeviceId(id) then
+		publishAudio("ready", { error = T("audio.error.device") })
+		return
+	end
+	local op = tostring(request.op or "")
+	local argv: { string } = { "wpctl" }
+	if op == "volume" then
+		local value = tonumber(request.value)
+		if not audioModel.validVolume(value) then
+			publishAudio("ready", { error = T("audio.error.volume") })
+			return
+		end
+		argv = { "wpctl", "set-volume", tostring(id), string.format("%.2f", value) }
+	elseif op == "mute" then
+		local muted = request.value == true
+		argv = { "wpctl", "set-mute", tostring(id), if muted then "1" else "0" }
+	elseif op == "default" then
+		argv = { "wpctl", "set-default", tostring(id) }
+	else
+		publishAudio("ready", { error = T("audio.error.op") })
+		return
+	end
+	audioExec(argv, AUDIO_ACTION_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: el cambio de audio salio con " .. tostring(code))
+			publishAudio("ready", { error = T("audio.error.apply") })
+			return
+		end
+		publishAudio("ready", { result = T("audio.applied") })
+		loadAudio()
+	end)
+end
+
+-- El argv para cargar un preset de EasyEffects. La forma medida es solo el
+-- nombre: `easyeffects -l BAD` (con el daemon vivo, rc 0). La forma
+-- `nombre:output` NO existe (medido: "Specified preset does not exist."), asi
+-- que el tipo va por separado y el service lo registra.
+local function eePresetArgv(kind: string, name: string): { string }
+	return { "easyeffects", "-l", name }
+end
+
+-- Cargar un preset de EasyEffects. Con el daemon apagado el CLI cuelga: la
+-- accion se rechaza antes de llegar ahi.
+eePreset = function(request: any): ()
+	if S.paused then return end
+	local kind = tostring(request.kind or "output")
+	local name = tostring(request.name or "")
+	if not audioModel.validPresetKind(kind) or not audioModel.validPresetName(name) then
+		publishAudio("ready", { error = T("audio.error.preset") })
+		return
+	end
+	if audioData.ee.active ~= true then
+		publishAudio("ready", { error = T("audio.error.inactive") })
+		return
+	end
+	audioExec(eePresetArgv(kind, name), AUDIO_ACTION_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: easyeffects -l salio con " .. tostring(code))
+			publishAudio("ready", { error = T("audio.error.preset") })
+			return
+		end
+		publishAudio("ready", { result = T("audio.ee.applied") })
+		loadAudio()
+	end)
+end
+
+-- El bypass global de EasyEffects. Con el daemon apagado el CLI cuelga: la
+-- accion se rechaza antes.
+eeBypass = function(request: any): ()
+	if S.paused then return end
+	local state = request.state
+	if not audioModel.validBypass(state) then
+		publishAudio("ready", { error = T("audio.error.bypass") })
+		return
+	end
+	if audioData.ee.active ~= true then
+		publishAudio("ready", { error = T("audio.error.inactive") })
+		return
+	end
+	local argv: { string }
+	if state == "toggle" then
+		argv = { "easyeffects", "--bypass-toggle" }
+	else
+		argv = { "easyeffects", "-b", tostring(state) }
+	end
+	audioExec(argv, AUDIO_ACTION_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: easyeffects bypass salio con " .. tostring(code))
+			publishAudio("ready", { error = T("audio.error.bypass") })
+			return
+		end
+		publishAudio("ready", { result = T("audio.ee.applied") })
+		loadAudio()
+	end)
+end
+
+-- Refresca solo la parte de EasyEffects (la pagina ya esta abierta).
+eeRefresh = function(): ()
+	if S.paused then return end
+	if audioData.ee.active ~= true then
+		publishAudio("ready", { error = T("audio.error.inactive") })
+		return
+	end
+	audioChain(AUDIO_EE_STEPS, 1, {}, function(eeResults: any)
+		local presets = eeResults.presets
+		if type(presets) == "table" then audioData.ee.presets = presets end
+		local loaded = eeResults.loaded
+		if type(loaded) == "table" then audioData.ee.loaded = loaded end
+		local bypass = eeResults.bypass
+		if type(bypass) == "string" then audioData.ee.bypass = bypass end
+		publishAudio("ready")
+	end)
 end
 
 local function handle(request: any): ()

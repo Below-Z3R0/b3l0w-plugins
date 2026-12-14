@@ -1,7 +1,7 @@
 --!strict
--- Catalogo de la home: 12 tarjetas que abren las apps del sistema, la tienda
--- b3l0w (016) y la pagina de Red (P2). Shelly es una app externa; la tienda y
--- Red son paginas propias.
+-- Catalogo de la home: 13 tarjetas que abren las apps del sistema, la tienda
+-- b3l0w (016) y las paginas de Red (P2) y Audio (P3). Shelly es una app
+-- externa; la tienda, Red y Audio son paginas propias.
 -- Modulo puro: `build(C)` recibe el traductor y devuelve las tarjetas ya
 -- resueltas. Los targets son los ids; el service los valida contra su allowlist.
 
@@ -23,6 +23,10 @@ M.CARDS = {
 	{ id = "store", icon = "apps", title = "home.card.store.title", subtitle = "home.card.store.desc" },
 	-- 12.ª tarjeta (P2): la pagina de Red (wifi, bluetooth y firewall).
 	{ id = "network", icon = "wifi", title = "home.card.network.title", subtitle = "home.card.network.desc" },
+	-- 13.ª tarjeta (P3): la pagina de Audio (dispositivos, codecs y
+	-- EasyEffects). El icono `volume-2` ya lo usa EasyEffects: aca va
+	-- `headset`, que es el otro icono de audio de la fuente.
+	{ id = "audio", icon = "headset", title = "home.card.audio.title", subtitle = "home.card.audio.desc" },
 }
 
 -- C = { tr = function(key) -> string }
