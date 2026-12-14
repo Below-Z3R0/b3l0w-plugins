@@ -393,14 +393,14 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 1593 |
+| `service.luau` | 1709 |
 | `lib/home.luau` | 38 |
-| `lib/keys.luau` | 47 |
+| `lib/keys.luau` | 51 |
 | `lib/layout.luau` | 206 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 1753 |
+| `lib/screen.luau` | 1929 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 154 |
+| `lib/tokens.luau` | 163 |
 | `lib/ui.luau` | 157 |
 | `lib/backups_page.luau` | 406 |
 | `lib/presets_page.luau` | 511 |
@@ -408,22 +408,24 @@ app → id → chord).
 | `lib/umbriel/controls.luau` | 126 |
 | `lib/umbriel/page.luau` | 372 |
 | `lib/umbriel/structures.luau` | 497 |
-| `lib/umbriel/structure_page.luau` | 477 |
+| `lib/umbriel/structure_page.luau` | 717 |
 | `lib/umbriel/keybinds.luau` | 438 |
 | `lib/umbriel/chord.luau` | 197 |
 | `lib/umbriel/actions.luau` | 217 | parseo del help de `umbriel msg` + filtro y parseo por tramos (B4c) |
+| `lib/umbriel/matches.luau` | 296 | coincidencias existentes + ventanas vivas de `umbriel windows --json` (B3d) |
 | `lib/umbriel/keybinds_page.luau` | 846 |
 | `lib/umbriel/presets.luau` | 382 |
 | `lib/umbriel/backups.luau` | 120 |
-| `translations/en.json` | 373 |
-| `translations/es.json` | 373 |
-| `tests/run.sh` | 391 |
+| `translations/en.json` | 397 |
+| `translations/es.json` | 397 |
+| `tests/run.sh` | 410 |
 | `tests/host_stub.luau` | 161 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1000 |
 | `tests/umbriel_page_spec.luau` | 367 |
 | `tests/structures_spec.luau` | 308 |
-| `tests/structure_page_spec.luau` | 458 |
+| `tests/structure_page_spec.luau` | 581 |
+| `tests/matches_spec.luau` | 217 | modelo de coincidencias y fuente viva (B3d) |
 | `tests/keybinds_spec.luau` | 227 |
 | `tests/keybinds_page_spec.luau` | 564 |
 | `tests/presets_spec.luau` | 197 |
@@ -592,3 +594,37 @@ guardar la config actual como preset propio y borrar los del usuario. Un preset
   usuario.
 - Entradas: botón **Presets** en la cabecera de la home y navegación por IPC
   (`nav {"page":"presets"}`).
+
+## B3d — picker de `match` (ventana y capa)
+
+El campo `match.app_id`, `match.title`, `match.class` y `match.namespace` de las
+reglas se elige de una lista con buscador en vez de escribirse a mano. El input
+sigue estando al lado del botón **Elegir…**: es el fallback para un valor que
+ninguna fuente conoce (una clase X11, un título que todavía no existe).
+
+**Fuentes (medidas, `bugs.md` para los límites):**
+
+| Fuente | Cómo | Qué aporta |
+|---|---|---|
+| Config | `b3l0w settings umbriel get window_rule` / `get layer_rule` | `match.{app_id,title,class}` y `match.namespace` que ya existen |
+| Vivas | `umbriel windows --json`, `umbriel layers --json` | `app_id` + `title` por ventana y `namespace` por capa (`class` no existe en el contrato) |
+| Borrador | el item abierto en el editor | el valor que el usuario está escribiendo, primero en la lista |
+| Catálogo | — | **no disponible**: `b3l0w list --json` no existe en el CLI 0.5.1 |
+
+El service es el único que lee: cuatro comandos en serie, cacheados por VM
+(`loadMatches`, `service.luau`). El panel filtra, agrupa por fuente y escribe el
+**borrador**; guardar sigue siendo explícito.
+
+**Archivos:** `lib/umbriel/matches.luau` (modelo puro: dedupe, orden por fuente,
+filtro, grupos, índice), `lib/umbriel/structure_page.luau` (botón + `pickerView`
+en la columna del formulario), `lib/screen.luau` (estado, filtrado, ruteo de
+Escape), `lib/keys.luau` (`matchPicker` + acción `matches`), `lib/tokens.luau`
+(tokens `structure.pick*`).
+
+**Escape:** con el picker abierto cierra el picker; sin picker cierra el panel
+(host). Enter elige el resaltado y las flechas lo mueven.
+
+**Estilos:** es el patrón del picker de acciones (B4c): encabezado con contador y
+acciones, buscador, cuerpo agrupado dentro de un `ui.scroll`, pie con el hint.
+No hay estilos duplicados: los tokens son propios pero las primitivas y los
+cálculos de ancho son los mismos.
