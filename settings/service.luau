@@ -18,6 +18,7 @@ local presets = require("./lib/umbriel/presets.luau")
 local backups = require("./lib/umbriel/backups.luau")
 local actionList = require("./lib/umbriel/actions.luau")
 local matchModel = require("./lib/umbriel/matches.luau")
+local noctaliaModel = require("./lib/noctalia/model.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -28,6 +29,7 @@ local PR_KEY = keys.presets
 local TRIAL_KEY = keys.trial
 local BK_KEY = keys.backups
 local NAV_KEY = keys.nav
+local NOCT_KEY = keys.noctalia
 local ACT_KEY = keys.actionPicker
 -- B3d: picker de `match` (app_id/title/class/namespace) de las reglas.
 local MATCH_KEY = keys.matchPicker
@@ -81,6 +83,17 @@ local TARGETS = {
 	umbriel = { kind = "page", page = "umbriel" },
 	-- 11.ª tarjeta (016): la tienda b3l0w es una pagina propia del panel.
 	store = { kind = "page", page = "store" },
+}
+
+-- Secciones del Settings nativo a las que el panel puede ENLAZAR (G1-G4).
+-- `settings-open` acepta el id de la seccion; el plugin no reimplementa
+-- ninguna de ellas.
+local NATIVE_SECTIONS = {
+	appearance = true,
+	wallpaper = true,
+	templates = true,
+	services = true,
+	shell = true,
 }
 
 local S = {
@@ -167,6 +180,14 @@ local S = {
 	stBusy = nil :: any,
 	stResult = nil :: any,
 	stError = nil :: any,
+	-- huecos de Noctalia (P1): valores efectivos, plantillas parseadas,
+	-- valor anterior de cada clave (deshacer) y el error de la ultima
+	-- lectura o escritura.
+	ncLoading = false,
+	ncValues = {} :: any,
+	ncTemplates = {} :: any,
+	ncPrevious = {} :: any,
+	ncError = nil :: any,
 	-- actualizaciones (016): ultima seccion pedida y el resultado de cada una.
 	updLoading = false,
 	updSection = "check",
@@ -206,6 +227,10 @@ local deletePreset: (any) -> ()
 local loadStore: (any) -> ()
 local storeMutate: (string, any) -> ()
 local updateAction: (string, any) -> ()
+-- Huecos de Noctalia (P1): lectura, escritura y enlace al Settings nativo.
+local loadNoctalia: () -> ()
+local writeNoctalia: (any) -> ()
+local openNative: (any) -> ()
 
 local function cleanText(value: any, limit: number): string?
 	if type(value) ~= "string" or value == "" then return nil end
@@ -221,7 +246,7 @@ local ACTIONS = {
 	-- dibuja; el service solo valida el destino y publica el pedido.
 	nav = function(request: any)
 		local page = tostring(request.page or "")
-		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" then
+		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" then
 			noctalia.log("settings: nav a pagina desconocida " .. page)
 			return
 		end
@@ -288,6 +313,12 @@ local ACTIONS = {
 	["update-status"] = function(request: any) updateAction("status", request) end,
 	["update-doctor"] = function(request: any) updateAction("doctor", request) end,
 	["update-channel"] = function(request: any) updateAction("channel", request) end,
+	-- Huecos de Noctalia (P1): leer las claves que el Settings nativo no
+	-- expone, escribir una de a una (con confirmacion para G4) y abrir la
+	-- seccion nativa equivalente.
+	noctalia = function(_request: any) loadNoctalia() end,
+	["noctalia-set"] = function(request: any) writeNoctalia(request) end,
+	["noctalia-native"] = function(request: any) openNative(request) end,
 	reset = function(request: any)
 		-- El default lo resuelve el service con su snapshot: el panel no puede
 		-- inventar el valor al que se vuelve.
@@ -1863,6 +1894,153 @@ updateAction = function(section: string, request: any): ()
 		end
 		publishUpdates("ready")
 	end, STORE_TIMEOUT_MS)
+end
+
+-- ── Huecos de Noctalia (P1) ─────────────────────────────────────────────────
+--
+-- Lectura: `b3l0w settings noctalia export --json` trae el config efectivo
+-- (backdrop, brightness.ignore_mmids, shell.*, bar.order) y
+-- `b3l0w settings noctalia get theme.templates.user` trae el bloque de
+-- plantillas (que `config-get` imprime como TOML: el modelo lo parsea).
+-- Escritura: `b3l0w settings noctalia set <clave> <json>`; el backend escribe
+-- el archivo de estado de Noctalia y despues hace `config-reload`.
+--
+-- Reglas: una clave por vez (nunca se reescribe el bloque completo), el
+-- service es el unico que escribe, y las claves de G4 (flags de render)
+-- exigen `confirm = true` en el pedido.
+
+local NC_TIMEOUT_MS = 20000
+
+local function publishNoctalia(status: string, extra: any?): ()
+	local out: any = {
+		status = status,
+		values = S.ncValues,
+		templates = S.ncTemplates,
+		previous = S.ncPrevious,
+		error = S.ncError,
+		updatedAt = noctalia.nowMs(),
+	}
+	if type(extra) == "table" then
+		for name, value in pairs(extra) do out[name] = value end
+	end
+	noctalia.state.set(NOCT_KEY, out)
+end
+
+loadNoctalia = function(): ()
+	if S.ncLoading then return end
+	if S.paused then return end
+	if not noctalia.commandExists(BIN) then
+		S.ncError = T("noctalia.error.backend")
+		publishNoctalia("error", { message = S.ncError })
+		return
+	end
+	S.ncLoading = true
+	S.ncError = nil
+	publishNoctalia("loading")
+	noctalia.runAsync({ BIN, "settings", "noctalia", "export", "--json" }, function(result: any)
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		if code ~= 0 or not ok or type(decoded) ~= "table" or type(decoded.config) ~= "table" then
+			S.ncLoading = false
+			S.ncError = T("noctalia.error.read")
+			noctalia.log("settings: no pude leer la config de Noctalia (exit " .. tostring(code) .. ")")
+			publishNoctalia("error", { message = S.ncError })
+			return
+		end
+		local values: any = {}
+		for _, key in ipairs(noctaliaModel.fixedKeys()) do
+			values[key] = noctaliaModel.exportValue(decoded.config, key)
+		end
+		-- Las plantillas de usuario no vienen completas en el export: se leen
+		-- con `get`, que devuelve el bloque TOML.
+		noctalia.runAsync({ BIN, "settings", "noctalia", "get", "theme.templates.user" }, function(tpl: any)
+			S.ncLoading = false
+			local tcode = tpl and tpl.exitCode or -1
+			local tok, tdecoded = pcall(noctalia.json.decode, tpl and tpl.stdout or "")
+			local templates: { any } = {}
+			if tcode == 0 and tok and type(tdecoded) == "table" and tdecoded.value ~= nil then
+				templates = noctaliaModel.parseTemplates(tdecoded.value)
+			end
+			S.ncValues = values
+			S.ncTemplates = templates
+			S.ncError = nil
+			publishNoctalia("ready")
+		end, NC_TIMEOUT_MS)
+	end, NC_TIMEOUT_MS)
+end
+
+writeNoctalia = function(request: any): ()
+	local key = tostring(request.key or "")
+	if not noctaliaModel.isWritableKey(key) then
+		-- Allowlist del modelo: el panel no puede escribir una clave que el
+		-- plugin no expone.
+		S.ncError = T("noctalia.error.key")
+		publishNoctalia("ready", { message = S.ncError })
+		return
+	end
+	-- G4 (flags de render): el service exige confirmacion explicita.
+	if noctaliaModel.requiresConfirm(key) and request.confirm ~= true then
+		S.ncError = T("noctalia.error.confirm")
+		publishNoctalia("ready", { message = S.ncError })
+		return
+	end
+	local kind = noctaliaModel.kindOf(key) or "string"
+	local value = request.value
+	if kind == "list" and type(value) == "string" then
+		value = noctaliaModel.splitList(value)
+	end
+	local text = noctaliaModel.encodeValue(kind, value)
+	if text == nil then
+		S.ncError = T("noctalia.error.encode")
+		publishNoctalia("ready", { message = S.ncError })
+		return
+	end
+	-- El valor anterior se guarda antes de escribir: es el `deshacer`.
+	local previous = S.ncPrevious
+	local current = S.ncValues
+	local oldValue = nil
+	if type(current) == "table" then oldValue = current[key] end
+	if type(previous) == "table" then previous[key] = oldValue end
+	S.ncError = nil
+	publishNoctalia("writing")
+	noctalia.runAsync({ BIN, "settings", "noctalia", "set", key, text }, function(result: any)
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		local message = ""
+		if ok and type(decoded) == "table" and decoded.ok == false then
+			message = tostring(decoded.error or "")
+		end
+		if code ~= 0 or message ~= "" then
+			if message == "" then message = "exit " .. tostring(code) end
+			S.ncError = message
+			noctalia.log("settings: noctalia set " .. key .. " fallo: " .. message)
+			publishNoctalia("ready", { message = message })
+			return
+		end
+		S.ncError = nil
+		-- Se relee el estado efectivo: la pantalla muestra el valor real.
+		loadNoctalia()
+	end, NC_TIMEOUT_MS)
+end
+
+-- Enlace al Settings nativo: el plugin NO reimplementa esas secciones.
+openNative = function(request: any): ()
+	local section = tostring(request.section or "")
+	if not NATIVE_SECTIONS[section] then
+		noctalia.log("settings: seccion nativa desconocida " .. section)
+		return
+	end
+	if not noctalia.commandExists("noctalia") then
+		S.ncError = T("noctalia.error.backend")
+		publishNoctalia("ready", { message = S.ncError })
+		return
+	end
+	noctalia.runAsync({ "noctalia", "msg", "settings-open", section }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: settings-open " .. section .. " salio con " .. tostring(code))
+		end
+	end, OPEN_TIMEOUT_MS)
 end
 
 local function handle(request: any): ()

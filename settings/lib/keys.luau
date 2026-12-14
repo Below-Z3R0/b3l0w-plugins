@@ -34,6 +34,10 @@ local M = {
 	store = "b3l0w_settings_store",
 	-- Ventana de actualizaciones (016): check, status, doctor y channel.
 	updates = "b3l0w_settings_updates",
+	-- Huecos de Noctalia (P1): valores efectivos de las claves que el
+	-- Settings nativo no expone (G1-G4), las plantillas de usuario parseadas
+	-- y el valor anterior de cada clave (deshacer).
+	noctalia = "b3l0w_settings_noctalia",
 	-- Navegacion por IPC: { page = "home"|"umbriel"|"structure"|"keybinds"|
 	-- "presets"|"backups"|"store"|"updates", query?, filter?, domain?, root?,
 	-- tab?, section? }.
@@ -53,6 +57,7 @@ local M = {
 		"backups", "backup-refresh", "backup-restore",
 		"store", "store-install", "store-uninstall",
 		"update-check", "update-status", "update-doctor", "update-channel",
+		"noctalia", "noctalia-set", "noctalia-native",
 	},
 }
 

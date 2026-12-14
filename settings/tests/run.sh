@@ -385,7 +385,8 @@ UMBRIEL = [("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructure
            ("presets_page", "prPage"), ("umbriel/backups", "umbBackups"),
            ("backups_page", "bkPage"), ("umbriel/matches", "umbMatches"),
            ("store", "storeMod"), ("updates", "updatesMod"),
-           ("store_page", "storePage"), ("updates_page", "updPage")]
+           ("store_page", "storePage"), ("updates_page", "updPage"),
+           ("noctalia/model", "noctaliaModel"), ("noctalia_page", "noctaliaPage")]
 
 def chunk(destino, modulos, spec, extra=""):
     partes = [stub]
@@ -409,7 +410,8 @@ chunk("spec_service.luau",
       [("keys", "keys"), ("store", "store"), ("updates", "updates"),
        ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
        ("umbriel/presets", "presets"), ("umbriel/backups", "backups"),
-       ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches")],
+       ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"),
+       ("noctalia/model", "noctaliaModel")],
       "service_spec.luau",
       extra=inline_entry("service.luau"))
 chunk("spec_keybinds.luau", [("umbriel/keybinds", "umbKeybinds")], "keybinds_spec.luau")
@@ -446,15 +448,23 @@ chunk("spec_store.luau", [("store", "storeModel"), ("updates", "updatesModel")],
 chunk("spec_store_page.luau", BASE + UMBRIEL + [("screen", "screen")],
       "store_page_spec.luau",
       extra='storeModel = storeMod\nupdatesModel = updatesMod\n')
+chunk("spec_noctalia.luau", [("noctalia/model", "noctaliaModel")],
+      "noctalia_spec.luau")
+chunk("spec_noctalia_page.luau",
+      [("tokens", "tokens"), ("theme", "theme"), ("layout", "layout"), ("ui", "kit"),
+       ("noctalia/model", "noctaliaModel"), ("noctalia_page", "noctaliaPage")],
+      "noctalia_page_spec.luau",
+      extra='noctaliaModel = noctaliaModel\n')
 chunk("spec_service_store.luau",
-      [("keys", "keys"), ("store", "store"), ("updates", "updates")],
+      [("keys", "keys"), ("store", "store"), ("updates", "updates"),
+       ("noctalia/model", "noctaliaModel")],
       "service_store_spec.luau",
       extra=inline_entry("service.luau"))
 PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"

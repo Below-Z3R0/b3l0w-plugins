@@ -46,6 +46,13 @@ ocho páginas: **home de 11 tarjetas**, **navegador de los escalares de Umbriel*
   **captura física del chord** — botón `Capturar`, se aprieta la combinación y
   el campo se llena normalizado (`Ctrl+Shift+t`, `F5`) —, submapas, flags y
   guardado explícito.
+- **Noctalia avanzado (P1)**: una página propia con las cuatro secciones de
+  los huecos que el Settings nativo de Noctalia **no** expone
+  (`docs/research/noctalia-gaps.md`): **Plantillas de usuario** (G2),
+  **Fondo / Backdrop** (G1), **Pantalla y brillo** (G3) y **Shell avanzado**
+  (G4). Todo lo que el nativo sí cubre se **enlaza** (`settings-open`), no se
+  reimplementa. Entrada: botón **Noctalia avanzado** en la cabecera de la home
+  y navegación por IPC (`nav {"page":"noctalia","section":"backdrop"}`).
 - **Widget**: glyph `settings`; el tooltip muestra el estado del backend si
   `show_status` está activo. Click abre el panel, click derecho abre los ajustes
   del plugin.
@@ -395,14 +402,14 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 1977 |
+| `service.luau` | 2155 |
 | `lib/home.luau` | 41 |
-| `lib/keys.luau` | 59 |
-| `lib/layout.luau` | 229 |
+| `lib/keys.luau` | 64 |
+| `lib/layout.luau` | 236 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 2276 |
+| `lib/screen.luau` | 2425 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 202 |
+| `lib/tokens.luau` | 216 |
 | `lib/ui.luau` | 157 |
 | `lib/backups_page.luau` | 406 |
 | `lib/presets_page.luau` | 511 |
@@ -418,9 +425,13 @@ app → id → chord).
 | `lib/umbriel/keybinds_page.luau` | 846 |
 | `lib/umbriel/presets.luau` | 382 |
 | `lib/umbriel/backups.luau` | 120 |
-| `translations/en.json` | 496 |
-| `translations/es.json` | 496 |
-| `tests/run.sh` | 479 |
+| `lib/noctalia/model.luau` | 345 | modelo puro: secciones, allowlist de claves, parseo del bloque de plantillas y codificacion de valores (P1) |
+| `lib/noctalia_page.luau` | 448 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
+| `tests/noctalia_spec.luau` | 173 | modelo puro de los huecos (P1) |
+| `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
+| `translations/en.json` | 567 |
+| `translations/es.json` | 567 |
+| `tests/run.sh` | 489 |
 | `tests/host_stub.luau` | 161 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1000 |
@@ -534,7 +545,7 @@ noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
-bash settings/tests/run.sh          # 15 chunks verdes: 1895 checks, spacing 0
+bash settings/tests/run.sh          # 21 chunks verdes: 2484 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 
@@ -604,6 +615,66 @@ guardar la config actual como preset propio y borrar los del usuario. Un preset
   usuario.
 - Entradas: botón **Presets** en la cabecera de la home y navegación por IPC
   (`nav {"page":"presets"}`).
+
+
+## P1 — huecos del Settings nativo de Noctalia
+
+Página **Noctalia avanzado** (`lib/noctalia_page.luau` + el modelo puro
+`lib/noctalia/model.luau`): las cuatro secciones del inventario
+`docs/research/noctalia-gaps.md`. El service es el único que habla con el
+backend; el panel publica pedidos.
+
+| Sección | Hueco | Claves | Estado |
+|---|---|---|---|
+| Plantillas de usuario | G2 | `theme.templates.user.<id>.{enabled,input_path,output_path,output_path_dynamic,input_path_modes.*}` | editable, clave por clave |
+| Fondo / Backdrop | G1 | `backdrop.{enabled,blur_intensity,tint_intensity}` | **solo lectura** (medido: inerte en Umbriel) |
+| Pantalla y brillo | G3 | `brightness.ignore_mmids` | editable + enlace a *Servicios* |
+| Shell avanzado | G4 | `shell.{disable_mipmaps,shared_gl_context,setup_wizard_enabled}`, `bar.order` | editable **con confirmación** |
+
+- **Dónde entran los datos**: `b3l0w settings noctalia export --json` trae el
+  config efectivo (backdrop, `brightness.ignore_mmids`, `shell.*`, `bar.order`)
+  y `b3l0w settings noctalia get theme.templates.user` trae el bloque de
+  plantillas, que `config-get` imprime como **texto TOML**: el modelo lo
+  parsea (`model.parseTemplates`). Los headers del bloque son **relativos**
+  (`[nvim]`, `[nvim.input_path_modes]`), no `theme.templates.user.nvim`.
+- **Escritura**: `b3l0w settings noctalia set <clave> <json>`; el backend
+  escribe el archivo de estado de Noctalia y después hace `config-reload`
+  (medido: el md5 de `~/.local/state/noctalia/settings.toml` de la sesión
+  aislada cambia y el del usuario no). **Una clave por vez**: el bloque de la
+  plantilla no se reescribe entero, así que las claves que el modelo no conoce
+  (`compare_to`, `requires_path`, `colors_to_compare`…) quedan intactas
+  (medido: tras editar `input_path` el `get` sigue devolviendo el resto).
+- **Un string viaja como literal TOML dentro de un JSON string**
+  (`model.encodeValue`): el backend pasa el valor tal cual al
+  `noctalia msg config-set`, que lo parsea como TOML. Medido: `set` con un
+  string sin comillas falla con `invalid TOML value`; con el literal
+  (`"\"/ruta/x.lua\""`) escribe bien.
+- **Allowlist de escritura**: el service rechaza con
+  `noctalia.error.key` cualquier clave que no sea del modelo (nada de
+  `wallpaper.enabled` ni rutas libres). Las de G4 exigen `confirm = true` en
+  el pedido: sin él el service responde `noctalia.error.confirm` y **no**
+  escribe (medido).
+- **Confirmación en la UI**: G4 levanta una barra con **Aplicar / Cancelar**
+  antes de escribir; el resto de las escrituras van directas y cada fila
+  guarda el valor anterior para **deshacer**.
+- **Enlaces al Settings nativo**: *Plantillas* → `settings-open templates`,
+  *Pantalla y brillo* → `settings-open services`, *Shell avanzado* →
+  `settings-open shell`. Son enlaces, no reimplementaciones.
+- **El panel nunca lanza procesos**: el service llama al backend con argv
+  separado (`b3l0w settings noctalia ...`, `noctalia msg settings-open
+  <seccion>`), nunca por shell.
+
+### Límite medido: `[backdrop]` es inerte en Umbriel
+
+`Backdrop::isSupportedForCurrentCompositor()` de Noctalia 5.7.0 es
+`m_wayland != nullptr && compositors::isNiri()`
+(`src/shell/backdrop/backdrop.cpp:25`): el backdrop **sólo** existe en Niri.
+Medido en la sesión `wayland-1` (compositor Umbriel, `niri` no instalado):
+tras `config-set backdrop.enabled true` + `config-reload` el log del host
+**no** registra ninguna instancia de backdrop (las líneas `[backdrop]` del log
+son todas `disabled in config` de arranques anteriores) y el compositor no
+toma la clave. Por eso la sección **Fondo / Backdrop** es informativa: muestra
+los tres valores y avisa que en Umbriel no hacen nada. Ver `bugs.md`.
 
 ## B3d — picker de `match` (ventana y capa)
 
