@@ -41,6 +41,10 @@ local M = {
 	-- Red (P2): wifi, bluetooth y firewall. El service publica el estado
 	-- leido (nmcli / bluetoothctl / rfkill / systemctl) y NUNCA la contrasena.
 	network = "b3l0w_settings_network",
+	-- Audio (P3): dispositivos (volumen, mute, default), codecs activos y
+	-- EasyEffects (estado, presets, preset cargado, bypass). El service
+	-- publica lo leido (wpctl / pactl / pw-dump / easyeffects).
+	audio = "b3l0w_settings_audio",
 	-- Navegacion por IPC: { page = "home"|"umbriel"|"structure"|"keybinds"|
 	-- "presets"|"backups"|"store"|"updates", query?, filter?, domain?, root?,
 	-- tab?, section? }.
@@ -65,6 +69,9 @@ local M = {
 		"network", "wifi-scan", "wifi-connect", "wifi-disconnect",
 		"bt-scan", "bt-connect", "bt-disconnect", "bt-pair", "bt-forget",
 		"firewall-status", "firewall-terminal",
+		-- Audio (P3): lectura del estado, cambios de volumen/mute/default y
+		-- las acciones de EasyEffects (preset, bypass, refresco).
+		"audio", "audio-set", "ee-preset", "ee-bypass", "ee-refresh",
 	},
 }
 

@@ -1,6 +1,6 @@
 --!nocheck
 -- Spec de la home y del shell (B1), sin sesion grafica.
--- Cubre: 11 tarjetas, ids unicos, targets en la allowlist del service, render
+-- Cubre: 13 tarjetas, ids unicos, targets en la allowlist del service, render
 -- con doctor sembrado (listo y ausente), compuerta de panel cerrado, navegacion
 -- del placeholder de Umbriel y el pedido IPC de un click.
 
@@ -53,8 +53,8 @@ end
 -- ── 1. catalogo de la home ───────────────────────────────────────────────────
 
 local lista = home.build({ tr = function(key) return key end })
-check("home.build devuelve 12 tarjetas", #lista == 12, #lista)
-check("la allowlist del service tiene 12 targets", #TARGETS == 12, #TARGETS)
+check("home.build devuelve 13 tarjetas", #lista == 13, #lista)
+check("la allowlist del service tiene 13 targets", #TARGETS == 13, #TARGETS)
 
 local permitido = {}
 for _, id in ipairs(TARGETS) do
@@ -88,7 +88,7 @@ check("la raiz declara el ancho interno (1076)", root ~= nil and root.props.widt
 check("la raiz declara el alto interno (676)", root ~= nil and root.props.height == 676, root and root.props.height)
 check("la raiz no lleva fill", root ~= nil and root.props.fill == nil)
 
-check("la home dibuja 12 tarjetas", #cards() == 12, #cards())
+check("la home dibuja 13 tarjetas", #cards() == 13, #cards())
 check("la cabecera muestra el titulo", hasText("panel.title"))
 check("el chip muestra la version del backend", hasText("home.status.version"))
 check("el pie muestra la version del plugin", hasText("panel.footer"))
@@ -132,7 +132,7 @@ end
 config.show_status = false
 screen.open({}, "float")
 check("sin show_status no hay chip de estado", not hasText("home.status.version"))
-check("sin chip la home sigue dibujando 12 tarjetas", #cards() == 12, #cards())
+check("sin chip la home sigue dibujando 13 tarjetas", #cards() == 13, #cards())
 config.show_status = nil
 
 -- ── 5. backend ausente: fallback sin romper ─────────────────────────────────
@@ -140,7 +140,7 @@ config.show_status = nil
 values[keys.snapshot] = { backend = { available = false, reason = "not-installed" }, updatedAt = 0 }
 screen.open({}, "float")
 check("el aviso de backend ausente se dibuja", hasText("home.status.missing"))
-check("con backend ausente la home igual tiene 12 tarjetas", #cards() == 12, #cards())
+check("con backend ausente la home igual tiene 13 tarjetas", #cards() == 13, #cards())
 
 -- ── 6. compuerta de panel cerrado ───────────────────────────────────────────
 

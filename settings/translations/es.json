@@ -71,6 +71,10 @@
       "network": {
         "title": "Red",
         "desc": "Estado de wifi, bluetooth y firewall"
+      },
+      "audio": {
+        "title": "Sonido",
+        "desc": "Dispositivos, códecs y EasyEffects"
       }
     }
   },
@@ -632,6 +636,76 @@
       "bt": "Falló la acción de bluetooth",
       "verb": "Esa acción de firewall no está permitida",
       "terminal": "No se encontró ninguna terminal en el sistema"
+    }
+  },
+  "audio": {
+    "title": "Audio",
+    "back": "Volver",
+    "refresh": "Actualizar el estado del audio",
+    "retry": "Reintentar",
+    "loading": "Leyendo el estado del audio…",
+    "loadingDesc": "El service le está preguntando a wpctl, pactl y easyeffects.",
+    "tab": {
+      "devices": "Dispositivos",
+      "codecs": "Códecs",
+      "easyeffects": "EasyEffects"
+    },
+    "devices": {
+      "sinks": "Salidas",
+      "sources": "Entradas",
+      "cards": "Hardware",
+      "default": "Por defecto",
+      "muted": "Silenciado",
+      "volume": "{value}%",
+      "down": "-5%",
+      "up": "+5%",
+      "unmute": "Activar el sonido",
+      "mute": "Silenciar",
+      "setDefault": "Usar por defecto",
+      "empty": "No hay nada que mostrar. Presioná Actualizar para leer de nuevo."
+    },
+    "codecs": {
+      "title": "Formatos activos",
+      "note": "El formato y la frecuencia salen de pactl: son los valores en uso ahora.",
+      "empty": "Ningún dispositivo con un formato activo.",
+      "bt": "Códec de bluetooth",
+      "btNone": "No hay ningún dispositivo de audio por bluetooth conectado, así que no hay códec para mostrar.",
+      "wp": "Preferencia de códecs de WirePlumber",
+      "wpValue": "{value} (en {file})",
+      "wpNone": "Sin preferencia explícita: WirePlumber usa la suya.",
+      "wpPath": "Config: {path}",
+      "wpReadOnly": "Solo lectura. Cambiarla pide editar ese archivo y reiniciar WirePlumber: este panel nunca lo escribe."
+    },
+    "ee": {
+      "title": "EasyEffects",
+      "state": {
+        "on": "Corriendo",
+        "off": "Apagado"
+      },
+      "hint": "EasyEffects no está corriendo: sus filtros no están en la grafica de audio. Abrí EasyEffects para cargar un preset.",
+      "loaded": "Preset cargado — entrada: {input}, salida: {output}",
+      "bypassLabel": "Bypass global",
+      "bypassToggle": "Alternar",
+      "bypass": {
+        "on": "Activado",
+        "off": "Desactivado",
+        "unknown": "Desconocido"
+      },
+      "output": "Presets de salida",
+      "input": "Presets de entrada",
+      "load": "Cargar",
+      "applied": "EasyEffects actualizado"
+    },
+    "applied": "Aplicado",
+    "error": {
+      "title": "No se pudo leer el estado del audio",
+      "device": "Ese dispositivo de audio no es válido",
+      "volume": "Ese volumen no es válido",
+      "op": "Esa acción de audio no está permitida",
+      "apply": "No se pudo aplicar el cambio",
+      "preset": "No se pudo cargar ese preset",
+      "bypass": "No se pudo cambiar el bypass",
+      "inactive": "EasyEffects no está corriendo: abrilo primero"
     }
   }
 }

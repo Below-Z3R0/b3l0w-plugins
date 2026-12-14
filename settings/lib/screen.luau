@@ -32,6 +32,8 @@ local noctaliaModel = require("./noctalia/model.luau")
 local noctaliaPage = require("./noctalia_page.luau")
 local netModel = require("./network_model.luau")
 local netPage = require("./network_page.luau")
+local audioModel = require("./audio_model.luau")
+local audioPage = require("./audio_page.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -48,6 +50,7 @@ local STORE_KEY = keys.store
 local UPD_KEY = keys.updates
 local NOCT_KEY = keys.noctalia
 local NET_KEY = keys.network
+local AUD_KEY = keys.audio
 local NAV_KEY = keys.nav
 local L = tokens.layout
 
@@ -182,6 +185,15 @@ local S = {
 		ssid = nil :: any,
 		address = nil :: any,
 		passNonce = 0,
+		error = nil :: any,
+		result = nil :: any,
+		hasData = false,
+	},
+	-- Audio (P3): seccion activa (devices/codecs/easyeffects) y el estado de
+	-- la ultima lectura o accion.
+	audData = nil :: any,
+	aud = {
+		section = "devices",
 		error = nil :: any,
 		result = nil :: any,
 		hasData = false,
@@ -1711,6 +1723,114 @@ local function networkContext(): any
 	}
 end
 
+-- ── Audio (P3) ──────────────────────────────────────────────────────────────
+--
+-- La pagina es LOCAL: el panel no lanza procesos, publica el pedido y lee el
+-- estado que el service publica en `keys.audio`.
+--
+-- El panel NO calcula el volumen nuevo: el service valida el valor y aplica
+-- `wpctl set-volume`. El panel solo pide pasos fijos de 5 %.
+
+local function openAudio(section: string?): ()
+	S.page = "audio"
+	S.aud.error = nil
+	S.aud.result = nil
+	if type(section) == "string" and audioModel.section(section) ~= nil then
+		S.aud.section = section
+	end
+	publish("audio")
+	render()
+end
+
+local function audioContext(): any
+	local value = S.audData
+	local devices: any = { sinks = {}, sources = {}, cards = {} }
+	local codecs: any = {
+		sinks = {},
+		sources = {},
+		bluetooth = nil,
+		wireplumber = { found = false, value = "", file = "", path = "" },
+	}
+	local ee: any = {
+		active = false,
+		presets = { output = {}, input = {} },
+		loaded = { input = "", output = "" },
+		bypass = "unknown",
+	}
+	if type(value) == "table" then
+		if type(value.devices) == "table" then devices = value.devices end
+		if type(value.codecs) == "table" then codecs = value.codecs end
+		if type(value.ee) == "table" then ee = value.ee end
+	end
+	S.aud.hasData = type(value) == "table" and value.status == "ready"
+	local trailing: { any } = {}
+	local close = kit.closeAction(T("panel.close"))
+	if close ~= nil then table.insert(trailing, close) end
+	return {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		model = audioModel,
+		data = value,
+		devices = devices,
+		codecs = codecs,
+		ee = ee,
+		section = S.aud.section,
+		state = S.aud,
+		trailing = trailing,
+		onBack = function()
+			S.page = "home"
+			S.aud.error = nil
+			render()
+		end,
+		onSection = function(section: string)
+			S.aud.section = section
+			S.aud.error = nil
+			render()
+		end,
+		onRefresh = function()
+			S.aud.error = nil
+			publish("audio")
+			render()
+		end,
+		onRetry = function()
+			S.aud.error = nil
+			S.audData = nil
+			publish("audio")
+			render()
+		end,
+		-- El volumen llega como valor ABSOLUTO: el service lo valida y arma
+		-- el argv. El panel nunca manda una expresion.
+		onVolume = function(row: any, value: number)
+			S.aud.error = nil
+			publish("audio-set", { id = row.id, op = "volume", value = value })
+			render()
+		end,
+		onMute = function(row: any, muted: boolean)
+			S.aud.error = nil
+			publish("audio-set", { id = row.id, op = "mute", value = muted })
+			render()
+		end,
+		onDefault = function(row: any)
+			S.aud.error = nil
+			publish("audio-set", { id = row.id, op = "default" })
+			render()
+		end,
+		onEePreset = function(kind: string, name: string)
+			S.aud.error = nil
+			publish("ee-preset", { kind = kind, name = name })
+			render()
+		end,
+		onEeBypass = function(state: string)
+			S.aud.error = nil
+			publish("ee-bypass", { state = state })
+			render()
+		end,
+	}
+end
+
 -- ── Home ────────────────────────────────────────────────────────────────────
 
 -- ── Presets de Noctalia (B5) ───────────────────────────────────────────────
@@ -2046,6 +2166,10 @@ local function activate(card: any): ()
 		openNetwork()
 		return
 	end
+	if card.target == "audio" then
+		openAudio()
+		return
+	end
 	publish("open", { target = card.target })
 end
 
@@ -2113,6 +2237,11 @@ render = function(): ()
 	if S.page == "network" then
 		local ctx = networkContext()
 		panel.render(page(netPage.header(ctx), netPage.body(ctx)))
+		return
+	end
+	if S.page == "audio" then
+		local ctx = audioContext()
+		panel.render(page(audioPage.header(ctx), audioPage.body(ctx)))
 		return
 	end
 	if S.page == "structure" then
@@ -2299,6 +2428,12 @@ function M.onKey(chord: string, pressed: boolean): ()
 			render()
 			return
 		end
+		if S.page == "audio" then
+			S.page = "home"
+			S.aud.error = nil
+			render()
+			return
+		end
 		panel.close()
 	end
 end
@@ -2308,6 +2443,11 @@ function M.open(_context: any, _mode: string?): ()
 	S.page = "home"
 	S.data = noctalia.state.get(KEY)
 	S.umbData = noctalia.state.get(UMB_KEY)
+	-- Audio (P3): el estado ya publicado se lee al abrir (el service puede
+	-- haber publicado antes de que el panel existiera).
+	S.audData = noctalia.state.get(AUD_KEY)
+	S.aud.error = nil
+	S.aud.result = nil
 	S.structData = noctalia.state.get(STRUCT_KEY)
 	S.umb.query = ""
 	S.umb.filter = "all"
@@ -2541,12 +2681,22 @@ noctalia.state.watch(NET_KEY, function(value: any)
 	if S.open and S.page == "network" then render() end
 end)
 
+-- Audio (P3): el estado publicado por el service (dispositivos, codecs y
+-- EasyEffects). El panel solo lo dibuja: no calcula ni lanza nada.
+noctalia.state.watch(AUD_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.audData = value
+	if type(value.error) == "string" and value.error ~= "" then S.aud.error = value.error end
+	if type(value.result) == "string" and value.result ~= "" then S.aud.result = value.result end
+	if S.open and S.page == "audio" then render() end
+end)
+
 -- Navegacion pedida por IPC: `open {"target":"umbriel"}` o `nav {...}`. Abre la
 -- pagina y aplica búsqueda/filtro/dominio si vinieron en el pedido.
 noctalia.state.watch(NAV_KEY, function(value: any)
 	if type(value) ~= "table" then return end
 	local page = tostring(value.page or "")
-	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" then return end
+	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" then return end
 	if page == "store" then
 		S.st.id = nil
 		if type(value.query) == "string" then S.st.query = value.query end
@@ -2576,6 +2726,10 @@ noctalia.state.watch(NAV_KEY, function(value: any)
 	end
 	if page == "network" then
 		openNetwork(if type(value.section) == "string" then value.section else nil)
+		return
+	end
+	if page == "audio" then
+		openAudio(if type(value.section) == "string" then value.section else nil)
 		return
 	end
 	if page == "presets" then
