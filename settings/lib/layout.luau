@@ -126,6 +126,32 @@ function M.keybindsFormH(hasBanner: boolean?): number
 	return height
 end
 
+-- ── Presets (B5) ──────────────────────────────────────────────────────────
+
+-- Ancho de la columna de detalle: lo que queda del area interna despues de la
+-- lista y su gap.
+function M.presetsDetailW(): number
+	local P = tokens.presets
+	return M.innerW() - P.listW - P.gap
+end
+
+-- Alto del scroll de la lista: el cuerpo menos su encabezado.
+function M.presetsListH(): number
+	local P = tokens.presets
+	return M.bodyH() - P.headH - P.gap
+end
+
+-- Alto del diff: el cuerpo menos la cabecera de acciones, la fila de confirmacion
+-- (cuando esta visible), la caja de nombre y el resumen.
+function M.presetsDiffH(hasConfirm: boolean?, hasName: boolean?): number
+	local P = tokens.presets
+	local height = M.bodyH() - P.metaH - P.gap - P.buttonH - P.gap - P.metaH - P.gap
+	if hasConfirm then height -= P.confirmH + P.gap end
+	if hasName then height -= P.fieldH + P.gap end
+	if height < P.diffRowH * 3 then height = P.diffRowH * 3 end
+	return height
+end
+
 -- Raiz del panel flotante: declara el area INTERNA del modo. El host ya
 -- inseta la superficie, asi que la raiz no lleva `fill` ni `padding`.
 function M.page(props: any, children: { any }): any

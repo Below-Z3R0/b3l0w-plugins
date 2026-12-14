@@ -17,6 +17,8 @@ local structures = require("./umbriel/structures.luau")
 local structPage = require("./umbriel/structure_page.luau")
 local keybinds = require("./umbriel/keybinds.luau")
 local keybindsPage = require("./umbriel/keybinds_page.luau")
+local presets = require("./umbriel/presets.luau")
+local presetsPage = require("./presets_page.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -24,6 +26,7 @@ local REQUEST_KEY = keys.request
 local UMB_KEY = keys.umbriel
 local STRUCT_KEY = keys.structures
 local KBD_KEY = keys.keybinds
+local PR_KEY = keys.presets
 local NAV_KEY = keys.nav
 local L = tokens.layout
 
@@ -71,6 +74,18 @@ local S = {
 		globalApp = nil :: any,
 		globalId = nil :: any,
 	},
+	-- presets de Noctalia (B5): pagina propia. `id` es el preset en detalle,
+	-- `confirm` el pedido pendiente ({kind="apply"|"delete", id}) y `busy` el
+	-- proceso en vuelo (aplicar, guardar o borrar).
+	prData = nil :: any,
+	pr = {
+		id = nil :: any,
+		name = "",
+		confirm = nil :: any,
+		busy = false,
+		error = nil :: any,
+		hasList = false,
+	},
 }
 local M = {}
 
@@ -81,6 +96,8 @@ local render: () -> () = function() end
 -- del bloque de atajos: sin la local adelante, la cabecera captura un global
 -- nil y el boton no abre nada.
 local openKeybinds: () -> () = function() end
+-- `openPresets` lo llama la cabecera de la home: misma razon que arriba.
+local openPresets: () -> () = function() end
 
 local function data(): { [string]: any }?
 	local value = S.data
@@ -871,6 +888,117 @@ end
 
 -- ── Home ────────────────────────────────────────────────────────────────────
 
+-- ── Presets de Noctalia (B5) ───────────────────────────────────────────────
+--
+-- La pagina no calcula nada del backend: `list`, `show` y `diff` llegan
+-- publicados por el service. Aca vive solo el estado de vista (seleccion,
+-- confirmacion pendiente, nombre a guardar) y los pedidos.
+
+local function presetList(): { any }
+	local value = S.prData
+	if type(value) ~= "table" then return {} end
+	return presets.list({ presets = value.list })
+end
+
+openPresets = function(): ()
+	S.page = "presets"
+	S.pr.error = nil
+	S.pr.confirm = nil
+	S.pr.busy = false
+	publish("presets")
+	render()
+end
+
+local function presetsContext(): any
+	local value = S.prData
+	local list = presetList()
+	S.pr.hasList = #list > 0
+	if S.pr.id == nil and #list > 0 then S.pr.id = list[1].id end
+	local trailing: { any } = {}
+	local close = kit.closeAction(T("panel.close"))
+	if close ~= nil then table.insert(trailing, close) end
+	return {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		presets = presets,
+		data = value,
+		list = list,
+		entry = presets.find(list, S.pr.id),
+		show = if type(value) == "table" then value.show else nil,
+		diff = if type(value) == "table" then value.diff else nil,
+		diffError = if type(value) == "table" then value.diffError else nil,
+		state = S.pr,
+		trailing = trailing,
+		onBack = function()
+			S.page = "home"
+			S.pr.confirm = nil
+			render()
+		end,
+		onSelect = function(id: string)
+			S.pr.id = id
+			S.pr.confirm = nil
+			S.pr.error = nil
+			publish("preset-show", { id = id })
+			render()
+		end,
+		onRefresh = function()
+			S.pr.error = nil
+			publish("presets")
+			render()
+		end,
+		onRetry = function()
+			S.pr.error = nil
+			S.prData = nil
+			publish("presets")
+			render()
+		end,
+		-- Aplicar pregunta reemplazar o mantener overrides; borrar pide un
+		-- segundo click. Las dos cosas son un estado de vista: no se manda
+		-- nada hasta que el usuario elige.
+		onConfirm = function(kind: string, id: string)
+			S.pr.confirm = { kind = kind, id = id }
+			render()
+		end,
+		onCancel = function()
+			S.pr.confirm = nil
+			render()
+		end,
+		onApply = function(id: string, keep: boolean)
+			S.pr.confirm = nil
+			S.pr.busy = true
+			S.pr.error = nil
+			publish("preset-apply", { id = id, keep = keep })
+			render()
+		end,
+		onSave = function(name: string)
+			local slug, errKey = presets.validName(name)
+			if slug == nil then
+				S.pr.error = T(errKey or "presets.error.nameInvalid")
+				render()
+				return
+			end
+			S.pr.busy = true
+			S.pr.error = nil
+			publish("preset-save", { name = name })
+			render()
+		end,
+		onDelete = function(id: string)
+			S.pr.confirm = nil
+			S.pr.busy = true
+			S.pr.error = nil
+			publish("preset-delete", { id = id })
+			render()
+		end,
+		onName = function(text: string)
+			S.pr.name = text
+			render()
+		end,
+	}
+end
+
 local function activate(card: any): ()
 	-- La pagina de Umbriel es local: no hay proceso que lanzar.
 	if card.target == "umbriel" then
@@ -936,14 +1064,33 @@ render = function(): ()
 		}))
 		return
 	end
+	if S.page == "presets" then
+		local ctx = presetsContext()
+		panel.render(layout.page({}, {
+			presetsPage.header(ctx),
+			presetsPage.body(ctx),
+			kit.footer(footerText()),
+		}))
+		return
+	end
 	local actions: { any } = {
 		ui.button({ glyph = "refresh", controlSize = "sm", variant = "ghost", tooltip = T("panel.refresh"), onClick = function() publish("refresh", nil) end }),
 		ui.button({ glyph = "settings", controlSize = "sm", variant = "ghost", tooltip = T("panel.settings"), onClick = function() noctalia.openSettings() end }),
 	}
+	-- Los presets de Noctalia tienen pagina propia: la entrada esta en la
+	-- cabecera de la home (la grilla son apps, no navegacion del panel).
 	local close = kit.closeAction(T("panel.close"))
 	if close ~= nil then table.insert(actions, close) end
 	local chip = statusChip()
 	if chip ~= nil then table.insert(actions, 1, chip) end
+	table.insert(actions, 1, ui.button({
+		key = "home:presets",
+		text = T("presets.open"),
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = T("presets.openHint"),
+		onClick = function() openPresets() end,
+	}))
 	panel.render(layout.page({}, {
 		kit.header(T("panel.title"), T("panel.subtitle"), actions),
 		cardsView(),
@@ -984,6 +1131,13 @@ function M.open(_context: any, _mode: string?): ()
 	S.kb.dirty = false
 	S.kb.confirm = false
 	S.kb.error = nil
+	S.prData = noctalia.state.get(PR_KEY)
+	S.pr.id = nil
+	S.pr.name = ""
+	S.pr.confirm = nil
+	S.pr.busy = false
+	S.pr.error = nil
+	S.pr.hasList = false
 	render()
 end
 
@@ -1054,14 +1208,36 @@ noctalia.state.watch(KBD_KEY, function(value: any)
 	if S.open and S.page == "keybinds" then render() end
 end)
 
+-- Presets: la lista, el detalle y el diff llegan juntos. La seleccion del
+-- panel se sincroniza con la que publica el service (el backend es el que
+-- decide si el preset sigue existiendo) y `busy` se apaga en cuanto el
+-- proceso termina, salga bien o mal.
+noctalia.state.watch(PR_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.prData = value
+	if type(value.id) == "string" then S.pr.id = value.id end
+	local status = tostring(value.status or "")
+	if status ~= "loading" and status ~= "applying" and status ~= "saving" and status ~= "deleting" then S.pr.busy = false end
+	if value.applied ~= nil then S.pr.confirm = nil end
+	if status == "ready" or status == "error" then
+		if type(value.error) == "string" and value.error ~= "" then S.pr.error = value.error end
+		if type(value.shippedError) == "string" and value.shippedError ~= "" and S.pr.error == nil then S.pr.error = value.shippedError end
+	end
+	if S.open and S.page == "presets" then render() end
+end)
+
 -- Navegacion pedida por IPC: `open {"target":"umbriel"}` o `nav {...}`. Abre la
 -- pagina y aplica búsqueda/filtro/dominio si vinieron en el pedido.
 noctalia.state.watch(NAV_KEY, function(value: any)
 	if type(value) ~= "table" then return end
 	local page = tostring(value.page or "")
-	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" then return end
+	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" then return end
 	if page == "keybinds" then
 		openKeybinds()
+		return
+	end
+	if page == "presets" then
+		openPresets()
 		return
 	end
 	if page == "home" then

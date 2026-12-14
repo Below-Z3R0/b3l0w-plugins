@@ -241,15 +241,15 @@ Decisiones del bloque:
 | `float.luau` | 17 |
 | `panel.luau` | 19 |
 | `widget.luau` | 52 |
-| `service.luau` | 789 |
+| `service.luau` | 1132 |
 | `lib/home.luau` | 38 |
-| `lib/keys.luau` | 32 |
-| `lib/layout.luau` | 140 |
+| `lib/keys.luau` | 36 |
+| `lib/layout.luau` | 166 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 1096 |
+| `lib/screen.luau` | 1272 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 92 |
-| `lib/ui.luau` | 94 |
+| `lib/tokens.luau` | 129 |
+| `lib/ui.luau` | 157 |
 | `lib/umbriel/schema.luau` | 186 |
 | `lib/umbriel/controls.luau` | 126 |
 | `lib/umbriel/page.luau` | 372 |
@@ -257,18 +257,19 @@ Decisiones del bloque:
 | `lib/umbriel/structure_page.luau` | 536 |
 | `lib/umbriel/keybinds.luau` | 438 |
 | `lib/umbriel/keybinds_page.luau` | 507 |
-| `translations/en.json` | 210 |
-| `translations/es.json` | 210 |
-| `tests/run.sh` | 218 |
-| `tests/host_stub.luau` | 140 |
+| `translations/en.json` | 307 |
+| `translations/es.json` | 307 |
+| `tests/run.sh` | 317 |
+| `tests/host_stub.luau` | 161 |
 | `tests/home_cards_spec.luau` | 158 |
-| `tests/service_spec.luau` | 575 |
+| `tests/service_spec.luau` | 755 |
 | `tests/umbriel_page_spec.luau` | 367 |
 | `tests/structures_spec.luau` | 308 |
 | `tests/structure_page_spec.luau` | 489 |
 | `tests/keybinds_spec.luau` | 227 |
 | `tests/keybinds_page_spec.luau` | 325 |
 | `tests/b3_edge_spec.luau` | 198 |
+| `tests/spacing_spec.luau` | 112 |
 
 `panel.luau` es el gemelo no declarado del entry flotante: el manifest monta
 `float.luau` como `b3l0w/settings:panel` (1100x760 flotante). Existe para un
@@ -280,6 +281,35 @@ contexto `C`, así el arnés los inlina sin renombrar requires del host.
 `structures.luau` es además el único que declara el alcance de raíces; el gate
 de claves hardcodeadas de `tests/run.sh` lo excluye a propósito y sigue
 aplicando a las páginas y los controles.
+
+## Escala de espacio (B5c)
+
+El bug que el usuario veía —dos filas con `Apply`/`Save current` y gaps distintos—
+era de sistema: cada página armaba sus filas con números propios. Ahora el
+espaciado sale de un solo lugar:
+
+- `tokens.space = { none = 0, hairline = 1, xxs = 2, xs = 4, sm = 6, md = 8,
+  lg = 12, xl = 16, xxl = 24 }` y los atajos semánticos `tokens.gap = { inline =
+  xs, field = xs, row = sm, section = md, page = lg }`. `hairline`/`xxs` existen
+  para los stacks ajustados (título + subtítulo, filas de un `ui.scroll`).
+- `lib/ui.luau` suma las primitivas `toolbar` (fila de trabajo, `gap.row`),
+  `actions` (botones hermanos, `gap.inline`), `field` (label + control,
+  `gap.field`), `section` (bloque de página, `gap.section`), `listRow`
+  (`gap.row`, `paddingH = space.md`, `paddingV = space.sm`) y `card`
+  (`gap.field`, `padding = space.md`, `radius`). Todas aceptan `props` para la
+  geometría (`width`/`height`/`key`/`fill`/`border`/`onClick`) pero fijan el gap.
+- La fila `Apply`/`Save current` de Presets es `toolbar` + `ui.spacer` +
+  `actions`: aplicar a la izquierda, el nombre y los botones en el bloque de la
+  derecha. La confirmación de aplicar/borrar usa la misma `toolbar`.
+- Una página no pasa `gap`, `padding`, `margin` ni sus variantes numéricas; `0`
+  se escribe `tokens.space.none`. Lo verifica `scripts/check_spacing.py` de la
+  skill (excluye el design system: `tokens.luau`, `layout.luau`, `ui.luau`) y
+  corre en `tests/run.sh` antes de los chunks.
+- Migración B5c: los 11 `gap = 1/2` de `umbriel/page.luau`,
+  `umbriel/structure_page.luau`, `umbriel/keybinds_page.luau` y
+  `presets_page.luau` pasaron a `tokens.space.hairline`/`xxs` (mismos píxeles,
+  ahora nombrados) y `tests/spacing_spec.luau` fija la escala y el spacing de
+  cada primitiva.
 
 ## Decisiones
 
@@ -313,6 +343,10 @@ aplicando a las páginas y los controles.
 - **Borrador antes del backend**: el panel edita una copia del item; el service
   recibe el bloque completo solo en `Guardar`/`Borrar`. Un cambio sin guardar
   nunca toca el estado publicado ni el TOML.
+- **Espaciado con una sola fuente**: una página no escribe `gap`, `padding` ni
+  `margin` numéricos; pide `tokens.gap.*`/`tokens.space.*` o una primitiva
+  (`ui.toolbar/actions/field/section/listRow/card`) y `check_spacing.py` falla
+  en `tests/run.sh` si aparece un número.
 
 ## Verificación
 
@@ -322,7 +356,8 @@ find settings -name '*.luau' ! -path 'settings/types/*' -print0 | xargs -0 -n1 l
 noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
-bash settings/tests/run.sh          # 8 chunks verdes: 860 checks, sin rojos
+python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
+bash settings/tests/run.sh          # 11 chunks verdes: 1569 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 
@@ -348,3 +383,69 @@ página con dos pestañas, lista agrupada por submapa, formulario con flags,
 conflicto visible, guardado del mapa completo por el backend y global shortcuts
 `app → id → chord`. Pendientes por bloque: captura física de teclas y picker de
 acciones con búsqueda (B4b/B4c), presets (B5) y trial general (B6).
+
+## Presets de Noctalia (B5)
+
+Página **Presets** (`lib/presets_page.luau`): lista shipped/usuario, detalle y
+**diff** contra el state actual, aplicar (reemplazar o mantener overrides),
+guardar la config actual como preset propio y borrar los del usuario. Un preset
+**shipped es inmutable**: se aplica, no se borra.
+
+- **Preset shipped `b3l0w`** (`presets/noctalia/b3l0w.toml`, 715 líneas,
+  428 hojas): sale de `~/.config/noctalia/config.toml` saneado con la MISMA
+  regla del backend (`sanitizeDoc`): sin `[wallpaper]`,
+  `[plugin_settings.*]`, `[calendar.account.*]`, sin claves
+  `secret|token|password|*_key` y sin valores con rutas `/home/`.
+- **Dónde lo lee el backend:** `Paths.ShippedPresets` =
+  `$B3L0W_SETTINGS_HOME` o `~/.local/state/b3l0w/settings/presets`; **no** es
+  el directorio del plugin. El service lo materializa ahí
+  (`pluginDir()/presets/noctalia/b3l0w.toml` -> `<state_dir>/presets/b3l0w.toml`
+  con `mkdir -p` + `writeFile`) y compara el texto para no reescribirlo: es la
+  única escritura fuera de `pluginDataDir` y es idempotente.
+- **Contrato de acciones** (`lib/keys.luau` <-> tabla `ACTIONS` del service):
+  `presets`, `preset-show`, `preset-apply`, `preset-save`, `preset-delete`.
+  Toda llamada al backend va con argv separado, nunca por shell; el id se
+  valida con `presets.validID` (sin separadores de path) y el nombre con
+  `presets.validName` (mismo slug que el backend) antes de lanzar el proceso.
+- **Diff:** el service lee el TOML del preset (`preset show`) y el state
+  efectivo (`noctalia export --json --sanitized`), los aplana a
+  `path -> valor textual` y cuenta agregadas / cambiadas / perdidas. Publica
+  hasta 200 filas (`truncated` dice cuántas quedaron afuera y la UI lo avisa) y
+  enmascara (`***`) todo path sensible. El cálculo corre en el tick de
+  `update()`, no en el callback del comando: con cientos de claves ese callback
+  se pasa del presupuesto de CPU del host y el diff no llegaba nunca (ver
+  `bugs.md`).
+- **Aplicar** pregunta **Reemplazar todo** o **Mantener mis overrides**
+  (`--keep-overrides`); el resultado publica el backup y si se conservaron
+  overrides. **Guardar actual** crea una copia de usuario saneada y la
+  selecciona. **Borrar** pide un segundo click y sólo aplica a presets del
+  usuario.
+- Entradas: botón **Presets** en la cabecera de la home y navegación por IPC
+  (`nav {"page":"presets"}`).
+
+### Archivos de B5
+
+| Archivo | Líneas |
+|---|---|
+| `plugin.toml` | 54 |
+| `float.luau` | 17 |
+| `panel.luau` | 19 |
+| `widget.luau` | 52 |
+| `service.luau` | 1132 |
+| `lib/home.luau` | 38 |
+| `lib/screen.luau` | 1272 |
+| `lib/ui.luau` | 157 |
+| `lib/layout.luau` | 166 |
+| `lib/tokens.luau` | 129 |
+| `lib/theme.luau` | 32 |
+| `lib/keys.luau` | 36 |
+| `lib/prefs.luau` | 13 |
+| `lib/presets_page.luau` | 511 |
+| `lib/umbriel/presets.luau` | 377 |
+| `presets/noctalia/b3l0w.toml` | 715 |
+| `translations/en.json` | 307 |
+| `translations/es.json` | 307 |
+| `tests/run.sh` | 317 |
+| `tests/host_stub.luau` | 161 |
+| `tests/presets_spec.luau` | 197 |
+| `tests/presets_page_spec.luau` | 333 |

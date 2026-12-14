@@ -569,6 +569,187 @@ for _, cmd in ipairs(commands) do
 	end
 end
 
+-- ── 16. presets (B5): shipped materializado, lista, diff y aplicar ────────
+--
+-- El backend lee los shipped de `<state_dir>/presets` (Paths.ShippedPresets),
+-- que no es el directorio del plugin: el service copia el archivo la primera
+-- vez, compara texto despues y nunca reescribe si coincide.
+
+local PR = keys.presets
+local function allPr()
+	local out = {}
+	for _, item in ipairs(sent) do
+		if item.key == PR then table.insert(out, item.value) end
+	end
+	return out
+end
+local function lastPr()
+	local list = allPr()
+	return list[#list]
+end
+
+local SHIPPED_ROW = { id = "b3l0w", kind = "shipped", updated_at = 1 }
+local USER_ROW = { id = "mi-rice", kind = "user", updated_at = 2 }
+local PLUGIN_PRESET = "[bar]\nthickness = 56\n"
+local PLUGIN_DIR = "/tmp/noctalia-plugin-stub"
+local STATE_DIR = "/tmp/state/b3l0w/settings"
+local TARGET = STATE_DIR .. "/presets/b3l0w.toml"
+
+-- El doctor publica `state_dir`: sin el, el service no sabe donde copiar.
+-- La seccion 13 simula un reinicio con `onExit`, que deja `S.paused` en true:
+-- aca se reanuda, como haria el host al volver a arrancar el service.
+reset_replies()
+S.paused = false
+arm(OK, { ok = true, version = "0.5.2", state_dir = STATE_DIR })
+request({ action = "refresh", nonce = "pr0" })
+check("el doctor trae el state_dir para los presets", S.stateDir == STATE_DIR, S.stateDir)
+files[PLUGIN_DIR .. "/presets/noctalia/b3l0w.toml"] = PLUGIN_PRESET
+
+local writesBefore = #writes
+local mkdirsBefore = #cmdsWith("mkdir", "-p")
+reply_run({ exitCode = 0 })
+reply_run(OK)
+reply_decode({ presets = { SHIPPED_ROW, USER_ROW } })
+reply_run(OK)
+reply_decode({ id = "b3l0w", kind = "shipped", toml = PLUGIN_PRESET, keys = 1 })
+reply_run(OK)
+reply_decode({ config = { bar = { thickness = 60 } } })
+antes = #commands
+request({ action = "presets", nonce = "pr1" })
+check("presets pide mkdir, list, show y export", #commands == antes + 4, #commands - antes)
+local mkdirCmd = cmdsWith("mkdir", "-p")[#cmdsWith("mkdir", "-p")]
+check("el shipped se copia a <state_dir>/presets", mkdirCmd ~= nil and mkdirCmd.argv[3] == STATE_DIR .. "/presets",
+	mkdirCmd and mkdirCmd.argv[3])
+check("la copia no crea el directorio dos veces", #cmdsWith("mkdir", "-p") == mkdirsBefore + 1)
+local written = writes[#writes]
+check("la copia escribe el preset del plugin", #writes == writesBefore + 1 and written.path == TARGET,
+	written and written.path)
+check("la copia conserva el texto del plugin", written ~= nil and written.text == PLUGIN_PRESET)
+local listCmd = cmdsWith("b3l0w", "settings", "preset", "list")[#cmdsWith("b3l0w", "settings", "preset", "list")]
+check("la lista usa el contrato del backend", listCmd ~= nil and #listCmd.argv == 4, listCmd and #listCmd.argv)
+local showCmd = cmdsWith("b3l0w", "settings", "preset", "show")[#cmdsWith("b3l0w", "settings", "preset", "show")]
+check("el detalle pide el preset por id", showCmd ~= nil and showCmd.argv[5] == "b3l0w", showCmd and showCmd.argv[5])
+local exportCmd = cmdsWith("b3l0w", "settings", "noctalia", "export")[#cmdsWith("b3l0w", "settings", "noctalia", "export")]
+check("el diff lee el state saneado", exportCmd ~= nil and exportCmd.argv[6] == "--sanitized",
+	exportCmd and exportCmd.argv[6])
+-- El diff NO se calcula en el callback del export (presupuesto de CPU): se
+-- resuelve en el proximo tick de `update()`, que en el host corre cada 250 ms.
+check("el detalle queda listo antes del diff", lastPr().show ~= nil and lastPr().diff == nil)
+update()
+local pr1 = lastPr()
+check("la lista queda lista", pr1 ~= nil and pr1.status == "ready", pr1 and pr1.status)
+check("la lista trae shipped y usuario", pr1 ~= nil and #pr1.list == 2)
+check("el detalle trae las hojas", pr1 ~= nil and pr1.show ~= nil and pr1.show.keys == 1)
+check("el diff cuenta la clave cambiada", pr1 ~= nil and pr1.diff ~= nil and pr1.diff.changed == 1,
+	pr1 and pr1.diff and pr1.diff.changed)
+check("el diff apunta a la clave", pr1 ~= nil and pr1.diff.rows[1] ~= nil and pr1.diff.rows[1].path == "bar.thickness")
+check("la lectura no deja error", pr1 ~= nil and pr1.error == nil)
+
+-- Segunda lectura: el archivo ya coincide, no se vuelve a escribir ni a crear
+-- el directorio (idempotente en cada apertura de la pagina).
+writesBefore = #writes
+mkdirsBefore = #cmdsWith("mkdir", "-p")
+reply_run(OK)
+reply_decode({ presets = { SHIPPED_ROW, USER_ROW } })
+reply_run(OK)
+reply_decode({ id = "b3l0w", kind = "shipped", toml = PLUGIN_PRESET, keys = 1 })
+reply_run(OK)
+reply_decode({ config = { bar = { thickness = 56 } } })
+request({ action = "presets", nonce = "pr2" })
+update()
+check("una segunda lectura no reescribe el preset", #writes == writesBefore, #writes - writesBefore)
+check("una segunda lectura no vuelve a crear el directorio", #cmdsWith("mkdir", "-p") == mkdirsBefore)
+check("sin cambios el diff queda vacio", type(lastPr().diff) == "table" and lastPr().diff.total == 0,
+	lastPr().diff and lastPr().diff.total)
+
+-- Aplicar con overrides: argv separado y `--keep-overrides` como argumento.
+local appliesBefore = #cmdsWith("b3l0w", "settings", "preset", "apply")
+reply_run(OK)
+reply_decode({ ok = true, backup = "bk-1", overrides_kept = true })
+reply_run(OK)
+reply_decode({ presets = { SHIPPED_ROW, USER_ROW } })
+reply_run(OK)
+reply_decode({ id = "b3l0w", kind = "shipped", toml = PLUGIN_PRESET, keys = 1 })
+reply_run(OK)
+reply_decode({ config = { bar = { thickness = 56 } } })
+request({ action = "preset-apply", nonce = "pr3", id = "b3l0w", keep = true })
+local applyCmd = cmdsWith("b3l0w", "settings", "preset", "apply")[#cmdsWith("b3l0w", "settings", "preset", "apply")]
+check("aplicar usa el contrato", applyCmd ~= nil and #applyCmd.argv >= 5 and applyCmd.argv[5] == "b3l0w",
+	applyCmd and applyCmd.argv[5])
+check("mantener overrides manda el flag", applyCmd ~= nil and applyCmd.argv[6] == "--keep-overrides",
+	applyCmd and applyCmd.argv[6])
+check("aplicar dejo un solo comando", #cmdsWith("b3l0w", "settings", "preset", "apply") == appliesBefore + 1)
+local appliedState = nil
+for _, value in ipairs(allPr()) do
+	if type(value) == "table" and type(value.applied) == "table" then appliedState = value end
+end
+check("aplicar publica el backup", appliedState ~= nil and appliedState.applied.backup == "bk-1")
+check("aplicar publica que conservo overrides", appliedState ~= nil and appliedState.applied.overridesKept == true)
+
+-- Un id con separador de path no llega al binario.
+antes = #commands
+request({ action = "preset-show", nonce = "pr4", id = "../etc/passwd" })
+request({ action = "preset-apply", nonce = "pr5", id = "../../x" })
+check("un id invalido no lanza procesos", #commands == antes, #commands - antes)
+check("un id invalido se avisa", type(lastPr().error) == "string" and lastPr().error ~= "")
+
+-- Un nombre sin caracteres utiles no se guarda.
+antes = #commands
+request({ action = "preset-save", nonce = "pr6", name = "---" })
+check("un nombre invalido no lanza procesos", #commands == antes, #commands - antes)
+
+-- Borrar: el shipped se rechaza sin proceso; el del usuario si se borra.
+antes = #commands
+request({ action = "preset-delete", nonce = "pr7", id = "b3l0w" })
+check("un shipped no se borra", #commands == antes, #commands - antes)
+check("el rechazo del shipped se ve", lastPr().error ~= nil and string.find(lastPr().error, "shippedDelete") ~= nil,
+	lastPr().error)
+
+reply_run(OK)
+reply_decode({ ok = true })
+reply_run(OK)
+reply_decode({ presets = { SHIPPED_ROW } })
+reply_run(OK)
+reply_decode({ id = "b3l0w", kind = "shipped", toml = PLUGIN_PRESET, keys = 1 })
+reply_run(OK)
+reply_decode({ config = { bar = { thickness = 56 } } })
+antes = #commands
+request({ action = "preset-delete", nonce = "pr8", id = "mi-rice" })
+local deleteCmd = cmdsWith("b3l0w", "settings", "preset", "delete")[#cmdsWith("b3l0w", "settings", "preset", "delete")]
+check("borrar usa el contrato", deleteCmd ~= nil and deleteCmd.argv[5] == "mi-rice", deleteCmd and deleteCmd.argv[5])
+check("borrar re-lee la lista despues", #commands > antes + 1, #commands - antes)
+
+-- Guardar la config actual: el nombre se slugifica antes de llamar al backend.
+reply_run(OK)
+reply_decode({ ok = true, id = "mi-rice" })
+reply_run(OK)
+reply_decode({ presets = { SHIPPED_ROW, USER_ROW } })
+reply_run(OK)
+reply_decode({ id = "mi-rice", kind = "user", toml = PLUGIN_PRESET, keys = 1 })
+reply_run(OK)
+reply_decode({ config = { bar = { thickness = 56 } } })
+request({ action = "preset-save", nonce = "pr9", name = "Mi Rice" })
+local saveCmd = cmdsWith("b3l0w", "settings", "preset", "save")[#cmdsWith("b3l0w", "settings", "preset", "save")]
+check("guardar manda el slug", saveCmd ~= nil and saveCmd.argv[5] == "mi-rice", saveCmd and saveCmd.argv[5])
+
+-- Un fallo del backend no se pierde: el mensaje del JSON llega a la UI.
+reply_run({ exitCode = 2, stdout = '{"ok":false,"error":"el preset x es shipped: no se puede borrar"}' })
+reply_decode({ ok = false, error = "el preset x es shipped: no se puede borrar" })
+request({ action = "preset-delete", nonce = "pr10", id = "mi-rice" })
+check("el error del backend viaja", lastPr().error == "el preset x es shipped: no se puede borrar", lastPr().error)
+check("un borrado rechazado queda en ready", lastPr().status == "ready", lastPr().status)
+
+-- Ningun comando de presets paso por un shell ni interpolo argumentos.
+for _, cmd in ipairs(commands) do
+	if type(cmd.argv) == "table" then
+		check("presets no usan shell", cmd.argv[1] ~= "sh" and cmd.argv[1] ~= "bash", cmd.argv[1])
+		for _, arg in ipairs(cmd.argv) do
+			check("ningun argumento trae separador de comando", type(arg) ~= "string" or string.find(arg, ";", 1, true) == nil,
+				tostring(arg))
+		end
+	end
+end
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))
