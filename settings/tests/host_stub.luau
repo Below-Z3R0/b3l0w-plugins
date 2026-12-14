@@ -30,6 +30,11 @@ local intervals = {}
 -- Ultimo valor que paso por `json.encode`. El stub no serializa de verdad
 -- (el texto de una tabla siempre es "{}"), asi que el spec mira el valor.
 local encodedValues = {}
+-- Archivos del host simulado: `readFile` devuelve lo sembrado y `writeFile`
+-- lo guarda y registra en `writes` (B5 materializa el preset shipped). Un path
+-- sin sembrar devuelve nil, como el host real.
+local files = {}
+local writes = {}
 
 local function reply_run(result)
 	table.insert(replies, result)
@@ -37,6 +42,14 @@ end
 
 local function reply_decode(value)
 	table.insert(decoded_queue, value)
+end
+
+-- Vacía las respuestas sembradas. Un spec que arranca una seccion con estado
+-- propio no puede heredar un decode sin consumir de la seccion anterior: la
+-- cola es FIFO y un sobrante corre el valor de todas las llamadas siguientes.
+local function reset_replies()
+	replies = {}
+	decoded_queue = {}
 end
 
 -- Cualquier ui.* devuelve el mismo nodo generico: el spec mira props y
@@ -86,8 +99,16 @@ noctalia = setmetatable({
 	getSetting = function() return nil end,
 	commandExists = function() return true end,
 	pluginDataDir = function() return "/tmp/noctalia-host-stub" end,
-	readFile = function() return nil end,
-	writeFile = function() return true end,
+	pluginDir = function() return "/tmp/noctalia-plugin-stub" end,
+	readFile = function(path)
+		if files[path] ~= nil then return files[path] end
+		return nil, "no such file"
+	end,
+	writeFile = function(path, text)
+		table.insert(writes, { path = path, text = text })
+		files[path] = text
+		return true
+	end,
 	json = {
 		encode = function(value)
 			local kind = type(value)

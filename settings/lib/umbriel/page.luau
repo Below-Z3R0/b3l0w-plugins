@@ -171,7 +171,7 @@ local function sidebar(C: any, view: any, active: string?): any
 			height = U.sidebarHeadH,
 			maxLines = 1,
 		}),
-		ui.scroll({ key = "umb:domains", width = U.sidebarW, height = listH, gap = 2 }, rows),
+		ui.scroll({ key = "umb:domains", width = U.sidebarW, height = listH, gap = tokens.space.xxs }, rows),
 	})
 end
 
@@ -228,7 +228,7 @@ local function scalarRow(C: any, row: any): any
 	}, {
 		-- Columna de ancho fijo para la clave (mismo patrón que la tarjeta de la
 		-- home): `ui.label` solo no reserva ancho.
-		ui.column({ width = C.layout.umbrielKeyW(), gap = 1, align = "start" }, {
+		ui.column({ width = C.layout.umbrielKeyW(), gap = tokens.space.hairline, align = "start" }, {
 			ui.label({
 				text = row.key,
 				fontSize = tokens.font.small,

@@ -12,12 +12,14 @@
 local keys = require("./lib/keys.luau")
 local umbSchema = require("./lib/umbriel/schema.luau")
 local umbStructures = require("./lib/umbriel/structures.luau")
+local presets = require("./lib/umbriel/presets.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
 local UMB_KEY = keys.umbriel
 local STRUCT_KEY = keys.structures
 local KBD_KEY = keys.keybinds
+local PR_KEY = keys.presets
 local NAV_KEY = keys.nav
 local REQUEST_KEY = keys.request
 local BIN = "b3l0w"
@@ -25,6 +27,7 @@ local DOCTOR_TIMEOUT_MS = 15000
 local OPEN_TIMEOUT_MS = 20000
 local SCHEMA_TIMEOUT_MS = 30000
 local WRITE_TIMEOUT_MS = 20000
+local PRESET_TIMEOUT_MS = 30000
 local REFRESH_MS = 120000
 -- Trial de outputs (B3b): ventana de arrepentimiento con Keep / Go back.
 -- No hay `setTimeout`: el host llama `update()` y el intervalo lo cambia
@@ -70,6 +73,22 @@ local S = {
 	kbLoading = false,
 	kbKeybinds = nil :: any,
 	kbGlobal = nil :: any,
+	-- presets (B5): lista publicada, preset en detalle y su diff contra el
+	-- state actual. `stateDir` lo publica el doctor y es donde el backend lee
+	-- los shipped (Paths.ShippedPresets).
+	stateDir = "",
+	prLoading = false,
+	prList = nil :: any,
+	prID = nil :: any,
+	prShow = nil :: any,
+	prDiff = nil :: any,
+	prDiffError = nil :: any,
+	prApplied = nil :: any,
+	prError = nil :: any,
+	prWanted = nil :: any,
+	shippedError = nil :: any,
+	-- diff pendiente: { id, toml, config } que resuelve el proximo `update()`.
+	prPending = nil :: any,
 }
 
 local probe: () -> ()
@@ -83,6 +102,13 @@ local loadKeybinds: () -> ()
 local writeKeybindMap: (string, any) -> ()
 local keepTrial: () -> ()
 local revertTrial: (boolean) -> ()
+-- Presets (B5): la lista se carga sola al abrir la pagina; el detalle trae el
+-- diff. Las cinco acciones del contrato van aca para que ACTIONS las vea.
+local loadPresets: () -> ()
+local showPreset: (string) -> ()
+local applyPreset: (any) -> ()
+local savePreset: (any) -> ()
+local deletePreset: (any) -> ()
 
 local function cleanText(value: any, limit: number): string?
 	if type(value) ~= "string" or value == "" then return nil end
@@ -98,7 +124,7 @@ local ACTIONS = {
 	-- dibuja; el service solo valida el destino y publica el pedido.
 	nav = function(request: any)
 		local page = tostring(request.page or "")
-		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" then
+		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" then
 			noctalia.log("settings: nav a pagina desconocida " .. page)
 			return
 		end
@@ -130,6 +156,13 @@ local ACTIONS = {
 	keybinds = function(_request: any) loadKeybinds() end,
 	["save-keybinds"] = function(request: any) writeKeybindMap("keybinds", request.value) end,
 	["save-global-shortcuts"] = function(request: any) writeKeybindMap("global_shortcuts", request.value) end,
+	-- Presets (B5): lista, detalle con diff, aplicar (replace o con
+	-- `--keep-overrides`), guardar la config actual y borrar uno del usuario.
+	presets = function(_request: any) loadPresets() end,
+	["preset-show"] = function(request: any) showPreset(tostring(request.id or "")) end,
+	["preset-apply"] = function(request: any) applyPreset(request) end,
+	["preset-save"] = function(request: any) savePreset(request) end,
+	["preset-delete"] = function(request: any) deletePreset(request) end,
 	-- Trial de outputs: Keep deja el valor nuevo; Go back restaura el anterior.
 	["trial-keep"] = function(_request: any) keepTrial() end,
 	["trial-revert"] = function(_request: any) revertTrial(false) end,
@@ -183,6 +216,9 @@ probe = function(): ()
 			return
 		end
 		local noctaliaComponent = type(decoded.noctalia) == "table" and decoded.noctalia or {}
+		-- `state_dir` es donde el backend guarda presets/backups: los shipped
+		-- se materializan ahi (installShipped), asi que se cachea.
+		S.stateDir = tostring(decoded.state_dir or "")
 		publish({
 			available = decoded.ok ~= false,
 			version = tostring(decoded.version or noctaliaComponent.version or ""),
@@ -706,6 +742,300 @@ writeKeybindMap = function(name: string, value: any): ()
 	end, WRITE_TIMEOUT_MS)
 end
 
+-- ── Presets de Noctalia (B5) ───────────────────────────────────────────────
+--
+-- `b3l0w settings preset` ya existe (B0): el service solo lo llama con argv
+-- separado y consume JSON. Dos particularidades del backend:
+--   1. los shipped se leen de `<state_dir>/presets` (Paths.ShippedPresets en
+--      b3l0w-cli), que NO es el directorio del plugin: el preset que viaja en
+--      `presets/noctalia/b3l0w.toml` se materializa ahi, comparando el texto
+--      para no reescribirlo en cada apertura;
+--   2. `preset apply` reescribe `settings.toml` y hace `config-reload`: el
+--      estado que devuelve el backend es la unica confirmacion, y el diff se
+--      recalcula despues porque el state cambio.
+
+local SHIPPED_ID = "b3l0w"
+local INSTALL_TIMEOUT_MS = 5000
+-- Un tick corto alcanza para el diff pendiente: `update()` lo calcula en un
+-- callback propio y vuelve al intervalo normal del doctor.
+local PR_DIFF_TICK_MS = 250
+
+local function publishPresets(status: string, extra: any?): ()
+	local out: any = {
+		status = status,
+		list = S.prList or {},
+		id = S.prID,
+		show = S.prShow,
+		diff = S.prDiff,
+		diffError = S.prDiffError,
+		error = S.prError,
+		applied = S.prApplied,
+		updatedAt = noctalia.nowMs(),
+	}
+	if type(extra) == "table" then
+		for name, value in pairs(extra) do out[name] = value end
+	end
+	noctalia.state.set(PR_KEY, out)
+end
+
+-- Un error del backend viaja como `{"ok":false,"error":"..."}` en stdout y el
+-- texto en stderr; el panel tiene que ver ese mensaje y no un exit pelado. El
+-- valor YA decodificado se pasa como argumento: decodificar otra vez consumiria
+-- una respuesta mas del host y el mensaje se perderia.
+local function backendMessage(decoded: any, result: any, code: number): string
+	if type(decoded) == "table" then
+		local message = decoded.error
+		if type(message) == "string" and message ~= "" then return message end
+	end
+	local stderr = result and result.stderr or ""
+	if type(stderr) == "string" and stderr ~= "" then
+		local line = string.match(stderr, "([^\n]+)")
+		if line ~= nil then return line end
+	end
+	return "exit " .. tostring(code)
+end
+
+-- Copia el preset shipped del plugin al directorio que lee el backend si falta
+-- o cambio. `onDone` corre siempre: un fallo se publica como aviso y la lista
+-- sigue funcionando (puede tener presets del usuario).
+local function installShipped(onDone: () -> ()): ()
+	local dir = S.stateDir
+	local pluginDir = noctalia.pluginDir()
+	if type(dir) ~= "string" or dir == "" or type(pluginDir) ~= "string" or pluginDir == "" then
+		S.shippedError = T("presets.error.shipped")
+		onDone()
+		return
+	end
+	local source = pluginDir .. "/presets/noctalia/" .. SHIPPED_ID .. ".toml"
+	local raw = noctalia.readFile(source)
+	if type(raw) ~= "string" or raw == "" then
+		S.shippedError = T("presets.error.shipped")
+		noctalia.log("settings: no pude leer el preset shipped en " .. source)
+		onDone()
+		return
+	end
+	local targetDir = dir .. "/presets"
+	local target = targetDir .. "/" .. SHIPPED_ID .. ".toml"
+	local current = noctalia.readFile(target)
+	if type(current) == "string" and current == raw then
+		S.shippedError = nil
+		onDone()
+		return
+	end
+	-- El directorio puede no existir todavia: `mkdir -p` es un argv separado
+	-- (nada de shell) y despues se escribe el archivo.
+	noctalia.runAsync({ "mkdir", "-p", targetDir }, function(_result: any)
+		local ok, err = noctalia.writeFile(target, raw)
+		if ok then
+			S.shippedError = nil
+		else
+			S.shippedError = T("presets.error.shipped")
+			noctalia.log("settings: no pude materializar el preset shipped: " .. tostring(err))
+		end
+		onDone()
+	end, INSTALL_TIMEOUT_MS)
+end
+
+loadPresets = function(): ()
+	if S.prLoading then return end
+	if S.paused then return end
+	S.prLoading = true
+	publishPresets("loading")
+	installShipped(function()
+		if not noctalia.commandExists(BIN) then
+			S.prLoading = false
+			S.prError = T("umbriel.error.backend")
+			publishPresets("error", { message = S.prError })
+			return
+		end
+		noctalia.runAsync({ BIN, "settings", "preset", "list" }, function(result: any)
+			S.prLoading = false
+			local code = result and result.exitCode or -1
+			local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+			if code ~= 0 or not ok or type(decoded) ~= "table" then
+				local message = backendMessage(ok and decoded or nil, result, code)
+				S.prError = message
+				publishPresets("error", { message = message })
+				return
+			end
+			S.prList = presets.list(decoded)
+			-- La seleccion sobrevive un refresh solo si el preset sigue
+			-- existiendo: uno borrado no puede quedar en el detalle.
+			if presets.find(S.prList, S.prID) == nil then
+				S.prID = nil
+				S.prShow = nil
+				S.prDiff = nil
+				S.prDiffError = nil
+			end
+			S.prError = S.shippedError
+			publishPresets("ready", { shippedError = S.shippedError })
+			if S.prWanted ~= nil then
+				local wanted = S.prWanted
+				S.prWanted = nil
+				showPreset(wanted)
+			elseif S.prID ~= nil then
+				showPreset(S.prID)
+			elseif #(S.prList or {}) > 0 then
+				showPreset(S.prList[1].id)
+			end
+		end, PRESET_TIMEOUT_MS)
+	end)
+end
+
+-- `show` y el diff son DOS lecturas: el TOML del preset y el state efectivo.
+-- El diff se calcula aca y no en el panel para que el service siga siendo el
+-- unico que conoce el contrato del backend.
+showPreset = function(id: string): ()
+	if not presets.validID(id) then
+		S.prError = T("presets.error.id")
+		publishPresets(S.prShow ~= nil and "ready" or "error", { message = S.prError })
+		return
+	end
+	S.prID = id
+	S.prShow = nil
+	S.prDiff = nil
+	S.prDiffError = nil
+	S.prPending = nil
+	publishPresets("loading")
+	noctalia.runAsync({ BIN, "settings", "preset", "show", id }, function(result: any)
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		local show = nil
+		if code == 0 and ok and type(decoded) == "table" then show = presets.show(decoded) end
+		if show == nil then
+			local message = backendMessage(ok and decoded or nil, result, code)
+			S.prError = message
+			publishPresets("error", { id = id, message = message })
+			return
+		end
+		S.prShow = show
+		S.prError = nil
+		publishPresets("ready")
+		noctalia.runAsync({ BIN, "settings", "noctalia", "export", "--json", "--sanitized" }, function(export: any)
+			local ecode = export and export.exitCode or -1
+			local eok, edoc = pcall(noctalia.json.decode, export and export.stdout or "")
+			if ecode ~= 0 or not eok or type(edoc) ~= "table" or type(edoc.config) ~= "table" then
+				S.prPending = nil
+				S.prDiff = nil
+				S.prDiffError = T("presets.error.export")
+				publishPresets("ready")
+				return
+			end
+			-- El diff se calcula en el proximo tick de `update()` y no aca: el
+			-- callback de un comando tiene un presupuesto de CPU chico y, con
+			-- cientos de claves, parsear el TOML del preset y aplanar el state
+			-- en el mismo callback lo revienta (medido: el host corta el
+			-- callback; no hay excepcion, la UI se queda sin diff).
+			S.prPending = { id = show.id, toml = show.toml, config = edoc.config }
+			S.prDiff = nil
+			S.prDiffError = nil
+			noctalia.setUpdateInterval(PR_DIFF_TICK_MS)
+			publishPresets("ready")
+		end, PRESET_TIMEOUT_MS)
+	end, PRESET_TIMEOUT_MS)
+end
+
+applyPreset = function(request: any): ()
+	local id = tostring(request.id or "")
+	if not presets.validID(id) then
+		S.prError = T("presets.error.id")
+		publishPresets(S.prShow ~= nil and "ready" or "error", { message = S.prError })
+		return
+	end
+	local keep = request.keep == true
+	local argv: { string } = { BIN, "settings", "preset", "apply", id }
+	if keep then table.insert(argv, "--keep-overrides") end
+	S.prApplied = nil
+	S.prError = nil
+	publishPresets("applying", { id = id })
+	noctalia.runAsync(argv, function(result: any)
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		if code ~= 0 or not ok or type(decoded) ~= "table" or decoded.ok == false then
+			local message = backendMessage(ok and decoded or nil, result, code)
+			noctalia.log("settings: preset " .. id .. " fallo: " .. message)
+			S.prError = message
+			publishPresets(S.prShow ~= nil and "ready" or "error", { message = message })
+			return
+		end
+		S.prError = nil
+		S.prApplied = {
+			id = id,
+			backup = tostring(decoded.backup or ""),
+			overridesKept = decoded.overrides_kept == true,
+		}
+		S.prID = id
+		S.prWanted = id
+		loadPresets()
+	end, PRESET_TIMEOUT_MS)
+end
+
+savePreset = function(request: any): ()
+	local slug, errKey = presets.validName(request.name)
+	if slug == nil then
+		S.prError = T(errKey or "presets.error.nameInvalid")
+		publishPresets(S.prShow ~= nil and "ready" or "error", { message = S.prError })
+		return
+	end
+	S.prError = nil
+	publishPresets("saving")
+	noctalia.runAsync({ BIN, "settings", "preset", "save", slug }, function(result: any)
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		if code ~= 0 or not ok or type(decoded) ~= "table" or decoded.ok == false then
+			local message = backendMessage(ok and decoded or nil, result, code)
+			noctalia.log("settings: no pude guardar el preset " .. slug .. ": " .. message)
+			S.prError = message
+			publishPresets(S.prShow ~= nil and "ready" or "error", { message = message })
+			return
+		end
+		S.prError = nil
+		S.prApplied = nil
+		local saved = tostring(decoded.id or slug)
+		S.prID = saved
+		S.prWanted = saved
+		loadPresets()
+	end, WRITE_TIMEOUT_MS)
+end
+
+deletePreset = function(request: any): ()
+	local id = tostring(request.id or "")
+	if not presets.validID(id) then
+		S.prError = T("presets.error.id")
+		publishPresets(S.prShow ~= nil and "ready" or "error", { message = S.prError })
+		return
+	end
+	-- El shipped es inmutable: se corta aca y no se gasta un proceso, aunque
+	-- el backend tambien lo rechace.
+	if not presets.deletable(presets.find(S.prList or {}, id)) then
+		S.prError = T("presets.error.shippedDelete")
+		publishPresets("ready", { message = S.prError })
+		return
+	end
+	S.prError = nil
+	publishPresets("deleting", { id = id })
+	noctalia.runAsync({ BIN, "settings", "preset", "delete", id }, function(result: any)
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		if code ~= 0 or not ok or type(decoded) ~= "table" or decoded.ok == false then
+			local message = backendMessage(ok and decoded or nil, result, code)
+			noctalia.log("settings: no pude borrar el preset " .. id .. ": " .. message)
+			S.prError = message
+			publishPresets("ready", { message = message })
+			return
+		end
+		S.prError = nil
+		S.prApplied = nil
+		if S.prID == id then
+			S.prID = nil
+			S.prShow = nil
+			S.prDiff = nil
+			S.prDiffError = nil
+		end
+		loadPresets()
+	end, WRITE_TIMEOUT_MS)
+end
+
 local function handle(request: any): ()
 	if type(request) ~= "table" then return end
 	local nonce = tostring(request.nonce or "")
@@ -720,6 +1050,19 @@ local function handle(request: any): ()
 end
 
 function update(): ()
+	-- Diff pendiente de un preset: se calcula aca, con el presupuesto de este
+	-- callback, y se vuelve al intervalo normal.
+	if S.prPending ~= nil then
+		local pending = S.prPending
+		S.prPending = nil
+		noctalia.setUpdateInterval(REFRESH_MS)
+		if S.prID == pending.id then
+			S.prDiff = presets.diff(pending.toml, pending.config)
+			S.prDiffError = nil
+			publishPresets(S.prShow ~= nil and "ready" or "error")
+		end
+		return
+	end
 	-- Durante el trial el intervalo es de 1 s: se republica el restante sin
 	-- gastar un proceso por segundo, y al vencer se restaura el valor previo.
 	if S.trial ~= nil then
@@ -779,6 +1122,7 @@ function onExit(_signal: number, reason: string?): ()
 	-- El trial vive en memoria: sin VM no hay quien restaure. Un reinicio
 	-- durante la ventana deja el valor escrito (documentado en el README).
 	S.trial = nil
+	S.prPending = nil
 	noctalia.log("settings: exit " .. tostring(reason))
 end
 

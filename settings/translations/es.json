@@ -24,16 +24,46 @@
       "missing": "Backend no instalado"
     },
     "card": {
-      "kitty": { "title": "Terminal", "desc": "Kitty, el terminal del escritorio" },
-      "yazi": { "title": "Archivos", "desc": "Yazi en Kitty" },
-      "nvim": { "title": "Editor", "desc": "Neovim en Kitty" },
-      "easyeffects": { "title": "Audio", "desc": "EasyEffects: ecualizador y efectos" },
-      "shelly": { "title": "Shelly", "desc": "Tienda de apps del sistema" },
-      "sunshine": { "title": "Sunshine", "desc": "Streaming de juegos en localhost:47990" },
-      "tailscale": { "title": "Tailscale", "desc": "Estado de la red privada" },
-      "btop": { "title": "Recursos", "desc": "Monitor del sistema en Kitty" },
-      "noctalia": { "title": "Ajustes de Noctalia", "desc": "Barra, paneles, widgets y OSD" },
-      "umbriel": { "title": "Ajustes de Umbriel", "desc": "Ventanas, reglas y keybinds" }
+      "kitty": {
+        "title": "Terminal",
+        "desc": "Kitty, el terminal del escritorio"
+      },
+      "yazi": {
+        "title": "Archivos",
+        "desc": "Yazi en Kitty"
+      },
+      "nvim": {
+        "title": "Editor",
+        "desc": "Neovim en Kitty"
+      },
+      "easyeffects": {
+        "title": "Audio",
+        "desc": "EasyEffects: ecualizador y efectos"
+      },
+      "shelly": {
+        "title": "Shelly",
+        "desc": "Tienda de apps del sistema"
+      },
+      "sunshine": {
+        "title": "Sunshine",
+        "desc": "Streaming de juegos en localhost:47990"
+      },
+      "tailscale": {
+        "title": "Tailscale",
+        "desc": "Estado de la red privada"
+      },
+      "btop": {
+        "title": "Recursos",
+        "desc": "Monitor del sistema en Kitty"
+      },
+      "noctalia": {
+        "title": "Ajustes de Noctalia",
+        "desc": "Barra, paneles, widgets y OSD"
+      },
+      "umbriel": {
+        "title": "Ajustes de Umbriel",
+        "desc": "Ventanas, reglas y keybinds"
+      }
     }
   },
   "umbriel": {
@@ -43,7 +73,9 @@
     "search": "Buscar claves…",
     "rows": "{shown} de {total}",
     "reset": "Restablecer al default",
-    "domains": { "title": "Dominios" },
+    "domains": {
+      "title": "Dominios"
+    },
     "page": {
       "label": "{page} / {pages}",
       "prev": "Página anterior",
@@ -88,15 +120,15 @@
       "count": "{count} items",
       "countOne": "{count} item",
       "trial": {
-       "label": "Prueba: 15 s · quedan {seconds} s",
-       "keep": "Mantener",
-       "revert": "Volver atrás"
+        "label": "Prueba: 15 s · quedan {seconds} s",
+        "keep": "Mantener",
+        "revert": "Volver atrás"
       },
       "discard": {
-       "title": "¿Descartar cambios?",
-       "desc": "Este item tiene cambios sin guardar.",
-       "cancel": "Cancelar",
-       "confirm": "Descartar"
+        "title": "¿Descartar cambios?",
+        "desc": "Este item tiene cambios sin guardar.",
+        "cancel": "Cancelar",
+        "confirm": "Descartar"
       },
       "roots": "Estructuras",
       "name": "Nombre",
@@ -165,8 +197,17 @@
       "submapDefault": "default",
       "hint": "Chord: Mod+T, Mod+Shift+S. La acción corre en el compositor (spawn …).",
       "globalHint": "App → id → chord. Solo atajos de Umbriel: los de Noctalia quedan en el Settings nativo.",
-      "tab": { "keybinds": "Keybinds", "global": "Global shortcuts" },
-      "field": { "chord": "Chord", "action": "Acción", "submap": "Submapa", "app": "Aplicación", "id": "Identificador" },
+      "tab": {
+        "keybinds": "Keybinds",
+        "global": "Global shortcuts"
+      },
+      "field": {
+        "chord": "Chord",
+        "action": "Acción",
+        "submap": "Submapa",
+        "app": "Aplicación",
+        "id": "Identificador"
+      },
       "flag": {
         "repeat": "Repetir al mantener",
         "release": "Al soltar",
@@ -206,5 +247,61 @@
       "scratchpad": "Scratchpads",
       "workspace": "Espacio de trabajo"
     }
+  },
+  "presets": {
+    "title": "Presets",
+    "open": "Presets",
+    "openHint": "Presets de Noctalia: aplicar, ver cambios, guardar la config actual",
+    "back": "Volver a la home",
+    "refresh": "Recargar la lista de presets",
+    "retry": "Reintentar",
+    "list": "PRESETS DISPONIBLES",
+    "empty": "No hay presets. El backend no trajo `b3l0w` y todavía no guardaste uno.",
+    "count": "{count} presets",
+    "countOne": "{count} preset",
+    "keys": "{count} claves",
+    "updated": "actualizado {date}",
+    "immutable": "inmutable",
+    "kind": {
+      "shipped": "incluido",
+      "user": "propio"
+    },
+    "apply": "Aplicar",
+    "applyAsk": "Aplicar el preset:",
+    "applyReplace": "Reemplazar todo",
+    "applyKeep": "Mantener mis overrides",
+    "applyKeepHint": "Conserva las claves que cambiaste desde el último preset aplicado",
+    "save": "Guardar actual",
+    "saveHint": "Nombre para una copia de la config actual (sin secretos)",
+    "delete": "Borrar",
+    "deleteAsk": "¿Borrar el preset {id}?",
+    "deleteConfirm": "Borrar de verdad",
+    "cancel": "Cancelar",
+    "applied": "Aplicado {id}",
+    "appliedOverrides": "Aplicado {id} conservando overrides",
+    "diffTitle": "CAMBIOS",
+    "diffSummary": "cambian {total} claves · {added} nuevas · {removed} se pierden",
+    "diffNone": "La config actual ya coincide con este preset.",
+    "diffEmpty": "Elegí un preset",
+    "loading": "Leyendo los presets",
+    "loadingDesc": "Listando los incluidos y los del usuario",
+    "pick": "Elegí un preset de la lista para ver sus cambios",
+    "error": {
+      "title": "No se pudieron leer los presets",
+      "nameEmpty": "Poné un nombre para el preset",
+      "nameInvalid": "El nombre necesita al menos una letra o número",
+      "nameLong": "El nombre es demasiado largo (máximo 40 caracteres)",
+      "id": "Id de preset inválido",
+      "shipped": "El preset incluido no está disponible: el plugin no pudo instalarlo",
+      "shippedDelete": "Un preset incluido no se puede borrar",
+      "list": "No se pudo listar los presets",
+      "show": "No se pudo leer el preset",
+      "export": "No se pudo leer la config actual para el diff",
+      "apply": "No se pudo aplicar el preset",
+      "save": "No se pudo guardar el preset",
+      "delete": "No se pudo borrar el preset"
+    },
+    "diffMore": "+{count} claves más (sin listar)",
+    "diffPending": "Calculando los cambios…"
   }
 }

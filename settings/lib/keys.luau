@@ -14,7 +14,10 @@ local M = {
 	structures = "b3l0w_settings_structures",
 	-- Atajos de Umbriel (B4): mapa de keybinds + global shortcuts releidos.
 	keybinds = "b3l0w_settings_keybinds",
-	-- Navegacion por IPC: { page = "home"|"umbriel"|"structure"|"keybinds", query?, filter?, domain?, root? }.
+	-- Presets de Noctalia (B5): lista shipped/user, detalle, diff y resultado
+	-- de la ultima aplicacion.
+	presets = "b3l0w_settings_presets",
+	-- Navegacion por IPC: { page = "home"|"umbriel"|"structure"|"keybinds"|"presets", query?, filter?, domain?, root? }.
 	nav = "b3l0w_settings_nav",
 	-- Los muestra el footer del panel; la version viaja en el manifest y se
 	-- repite aca porque el panel no lee el manifest en runtime.
@@ -26,6 +29,7 @@ local M = {
 		"open", "refresh", "schema", "set", "reset", "nav", "structure",
 		"save-structure", "delete-item", "trial-keep", "trial-revert",
 		"keybinds", "save-keybinds", "save-global-shortcuts",
+		"presets", "preset-show", "preset-apply", "preset-save", "preset-delete",
 	},
 }
 
