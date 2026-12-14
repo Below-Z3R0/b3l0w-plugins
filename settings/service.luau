@@ -15,6 +15,7 @@ local umbStructures = require("./lib/umbriel/structures.luau")
 local presets = require("./lib/umbriel/presets.luau")
 local backups = require("./lib/umbriel/backups.luau")
 local actionList = require("./lib/umbriel/actions.luau")
+local matchModel = require("./lib/umbriel/matches.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -26,6 +27,8 @@ local TRIAL_KEY = keys.trial
 local BK_KEY = keys.backups
 local NAV_KEY = keys.nav
 local ACT_KEY = keys.actionPicker
+-- B3d: picker de `match` (app_id/title/class/namespace) de las reglas.
+local MATCH_KEY = keys.matchPicker
 local REQUEST_KEY = keys.request
 -- B4c: las acciones del picker salen del help de Umbriel, no del backend
  -- `b3l0w settings` (ese es el de escritura y no se toca).
@@ -53,6 +56,9 @@ local TRIAL_KIND_STRUCTURE = "structure"
 local TRIAL_KIND_KEYBINDS = "keybinds"
 local TRIAL_TIMEOUT_MS = 10000
 local BACKUP_TIMEOUT_MS = 20000
+-- Lecturas del picker de `match` (B3d): `get` del backend y el JSON del
+-- compositor son comandos cortos.
+local MATCH_TIMEOUT_MS = 10000
 
 -- Allowlist de la home. Un target que no esta aca se descarta en silencio con
 -- log: nada de lo que manda el panel llega a un comando armado dinamicamente.
@@ -126,6 +132,10 @@ local S = {
 	actIndex = 1,
 	actCurrent = nil :: any,
 	actParts = nil :: any,
+	-- coincidencias para el picker de `match` (B3d): lista ya deduplicada y el
+	-- flag de lectura en vuelo. Se cachea por VM como las acciones.
+	mtLoading = false,
+	mtEntries = nil :: any,
 	-- presets (B5): lista publicada, preset en detalle y su diff contra el
 	-- state actual. `stateDir` lo publica el doctor y es donde el backend lee
 	-- los shipped (Paths.ShippedPresets).
@@ -153,6 +163,7 @@ local loadStructure: (string) -> ()
 local writeStructure: (any) -> ()
 local loadKeybinds: () -> ()
 local loadActions: () -> ()
+local loadMatches: () -> ()
 local writeKeybindMap: (string, any) -> ()
 local keepTrial: () -> ()
 local revertTrial: (boolean) -> ()
@@ -216,6 +227,9 @@ local ACTIONS = {
 	-- Picker de acciones (B4c): lee `umbriel msg --help` y publica la lista
 	-- parseada. Es solo lectura: no toca el backend de escritura.
 	actions = function(_request: any) loadActions() end,
+	-- Picker de `match` (B3d): coincidencias de la config + ventanas y capas
+	-- vivas del compositor. Solo lectura.
+	matches = function(_request: any) loadMatches() end,
 	-- Presets (B5): lista, detalle con diff, aplicar (replace o con
 	-- `--keep-overrides`), guardar la config actual y borrar uno del usuario.
 	presets = function(_request: any) loadPresets() end,
@@ -878,6 +892,108 @@ loadActions = function(): ()
 		S.actText = tostring(result and result.stdout or "")
 		noctalia.setUpdateInterval(ACTIONS_TICK_MS)
 	end, ACTIONS_TIMEOUT_MS)
+end
+
+-- ── Coincidencias para el picker de `match` (B3d) ──────────────────────────
+-- Cuatro lecturas en serie, todas de solo lectura: `get window_rule` y
+-- `get layer_rule` (backend B0) y `umbriel windows --json` / `umbriel layers
+-- --json` (compositor). El resultado se deduplica y ordena en el modulo puro
+-- `matches`; la pagina solo filtra y elige.
+--
+-- El catalogo (`b3l0w list --json`) NO se lee: el flag no existe en el CLI
+-- 0.5.1 (imprime la tabla humana e ignora `--json`), asi que hoy no hay fuente
+-- de `app_id` por catalogo. Ver `bugs.md`.
+
+local function publishMatches(status: string, entries: any, err: any): ()
+	local list = if type(entries) == "table" then entries else {}
+	noctalia.state.set(MATCH_KEY, {
+		status = status,
+		entries = list,
+		-- Los grupos viajan listos: la pagina dibuja secciones, no los arma.
+		groups = matchModel.groups(list),
+		error = err,
+		updatedAt = noctalia.nowMs(),
+	})
+end
+
+-- Lectura que tolera un JSON vacio o invalido: el picker sigue con lo que haya
+-- (una raiz sin escribir es el caso normal, no un error).
+local function readJSON(argv: any, onDone: (any) -> ()): ()
+	noctalia.runAsync(argv, function(result: any)
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		if code ~= 0 or not ok or type(decoded) ~= "table" then
+			onDone(nil)
+			return
+		end
+		onDone(decoded)
+	end, MATCH_TIMEOUT_MS)
+end
+
+loadMatches = function(): ()
+	if S.mtLoading then return end
+	-- La lista ya leida se reusa: abrir el picker dos veces no gasta procesos.
+	local cached = S.mtEntries
+	if type(cached) == "table" and #cached > 0 then
+		publishMatches("ready", cached, nil)
+		return
+	end
+	local haveBackend = noctalia.commandExists(BIN)
+	local haveCompositor = noctalia.commandExists(UMBRIEL_BIN)
+	if not haveBackend and not haveCompositor then
+		publishMatches("error", {}, T("umbriel.match.error.backend"))
+		return
+	end
+	S.mtLoading = true
+	publishMatches("loading", {}, nil)
+	local config: any = {}
+	local live: any = {}
+	local function finish(): ()
+		S.mtLoading = false
+		local entries = matchModel.collect({ config = config, live = live })
+		S.mtEntries = entries
+		publishMatches("ready", entries, nil)
+	end
+	local function readLayers(): ()
+		if not haveCompositor then
+			finish()
+			return
+		end
+		readJSON({ UMBRIEL_BIN, "layers", "--json" }, function(decoded: any)
+			live.layers = decoded
+			finish()
+		end)
+	end
+	local function readWindows(): ()
+		if not haveCompositor then
+			readLayers()
+			return
+		end
+		-- `windows --json` trae `app_id` y `title` por ventana; `class` no
+		-- existe en el contrato del compositor (medido con la salida real).
+		readJSON({ UMBRIEL_BIN, "windows", "--json" }, function(decoded: any)
+			live.windows = decoded
+			readLayers()
+		end)
+	end
+	local function readLayerRule(): ()
+		if not haveBackend then
+			readWindows()
+			return
+		end
+		readJSON({ BIN, "settings", "umbriel", "get", "layer_rule" }, function(decoded: any)
+			if type(decoded) == "table" and type(decoded.value) == "table" then config.layer_rule = decoded.value end
+			readWindows()
+		end)
+	end
+	if not haveBackend then
+		readWindows()
+		return
+	end
+	readJSON({ BIN, "settings", "umbriel", "get", "window_rule" }, function(decoded: any)
+		if type(decoded) == "table" and type(decoded.value) == "table" then config.window_rule = decoded.value end
+		readLayerRule()
+	end)
 end
 
 -- `get <mapa>` con la regla del editor: una clave no escrita NO es un error

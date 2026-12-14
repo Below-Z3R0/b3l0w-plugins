@@ -487,3 +487,30 @@ usuario real. El plugin no decide esto (el backend sí), pero el procedimiento
 de prueba tiene que arrancar la sesión con los overrides; la prueba de B7 lo
 hizo así y verificó que la config real quedó intacta (md5 igual antes y
 después).
+
+## B3d — límites medidos del picker de `match`
+
+- **`b3l0w list --json` no existe (CLI 0.5.1).** Medido: `b3l0w list --json`
+  sale con exit 0 pero imprime la **tabla humana** y no falla por el flag; parsear
+  esa tabla está prohibido por el encargo. Por eso el grupo "Del catálogo" queda
+  en el modelo (`matches.collect` acepta `catalog`) pero el service **no lo
+  alimenta**: hoy las fuentes reales son la config y el compositor. Cuando el CLI
+  tenga `--json` se agrega una lectura más en `loadMatches`.
+- **`umbriel windows --json` no trae `class`.** Campos medidos de una ventana:
+  `app_id`, `title`, `id`, `pid`, `workspace`, `output`, geometría y flags.
+  `match.class` se puede elegir de la config (reglas existentes) pero no de las
+  ventanas vivas.
+- **`umbriel layers --json` trae `namespace`** (no `app_id`): las capas solo
+  alimentan `match.namespace`. El `detail` de la fila es la capa (`overlay`,
+  `background`, …).
+- **Solo reglas escritas dan coincidencias.** Con `window_rule` vacío la lista
+  arranca sin el grupo "En tu config"; el picker no inventa valores y el input
+  sigue siendo el camino.
+- **Click inyectado en headless no verificado.** `ydotool mousemove` funciona,
+  pero `ydotool click 1` devuelve `1 111` y no mueve la página del formulario, así
+  que la captura del picker **abierto** quedó pendiente: la verificación visual
+  es la de la página de estructuras (`/tmp/b3d-structure.png`), con el plugin
+  cargado desde este worktree, y la del picker abierto la cubren los 142 checks
+  del arnés (sección 15), que dibujan `pickerView` con la lista sembrada.
+- **El picker reemplaza la columna del formulario.** No se dibuja encima: con el
+  picker abierto el nombre del item (raíces mapa) tampoco se ve hasta cerrarlo.

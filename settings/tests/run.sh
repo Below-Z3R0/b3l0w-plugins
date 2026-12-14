@@ -148,6 +148,23 @@ for clave in claves_acciones:
 if en.get("umbriel.actions.manual") != "Type it myself" or es.get("umbriel.actions.manual") != "Escribir a mano":
     sys.exit("i18n: el bloque actions no esta en su idioma")
 
+# Picker de `match` (B3d): boton, buscador, grupos por fuente y fallback.
+claves_match = [
+    "umbriel.match.open", "umbriel.match.title", "umbriel.match.search",
+    "umbriel.match.count", "umbriel.match.countOne", "umbriel.match.empty",
+    "umbriel.match.loading", "umbriel.match.hint", "umbriel.match.up",
+    "umbriel.match.down", "umbriel.match.manual", "umbriel.match.back",
+    "umbriel.match.retry", "umbriel.match.error.title", "umbriel.match.error.backend",
+    "umbriel.match.group.config", "umbriel.match.group.live", "umbriel.match.group.catalog",
+]
+for clave in claves_match:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave del picker de match " + clave)
+if en.get("umbriel.match.manual") != "Type it myself" or es.get("umbriel.match.manual") != "Escribir a mano":
+    sys.exit("i18n: el bloque match no esta en su idioma")
+if en.get("umbriel.match.group.config") != "In your config" or es.get("umbriel.match.group.config") != "En tu config":
+    sys.exit("i18n: los grupos del picker de match no estan en su idioma")
+
 # Presets (B5): lista, detalle, diff, aplicar/guardar/borrar y errores.
 claves_presets = [
     "presets.title", "presets.open", "presets.openHint", "presets.back",
@@ -309,7 +326,7 @@ UMBRIEL = [("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructure
            ("umbriel/chord", "chordMod"), ("umbriel/actions", "umbActions"),
            ("umbriel/keybinds_page", "kbPage"), ("umbriel/presets", "umbPresets"),
            ("presets_page", "prPage"), ("umbriel/backups", "umbBackups"),
-           ("backups_page", "bkPage")]
+           ("backups_page", "bkPage"), ("umbriel/matches", "umbMatches")]
 
 def chunk(destino, modulos, spec, extra=""):
     partes = [stub]
@@ -321,23 +338,25 @@ def chunk(destino, modulos, spec, extra=""):
     (tmp / destino).write_text("\n".join(partes), encoding="utf-8")
 
 chunk("spec_home.luau", BASE + UMBRIEL + [("screen", "screen")], "home_cards_spec.luau",
-      extra='TARGETS = require("./targets")\nstructures = umbStructures\nactionList = umbActions\n')
+      extra='TARGETS = require("./targets")\nstructures = umbStructures\nactionList = umbActions\nmatches = umbMatches\n')
 chunk("spec_umbriel.luau", BASE + UMBRIEL + [("screen", "screen")], "umbriel_page_spec.luau",
-      extra='structures = umbStructures\nactionList = umbActions\n')
+      extra='structures = umbStructures\nactionList = umbActions\nmatches = umbMatches\n')
 chunk("spec_structures.luau", [("umbriel/structures", "umbStructures")], "structures_spec.luau")
 # bordes del tester (entradas raras): mismo modulo puro
 chunk("spec_b3_edge.luau", [("umbriel/structures", "umbStructures")], "b3_edge_spec.luau")
 chunk("spec_structure_page.luau", BASE + UMBRIEL + [("screen", "screen")], "structure_page_spec.luau",
-      extra='structures = umbStructures\nactionList = umbActions\n')
+      extra='structures = umbStructures\nactionList = umbActions\nmatches = umbMatches\n')
 chunk("spec_service.luau",
       [("keys", "keys"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
        ("umbriel/presets", "presets"), ("umbriel/backups", "backups"),
-       ("umbriel/actions", "umbActions")],
+       ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches")],
       "service_spec.luau",
       extra=inline_entry("service.luau"))
 chunk("spec_keybinds.luau", [("umbriel/keybinds", "umbKeybinds")], "keybinds_spec.luau")
 chunk("spec_actions.luau", [("umbriel/actions", "umbActions")], "actions_spec.luau",
       extra='actionList = umbActions\n')
+chunk("spec_matches.luau", [("umbriel/matches", "umbMatches")], "matches_spec.luau",
+      extra='umbMatches = umbMatches\n')
 chunk("spec_presets.luau", [("umbriel/presets", "umbPresets")], "presets_spec.luau",
       extra='presets = umbPresets\n')
 chunk("spec_presets_page.luau",
@@ -348,7 +367,7 @@ chunk("spec_presets_page.luau",
 chunk("spec_keybinds_page.luau",
       BASE + UMBRIEL + [("screen", "screen")],
       "keybinds_page_spec.luau",
-      extra='structures = umbStructures\nactionList = umbActions\nkeybinds = umbKeybinds\nkeybindsPage = kbPage\npresets = umbPresets\npresetsPage = prPage\nbackups = umbBackups\nbackupsPage = bkPage\n')
+      extra='structures = umbStructures\nactionList = umbActions\nkeybinds = umbKeybinds\nkeybindsPage = kbPage\npresets = umbPresets\npresetsPage = prPage\nbackups = umbBackups\nbackupsPage = bkPage\nmatches = umbMatches\n')
 chunk("spec_backups.luau", [("umbriel/backups", "umbBackups")], "backups_spec.luau",
       extra='backups = umbBackups\n')
 chunk("spec_backups_page.luau",
@@ -358,7 +377,7 @@ chunk("spec_backups_page.luau",
       extra='backups = umbBackups\nbackupsPage = bkPage\n')
 chunk("spec_trial_banner.luau", BASE + UMBRIEL + [("screen", "screen")],
       "trial_banner_spec.luau",
-      extra='structures = umbStructures\nactionList = umbActions\nkeybinds = umbKeybinds\nkeybindsPage = kbPage\npresets = umbPresets\npresetsPage = prPage\nbackups = umbBackups\nbackupsPage = bkPage\n')
+      extra='structures = umbStructures\nactionList = umbActions\nkeybinds = umbKeybinds\nkeybindsPage = kbPage\npresets = umbPresets\npresetsPage = prPage\nbackups = umbBackups\nbackupsPage = bkPage\nmatches = umbMatches\n')
 # design system de espaciado: tokens.gap + primitivas de lib/ui.luau
 chunk("spec_spacing.luau", [("tokens", "tokens"), ("theme", "theme"), ("ui", "kit")],
       "spacing_spec.luau")
@@ -366,7 +385,7 @@ PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"

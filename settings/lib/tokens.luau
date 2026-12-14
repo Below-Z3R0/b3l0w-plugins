@@ -81,6 +81,15 @@ M.structure = {
 	padH = 10,
 	gap = 8,
 	listPad = 4,
+	-- Picker de `match` (B3d): boton "Elegir..." al lado del input del campo,
+	-- buscador, fila de coincidencia y alto del encabezado con las acciones.
+	-- Las mismas medidas que el picker de acciones (B4c): es el mismo patron,
+	-- pero el token es propio para que las dos paginas no se aten entre si.
+	pickW = 96,
+	pickRowH = 26,
+	pickSearchH = 30,
+	pickHeadH = 28,
+	pickGroupH = 22,
 }
 
 -- Editor de keybinds y global shortcuts (B4): dos pestañas, lista agrupada,
