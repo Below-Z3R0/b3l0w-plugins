@@ -38,6 +38,9 @@ local M = {
 	-- Settings nativo no expone (G1-G4), las plantillas de usuario parseadas
 	-- y el valor anterior de cada clave (deshacer).
 	noctalia = "b3l0w_settings_noctalia",
+	-- Red (P2): wifi, bluetooth y firewall. El service publica el estado
+	-- leido (nmcli / bluetoothctl / rfkill / systemctl) y NUNCA la contrasena.
+	network = "b3l0w_settings_network",
 	-- Navegacion por IPC: { page = "home"|"umbriel"|"structure"|"keybinds"|
 	-- "presets"|"backups"|"store"|"updates", query?, filter?, domain?, root?,
 	-- tab?, section? }.
@@ -58,6 +61,10 @@ local M = {
 		"store", "store-install", "store-uninstall",
 		"update-check", "update-status", "update-doctor", "update-channel",
 		"noctalia", "noctalia-set", "noctalia-native",
+		-- Red (P2): lecturas y acciones de wifi, bluetooth y firewall.
+		"network", "wifi-scan", "wifi-connect", "wifi-disconnect",
+		"bt-scan", "bt-connect", "bt-disconnect", "bt-pair", "bt-forget",
+		"firewall-status", "firewall-terminal",
 	},
 }
 

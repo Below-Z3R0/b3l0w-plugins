@@ -193,6 +193,29 @@ M.noctalia = {
 	controlW = 320,
 }
 
+-- Pagina de Red (P2): una columna con scroll; la lista de redes o de
+-- dispositivos con su fila y el bloque de la contrasena. Medidas explicitas
+-- como las otras paginas: el host no reparte anchos entre los hijos de un
+-- `ui.scroll`.
+M.network = {
+	rowH = 40,
+	headH = 22,
+	actionH = 30,
+	padH = 10,
+	gap = 10,
+	chipH = 24,
+	chipW = 120,
+	buttonH = 28,
+	ssidW = 200,
+	signalW = 34,
+	securityW = 110,
+	nameW = 220,
+	labelW = 240,
+	passwordW = 260,
+	-- Alto del bloque de la contrasena (label + hint + fila de control).
+	passwordCardH = 104,
+}
+
 M.presets = {
 	listW = 300,
 	rowH = 34,

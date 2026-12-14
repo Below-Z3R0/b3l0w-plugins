@@ -30,6 +30,8 @@ local storePage = require("./store_page.luau")
 local updPage = require("./updates_page.luau")
 local noctaliaModel = require("./noctalia/model.luau")
 local noctaliaPage = require("./noctalia_page.luau")
+local netModel = require("./network_model.luau")
+local netPage = require("./network_page.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -45,6 +47,7 @@ local BK_KEY = keys.backups
 local STORE_KEY = keys.store
 local UPD_KEY = keys.updates
 local NOCT_KEY = keys.noctalia
+local NET_KEY = keys.network
 local NAV_KEY = keys.nav
 local L = tokens.layout
 
@@ -169,6 +172,18 @@ local S = {
 		section = "plantillas",
 		confirm = nil :: any,
 		error = nil :: any,
+		hasData = false,
+	},
+	-- Red (P2): seccion activa (wifi/bluetooth/firewall), red o dispositivo
+	-- elegido y el nonce del input de contrasena (para limpiarlo al enviar).
+	netData = nil :: any,
+	net = {
+		section = "wifi",
+		ssid = nil :: any,
+		address = nil :: any,
+		passNonce = 0,
+		error = nil :: any,
+		result = nil :: any,
 		hasData = false,
 	},
 	upd = {
@@ -1541,6 +1556,161 @@ local function noctaliaContext(): any
 	}
 end
 
+-- ── Red (P2) ────────────────────────────────────────────────────────────────
+--
+-- La pagina es LOCAL: el panel no lanza procesos, publica el pedido y lee el
+-- estado que el service publica en `keys.network`.
+--
+-- La CONTRASENA no se guarda en el estado del panel: viaja en el pedido (una
+-- sola vez) y el input se limpia al enviar (el host siembra el buffer solo al
+-- crear el control: para vaciarlo cambia la `key`, de ahi el nonce).
+
+local function openNetwork(section: string?): ()
+	S.page = "network"
+	S.net.error = nil
+	S.net.result = nil
+	S.net.ssid = nil
+	S.net.address = nil
+	S.net.passNonce += 1
+	if type(section) == "string" and netModel.section(section) ~= nil then
+		S.net.section = section
+	end
+	publish("network")
+	render()
+end
+
+local function networkContext(): any
+	local value = S.netData
+	local wifi: any = { list = {}, device = "", connected = "" }
+	local bt: any = { devices = {}, info = {} }
+	local rfkill: any = { list = {}, blocked = nil }
+	local firewall: any = { state = "unknown" }
+	if type(value) == "table" then
+		if type(value.wifi) == "table" then wifi = value.wifi end
+		if type(value.bluetooth) == "table" then bt = value.bluetooth end
+		if type(value.rfkill) == "table" then rfkill = value.rfkill end
+		if type(value.firewall) == "table" then firewall = value.firewall end
+	end
+	S.net.hasData = type(value) == "table" and value.status == "ready"
+	local trailing: { any } = {}
+	local close = kit.closeAction(T("panel.close"))
+	if close ~= nil then table.insert(trailing, close) end
+	return {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		model = netModel,
+		data = value,
+		wifi = wifi,
+		bt = bt,
+		rfkill = rfkill,
+		firewall = firewall,
+		section = S.net.section,
+		state = S.net,
+		trailing = trailing,
+		onBack = function()
+			S.page = "home"
+			S.net.error = nil
+			render()
+		end,
+		onSection = function(section: string)
+			S.net.section = section
+			S.net.error = nil
+			render()
+		end,
+		onRefresh = function()
+			S.net.error = nil
+			publish("network")
+			render()
+		end,
+		onRetry = function()
+			S.net.error = nil
+			S.netData = nil
+			publish("network")
+			render()
+		end,
+		onScan = function()
+			S.net.error = nil
+			publish("wifi-scan")
+			render()
+		end,
+		onSelect = function(ssid: string)
+			S.net.ssid = ssid
+			S.net.error = nil
+			render()
+		end,
+		onConnect = function(ssid: string)
+			S.net.error = nil
+			publish("wifi-connect", { ssid = ssid })
+			render()
+		end,
+		onDisconnect = function(ssid: string)
+			S.net.error = nil
+			publish("wifi-disconnect", { ssid = ssid })
+			render()
+		end,
+		-- La contrasena viaja UNA vez en el pedido y no queda en el estado:
+		-- el nonce cambia para que el host cree un input nuevo (vacio).
+		onPassword = function(text: string)
+			local ssid = S.net.ssid
+			S.net.passNonce += 1
+			S.net.error = nil
+			if ssid == nil or text == "" then
+				S.net.error = T("network.error.password")
+				render()
+				return
+			end
+			publish("wifi-connect", { ssid = ssid, password = text })
+			render()
+		end,
+		onCancel = function()
+			S.net.ssid = nil
+			S.net.passNonce += 1
+			S.net.error = nil
+			render()
+		end,
+		onBtScan = function()
+			S.net.error = nil
+			publish("bt-scan")
+			render()
+		end,
+		onBtSelect = function(address: string)
+			S.net.address = address
+			S.net.error = nil
+			render()
+		end,
+		onBtConnect = function(address: string)
+			S.net.error = nil
+			publish("bt-connect", { address = address })
+			render()
+		end,
+		onBtDisconnect = function(address: string)
+			S.net.error = nil
+			publish("bt-disconnect", { address = address })
+			render()
+		end,
+		onBtPair = function(address: string)
+			S.net.error = nil
+			publish("bt-pair", { address = address })
+			render()
+		end,
+		onBtForget = function(address: string)
+			S.net.error = nil
+			publish("bt-forget", { address = address })
+			render()
+		end,
+		-- El firewall NUNCA se ejecuta desde el panel: el service abre la
+		-- terminal con el comando de ufw.
+		onFirewallTerminal = function(verb: string)
+			S.net.error = nil
+			publish("firewall-terminal", { verb = verb })
+			render()
+		end,
+	}
+end
+
 -- ── Home ────────────────────────────────────────────────────────────────────
 
 -- ── Presets de Noctalia (B5) ───────────────────────────────────────────────
@@ -1872,6 +2042,10 @@ local function activate(card: any): ()
 		openStore()
 		return
 	end
+	if card.target == "network" then
+		openNetwork()
+		return
+	end
 	publish("open", { target = card.target })
 end
 
@@ -1934,6 +2108,11 @@ render = function(): ()
 	if S.page == "noctalia" then
 		local ctx = noctaliaContext()
 		panel.render(page(noctaliaPage.header(ctx), noctaliaPage.body(ctx)))
+		return
+	end
+	if S.page == "network" then
+		local ctx = networkContext()
+		panel.render(page(netPage.header(ctx), netPage.body(ctx)))
 		return
 	end
 	if S.page == "structure" then
@@ -2114,6 +2293,12 @@ function M.onKey(chord: string, pressed: boolean): ()
 			render()
 			return
 		end
+		if S.page == "network" then
+			S.page = "home"
+			S.net.error = nil
+			render()
+			return
+		end
 		panel.close()
 	end
 end
@@ -2182,6 +2367,14 @@ function M.open(_context: any, _mode: string?): ()
 	S.st.error = nil
 	S.st.hasData = false
 	S.updData = noctalia.state.get(UPD_KEY)
+	S.netData = noctalia.state.get(NET_KEY)
+	S.net.section = "wifi"
+	S.net.ssid = nil
+	S.net.address = nil
+	S.net.passNonce += 1
+	S.net.error = nil
+	S.net.result = nil
+	S.net.hasData = false
 	S.upd.open = false
 	S.upd.section = "check"
 	S.upd.confirm = nil
@@ -2338,12 +2531,22 @@ noctalia.state.watch(NOCT_KEY, function(value: any)
 	if S.open and S.page == "noctalia" then render() end
 end)
 
+-- Red (P2): el estado publicado por el service (wifi, bluetooth, rfkill y
+-- firewall). El panel solo lo dibuja: no calcula ni lanza nada.
+noctalia.state.watch(NET_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.netData = value
+	if type(value.error) == "string" and value.error ~= "" then S.net.error = value.error end
+	if type(value.result) == "string" and value.result ~= "" then S.net.result = value.result end
+	if S.open and S.page == "network" then render() end
+end)
+
 -- Navegacion pedida por IPC: `open {"target":"umbriel"}` o `nav {...}`. Abre la
 -- pagina y aplica búsqueda/filtro/dominio si vinieron en el pedido.
 noctalia.state.watch(NAV_KEY, function(value: any)
 	if type(value) ~= "table" then return end
 	local page = tostring(value.page or "")
-	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" then return end
+	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" then return end
 	if page == "store" then
 		S.st.id = nil
 		if type(value.query) == "string" then S.st.query = value.query end
@@ -2369,6 +2572,10 @@ noctalia.state.watch(NAV_KEY, function(value: any)
 	end
 	if page == "noctalia" then
 		openNoctalia(if type(value.section) == "string" then value.section else nil)
+		return
+	end
+	if page == "network" then
+		openNetwork(if type(value.section) == "string" then value.section else nil)
 		return
 	end
 	if page == "presets" then

@@ -67,6 +67,10 @@
       "store": {
         "title": "Tienda b3l0w",
         "desc": "Apps, plugins, servicios y sistema"
+      },
+      "network": {
+        "title": "Red",
+        "desc": "Estado de wifi, bluetooth y firewall"
       }
     }
   },
@@ -562,6 +566,72 @@
       "key": "Esa clave no es parte de esta página",
       "confirm": "Esta clave pide una confirmación explícita",
       "encode": "No pude codificar el valor"
+    }
+  },
+  "network": {
+    "title": "Red",
+    "back": "Volver",
+    "refresh": "Actualizar el estado de la red",
+    "retry": "Reintentar",
+    "loading": "Leyendo el estado de la red…",
+    "loadingDesc": "El service le está preguntando a nmcli, bluetoothctl y rfkill.",
+    "tab": {
+      "wifi": "Wifi",
+      "bluetooth": "Bluetooth",
+      "firewall": "Firewall"
+    },
+    "wifi": {
+      "title": "Wifi",
+      "open": "Abierta",
+      "active": "Activa",
+      "connect": "Conectar",
+      "disconnect": "Desconectar",
+      "scan": "Escanear",
+      "device": "Dispositivo: {device}",
+      "empty": "No se ve ninguna red. Presioná Escanear para buscar de nuevo.",
+      "passwordLabel": "Contraseña",
+      "passwordHint": "La contraseña va enmascarada y se manda una sola vez; nunca llega al log ni a la línea de comandos.",
+      "passwordPlaceholder": "Contraseña de la red",
+      "cancel": "Cancelar"
+    },
+    "bt": {
+      "title": "Bluetooth",
+      "connect": "Conectar",
+      "disconnect": "Desconectar",
+      "pair": "Emparejar",
+      "forget": "Olvidar",
+      "scan": "Escanear",
+      "empty": "No se ve ningún dispositivo. Presioná Escanear para buscar de nuevo.",
+      "blocked": "La radio está bloqueada por rfkill ({id}). Desbloqueala desde el sistema."
+    },
+    "firewall": {
+      "title": "Firewall",
+      "note": "El estado se lee con systemctl (no pide root). Leer las reglas y cambiarlas necesitan root, así que se abren en una terminal.",
+      "terminalHint": "Abre una terminal con el comando de ufw",
+      "state": {
+        "active": "Activo",
+        "inactive": "Inactivo",
+        "unknown": "Desconocido"
+      },
+      "verb": {
+        "status": "Estado en una terminal",
+        "enable": "Activar en una terminal",
+        "disable": "Desactivar en una terminal"
+      },
+      "opened": "Se abrió la terminal con el comando de ufw"
+    },
+    "error": {
+      "title": "No se pudo leer el estado de la red",
+      "ssid": "Ese nombre de red no es válido",
+      "password": "Esa contraseña no es válida",
+      "write": "No se pudo escribir el archivo de contraseña",
+      "connect": "No se pudo hacer la conexión",
+      "disconnect": "No se pudo desconectar la red",
+      "device": "Ese dispositivo de red no es válido",
+      "address": "Esa dirección bluetooth no es válida",
+      "bt": "Falló la acción de bluetooth",
+      "verb": "Esa acción de firewall no está permitida",
+      "terminal": "No se encontró ninguna terminal en el sistema"
     }
   }
 }
