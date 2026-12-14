@@ -172,9 +172,11 @@ check("el formulario muestra la clave del campo", hasText("match.app_id"))
 check("el formulario agrupa por tabla", hasText("match"))
 check("el formulario muestra el grupo general", hasText("general"))
 check("el input siembra el valor del item", (function()
+	-- match.app_id es un campo con picker: su input vive en `st:field-input:`.
 	local inputs = nodesWhere(function(node)
 		local key = node.props and node.props.key
-		return node.__name == "input" and type(key) == "string" and string.sub(key, 1, 10) == "umb:input:"
+		return node.__name == "input" and type(key) == "string"
+			and (string.sub(key, 1, 10) == "umb:input:" or string.sub(key, 1, 15) == "st:field-input:")
 	end)
 	for _, input in ipairs(inputs) do
 		if input.props.value == "kitty" then return true end
@@ -446,6 +448,127 @@ check("cerrar con cambios pide confirmacion", nodeByKey("st:discard-view") ~= ni
 local closeCancel = nodeByKey("st:discard-cancel")
 if closeCancel ~= nil then closeCancel.props.onClick() end
 check("Cancelar no cierra el editor", hasText("umbriel.structure.dirty"))
+
+-- ── 15. picker de `match` (B3d) ────────────────────────────────────────────
+-- El service publica las coincidencias (config + ventanas y capas vivas) y el
+-- campo match.app_id abre la lista: abrir, buscar, elegir, Escape (cierra el
+-- picker y NO el panel), "Escribir a mano" y el reintento del error.
+
+local function rowsWithPrefix(prefix)
+	return nodesWhere(function(node)
+		local key = node.props and node.props.key
+		return type(key) == "string" and string.sub(key, 1, #prefix) == prefix
+	end)
+end
+
+local closes = 0
+panel.close = function() closes += 1 end
+
+-- La regla activa ya tiene match.app_id = kitty (seccion 14): el boton esta.
+local pickButton = nodeByKey("st:pick:window_rule[].match.app_id")
+check("el campo match.app_id tiene boton Elegir", pickButton ~= nil)
+check("los campos que no son match no tienen boton", nodeByKey("st:pick:window_rule[].layout.ratio") == nil)
+check("el picker arranca cerrado", nodeByKey("st:pick:list") == nil)
+
+local opensBefore = #requests("matches")
+if pickButton ~= nil then pickButton.props.onClick() end
+check("abrir el picker pide las coincidencias", #requests("matches") == opensBefore + 1, #requests("matches") - opensBefore)
+check("con la lista en carga el picker se dibuja", nodeByKey("st:pick:list") ~= nil)
+check("mientras carga se avisa", hasText("umbriel.match.loading"))
+check("el picker tiene buscador", nodeByKey("st:pick:input") ~= nil)
+check("el titulo nombra el campo", hasText("umbriel.match.title"))
+check("el formulario no se dibuja debajo del picker", nodeByKey("st:form:window_rule") == nil)
+
+local matchFixtures = {
+	{ id = "config:app_id:kitty", value = "kitty", field = "app_id", source = "config", detail = "window_rule[1]" },
+	{ id = "config:app_id:firefox", value = "firefox", field = "app_id", source = "config", detail = "window_rule[2]" },
+	{ id = "live:app_id:code", value = "code", field = "app_id", source = "live", detail = "Visual Studio Code" },
+	{ id = "live:namespace:noctalia-bar-top", value = "noctalia-bar-top", field = "namespace", source = "live", detail = "overlay" },
+}
+fire(keys.matchPicker, { status = "ready", entries = matchFixtures, error = nil })
+
+check("el picker lista las cuatro coincidencias", #rowsWithPrefix("st:pick-row:") == 4, #rowsWithPrefix("st:pick-row:"))
+check("el picker agrupa por fuente", #rowsWithPrefix("st:pick-group:") == 2, #rowsWithPrefix("st:pick-group:"))
+check("el encabezado trae el contador", hasText("umbriel.match.count"))
+check("el grupo de la config se rotula", hasText("umbriel.match.group.config"))
+check("el grupo vivo se rotula", hasText("umbriel.match.group.live"))
+check("el picker muestra el detalle de la ventana", hasText("Visual Studio Code"))
+check("el picker marca el campo de la entrada", hasText("namespace"))
+
+-- Buscar filtra sin elegir: tipear no toca el borrador.
+local search = nodeByKey("st:pick:input")
+if search ~= nil then search.props.onChange("code") end
+check("buscar filtra la lista", #rowsWithPrefix("st:pick-row:") == 1, #rowsWithPrefix("st:pick-row:"))
+check("buscar deja un solo grupo", #rowsWithPrefix("st:pick-group:") == 1)
+local appInputPick = inputFor("match.app_id")
+check("buscar no toca el borrador", appInputPick == nil or appInputPick.props.value == "kitty")
+
+-- Sin coincidencias el picker avisa y el indice no apunta a una fila muerta.
+if search ~= nil then search.props.onChange("zzzz") end
+check("sin coincidencias el picker avisa", hasText("umbriel.match.empty"))
+local writesAtPick = #requests("save-structure") + #requests("delete-item")
+if search ~= nil then search.props.onChange("") end
+
+-- Elegir una fila escribe el borrador (sin guardar) y cierra el picker.
+local rows = rowsWithPrefix("st:pick-row:")
+local firefoxRow = nil
+for _, row in ipairs(rows) do
+	if string.find(tostring(row.props.key), "firefox", 1, true) ~= nil then firefoxRow = row end
+end
+check("la fila de firefox esta", firefoxRow ~= nil)
+if firefoxRow ~= nil then firefoxRow.props.onClick() end
+check("elegir cierra el picker", nodeByKey("st:pick:list") == nil)
+check("elegir no escribe en el backend", #requests("save-structure") + #requests("delete-item") == writesAtPick)
+check("elegir deja el aviso de cambios sin guardar", hasText("umbriel.structure.dirty"))
+local afterPick = inputFor("match.app_id")
+check("elegir escribe el campo del borrador", afterPick ~= nil and afterPick.props.value == "firefox", afterPick and afterPick.props.value)
+check("el formulario vuelve", nodeByKey("st:form:window_rule") ~= nil)
+
+-- Escape con el picker abierto cierra el picker y NO el panel.
+local escapeButton = nodeByKey("st:pick:window_rule[].match.app_id")
+local closesBefore = closes
+if escapeButton ~= nil then escapeButton.props.onClick() end
+check("el picker se reabre", nodeByKey("st:pick:list") ~= nil)
+screen.onKey("Escape", true)
+check("Escape cierra el picker", nodeByKey("st:pick:list") == nil)
+check("Escape no cierra el panel", closes == closesBefore, closes - closesBefore)
+check("el formulario sigue ahi despues de Escape", nodeByKey("st:form:window_rule") ~= nil)
+
+-- Enter elige el resaltado; las flechas mueven el indice.
+local reopen = nodeByKey("st:pick:window_rule[].match.app_id")
+if reopen ~= nil then reopen.props.onClick() end
+screen.onKey("ArrowDown", true)
+screen.onKey("Enter", true)
+check("Enter elige el resaltado y cierra el picker", nodeByKey("st:pick:list") == nil)
+local chosenByEnter = inputFor("match.app_id")
+check("Enter escribe la coincidencia resaltada", chosenByEnter ~= nil and chosenByEnter.props.value == "firefox", chosenByEnter and chosenByEnter.props.value)
+
+-- "Escribir a mano" cierra la lista y devuelve el input del campo.
+local manualOpen = nodeByKey("st:pick:window_rule[].match.app_id")
+if manualOpen ~= nil then manualOpen.props.onClick() end
+local manualButton = nodeByKey("st:pick:manual")
+check("el picker ofrece escribir a mano", manualButton ~= nil)
+if manualButton ~= nil then manualButton.props.onClick() end
+check("escribir a mano cierra el picker", nodeByKey("st:pick:list") == nil)
+check("escribir a mano deja el input del campo", inputFor("match.app_id") ~= nil)
+
+-- Error de lectura: el picker lo dice y el boton Reintentar pide otra vez.
+local retryOpen = nodeByKey("st:pick:window_rule[].match.app_id")
+if retryOpen ~= nil then retryOpen.props.onClick() end
+fire(keys.matchPicker, { status = "error", entries = {}, error = "sin backend" })
+check("el error del picker se muestra", hasText("umbriel.match.error.title"))
+check("el error trae el mensaje", hasText("sin backend"))
+local retry = nodeByKey("st:pick:retry")
+check("el error ofrece reintentar", retry ~= nil)
+local retriesBefore = #requests("matches")
+if retry ~= nil then retry.props.onClick() end
+check("reintentar pide la lista otra vez", #requests("matches") == retriesBefore + 1, #requests("matches") - retriesBefore)
+
+-- Cerrar el picker con su boton deja el editor como estaba.
+local closePick = nodeByKey("st:pick:close")
+check("el picker tiene su boton de volver", closePick ~= nil)
+if closePick ~= nil then closePick.props.onClick() end
+check("volver cierra el picker", nodeByKey("st:pick:list") == nil)
 
 screen.close()
 local rendersBefore = renders.n

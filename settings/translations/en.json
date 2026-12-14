@@ -67,6 +67,30 @@
     }
   },
   "umbriel": {
+    "match": {
+      "open": "Choose…",
+      "title": "Choose {field}",
+      "search": "Search a window, a layer or a value…",
+      "count": "{count} matches",
+      "countOne": "1 match",
+      "empty": "No matches yet",
+      "loading": "Reading windows and layers…",
+      "hint": "Enter chooses · Esc closes the picker · typing filters",
+      "up": "Previous match",
+      "down": "Next match",
+      "manual": "Type it myself",
+      "back": "Back to the form",
+      "retry": "Retry",
+      "error": {
+        "title": "The matches couldn't be read",
+        "backend": "No source: the backend and Umbriel are missing"
+      },
+      "group": {
+        "config": "In your config",
+        "live": "Live windows and layers",
+        "catalog": "From the catalog"
+      }
+    },
     "title": "Umbriel",
     "back": "Back to home",
     "count": "{count} scalars",

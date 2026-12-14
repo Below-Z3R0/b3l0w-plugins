@@ -288,6 +288,39 @@ local function fieldRow(C: any, field: any, draft: any): any
 		max = field.max,
 		value = value,
 	}
+	-- Los campos de `match` que salen de una lista (app_id/title/class/
+	-- namespace) llevan input + boton Elegir...; el resto sigue con el control
+	-- del schema. El input NO desaparece: es el fallback para valores que la
+	-- config y el compositor no tienen (B3d).
+	local pick = C.matches ~= nil and C.matches.pickable(field.path)
+	local control: any
+	if pick then
+		local inputW = S.controlW - S.pickW - tokens.space.sm
+		if inputW < 0 then inputW = 0 end
+		local text = if type(value) == "string" then value else ""
+		control = ui.row({ width = S.controlW, gap = tokens.space.sm, align = "center", justify = "end" }, {
+			ui.input({
+				key = "st:field-input:" .. field.key,
+				width = inputW,
+				controlSize = "sm",
+				fontSize = tokens.font.small,
+				value = text,
+				submitOnEnter = false,
+				onChange = function(next: any) C.onSet(row, tostring(next or "")) end,
+				onSubmit = function(next: any) C.onSet(row, tostring(next or "")) end,
+			}),
+			ui.button({
+				key = "st:pick:" .. field.key,
+				text = C.tr("umbriel.match.open"),
+				width = S.pickW,
+				controlSize = "sm",
+				variant = "secondary",
+				onClick = function() C.onPickOpen(field.path) end,
+			}),
+		})
+	else
+		control = C.control(row)
+	end
 	return ui.row({
 		key = "st:field:" .. field.key,
 		width = C.layout.structureFormW(),
@@ -305,7 +338,7 @@ local function fieldRow(C: any, field: any, draft: any): any
 				maxLines = 1,
 			}),
 		}),
-		ui.row({ width = S.controlW, justify = "end", align = "center" }, { C.control(row) }),
+		ui.row({ width = S.controlW, justify = "end", align = "center" }, { control }),
 	})
 end
 
@@ -324,12 +357,219 @@ local function groupsOf(fields: any): (any, any)
 	return order, buckets
 end
 
+-- ── picker de `match` (B3d) ────────────────────────────────────────────────
+-- El campo match.<x> abre esta lista en la columna del formulario: mismo
+-- encabezado, buscador, cuerpo agrupado y pie que el picker de acciones (B4c),
+-- con los tokens de estructuras. Las entradas ya vienen filtradas y agrupadas
+-- por la pantalla: aca solo se dibujan.
+
+local function pickRowView(C: any, entry: any, highlighted: boolean, inner: number): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local S = tokens.structure
+	local valueW = math.floor(inner * 0.46)
+	local fieldW = math.floor(inner * 0.14)
+	-- El ancho util descuenta el padding de la fila y los dos gaps: si no, el
+	-- detalle se sale del panel (mismo calculo que el picker de acciones).
+	local detailW = inner - valueW - fieldW - tokens.space.sm * 2 - S.padH * 2
+	if detailW < 0 then detailW = 0 end
+	return ui.row({
+		key = "st:pick-row:" .. tostring(entry.id or entry.value),
+		width = inner,
+		height = S.pickRowH,
+		paddingH = S.padH,
+		gap = tokens.space.sm,
+		align = "center",
+		fill = if highlighted then theme.alpha("primary", 0.16) else theme.alpha("surface_container", 0.25),
+		radius = tokens.radius.sm,
+		tooltip = tostring(entry.value or "") .. " — " .. tostring(entry.field or ""),
+		onClick = function() C.onPickChoose(entry) end,
+	}, {
+		ui.label({
+			text = tostring(entry.value or ""),
+			fontSize = tokens.font.small,
+			color = if highlighted then theme.text() else theme.muted(),
+			maxWidth = valueW,
+			maxLines = 1,
+		}),
+		ui.label({
+			text = tostring(entry.field or ""),
+			fontSize = tokens.font.micro,
+			color = theme.accent(),
+			maxWidth = fieldW,
+			maxLines = 1,
+		}),
+		ui.label({
+			text = tostring(entry.detail or ""),
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = detailW,
+			maxLines = 1,
+		}),
+	})
+end
+
+local function pickGroupHead(C: any, text: string, inner: number): any
+	local tokens = C.tokens
+	local S = tokens.structure
+	return ui.row({ key = "st:pick-group:" .. text, width = inner, height = S.pickGroupH, paddingH = S.padH, align = "center" }, {
+		ui.label({
+			text = text,
+			fontSize = tokens.font.micro,
+			fontWeight = "bold",
+			color = C.theme.dim(),
+			width = inner - S.padH * 2,
+			maxWidth = inner - S.padH * 2,
+			maxLines = 1,
+		}),
+	})
+end
+
+local function pickerView(C: any): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local S = tokens.structure
+	local picker = C.picker
+	local width = C.layout.structureFormW()
+	local inner = width - S.padH * 2
+	if inner < 0 then inner = 0 end
+	local isMap = C.rootInfo ~= nil and C.rootInfo.kind == "map"
+	local height = C.layout.structureFormH(isMap)
+	-- Alto de la lista: lo que queda despues del encabezado, el buscador y el
+	-- pie. El picker ocupa la columna del formulario, no se dibuja encima.
+	local listH = height - S.pickHeadH - S.pickSearchH - S.pickGroupH - tokens.space.xs * 3
+	if listH < 0 then listH = 0 end
+	local status = picker.status
+	-- Las acciones van en el encabezado: si el host no recorta el scroll, los
+	-- botones siguen visibles (misma decision que B4c).
+	local head: { any } = {
+		ui.label({
+			text = C.tr("umbriel.match.title", { field = tostring(picker.field or "") }),
+			fontSize = tokens.font.label,
+			fontWeight = "bold",
+			color = theme.text(),
+			maxWidth = inner - S.pickW * 2,
+			maxLines = 1,
+		}),
+	}
+	if status == "ready" then
+		local countKey = if picker.total == 1 then "umbriel.match.countOne" else "umbriel.match.count"
+		table.insert(head, chip(C, C.tr(countKey, { count = tostring(picker.total or 0) }), "accent", S.pickW))
+	end
+	table.insert(head, ui.spacer({ flexGrow = 1 }))
+	if status == "error" then
+		table.insert(head, ui.button({
+			key = "st:pick:retry",
+			text = C.tr("umbriel.match.retry"),
+			controlSize = "sm",
+			variant = "secondary",
+			onClick = function() C.onPickRetry() end,
+		}))
+	end
+	table.insert(head, ui.button({
+		key = "st:pick:up",
+		glyph = "arrow-up",
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = C.tr("umbriel.match.up"),
+		enabled = status == "ready",
+		onClick = function() C.onPickStep(-1) end,
+	}))
+	table.insert(head, ui.button({
+		key = "st:pick:down",
+		glyph = "arrow-down",
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = C.tr("umbriel.match.down"),
+		enabled = status == "ready",
+		onClick = function() C.onPickStep(1) end,
+	}))
+	table.insert(head, ui.button({
+		key = "st:pick:manual",
+		text = C.tr("umbriel.match.manual"),
+		controlSize = "sm",
+		variant = "secondary",
+		onClick = function() C.onPickManual() end,
+	}))
+	table.insert(head, ui.button({
+		key = "st:pick:close",
+		text = C.tr("umbriel.match.back"),
+		controlSize = "sm",
+		variant = "ghost",
+		onClick = function() C.onPickClose() end,
+	}))
+	local children: { any } = {
+		ui.row({ key = "st:pick:head", width = width, height = S.pickHeadH, paddingH = S.padH, gap = tokens.space.sm, align = "center" }, head),
+		ui.row({ key = "st:pick:search", width = width, height = S.pickSearchH, paddingH = S.padH, align = "center" }, {
+			ui.input({
+				key = "st:pick:input",
+				width = inner,
+				controlSize = "sm",
+				fontSize = tokens.font.small,
+				value = picker.query,
+				placeholder = C.tr("umbriel.match.search"),
+				submitOnEnter = true,
+				onChange = function(text: any) C.onPickQuery(tostring(text or "")) end,
+				onSubmit = function(text: any)
+					C.onPickQuery(tostring(text or ""))
+					-- Enter en el buscador elige el resaltado: es el Enter del
+					-- picker sin depender de `capture_keys`.
+					C.onPickConfirm()
+				end,
+			}),
+		}),
+	}
+	local bodyRows: { any } = {}
+	if status == "loading" then
+		table.insert(bodyRows, ui.row({ width = inner, height = S.pickRowH * 2, align = "center" }, {
+			ui.label({ text = C.tr("umbriel.match.loading"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = inner, maxLines = 2 }),
+		}))
+	elseif status == "error" then
+		table.insert(bodyRows, ui.column({ width = inner, gap = tokens.space.xs, paddingH = S.padH, align = "start" }, {
+			ui.label({ text = C.tr("umbriel.match.error.title"), fontSize = tokens.font.small, fontWeight = "bold", color = theme.text(), maxWidth = inner - S.padH * 2, maxLines = 2 }),
+			ui.label({ text = tostring(picker.message or ""), fontSize = tokens.font.micro, color = theme.muted(), maxWidth = inner - S.padH * 2, maxLines = 3 }),
+		}))
+	else
+		local counter = 0
+		for _, group in ipairs(picker.groups or {}) do
+			local name = tostring(group.name or "")
+			local groupKey = "umbriel.match.group." .. name
+			local groupText = C.tr(groupKey)
+			if groupText == nil or groupText == "" then groupText = name end
+			table.insert(bodyRows, pickGroupHead(C, groupText, inner))
+			for _, entry in ipairs(group.entries or {}) do
+				counter += 1
+				table.insert(bodyRows, pickRowView(C, entry, counter == picker.index, inner))
+			end
+		end
+		if #bodyRows == 0 then
+			table.insert(bodyRows, ui.row({ width = inner, height = S.pickRowH * 2, align = "center" }, {
+				ui.label({ text = C.tr("umbriel.match.empty"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = inner, maxLines = 2 }),
+			}))
+		end
+	end
+	table.insert(children, ui.row({ key = "st:pick:hint", width = width, height = S.pickGroupH, paddingH = S.padH, align = "center" }, {
+		ui.label({
+			text = C.tr("umbriel.match.hint"),
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = inner,
+			maxLines = 1,
+		}),
+	}))
+	table.insert(children, ui.scroll({ key = "st:pick:list", width = width, height = listH, gap = tokens.space.xxs }, bodyRows))
+	return ui.column({ key = "st:pick", width = width, height = height, gap = S.gap, align = "start" }, children)
+end
+
 local function formView(C: any): any
 	local tokens = C.tokens
 	local theme = C.theme
 	local S = tokens.structure
 	local width = C.layout.structureFormW()
 	local isMap = C.rootInfo ~= nil and C.rootInfo.kind == "map"
+	-- Picker de `match` abierto (B3d): ocupa la columna del formulario con su
+	-- mismo alto. La cabecera y las otras dos columnas no cambian.
+	if type(C.picker) == "table" and C.picker.open then return pickerView(C) end
 	-- El banner del trial es global (lo dibuja el shell), asi que el
 	-- formulario usa todo el cuerpo que le queda.
 	local formH = C.layout.structureFormH(isMap)
