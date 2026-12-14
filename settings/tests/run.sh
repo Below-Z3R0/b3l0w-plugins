@@ -118,6 +118,8 @@ claves_atajos = [
     "umbriel.keybinds.error.id", "umbriel.keybinds.error.conflict",
     "umbriel.keybinds.error.globalConflict", "umbriel.keybinds.error.badMap",
     "umbriel.keybinds.error.backend",
+    # Captura fisica del chord (B4b): boton, cancelacion y estado.
+    "umbriel.keybinds.capture", "umbriel.keybinds.captureCancel", "umbriel.keybinds.capturing",
 ]
 # Un label por flag declarado en el modulo puro: si se agrega un flag sin i18n,
 # el panel dibuja la clave cruda.
@@ -288,6 +290,7 @@ BASE = [("keys", "keys"), ("tokens", "tokens"), ("theme", "theme"), ("layout", "
 UMBRIEL = [("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
            ("umbriel/controls", "umbControls"), ("umbriel/page", "umbPage"),
            ("umbriel/structure_page", "structPage"), ("umbriel/keybinds", "umbKeybinds"),
+           ("umbriel/chord", "chordMod"),
            ("umbriel/keybinds_page", "kbPage"), ("umbriel/presets", "umbPresets"),
            ("presets_page", "prPage"), ("umbriel/backups", "umbBackups"),
            ("backups_page", "bkPage")]

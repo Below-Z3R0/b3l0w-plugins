@@ -41,6 +41,10 @@ seis páginas: **home de 10 tarjetas**, **navegador de los escalares de Umbriel*
   archivos y destinos), detalle y **Restore con confirmación**. El resultado
   publica el `pre_backup` (el backup del estado anterior) cuando el backend lo
   devuelve, para deshacer el restore.
+- **Atajos (B4 + B4b)**: editor de `keybinds` y `global_shortcuts` con
+  **captura física del chord** — botón `Capturar`, se aprieta la combinación y
+  el campo se llena normalizado (`Ctrl+Shift+t`, `F5`) —, submapas, flags y
+  guardado explícito.
 - **Widget**: glyph `settings`; el tooltip muestra el estado del backend si
   `show_status` está activo. Click abre el panel, click derecho abre los ajustes
   del plugin.
@@ -51,8 +55,8 @@ seis páginas: **home de 10 tarjetas**, **navegador de los escalares de Umbriel*
   Umbriel, ni presets, ni keybinds. La escritura la hace el backend Go
   (`b3l0w settings umbriel set`), orquestada por el service; el panel solo
   publica pedidos.
-- No implementa el picker visual de ventana/capa (B3d) ni la captura física de
-  teclas (B4c).
+- No implementa el picker visual de ventana/capa (B3d) ni el picker de acciones
+  con búsqueda de los atajos (B4c).
 - El trial de 15 s es **best-effort**: si el backend no tiene el subcomando
   `trial` (hoy el instalado es B0), el trial vive **solo en memoria** del
   service y se avisa con log. El plugin no inventa otra ruta de persistencia.
@@ -270,10 +274,56 @@ Decisiones del bloque:
   el texto tipeado (el mapa no se toca); lo tipeado sólo llega al backend en
   `Guardar`. La limitación está anotada en `bugs.md`.
 - **Sin colores ni medidas literales**: `tokens.keybinds` (lista 340, fila 26,
-  formulario 30) y `layout.keybindsListH/FormH` derivan los altos del cuerpo;
-  todo color sale de `theme`.
-- **UI en B4b/B4c**: la captura física de teclas y el picker de acciones con
-  búsqueda no entran en este bloque; el input es de texto libre.
+  formulario 30, botón de captura 96) y `layout.keybindsListH/FormH` derivan los
+  altos del cuerpo; todo color sale de `theme`.
+- **Picker de acciones (B4c)** fuera de este bloque: la acción sigue siendo un
+  input de texto. La captura de teclas es B4b, abajo.
+
+## Captura física de teclas (B4b)
+
+El campo `Chord` ya no se escribe a mano: el botón **Capturar** arma la espera y
+la combinación se toma del teclado. Aplica a las dos pestañas (`chord` y
+`gchord`).
+
+- **Botón y estado**: `kb:capture:chord` / `kb:capture:gchord`
+  (`keybinds_page.luau:338-411`). Armado, el botón pasa a **Cancelar**
+  (`variant = "primary"`) y debajo del campo aparece `kb:capture-state` con
+  `umbriel.keybinds.capturing` («Presioná la combinación… (Escape cancela)»).
+  Mientras dura, el input queda `enabled = false` y vacío: lo que se guarda es
+  lo que llegó del teclado, no lo tipeado.
+- **Ruteo**: `float.luau:15` y `panel.luau:17` mandan `onKey` a `screen.onKey`;
+  con `S.kb.capturing` se normaliza y se escribe en `chord` o `gchord` según
+  `S.kb.captureTarget`, se marca el borrador sucio y se apaga la captura
+  (`screen.luau:1315-1352`). **Guardar no se dispara**: sigue siendo un click.
+- **Vía de teclas: `capture_keys` estático** (`plugin.toml:73-491`, 419 chords:
+  letras, dígitos, `F1`–`F12`, `Ctrl/Alt/Shift + letra` y sus combinaciones).
+  Medido en `wayland-1`: el host entrega el **literal** del manifest
+  (`Ctrl+Shift+t` llega como `Ctrl+Shift+t`), así que declarar el chord es la
+  decisión de consumir la tecla y una pulsación que no esté en la lista no llega
+  nunca al panel. `ui.pixelStream` con `onKeyEvent` no entregó pulsaciones en la
+  misma medición: no se usa.
+- **Escape**: con la captura armada la cancela; sin captura sigue cerrando el
+  panel (B7 intacto). Medido: el host **no entrega** Escape a `onKey` (lo reserva
+  para cerrar), así que el botón Cancelar es la salida visible y el camino de
+  Escape en el shell queda para cuando el host lo entregue.
+- **Qué queda afuera y por qué**: las teclas de edición (`BackSpace`, `Delete`,
+  `Return`, `Tab`, flechas, `Home/End/PageUp/PageDown`) porque el panel las
+  necesita para sus campos; `Ctrl+c/v/x/z/a/s` (copiar, pegar, cortar, deshacer,
+  seleccionar todo, guardar); `Shift+<letra>` (el host entrega la letra en
+  minúscula y el par de la lista no coincide, medido); y `Super`, que el host
+  nunca entrega a un panel. Un chord que necesite una tecla excluida se sigue
+  escribiendo a mano en el input.
+- **Normalización pura**: `lib/umbriel/chord.luau` (sin host, sin `ui`) ordena
+  `Ctrl, Alt, Shift`, nombra teclas (`Return`, `Escape`, `Left`, `F5`), baja
+  letras y dígitos a minúscula, colapsa alias (`esc`→`Escape`, `enter`→`Return`)
+  y **rechaza** vacíos, sólo-modificadores y modificadores desconocidos (incluido
+  `Super`).
+- **Cancelación implícita**: cambiar de pestaña, elegir otra fila o `Agregar`
+  desarma la captura (`screen.luau:834, 844, 866`): un chord
+  capturado nunca cae en otro formulario.
+- **Límite**: la lista de `capture_keys` es estática en el manifest; una tecla no
+  declarada (F13+, media keys, símbolos con modificador) no se puede capturar.
+  Está anotado en `bugs.md` y en `tests.md`.
 
 ## Tarjetas
 
@@ -294,32 +344,34 @@ Decisiones del bloque:
 
 | Archivo | Líneas |
 |---|---|
-| `plugin.toml` | 54 |
-| `float.luau` | 17 |
-| `panel.luau` | 19 |
+| `plugin.toml` | 493 |
+| `float.luau` | 23 |
+| `panel.luau` | 25 |
 | `widget.luau` | 52 |
 | `service.luau` | 1476 |
 | `lib/home.luau` | 38 |
 | `lib/keys.luau` | 43 |
 | `lib/layout.luau` | 206 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 1489 |
+| `lib/screen.luau` | 1561 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 146 |
+| `lib/tokens.luau` | 149 |
 | `lib/ui.luau` | 157 |
 | `lib/backups_page.luau` | 406 |
+| `lib/presets_page.luau` | 511 |
 | `lib/umbriel/schema.luau` | 186 |
 | `lib/umbriel/controls.luau` | 126 |
 | `lib/umbriel/page.luau` | 372 |
 | `lib/umbriel/structures.luau` | 497 |
 | `lib/umbriel/structure_page.luau` | 477 |
 | `lib/umbriel/keybinds.luau` | 438 |
-| `lib/umbriel/keybinds_page.luau` | 507 |
-| `lib/umbriel/presets.luau` | 377 |
+| `lib/umbriel/chord.luau` | 197 |
+| `lib/umbriel/keybinds_page.luau` | 583 |
+| `lib/umbriel/presets.luau` | 382 |
 | `lib/umbriel/backups.luau` | 120 |
-| `translations/en.json` | 349 |
-| `translations/es.json` | 349 |
-| `tests/run.sh` | 369 |
+| `translations/en.json` | 352 |
+| `translations/es.json` | 352 |
+| `tests/run.sh` | 372 |
 | `tests/host_stub.luau` | 161 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1000 |
@@ -327,7 +379,7 @@ Decisiones del bloque:
 | `tests/structures_spec.luau` | 308 |
 | `tests/structure_page_spec.luau` | 458 |
 | `tests/keybinds_spec.luau` | 227 |
-| `tests/keybinds_page_spec.luau` | 325 |
+| `tests/keybinds_page_spec.luau` | 440 |
 | `tests/presets_spec.luau` | 197 |
 | `tests/presets_page_spec.luau` | 333 |
 | `tests/backups_spec.luau` | 110 |
@@ -340,9 +392,11 @@ Decisiones del bloque:
 `float.luau` como `b3l0w/settings:panel` (1100x700 flotante). Existe para un
 futuro modo adjunto y compila en las mismas suites; si el modo no llega, se borra.
 
-Los nueve archivos de `lib/umbriel/` **no requieren nada** (ni `require`, ni
+Los diez archivos de `lib/umbriel/` **no requieren nada** (ni `require`, ni
 `noctalia`, ni `ui`): reciben tokens, tema, traductor y callbacks por el
 contexto `C`, así el arnés los inlina sin renombrar requires del host.
+`chord.luau` es puro de punta a punta: recibe un string y devuelve el chord
+normalizado o `nil`, sin estado ni host.
 `structures.luau` es además el único que declara el alcance de raíces; el gate
 de claves hardcodeadas de `tests/run.sh` lo excluye a propósito y sigue
 aplicando a las páginas y los controles.
@@ -422,7 +476,7 @@ noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
-bash settings/tests/run.sh          # 14 chunks verdes: 1732 checks, spacing 0
+bash settings/tests/run.sh          # 14 chunks verdes: 1773 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 
@@ -444,10 +498,12 @@ El panel mide 1100x700: entra nativo en 1280x720. La sesión headless arranca en
 
 B1–B6 mergeados en `dev`: shell + home, páginas del schema de Umbriel,
 editor de estructuras, keybinds + global shortcuts, presets y trial general
-+ backups. **B7 (cierre) en curso**: panel 1100x700 para entrar nativo en
-1280x720, capturas 1920/1280, tester final en contexto cero y release.
-Post-MVP: captura física de teclas y picker de acciones (B4b/B4c), picker
-visual de ventana/capa (B3d), tienda b3l0w y actualizaciones.
++ backups. **B7 (cierre) mergeado**: panel 1100x700 para entrar nativo en
+1280x720, Escape del panel, capturas 1920/1280 y tester final.
+**B4b (captura física de teclas) en esta rama**: botón Capturar, ruteo por
+`onKey` y `capture_keys` estático; ver la sección de arriba.
+Post-MVP: picker de acciones (B4c), picker visual de ventana/capa (B3d),
+tienda b3l0w y actualizaciones.
 
 ## Presets de Noctalia (B5)
 
@@ -487,30 +543,3 @@ guardar la config actual como preset propio y borrar los del usuario. Un preset
   usuario.
 - Entradas: botón **Presets** en la cabecera de la home y navegación por IPC
   (`nav {"page":"presets"}`).
-
-### Archivos de B5
-
-| Archivo | Líneas |
-|---|---|
-| `plugin.toml` | 54 |
-| `float.luau` | 17 |
-| `panel.luau` | 19 |
-| `widget.luau` | 52 |
-| `service.luau` | 1476 |
-| `lib/home.luau` | 38 |
-| `lib/screen.luau` | 1489 |
-| `lib/ui.luau` | 157 |
-| `lib/layout.luau` | 206 |
-| `lib/tokens.luau` | 146 |
-| `lib/theme.luau` | 32 |
-| `lib/keys.luau` | 43 |
-| `lib/prefs.luau` | 13 |
-| `lib/presets_page.luau` | 511 |
-| `lib/umbriel/presets.luau` | 377 |
-| `presets/noctalia/b3l0w.toml` | 715 |
-| `translations/en.json` | 349 |
-| `translations/es.json` | 349 |
-| `tests/run.sh` | 369 |
-| `tests/host_stub.luau` | 161 |
-| `tests/presets_spec.luau` | 197 |
-| `tests/presets_page_spec.luau` | 333 |
