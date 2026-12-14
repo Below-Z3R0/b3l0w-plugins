@@ -75,7 +75,7 @@ captura real).
 
 ### Home y shell (89 checks)
 
-- `home.build` devuelve 10 tarjetas, ids únicos, iconos y textos traducidos.
+- `home.build` devuelve 11 tarjetas, ids únicos, iconos y textos traducidos.
 - Todo `target` de la home existe en la allowlist del service y no hay
   duplicados; la allowlist tiene 10 entradas.
 - Render con `doctor` sembrado (backend listo): raíz con `width=1076`,
@@ -712,3 +712,24 @@ recorte: confirmado en las seis capturas.
 Suite completa: **2007 ok / 0 fallas** (base B4c: 1895). Gates: `check_spacing`,
 `check_i18n` (295 claves, paridad en/es, bloque `umbriel.match.*` en su idioma),
 `luau-compile` y `noctalia plugins lint` verdes.
+
+
+## Tienda b3l0w y actualizaciones (016)
+
+| Spec | Checks | Qué cubre |
+|---|---|---|
+| `tests/store_spec.luau` | 52 | modelo puro: categorías, validación de nombres (sin espacios/barras/shell), normalización/orden/dedupe de items, `needsSudo` por `source`, búsqueda en memoria por nombre/descripción/versión, `canInstall`/`canUninstall`; `check`/`availableCount`/`doctor`/`channelOf`/`statusRows` de updates |
+| `tests/store_page_spec.luau` | 66 | home 11 tarjetas + tarjeta `store` + botón `home:updates`; tienda: pedido `store`, carga, 4 pestañas, buscador, selección, Instalar/Desinstalar con confirmación, Escape cancela confirmación, `terminal = true` para sudo, error/reintentar, volver; ventana de actualizaciones: 4 secciones, `check` con versiones, `upgrade` pide terminal, `doctor` ok/fail, canal con confirmación, Escape; ruteo Escape ventana → página → panel; chip de novedades en la home; deep link `nav store|updates`; compuerta de panel cerrado |
+| `tests/service_store_spec.luau` | 210 | contrato espejado (`keys.actions` ↔ `ACTIONS`), allowlist 11 targets con `store` como página local; `b3l0w settings catalog <cat>` con argv separado y timeout 30 s; install/uninstall; rechazo de nombre inválido antes de lanzar proceso; `terminal = true` → `kitty -e b3l0w settings catalog <verbo> <name>`; `update check|status|doctor|channel` (lectura y cambio); canal inválido; `upgrade` → `kitty -e b3l0w update`; errores del backend; nav store/updates; ningún argv con `sh`/`bash`/`-c`/`pacman`/`docker`/`sudo` |
+
+Suite completa: **2349 ok / 0 fallas** (base B3d: 2007; +342). Gates:
+`check_spacing`, `check_i18n` (370 claves, paridad en/es, bloques `store.*` y
+`updates.*` en su idioma), `luau-compile` y `noctalia plugins lint` verdes.
+
+### Capturas de 016 (sesión `wayland-1` por IPC)
+
+Se combinó el deep link por IPC del service (`nav { page = "store", tab = "apps" }`
+y `nav { page = "updates", section = "check" }`) con `grim`. Las capturas
+`/tmp/store.png` y `/tmp/updates.png` se revisaron a 1920x1080 (sin clipping;
+el detalle de la tienda y la ventana centrada entran en 1076x676 internos).
+El click real sigue sin poder verificarse en headless (ver `bugs.md`).

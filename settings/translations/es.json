@@ -63,6 +63,10 @@
       "umbriel": {
         "title": "Ajustes de Umbriel",
         "desc": "Ventanas, reglas y keybinds"
+      },
+      "store": {
+        "title": "Tienda b3l0w",
+        "desc": "Apps, plugins, servicios y sistema"
       }
     }
   },
@@ -393,5 +397,100 @@
     "targetsOne": "{count} destino",
     "title": "Backups",
     "undoHint": "Volve a Backups para deshacer este restore."
+  },
+  "store": {
+    "title": "Tienda b3l0w",
+    "open": "Tienda",
+    "openHint": "Ver e instalar apps, plugins, servicios y sistema",
+    "back": "Volver a la home",
+    "refresh": "Recargar el catalogo",
+    "retry": "Reintentar",
+    "loading": "Leyendo el catalogo",
+    "loadingDesc": "Cargando el catalogo de la tienda b3l0w",
+    "list": "CATALOGO",
+    "description": "DESCRIPCION",
+    "error": {
+      "title": "No se pudo leer la tienda",
+      "list": "No se pudo leer el catalogo",
+      "backend": "El backend b3l0w no esta disponible",
+      "name": "Nombre de item invalido"
+    },
+    "tab": {
+      "apps": "Apps",
+      "plugins": "Plugins",
+      "services": "Servicios",
+      "system": "Sistema"
+    },
+    "search": "Buscar en el catalogo",
+    "count": "{count} items",
+    "countOne": "{count} item",
+    "empty": "Todavia no hay nada en esta categoria.",
+    "noResults": "Ningun item coincide con la busqueda.",
+    "pick": "Elegi un item de la lista para ver su detalle",
+    "install": "Instalar",
+    "uninstall": "Desinstalar",
+    "installAsk": "Instalar {name}? El backend lo instala despues de esta confirmacion.",
+    "uninstallAsk": "Desinstalar {name}? El backend lo quita despues de esta confirmacion.",
+    "confirm": "Confirmar",
+    "cancel": "Cancelar",
+    "terminal": "Abrir en terminal",
+    "terminalHint": "Necesita sudo/TTY: se abre en kitty, el panel nunca ejecuta sudo",
+    "terminalOpened": "Se abrio {name} en la terminal",
+    "running": "Procesando...",
+    "installedOk": "Se instalo {name}",
+    "uninstalledOk": "Se desinstalo {name}",
+    "state": {
+      "installed": "Instalado",
+      "available": "Disponible"
+    },
+    "version": "v{version}",
+    "needsSudo": "Necesita sudo",
+    "noDescription": "Sin descripcion."
+  },
+  "updates": {
+    "title": "Actualizaciones",
+    "open": "Actualizaciones",
+    "openHint": "Ver actualizaciones disponibles, estado, doctor y canal",
+    "close": "Cerrar actualizaciones",
+    "refresh": "Recargar",
+    "retry": "Reintentar",
+    "cancel": "Cancelar",
+    "loading": "Consultando actualizaciones",
+    "loadingDesc": "Hablando con el backend b3l0w",
+    "tab": {
+      "check": "Disponibles",
+      "status": "Estado",
+      "doctor": "Doctor",
+      "channel": "Canal"
+    },
+    "availableCount": "{count} actualizaciones",
+    "check": {
+      "none": "Todo esta al dia."
+    },
+    "status": {
+      "empty": "El backend no informo estado."
+    },
+    "doctor": {
+      "empty": "El backend no informo ningun check.",
+      "summary": "{ok} ok, {fail} fallas"
+    },
+    "channel": {
+      "current": "Canal actual",
+      "unknown": "Desconocido"
+    },
+    "channelStable": "Estable",
+    "channelEdge": "Edge",
+    "channelAsk": "Cambiar el canal de actualizaciones a {channel}?",
+    "channelConfirm": "Cambiar canal",
+    "upgrade": "Actualizar",
+    "upgradeHint": "Necesita sudo/TTY: se abre en la terminal",
+    "hint": "El panel nunca ejecuta sudo",
+    "running": "Procesando...",
+    "error": {
+      "title": "No se pudieron leer las actualizaciones",
+      "action": "Fallo el comando de update",
+      "channel": "Canal invalido",
+      "upgrade": "No se pudo abrir la terminal"
+    }
   }
 }

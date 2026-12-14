@@ -10,6 +10,8 @@
 -- el panel recibe el indice agrupado por dominio y no el schema completo.
 
 local keys = require("./lib/keys.luau")
+local store = require("./lib/store.luau")
+local updates = require("./lib/updates.luau")
 local umbSchema = require("./lib/umbriel/schema.luau")
 local umbStructures = require("./lib/umbriel/structures.luau")
 local presets = require("./lib/umbriel/presets.luau")
@@ -59,6 +61,9 @@ local BACKUP_TIMEOUT_MS = 20000
 -- Lecturas del picker de `match` (B3d): `get` del backend y el JSON del
 -- compositor son comandos cortos.
 local MATCH_TIMEOUT_MS = 10000
+-- Tienda y actualizaciones (016): catalogo/update con `b3l0w settings ...`,
+-- argv separado y 30 s. El upgrade real NO se ejecuta: se abre en terminal.
+local STORE_TIMEOUT_MS = 30000
 
 -- Allowlist de la home. Un target que no esta aca se descarta en silencio con
 -- log: nada de lo que manda el panel llega a un comando armado dinamicamente.
@@ -74,6 +79,8 @@ local TARGETS = {
 	btop = { kind = "exec", argv = { "kitty", "-e", "btop" } },
 	noctalia = { kind = "exec", argv = { "noctalia", "msg", "settings-open" } },
 	umbriel = { kind = "page", page = "umbriel" },
+	-- 11.ª tarjeta (016): la tienda b3l0w es una pagina propia del panel.
+	store = { kind = "page", page = "store" },
 }
 
 local S = {
@@ -152,6 +159,23 @@ local S = {
 	shippedError = nil :: any,
 	-- diff pendiente: { id, toml, config } que resuelve el proximo `update()`.
 	prPending = nil :: any,
+	-- tienda (016): items cacheados por categoria, proceso en vuelo, resultado
+	-- de la ultima mutacion y error visible.
+	stLoading = false,
+	stItems = {} :: any,
+	stCategory = "apps",
+	stBusy = nil :: any,
+	stResult = nil :: any,
+	stError = nil :: any,
+	-- actualizaciones (016): ultima seccion pedida y el resultado de cada una.
+	updLoading = false,
+	updSection = "check",
+	updCheck = nil :: any,
+	updStatus = nil :: any,
+	updDoctor = nil :: any,
+	updChannel = nil :: any,
+	updChannelResult = nil :: any,
+	updError = nil :: any,
 }
 
 local probe: () -> ()
@@ -177,6 +201,11 @@ local restoreBackup: (string) -> ()
 local applyPreset: (any) -> ()
 local savePreset: (any) -> ()
 local deletePreset: (any) -> ()
+-- Tienda y actualizaciones (016): catalogo por categoria, mutacion con
+-- confirmacion del panel, y check/status/doctor/channel.
+local loadStore: (any) -> ()
+local storeMutate: (string, any) -> ()
+local updateAction: (string, any) -> ()
 
 local function cleanText(value: any, limit: number): string?
 	if type(value) ~= "string" or value == "" then return nil end
@@ -192,7 +221,7 @@ local ACTIONS = {
 	-- dibuja; el service solo valida el destino y publica el pedido.
 	nav = function(request: any)
 		local page = tostring(request.page or "")
-		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" then
+		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" then
 			noctalia.log("settings: nav a pagina desconocida " .. page)
 			return
 		end
@@ -202,6 +231,8 @@ local ACTIONS = {
 			filter = cleanText(request.filter, 16),
 			domain = cleanText(request.domain, 64),
 			root = cleanText(request.root or request.domain, 64),
+			tab = cleanText(request.tab, 24),
+			section = cleanText(request.section, 24),
 		})
 	end,
 	set = function(request: any) writeValue(request, request.value) end,
@@ -245,6 +276,18 @@ local ACTIONS = {
 	backups = function(_request: any) loadBackups() end,
 	["backup-refresh"] = function(_request: any) loadBackups() end,
 	["backup-restore"] = function(request: any) restoreBackup(tostring(request.id or "")) end,
+	-- Tienda b3l0w (016): catalogo por categoria e instalacion/desinstalacion.
+	-- El panel manda `terminal = true` para lo que necesita sudo: el service
+	-- abre kitty con argv separado, nunca ejecuta `sudo`/`pacman`/`docker`.
+	store = function(request: any) loadStore(request) end,
+	["store-install"] = function(request: any) storeMutate("install", request) end,
+	["store-uninstall"] = function(request: any) storeMutate("uninstall", request) end,
+	-- Actualizaciones (016): check/status/doctor/channel. `update-check` con
+	-- `upgrade = true` abre la terminal (el upgrade real no se ejecuta aca).
+	["update-check"] = function(request: any) updateAction("check", request) end,
+	["update-status"] = function(request: any) updateAction("status", request) end,
+	["update-doctor"] = function(request: any) updateAction("doctor", request) end,
+	["update-channel"] = function(request: any) updateAction("channel", request) end,
 	reset = function(request: any)
 		-- El default lo resuelve el service con su snapshot: el panel no puede
 		-- inventar el valor al que se vuelve.
@@ -1595,6 +1638,231 @@ restoreBackup = function(id: string): ()
 		loadKeybinds()
 		loadPresets()
 	end, BACKUP_TIMEOUT_MS)
+end
+
+-- ── Tienda b3l0w (016) ──────────────────────────────────────────────────────
+--
+-- Contrato 015: `b3l0w settings catalog apps|plugins|services|system` devuelve
+-- `{"ok":true,"items":[...]}` y `catalog install|uninstall <name>` muta con la
+-- confirmacion que ya pidio el panel. Argv SIEMPRE separado: nunca `sh -c`,
+-- nunca `pacman`/`docker`/`sudo` desde el plugin. El timeout es de 30 s.
+
+local function publishStore(status: string, extra: any?): ()
+	local out: any = {
+		status = status,
+		items = S.stItems,
+		category = S.stCategory,
+		busy = S.stBusy,
+		result = S.stResult,
+		error = S.stError,
+		updatedAt = noctalia.nowMs(),
+	}
+	if type(extra) == "table" then
+		for name, value in pairs(extra) do out[name] = value end
+	end
+	noctalia.state.set(keys.store, out)
+end
+
+loadStore = function(request: any): ()
+	local category = S.stCategory or "apps"
+	if type(request) == "table" and request.category ~= nil then category = tostring(request.category) end
+	if not store.validCategory(category) then category = "apps" end
+	if S.stLoading then return end
+	if S.paused then return end
+	S.stCategory = category
+	S.stError = nil
+	if not noctalia.commandExists(BIN) then
+		S.stError = T("store.error.backend")
+		publishStore("error", { message = S.stError })
+		return
+	end
+	S.stLoading = true
+	publishStore("loading")
+	noctalia.runAsync({ BIN, "settings", "catalog", category }, function(result: any)
+		S.stLoading = false
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		if code ~= 0 or not ok or type(decoded) ~= "table" or decoded.ok == false then
+			S.stError = backendMessage(ok and decoded or nil, result, code)
+			if S.stError == "" then S.stError = T("store.error.list") end
+			noctalia.log("settings: no pude leer el catalogo " .. category .. ": " .. S.stError)
+			publishStore("ready", { message = S.stError })
+			return
+		end
+		S.stItems[category] = store.items(decoded)
+		S.stError = nil
+		publishStore("ready")
+	end, STORE_TIMEOUT_MS)
+end
+
+-- Abre la terminal para lo que necesita sudo: el panel nunca ejecuta sudo.
+-- `kitty -e b3l0w settings catalog <verbo> <name>` con argv separado.
+local function openStoreTerminal(verb: string, name: string): ()
+	if not noctalia.commandExists("kitty") then
+		S.stError = T("store.error.backend")
+		publishStore("ready", { message = S.stError })
+		return
+	end
+	S.stResult = T("store.terminalOpened", { name = name })
+	publishStore("ready")
+	noctalia.runAsync({ "kitty", "-e", BIN, "settings", "catalog", verb, name }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: la terminal de la tienda salio con " .. tostring(code))
+		end
+	end, STORE_TIMEOUT_MS)
+end
+
+storeMutate = function(verb: string, request: any): ()
+	if verb ~= "install" and verb ~= "uninstall" then return end
+	local name = tostring(request.name or "")
+	if not store.validName(name) then
+		S.stError = T("store.error.name")
+		publishStore("ready", { message = S.stError })
+		return
+	end
+	if request.terminal == true then
+		openStoreTerminal(verb, name)
+		return
+	end
+	if S.paused then return end
+	if S.stBusy ~= nil then return end
+	if not noctalia.commandExists(BIN) then
+		S.stError = T("store.error.backend")
+		publishStore("error", { message = S.stError })
+		return
+	end
+	S.stBusy = name
+	S.stResult = nil
+	S.stError = nil
+	publishStore("ready")
+	noctalia.runAsync({ BIN, "settings", "catalog", verb, name }, function(result: any)
+		S.stBusy = nil
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		if code ~= 0 or not ok or type(decoded) ~= "table" or decoded.ok == false then
+			local message = backendMessage(ok and decoded or nil, result, code)
+			if message == "" then message = T("store.error.list") end
+			S.stError = message
+			noctalia.log("settings: no pude " .. verb .. " " .. name .. ": " .. message)
+			publishStore("ready", { message = message })
+			return
+		end
+		local resultKey = if verb == "install" then "store.installedOk" else "store.uninstalledOk"
+		S.stResult = T(resultKey, { name = name })
+		S.stError = nil
+		publishStore("ready")
+		-- Refresca la categoria donde estaba el item (si no se sabe, la activa).
+		local category = S.stCategory
+		for _, cat in ipairs(store.CATEGORIES) do
+			local list = S.stItems[cat]
+			if type(list) == "table" and store.find(list, name) ~= nil then category = cat end
+		end
+		S.stCategory = category
+		loadStore({ category = category })
+	end, STORE_TIMEOUT_MS)
+end
+
+-- ── Actualizaciones (016) ───────────────────────────────────────────────────
+--
+-- `b3l0w settings update check|status|doctor|channel` -> `{"ok":true,...}`.
+-- `channel` con `channel = "stable"|"edge"` cambia de canal (el panel ya pidio
+-- confirmacion); sin `channel` lee el canal actual. El upgrade NO se ejecuta:
+-- se abre `kitty -e b3l0w update`.
+
+local function publishUpdates(status: string, extra: any?): ()
+	local out: any = {
+		status = status,
+		section = S.updSection,
+		check = S.updCheck,
+		statusInfo = S.updStatus,
+		doctor = S.updDoctor,
+		channel = S.updChannel,
+		channelResult = S.updChannelResult,
+		error = S.updError,
+		updatedAt = noctalia.nowMs(),
+	}
+	if type(extra) == "table" then
+		for name, value in pairs(extra) do out[name] = value end
+	end
+	noctalia.state.set(keys.updates, out)
+end
+
+local function openUpgradeTerminal(): ()
+	if not noctalia.commandExists("kitty") then
+		S.updError = T("updates.error.upgrade")
+		publishUpdates("ready", { message = S.updError })
+		return
+	end
+	S.updError = nil
+	publishUpdates("ready")
+	noctalia.runAsync({ "kitty", "-e", BIN, "update" }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: la terminal de upgrade salio con " .. tostring(code))
+		end
+	end, STORE_TIMEOUT_MS)
+end
+
+updateAction = function(section: string, request: any): ()
+	if not updates.validSection(section) then section = "check" end
+	if section == "check" and request.upgrade == true then
+		openUpgradeTerminal()
+		return
+	end
+	local channelArg = nil
+	if section == "channel" and type(request.channel) == "string" and request.channel ~= "" then
+		if not updates.validChannel(request.channel) then
+			S.updError = T("updates.error.channel")
+			publishUpdates("ready", { message = S.updError })
+			return
+		end
+		channelArg = request.channel
+	end
+	if S.updLoading or S.paused then return end
+	S.updSection = section
+	S.updError = nil
+	if not noctalia.commandExists(BIN) then
+		S.updError = T("store.error.backend")
+		publishUpdates("error", { message = S.updError })
+		return
+	end
+	S.updLoading = true
+	publishUpdates("loading")
+	local argv: { string } = { BIN, "settings", "update", section }
+	if channelArg ~= nil then table.insert(argv, channelArg) end
+	noctalia.runAsync(argv, function(result: any)
+		S.updLoading = false
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		if code ~= 0 or not ok or type(decoded) ~= "table" or decoded.ok == false then
+			local message = backendMessage(ok and decoded or nil, result, code)
+			if message == "" then message = T("updates.error.action") end
+			S.updError = message
+			noctalia.log("settings: no pude leer update " .. section .. ": " .. message)
+			publishUpdates("error", { message = message })
+			return
+		end
+		S.updError = nil
+		if section == "check" then
+			S.updCheck = decoded
+		elseif section == "status" then
+			S.updStatus = decoded
+			local channel = updates.channelOf(decoded)
+			if channel ~= "" then S.updChannel = channel end
+		elseif section == "doctor" then
+			S.updDoctor = decoded
+		elseif section == "channel" then
+			if channelArg ~= nil then
+				S.updChannelResult = decoded
+				local applied = updates.channelOf(decoded)
+				if applied ~= "" then S.updChannel = applied else S.updChannel = channelArg end
+			else
+				S.updChannel = updates.channelOf(decoded)
+			end
+		end
+		publishUpdates("ready")
+	end, STORE_TIMEOUT_MS)
 end
 
 local function handle(request: any): ()
