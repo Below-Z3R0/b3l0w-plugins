@@ -303,5 +303,47 @@
     },
     "diffMore": "+{count} more keys (not listed)",
     "diffPending": "Computing changes…"
+  },
+  "trial": {
+    "keep": "Keep",
+    "kind": {
+      "structure": "structure",
+      "keybinds": "shortcuts"
+    },
+    "label": "Trial: {kind} · {target} · {seconds} s left",
+    "revert": "Go back"
+  },
+  "backups": {
+    "back": "Back home",
+    "cancel": "Cancel",
+    "count": "{count} backups",
+    "countOne": "{count} backup",
+    "empty": "No backups yet. The backend writes one before it changes your settings.",
+    "error": {
+      "title": "Could not read the backups",
+      "list": "Could not list the backups",
+      "id": "Invalid backup id"
+    },
+    "files": "{count} files",
+    "filesOne": "{count} file",
+    "filesTitle": "FILES AND TARGETS",
+    "list": "AVAILABLE BACKUPS",
+    "loading": "Reading backups",
+    "loadingDesc": "Listing the backups the backend keeps",
+    "noFiles": "This backup does not record any file.",
+    "open": "Backups",
+    "openHint": "Restore a backup of your settings",
+    "pick": "Pick a backup from the list to see its files",
+    "preBackup": "Previous state saved as {id}",
+    "refresh": "Reload the backup list",
+    "restore": "Restore",
+    "restoreAsk": "A backup of the current state is saved before restoring.",
+    "restoreConfirm": "Restore for real",
+    "restored": "Restored {id}",
+    "retry": "Retry",
+    "targets": "{count} targets",
+    "targetsOne": "{count} target",
+    "title": "Backups",
+    "undoHint": "Go back to Backups to undo this restore."
   }
 }

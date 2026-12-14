@@ -1,4 +1,4 @@
-# Tests — b3l0w/settings (B1 + B2 + B3a + B3b + B3c)
+# Tests — b3l0w/settings (B1 → B6)
 
 <!-- markdownlint-disable MD013 MD060 -->
 
@@ -9,8 +9,9 @@ cd /home/b3low-z3r0/Documents/Github/Plugins/branches/settings
 bash settings/tests/run.sh
 ```
 
-Salida esperada: un `TOTAL` por chunk (`89`, `105`, `98`, `45`, `109`, `790`,
-`76`, `92`, `66`, `55`, `44`), el resumen `SUITE: 1569 ok, 0 fallas` y exit 0.
+Salida esperada: un `TOTAL` por chunk (`89`, `105`, `98`, `45`, `101`, `879`,
+`76`, `92`, `66`, `55`, `37`, `29`, `16`, `44`), el resumen
+`SUITE: 1732 ok, 0 fallas` y exit 0.
 Antes de los chunks el runner corre el gate de espaciado (`OK: spacing`). No hay
 specs rojos: los cinco que el
 tester pinneó en B3 se cerraron en B3c y sus checks viven en el verde.
@@ -36,6 +37,9 @@ final del spec y el veredicto no se veía.
 | `spec_keybinds` | sólo `umbriel/keybinds` | `keybinds_spec.luau` |
 | `spec_keybinds_page` | los de `spec_umbriel` + `umbriel/keybinds`, `umbriel/keybinds_page`, `screen` | `keybinds_page_spec.luau` |
 | `spec_presets` | sólo `umbriel/presets` | `presets_spec.luau` |
+| `spec_backups` | sólo `umbriel/backups` | `backups_spec.luau` |
+| `spec_backups_page` | `tokens`, `theme`, `layout`, `ui` (`kit`), `umbriel/backups`, `backups_page` | `backups_page_spec.luau` |
+| `spec_trial_banner` | los de `spec_umbriel` + `screen` | `trial_banner_spec.luau` (banner global) |
 | `spec_spacing` | `tokens`, `theme`, `ui` (`kit`): design system sin páginas | `spacing_spec.luau` |
 
 1. `tests/host_stub.luau`: host falso con `ui.*` genérico, `panel.render` que
@@ -379,6 +383,86 @@ la relectura. El `config.toml` real del usuario quedó intacto
   `overrides_kept: true` cuando el state tenía un cambio propio, `delete`
   borra el del usuario y el shipped responde conflicto (exit 2). El
   `settings.toml` real quedó con el mismo md5 antes y después.
+
+## B6 — trial general, banner global y backups (1719 checks)
+
+- `spec_service.luau` (**879 checks**, +84 de B6):
+  - **El trial es general**: guardar cualquiera de las **siete raíces** abre la
+    ventana de 15 s (`kind = "structure"`, `target = <raíz>`), y los dos mapas
+    de atajos también (`kind = "keybinds"`, `target = "keybinds"` /
+    `"global_shortcuts"`). El fixture del schema declara las siete raíces.
+  - **Sin valor previo no hay trial**: una raíz que el service nunca leyó no
+    abre ventana (no se puede volver a un valor desconocido).
+  - **Persistencia best-effort**: con el backend B0 (`trialSupported = false`)
+    el trial queda en memoria y **no** se lanzan `trial set`/`trial clear`; con
+    soporte, `trial set` va con argv separado (5 campos, sin shell) y lleva
+    `id`, `kind`, `target`, `previous` y `expires_at`; `Keep` lanza
+    `trial clear`.
+  - **Adopción al arrancar**: un trial vivo en `trial get` se adopta (conserva
+    `id` y `target`); uno vencido reescribe el valor anterior. Un flag evita el
+    doble restore.
+  - **El soporte se sondea al cargar la VM**: un trial abierto antes de que el
+    sondeo termine **espera** (`S.trialPending`) en vez de escribirse a ciegas;
+    si el sondeo dice que el backend no lo soporta, se descarta. Un sondeo
+    fallido marca `trialSupported = false` y deja el trial en memoria.
+  - **Backups**: `backup list` publica la lista normalizada (orden por fecha
+    descendente, `files`, `targets`, `createdAt`); una lista fallida publica el
+    error; `backup restore <id>` publica el resultado con el `pre_backup`; un
+    id inválido **no** lanza el proceso y publica el error.
+- `spec_backups.luau` (**37 checks**): el módulo puro parsea la lista del
+  backend, ordena (más nuevo primero, desempate por `id`), deduplica ids,
+  cuenta, busca por id, formatea la fecha, elige el plural (`1 backup` /
+  `N backups`) y valida el id (rechaza `..`, `/`, `\` y espacios).
+- `spec_backups_page_spec.luau` (**29 checks**): la página dibuja los estados
+  (cargando, error con reintentar, lista vacía), la lista con su contador, el
+  detalle con archivos y destinos, la **confirmación** antes de restaurar (con
+  el aviso del backup previo) y el **resultado** con el `pre_backup` y el hint
+  para deshacer. Además verifica que la página **no** habla con el host
+  (`noctalia.run`, `noctalia.state`, `runAsync`, `sh -c`, `bash -c`), no tiene
+  colores literales y no fija spacing numérico.
+- `spec_trial_banner_spec.luau` (**16 checks**): el banner es del **shell**:
+  se ve en Estructuras, Atajos y Backups, **una sola vez** en cada una, con
+  `Keep` y `Go back` que publican `trial-keep` / `trial-revert`; **no** sale en
+  Umbriel; sin trial no hay banner; el borde usa el **rol** del tema
+  (`theme.alpha(theme.warnRole(), 0.4)`) y no un color literal.
+- `structure_page_spec.luau` (**458 checks**): la página de estructuras ya
+  **no** dibuja el banner (si lo hiciera se verían dos): el caso B3b "el
+  banner del trial se ve en la raíz output" se reemplazó por "la página no
+  dibuja el banner del trial" y "la página sigue mostrando Guardar/Borrar".
+- Gates del runner: las claves i18n del trial y de backups existen en en/es y
+  están en el idioma correcto; las tres acciones de backups están espejadas en
+  `keys.luau` y en el service; `backups_page.luau` no habla con el host, no
+  tiene colores literales y no pasa por un shell.
+- **Lo que NO se verificó**: el click real en headless (mismo límite que
+  B1–B5) y la persistencia real contra un backend B6 (el instalado es B0): el
+  contrato se probó contra el stub, con el argv y el JSON del trial verificados
+  en el spec del service.
+
+### Captura de B6 (sesión `wayland-1`)
+
+- Sesión aislada del helper (`noctalia-test-session.sh`), con
+  `B3L0W_SETTINGS_HOME`, `B3L0W_SETTINGS_UMBRIEL_DIR` y
+  `B3L0W_SETTINGS_NOCTALIA_STATE` apuntando a copias temporales
+  (`/tmp/noc-test/...`): **la config real no se tocó** (el md5 de
+  `~/.config/umbriel/config.toml` quedó igual antes y después, y
+  `~/.config/umbriel/b3l0w/` nunca se creó).
+- **El trial se ve y funciona en runtime**: guardando `window_rule` por IPC el
+  banner global aparece en Estructuras (`Trial: structure · window_rule · 14 s
+  left` + `Keep` + `Go back`) sin tapar el contenido; a los 15 s el valor
+  anterior quedó restaurado (se comprobó el TOML antes y después) y con `Keep`
+  el valor nuevo se quedó.
+- **La página de Backups** muestra la lista (19 backups con id y fecha), el
+  detalle con el `Restore`, el chip `1 file` y la sección `FILES AND TARGETS`.
+  El banner global aparece **también** ahí, una sola vez.
+- **La degradación se verificó en runtime**: con el backend B0 (sin `trial`)
+  el log dice una sola vez `settings: el backend no tiene 'trial': el trial
+  queda en memoria` y no se lanzan `trial set`/`trial clear`.
+- **Un bug se encontró en la captura y se corrigió**: el sondeo del soporte
+  estaba solo en `onEnable`, así que una service recargada sin `onEnable`
+  creía que el backend soportaba `trial` y lanzaba un `trial set` doomed en
+  cada escritura. Ahora el sondeo corre al cargar la VM.
+- Límite: el click real en headless sigue sin verificarse (mismo límite que
+  B1–B5); las acciones se dispararon por IPC.
 
 ## B5c — escala de espacio (1569 checks)
 
