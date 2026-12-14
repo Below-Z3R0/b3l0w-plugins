@@ -8,6 +8,11 @@ local M = {}
 
 local L = tokens.layout
 
+-- Banner global del trial (B6): el shell lo dibuja entre la cabecera y el
+-- cuerpo. Su alto (y el gap que agrega) se descuenta del cuerpo aca, para
+-- que ninguna pagina tenga que saber que el banner existe.
+local banner = { active = false }
+
 function M.merge(a: any, b: any): any
 	local out: any = {}
 	for _, source in ipairs({ a or {}, b or {} }) do
@@ -26,9 +31,22 @@ function M.innerH(): number
 	return L.panelH - L.pad * 2
 end
 
--- Alto del cuerpo: area interna menos header, footer y los dos gaps.
+-- El shell avisa si el banner del trial esta visible antes de armar el
+-- cuerpo: el cuerpo pierde su alto (y un gap) mientras esta.
+function M.setBanner(active: boolean): ()
+	banner.active = active == true
+end
+
+function M.bannerVisible(): boolean
+	return banner.active
+end
+
+-- Alto del cuerpo: area interna menos header, footer y los dos gaps (mas el
+-- banner del trial cuando esta visible).
 function M.bodyH(): number
-	return M.innerH() - L.headerH - L.footerH - L.gap * 2
+	local height = M.innerH() - L.headerH - L.footerH - L.gap * 2
+	if banner.active then height = height - L.bannerH - L.gap end
+	return height
 end
 
 function M.cardW(): number
@@ -88,13 +106,13 @@ function M.structureListH(): number
 	return M.bodyH() - S.addH - S.deleteH - S.gap * 2
 end
 
--- Alto del scroll del formulario, descontando la fila de nombre de los mapas
--- y el banner del trial cuando esta visible.
-function M.structureFormH(hasName: boolean?, hasBanner: boolean?): number
+-- Alto del scroll del formulario, descontando la fila de nombre de los mapas.
+-- El banner del trial (B6) es del shell: su alto ya esta descontado de
+-- `bodyH()`, asi que aca no se resta de nuevo.
+function M.structureFormH(hasName: boolean?): number
 	local S = tokens.structure
 	local height = M.bodyH()
 	if hasName then height -= S.nameH + S.gap end
-	if hasBanner then height -= S.trialH + S.gap end
 	return height
 end
 
@@ -150,6 +168,28 @@ function M.presetsDiffH(hasConfirm: boolean?, hasName: boolean?): number
 	if hasName then height -= P.fieldH + P.gap end
 	if height < P.diffRowH * 3 then height = P.diffRowH * 3 end
 	return height
+end
+
+-- ── Backups (B6) ──────────────────────────────────────────────────────────
+
+-- Ancho del detalle: lo que queda del area interna despues de la lista.
+function M.backupsDetailW(): number
+	local B = tokens.backups
+	return M.innerW() - B.listW - B.gap
+end
+
+-- Alto del scroll de la lista: el cuerpo menos su encabezado.
+function M.backupsListH(): number
+	local B = tokens.backups
+	return M.bodyH() - B.headH - B.gap
+end
+
+-- Alto del scroll de archivos y targets del detalle. Se descuenta el peor
+-- caso (confirmacion y resultado visibles) para que la columna nunca se
+-- pase del cuerpo.
+function M.backupsFilesH(): number
+	local B = tokens.backups
+	return M.bodyH() - B.metaH - B.gap - B.buttonH - B.gap - B.confirmH - B.gap - B.resultH - B.gap
 end
 
 -- Raiz del panel flotante: declara el area INTERNA del modo. El host ya

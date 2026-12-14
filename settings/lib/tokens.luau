@@ -31,6 +31,9 @@ M.layout = {
 	gap = 12,
 	headerH = 44,
 	footerH = 18,
+	-- Banner global del trial (B6): lo dibuja el shell entre la cabecera y el
+	-- cuerpo. Su alto lo descuenta `layout.bodyH()`.
+	bannerH = 32,
 	columns = 2,
 	rows = 5,
 	cardPad = 16,
@@ -78,9 +81,6 @@ M.structure = {
 	padH = 10,
 	gap = 8,
 	listPad = 4,
-	-- Banner del trial de outputs (B3b): alto fijo para descontarlo del
-	-- formulario; el contador vive en la cabecera de la columna.
-	trialH = 32,
 }
 
 -- Editor de keybinds y global shortcuts (B4): dos pestañas, lista agrupada,
@@ -106,6 +106,23 @@ M.keybinds = {
 -- Pagina de presets (B5): lista a la izquierda, detalle y diff a la derecha.
 -- Mismas medidas explicitas que los otros editores: el host no reparte anchos
 -- entre los hijos de un scroll.
+M.backups = {
+	listW = 300,
+	rowH = 34,
+	headH = 20,
+	padH = 10,
+	gap = 10,
+	buttonH = 28,
+	rowGap = 4,
+	metaH = 22,
+	confirmH = 32,
+	resultH = 64,
+	fileRowH = 22,
+	chipH = 24,
+	dateW = 120,
+	pathW = 300,
+}
+
 M.presets = {
 	listW = 300,
 	rowH = 34,

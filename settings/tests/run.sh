@@ -157,6 +157,37 @@ if en.get("presets.save") != "Save current" or en.get("presets.applyKeep") != "K
 if es.get("presets.save") != "Guardar actual" or es.get("presets.applyKeep") != "Mantener mis overrides":
     sys.exit("i18n: es.json/presets no esta en espanol")
 
+# Trial general (B6): el banner global y sus dos acciones.
+claves_trial = [
+    "trial.label", "trial.keep", "trial.revert",
+    "trial.kind.structure", "trial.kind.keybinds",
+]
+for clave in claves_trial:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave del trial " + clave)
+
+# Backups (B6): pagina con lista, detalle, restore y errores.
+claves_backups = [
+    "backups.title", "backups.open", "backups.openHint", "backups.back",
+    "backups.refresh", "backups.retry", "backups.list", "backups.empty",
+    "backups.count", "backups.countOne", "backups.files", "backups.filesOne",
+    "backups.targets", "backups.targetsOne", "backups.filesTitle",
+    "backups.noFiles", "backups.restore", "backups.restoreAsk",
+    "backups.restoreConfirm", "backups.cancel", "backups.restored",
+    "backups.preBackup", "backups.undoHint", "backups.loading",
+    "backups.loadingDesc", "backups.pick", "backups.error.title",
+    "backups.error.list", "backups.error.id",
+]
+for clave in claves_backups:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de backups " + clave)
+# La paridad no prueba el idioma: el bloque de backups tiene que estar en su
+# idioma en cada archivo.
+if en.get("backups.restoreAsk") != "A backup of the current state is saved before restoring.":
+    sys.exit("i18n: en.json/backups no esta en ingles")
+if es.get("backups.restoreAsk") != "Se guarda un backup del estado actual antes de restaurar.":
+    sys.exit("i18n: es.json/backups no esta en espanol")
+
 # ── el preset shipped `b3l0w` ─────────────────────────────────────────────
 # El backend lee los shipped de `<state_dir>/presets`; el plugin los trae en
 # `presets/noctalia/`. Se valida el archivo: TOML valido, con la config de
@@ -202,7 +233,8 @@ if re.search(r"#[0-9a-fA-F]{6}", page_src):
 # pagina publica estas cinco y las cinco existen en los dos lados.
 service_src = (raiz / "service.luau").read_text(encoding="utf-8")
 keys_src = (raiz / "lib/keys.luau").read_text(encoding="utf-8")
-for accion in ("presets", "preset-show", "preset-apply", "preset-save", "preset-delete"):
+for accion in ("presets", "preset-show", "preset-apply", "preset-save", "preset-delete",
+               "backups", "backup-refresh", "backup-restore"):
     if f'"{accion}"' not in keys_src:
         sys.exit("keys.luau: falta la accion " + accion)
     if f'["{accion}"]' not in service_src and f"\t{accion} = function" not in service_src:
@@ -212,6 +244,14 @@ for linea in service_src.splitlines():
     if '"preset"' in linea and "settings" in linea and "{ BIN" in linea:
         if '"sh"' in linea or '"bash"' in linea or '"-c"' in linea:
             sys.exit("service.luau: preset no puede pasar por un shell: " + linea.strip())
+
+# La pagina de backups (B6) no habla con el host ni escribe.
+backups_page_src = (raiz / "lib/backups_page.luau").read_text(encoding="utf-8")
+for aguja in ("noctalia.run", "noctalia.state", "runAsync", "sh -c", "bash -c"):
+    if aguja in backups_page_src:
+        sys.exit("backups_page.luau no puede usar " + aguja)
+if re.search(r"#[0-9a-fA-F]{6}", backups_page_src):
+    sys.exit("backups_page.luau no puede tener colores literales")
 
 # ── sin claves de Umbriel hardcodeadas en los modulos de la pagina ────────
 # Sólo literales citados: un comentario puede nombrar un dominio. `structures`
@@ -247,7 +287,10 @@ BASE = [("keys", "keys"), ("tokens", "tokens"), ("theme", "theme"), ("layout", "
         ("ui", "kit"), ("prefs", "prefs"), ("home", "home")]
 UMBRIEL = [("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
            ("umbriel/controls", "umbControls"), ("umbriel/page", "umbPage"),
-           ("umbriel/structure_page", "structPage")]
+           ("umbriel/structure_page", "structPage"), ("umbriel/keybinds", "umbKeybinds"),
+           ("umbriel/keybinds_page", "kbPage"), ("umbriel/presets", "umbPresets"),
+           ("presets_page", "prPage"), ("umbriel/backups", "umbBackups"),
+           ("backups_page", "bkPage")]
 
 def chunk(destino, modulos, spec, extra=""):
     partes = [stub]
@@ -269,7 +312,7 @@ chunk("spec_structure_page.luau", BASE + UMBRIEL + [("screen", "screen")], "stru
       extra='structures = umbStructures\n')
 chunk("spec_service.luau",
       [("keys", "keys"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
-       ("umbriel/presets", "presets")],
+       ("umbriel/presets", "presets"), ("umbriel/backups", "backups")],
       "service_spec.luau",
       extra=inline_entry("service.luau"))
 chunk("spec_keybinds.luau", [("umbriel/keybinds", "umbKeybinds")], "keybinds_spec.luau")
@@ -281,10 +324,19 @@ chunk("spec_presets_page.luau",
       "presets_page_spec.luau",
       extra='presets = umbPresets\npresetsPage = prPage\n')
 chunk("spec_keybinds_page.luau",
-      BASE + UMBRIEL + [("umbriel/keybinds", "umbKeybinds"), ("umbriel/keybinds_page", "kbPage")]
-      + [("screen", "screen")],
+      BASE + UMBRIEL + [("screen", "screen")],
       "keybinds_page_spec.luau",
-      extra='structures = umbStructures\nkeybinds = umbKeybinds\nkeybindsPage = kbPage\n')
+      extra='structures = umbStructures\nkeybinds = umbKeybinds\nkeybindsPage = kbPage\npresets = umbPresets\npresetsPage = prPage\nbackups = umbBackups\nbackupsPage = bkPage\n')
+chunk("spec_backups.luau", [("umbriel/backups", "umbBackups")], "backups_spec.luau",
+      extra='backups = umbBackups\n')
+chunk("spec_backups_page.luau",
+      [("tokens", "tokens"), ("theme", "theme"), ("layout", "layout"), ("ui", "kit"),
+       ("umbriel/backups", "umbBackups"), ("backups_page", "bkPage")],
+      "backups_page_spec.luau",
+      extra='backups = umbBackups\nbackupsPage = bkPage\n')
+chunk("spec_trial_banner.luau", BASE + UMBRIEL + [("screen", "screen")],
+      "trial_banner_spec.luau",
+      extra='structures = umbStructures\nkeybinds = umbKeybinds\nkeybindsPage = kbPage\npresets = umbPresets\npresetsPage = prPage\nbackups = umbBackups\nbackupsPage = bkPage\n')
 # design system de espaciado: tokens.gap + primitivas de lib/ui.luau
 chunk("spec_spacing.luau", [("tokens", "tokens"), ("theme", "theme"), ("ui", "kit")],
       "spacing_spec.luau")
@@ -292,7 +344,7 @@ PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_keybinds_page spec_presets spec_presets_page spec_spacing; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"

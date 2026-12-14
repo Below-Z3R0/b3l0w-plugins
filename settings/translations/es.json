@@ -303,5 +303,47 @@
     },
     "diffMore": "+{count} claves más (sin listar)",
     "diffPending": "Calculando los cambios…"
+  },
+  "trial": {
+    "keep": "Mantener",
+    "kind": {
+      "structure": "estructura",
+      "keybinds": "atajos"
+    },
+    "label": "Trial: {kind} · {target} · {seconds} s restantes",
+    "revert": "Volver"
+  },
+  "backups": {
+    "back": "Volver a la home",
+    "cancel": "Cancelar",
+    "count": "{count} backups",
+    "countOne": "{count} backup",
+    "empty": "Todavia no hay backups. El backend escribe uno antes de cambiar tus ajustes.",
+    "error": {
+      "title": "No se pudieron leer los backups",
+      "list": "No se pudo listar los backups",
+      "id": "Id de backup invalido"
+    },
+    "files": "{count} archivos",
+    "filesOne": "{count} archivo",
+    "filesTitle": "ARCHIVOS Y DESTINOS",
+    "list": "BACKUPS DISPONIBLES",
+    "loading": "Leyendo los backups",
+    "loadingDesc": "Listando los backups que guarda el backend",
+    "noFiles": "Este backup no registra ningun archivo.",
+    "open": "Backups",
+    "openHint": "Restaurar un backup de tus ajustes",
+    "pick": "Elegi un backup de la lista para ver sus archivos",
+    "preBackup": "El estado anterior quedo guardado como {id}",
+    "refresh": "Recargar la lista de backups",
+    "restore": "Restaurar",
+    "restoreAsk": "Se guarda un backup del estado actual antes de restaurar.",
+    "restoreConfirm": "Restaurar de verdad",
+    "restored": "Se restauro {id}",
+    "retry": "Reintentar",
+    "targets": "{count} destinos",
+    "targetsOne": "{count} destino",
+    "title": "Backups",
+    "undoHint": "Volve a Backups para deshacer este restore."
   }
 }

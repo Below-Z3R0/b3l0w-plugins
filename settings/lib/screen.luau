@@ -19,6 +19,8 @@ local keybinds = require("./umbriel/keybinds.luau")
 local keybindsPage = require("./umbriel/keybinds_page.luau")
 local presets = require("./umbriel/presets.luau")
 local presetsPage = require("./presets_page.luau")
+local backups = require("./umbriel/backups.luau")
+local backupsPage = require("./backups_page.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -27,6 +29,8 @@ local UMB_KEY = keys.umbriel
 local STRUCT_KEY = keys.structures
 local KBD_KEY = keys.keybinds
 local PR_KEY = keys.presets
+local TRIAL_KEY = keys.trial
+local BK_KEY = keys.backups
 local NAV_KEY = keys.nav
 local L = tokens.layout
 
@@ -86,6 +90,19 @@ local S = {
 		error = nil :: any,
 		hasList = false,
 	},
+	-- backups (B6): historial del backend, backup en detalle y resultado del
+	-- restore. `confirm` es el pedido pendiente (un click y restaura).
+	bkData = nil :: any,
+	bk = {
+		id = nil :: any,
+		confirm = false,
+		busy = false,
+		error = nil :: any,
+		hasList = false,
+	},
+	-- trial general (B6): el service publica el estado y el shell dibuja el
+	-- banner. Es global: se ve en Estructuras, Atajos y Backups.
+	trialData = nil :: any,
 }
 local M = {}
 
@@ -98,6 +115,8 @@ local render: () -> () = function() end
 local openKeybinds: () -> () = function() end
 -- `openPresets` lo llama la cabecera de la home: misma razon que arriba.
 local openPresets: () -> () = function() end
+-- `openBackups` lo llama la cabecera de la home: misma razon que arriba.
+local openBackups: () -> () = function() end
 
 local function data(): { [string]: any }?
 	local value = S.data
@@ -886,6 +905,154 @@ local function keybindsContext(): any
 	return ctx
 end
 
+-- ── Banner global del trial (B6) ────────────────────────────────────────────
+--
+-- El banner es del SHELL, no de una pagina: se ve en Estructuras, Atajos y
+-- Backups mientras haya un trial vivo. Muestra el kind/target, los segundos
+-- que quedan y los dos botones (Keep / Go back). El alto sale de
+-- `tokens.layout.bannerH` y el cuerpo de la pagina lo descuenta via
+-- `layout.setBanner`, asi que no tapa nada.
+
+local function trialData(): any?
+	local value = S.trialData
+	if type(value) ~= "table" or value.active ~= true then return nil end
+	return value
+end
+
+local function trialBanner(): any
+	local trial = trialData()
+	if trial == nil then return nil end
+	local tokens2 = tokens
+	local theme2 = theme
+	local width = layout.innerW()
+	local kind = tostring(trial.kind or "")
+	local target = tostring(trial.target or "")
+	local seconds = tonumber(trial.seconds) or 0
+	local label = T("trial.label", {
+		kind = T("trial.kind." .. kind),
+		target = target,
+		seconds = tostring(seconds),
+	})
+	local labelW = width - tokens2.space.xxl - tokens2.font.label - tokens2.space.sm * 3
+	if labelW < 0 then labelW = 0 end
+	return ui.row({
+		key = "trial:banner",
+		width = width,
+		height = tokens2.layout.bannerH,
+		paddingH = tokens2.space.md,
+		gap = tokens2.space.sm,
+		align = "center",
+		fill = theme2.alpha("surface_container_high", 0.7),
+		radius = tokens2.radius.sm,
+		border = theme2.alpha(theme2.warnRole(), 0.4),
+		borderWidth = 1,
+	}, {
+		ui.glyph({ name = "alert-triangle", size = tokens2.font.label, color = theme2.warn() }),
+		ui.label({
+			text = label,
+			fontSize = tokens2.font.small,
+			color = theme2.text(),
+			maxWidth = labelW,
+			maxLines = 1,
+		}),
+		ui.spacer({ flexGrow = 1 }),
+		ui.button({
+			key = "trial:keep",
+			text = T("trial.keep"),
+			controlSize = "sm",
+			variant = "secondary",
+			onClick = function() publish("trial-keep") end,
+		}),
+		ui.button({
+			key = "trial:revert",
+			text = T("trial.revert"),
+			controlSize = "sm",
+			variant = "ghost",
+			onClick = function() publish("trial-revert") end,
+		}),
+	})
+end
+
+-- ── Backups (B6) ───────────────────────────────────────────────────────────
+
+local function backupList(): { any }
+	local value = S.bkData
+	if type(value) ~= "table" or type(value.list) ~= "table" then return {} end
+	return value.list
+end
+
+openBackups = function(): ()
+	S.page = "backups"
+	S.bk.error = nil
+	S.bk.confirm = false
+	S.bk.busy = false
+	publish("backups")
+	render()
+end
+
+local function backupsContext(): any
+	local value = S.bkData
+	local list = backupList()
+	S.bk.hasList = #list > 0
+	if S.bk.id == nil and #list > 0 then S.bk.id = list[1].id end
+	local trailing: { any } = {}
+	local close = kit.closeAction(T("panel.close"))
+	if close ~= nil then table.insert(trailing, close) end
+	local restored = nil
+	if type(value) == "table" and type(value.restored) == "table" then restored = value.restored end
+	return {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		backups = backups,
+		data = value,
+		list = list,
+		entry = backups.find(list, S.bk.id),
+		result = restored,
+		state = S.bk,
+		trailing = trailing,
+		onBack = function()
+			S.page = "home"
+			S.bk.confirm = false
+			render()
+		end,
+		onSelect = function(id: string)
+			S.bk.id = id
+			S.bk.confirm = false
+			S.bk.error = nil
+			render()
+		end,
+		onRefresh = function()
+			S.bk.error = nil
+			publish("backup-refresh")
+			render()
+		end,
+		onRetry = function()
+			S.bk.error = nil
+			S.bkData = nil
+			publish("backups")
+			render()
+		end,
+		onConfirm = function()
+			S.bk.confirm = true
+			render()
+		end,
+		onCancel = function()
+			S.bk.confirm = false
+			render()
+		end,
+		onRestore = function()
+			S.bk.confirm = false
+			S.bk.busy = true
+			S.bk.error = nil
+			publish("backup-restore", { id = S.bk.id })
+			render()
+		end,
+	}
+end
+
 -- ── Home ────────────────────────────────────────────────────────────────────
 
 -- ── Presets de Noctalia (B5) ───────────────────────────────────────────────
@@ -1037,40 +1204,46 @@ render = function(): ()
 	-- La VM del entry sigue viva tras onClose: sin esta compuerta, el watcher
 	-- seguiria pintando sobre una superficie cerrada.
 	if not S.open then return end
+	-- El banner del trial (B6) es del shell: va arriba del cuerpo de las
+	-- paginas donde puede haber un trial vivo (Estructuras, Atajos, Backups)
+	-- y el cuerpo descuenta su alto para no tapar nada.
+	local banner = nil
+	if S.page == "structure" or S.page == "keybinds" or S.page == "backups" then
+		banner = trialBanner()
+	end
+	layout.setBanner(banner ~= nil)
+	-- El cuerpo se arma con una lista SIN nils: un nil en el medio del array
+	-- de hijos hace que `ipairs` se corte y la pagina se dibuje a medias.
+	local function page(header: any, body: any, top: any?): any
+		local children: { any } = { header }
+		if top ~= nil then table.insert(children, top) end
+		table.insert(children, body)
+		table.insert(children, kit.footer(footerText()))
+		return layout.page({}, children)
+	end
 	if S.page == "structure" then
 		local ctx = structureContext()
-		panel.render(layout.page({}, {
-			structPage.header(ctx),
-			structPage.body(ctx),
-			kit.footer(footerText()),
-		}))
+		panel.render(page(structPage.header(ctx), structPage.body(ctx), banner))
 		return
 	end
 	if S.page == "umbriel" then
 		local ctx = umbrielContext()
-		panel.render(layout.page({}, {
-			umbPage.header(ctx),
-			umbPage.body(ctx),
-			kit.footer(footerText()),
-		}))
+		panel.render(page(umbPage.header(ctx), umbPage.body(ctx)))
 		return
 	end
 	if S.page == "keybinds" then
 		local ctx = keybindsContext()
-		panel.render(layout.page({}, {
-			keybindsPage.header(ctx),
-			keybindsPage.body(ctx),
-			kit.footer(footerText()),
-		}))
+		panel.render(page(keybindsPage.header(ctx), keybindsPage.body(ctx), banner))
 		return
 	end
 	if S.page == "presets" then
 		local ctx = presetsContext()
-		panel.render(layout.page({}, {
-			presetsPage.header(ctx),
-			presetsPage.body(ctx),
-			kit.footer(footerText()),
-		}))
+		panel.render(page(presetsPage.header(ctx), presetsPage.body(ctx)))
+		return
+	end
+	if S.page == "backups" then
+		local ctx = backupsContext()
+		panel.render(page(backupsPage.header(ctx), backupsPage.body(ctx), banner))
 		return
 	end
 	local actions: { any } = {
@@ -1083,6 +1256,14 @@ render = function(): ()
 	if close ~= nil then table.insert(actions, close) end
 	local chip = statusChip()
 	if chip ~= nil then table.insert(actions, 1, chip) end
+	table.insert(actions, 1, ui.button({
+		key = "home:backups",
+		text = T("backups.open"),
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = T("backups.openHint"),
+		onClick = function() openBackups() end,
+	}))
 	table.insert(actions, 1, ui.button({
 		key = "home:presets",
 		text = T("presets.open"),
@@ -1138,6 +1319,13 @@ function M.open(_context: any, _mode: string?): ()
 	S.pr.busy = false
 	S.pr.error = nil
 	S.pr.hasList = false
+	S.bkData = noctalia.state.get(BK_KEY)
+	S.bk.id = nil
+	S.bk.confirm = false
+	S.bk.busy = false
+	S.bk.error = nil
+	S.bk.hasList = false
+	S.trialData = noctalia.state.get(TRIAL_KEY)
 	render()
 end
 
@@ -1226,18 +1414,47 @@ noctalia.state.watch(PR_KEY, function(value: any)
 	if S.open and S.page == "presets" then render() end
 end)
 
+-- Trial general (B6): el service publica el estado (kind, target, segundos)
+-- y el shell dibuja el banner. Solo repinta si el panel esta abierto.
+noctalia.state.watch(TRIAL_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.trialData = value
+	if S.open then render() end
+end)
+
+-- Backups (B6): la lista y el resultado del restore llegan juntos. La
+-- seleccion del panel se sincroniza con la que publica el service (el backend
+-- es el que decide si el backup sigue existiendo) y `busy` se apaga en
+-- cuanto el proceso termina, salga bien o mal.
+noctalia.state.watch(BK_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.bkData = value
+	if type(value.id) == "string" then S.bk.id = value.id end
+	local status = tostring(value.status or "")
+	if status ~= "loading" and status ~= "restoring" then S.bk.busy = false end
+	if value.restored ~= nil then S.bk.confirm = false end
+	if status == "ready" or status == "error" then
+		if type(value.error) == "string" and value.error ~= "" then S.bk.error = value.error end
+	end
+	if S.open and S.page == "backups" then render() end
+end)
+
 -- Navegacion pedida por IPC: `open {"target":"umbriel"}` o `nav {...}`. Abre la
 -- pagina y aplica búsqueda/filtro/dominio si vinieron en el pedido.
 noctalia.state.watch(NAV_KEY, function(value: any)
 	if type(value) ~= "table" then return end
 	local page = tostring(value.page or "")
-	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" then return end
+	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" then return end
 	if page == "keybinds" then
 		openKeybinds()
 		return
 	end
 	if page == "presets" then
 		openPresets()
+		return
+	end
+	if page == "backups" then
+		openBackups()
 		return
 	end
 	if page == "home" then

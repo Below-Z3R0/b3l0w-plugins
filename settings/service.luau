@@ -13,6 +13,7 @@ local keys = require("./lib/keys.luau")
 local umbSchema = require("./lib/umbriel/schema.luau")
 local umbStructures = require("./lib/umbriel/structures.luau")
 local presets = require("./lib/umbriel/presets.luau")
+local backups = require("./lib/umbriel/backups.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -20,6 +21,8 @@ local UMB_KEY = keys.umbriel
 local STRUCT_KEY = keys.structures
 local KBD_KEY = keys.keybinds
 local PR_KEY = keys.presets
+local TRIAL_KEY = keys.trial
+local BK_KEY = keys.backups
 local NAV_KEY = keys.nav
 local REQUEST_KEY = keys.request
 local BIN = "b3l0w"
@@ -34,7 +37,12 @@ local REFRESH_MS = 120000
 -- `noctalia.setUpdateInterval`.
 local TRIAL_MS = 15000
 local TRIAL_TICK_MS = 1000
-local TRIAL_ROOT = "output"
+-- Trial general (B6): `kind` es "structure" (una de las siete raices) o
+-- "keybinds" (los dos mapas de atajos); `target` es la raiz o el mapa.
+local TRIAL_KIND_STRUCTURE = "structure"
+local TRIAL_KIND_KEYBINDS = "keybinds"
+local TRIAL_TIMEOUT_MS = 10000
+local BACKUP_TIMEOUT_MS = 20000
 
 -- Allowlist de la home. Un target que no esta aca se descarta en silencio con
 -- log: nada de lo que manda el panel llega a un comando armado dinamicamente.
@@ -65,10 +73,36 @@ local S = {
 	structRoot = "",
 	structKind = "array",
 	structValue = nil :: any,
+	-- ultimo valor publicado de cada raiz (B6): es el `previous` del trial.
+	structPrev = {} :: any,
 	-- raiz pedida antes de tener el schema: se abre al terminar `schema`
 	pendingRoot = nil :: any,
-	-- trial de outputs: { root, previous, expiresAt } mientras dura la ventana
+	-- trial general (B6): { id, kind, target, previous, expiresAt } mientras
+	-- dura la ventana de 15 s.
 	trial = nil :: any,
+	-- el trial persistido ya se busco (no se vuelve a preguntar en cada probe)
+	trialChecked = false,
+	-- el backend tiene el subcomando `trial`: se descubre al arrancar. Sin el
+	-- (backend B0) el trial queda SOLO en memoria y no se lanzan procesos que
+	-- van a fallar en cada escritura. `trialProbeDone` dice si el sondeo ya
+	-- termino: mientras no, un trial nuevo espera en `trialPending` en vez de
+	-- escribir a ciegas.
+	trialSupported = false,
+	trialProbeDone = false,
+	-- el aviso de "no persistido" sale una vez por VM
+	trialWarned = false,
+	-- trial que se abrio antes de saber si el backend lo soporta
+	trialPending = nil :: any,
+	-- guarda contra el doble restore de un trial vencido con la VM caida
+	trialRestored = false,
+	-- restore de un trial vencido que se adopto sin schema cargado
+	pendingRestore = nil :: any,
+	-- backups (B6): lista publicada, seleccion y resultado del restore
+	bkLoading = false,
+	bkList = nil :: any,
+	bkID = nil :: any,
+	bkError = nil :: any,
+	bkResult = nil :: any,
 	-- atajos (B4): ultimo mapa publicado y si hay una lectura en vuelo
 	kbLoading = false,
 	kbKeybinds = nil :: any,
@@ -106,6 +140,9 @@ local revertTrial: (boolean) -> ()
 -- diff. Las cinco acciones del contrato van aca para que ACTIONS las vea.
 local loadPresets: () -> ()
 local showPreset: (string) -> ()
+-- Backups (B6): historial del backend y restore con backup previo.
+local loadBackups: () -> ()
+local restoreBackup: (string) -> ()
 local applyPreset: (any) -> ()
 local savePreset: (any) -> ()
 local deletePreset: (any) -> ()
@@ -124,7 +161,7 @@ local ACTIONS = {
 	-- dibuja; el service solo valida el destino y publica el pedido.
 	nav = function(request: any)
 		local page = tostring(request.page or "")
-		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" then
+		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" then
 			noctalia.log("settings: nav a pagina desconocida " .. page)
 			return
 		end
@@ -163,9 +200,14 @@ local ACTIONS = {
 	["preset-apply"] = function(request: any) applyPreset(request) end,
 	["preset-save"] = function(request: any) savePreset(request) end,
 	["preset-delete"] = function(request: any) deletePreset(request) end,
-	-- Trial de outputs: Keep deja el valor nuevo; Go back restaura el anterior.
+	-- Trial general (B6): Keep deja el valor nuevo; Go back restaura el
+	-- anterior (de estructuras o de atajos).
 	["trial-keep"] = function(_request: any) keepTrial() end,
 	["trial-revert"] = function(_request: any) revertTrial(false) end,
+	-- Backups (B6): historial del backend y restore con backup previo.
+	backups = function(_request: any) loadBackups() end,
+	["backup-refresh"] = function(_request: any) loadBackups() end,
+	["backup-restore"] = function(request: any) restoreBackup(tostring(request.id or "")) end,
 	reset = function(request: any)
 		-- El default lo resuelve el service con su snapshot: el panel no puede
 		-- inventar el valor al que se vuelve.
@@ -400,19 +442,27 @@ end
 
 -- ── Estructuras (B3a) ───────────────────────────────────────────────────────
 
--- Vista del trial para la UI: raiz y segundos restantes. El valor anterior no
--- viaja al panel: `Go back` lo resuelve el service.
-local function trialView(): any
+-- Estado del trial para la UI (B6): es GLOBAL (el banner vive en el shell y
+-- se ve en Estructuras, Atajos y Backups). El valor anterior NO viaja al
+-- panel: `Go back` lo resuelve el service.
+local function publishTrial(): ()
 	local trial = S.trial
-	if trial == nil then return nil end
+	if trial == nil then
+		noctalia.state.set(TRIAL_KEY, { active = false, updatedAt = noctalia.nowMs() })
+		return
+	end
 	local left = trial.expiresAt - noctalia.nowMs()
 	if left < 0 then left = 0 end
-	return {
-		root = trial.root,
+	noctalia.state.set(TRIAL_KEY, {
+		active = true,
+		id = trial.id,
+		kind = trial.kind,
+		target = trial.target,
 		seconds = math.ceil(left / 1000),
 		remainingMs = left,
 		expiresAt = trial.expiresAt,
-	}
+		updatedAt = noctalia.nowMs(),
+	})
 end
 
 -- Publica raiz activa + campos del schema + valor completo. Los campos viajan
@@ -430,7 +480,6 @@ local function publishStructure(root: string?, status: string, value: any, err: 
 		roots = roots,
 		fields = fields,
 		value = value,
-		trial = trialView(),
 		error = err,
 		updatedAt = noctalia.nowMs(),
 	})
@@ -484,6 +533,9 @@ loadStructure = function(root: string): ()
 			return
 		end
 		S.structValue = value
+		-- El ultimo valor publicado de la raiz es el `previous` del trial
+		-- (B6): el que `Go back` reescribe.
+		S.structPrev[id] = umbStructures.clone(value)
 		publishStructure(id, "ready", value, nil)
 	end, WRITE_TIMEOUT_MS)
 end
@@ -506,48 +558,140 @@ local function clearTrial(): ()
 	S.trial = nil
 	-- Vuelve el intervalo normal del doctor.
 	noctalia.setUpdateInterval(REFRESH_MS)
+	publishTrial()
 end
 
--- Arranca la ventana de arrepentimiento solo para la raiz `output`: las reglas
--- y los efectos se guardan directo. El trial es EN MEMORIA: si el service se
--- reinicia durante los 15 s, el valor escrito queda como se guardo.
-local function startTrial(root: string, previous: any): ()
-	if root ~= TRIAL_ROOT then return end
+-- ── Trial general (B6) ─────────────────────────────────────────────────────
+--
+-- El trial es la ventana de arrepentimiento de 15 s de CUALQUIER escritura:
+-- las siete raices de estructuras y los dos mapas de atajos. `previous` es el
+-- ultimo valor publicado de ESA raiz/mapa; si no hay previous no hay trial
+-- (no se puede volver a un valor que no se conoce).
+--
+-- La persistencia es BEST-EFFORT: al abrir se intenta `settings trial set`; si
+-- el backend todavia no lo tiene (o falla) el trial sigue EN MEMORIA y se
+-- avisa con log. Al arrancar se lee `settings trial get`: un trial vivo se
+-- adopta con su cuenta atras y uno vencido se restaura y se limpia.
+
+local function jsonQuote(value: string): string
+	return '"' .. string.gsub(value, '"', '\\"') .. '"'
+end
+
+-- JSON del trial con la forma del backend: id, kind, target, previous,
+-- created_at y expires_at. `previous` se arma a mano (no con `json.encode`)
+-- para respetar la forma del bloque: un array vacio es `[]` y un mapa vacio
+-- es `{}`.
+local function trialJSON(trial: any): string?
+	if type(trial.previous) ~= "table" then return nil end
+	local text = nil
+	if trial.kind == TRIAL_KIND_STRUCTURE then
+		local info = umbStructures.rootById(umbStructures.roots(S.schema), trial.target)
+		text = encodeStructure(info, trial.previous)
+	else
+		text = encode(trial.previous)
+	end
+	if text == nil then return nil end
+	return "{" ..
+		"\"id\":" .. jsonQuote(trial.id) .. "," ..
+		"\"kind\":" .. jsonQuote(trial.kind) .. "," ..
+		"\"target\":" .. jsonQuote(trial.target) .. "," ..
+		"\"previous\":" .. text .. "," ..
+		"\"created_at\":" .. tostring(math.floor(noctalia.nowMs() / 1000)) .. "," ..
+		"\"expires_at\":" .. tostring(trial.expiresAt) .. "}"
+end
+
+-- Persiste el trial. Si el backend no tiene el comando (B0) o falla, el trial
+-- sigue en memoria: la escritura ya fue confirmada y no se pierde.
+local function persistTrial(trial: any): ()
+	if not S.trialSupported then
+		if S.trialProbeDone then
+			-- El backend no tiene `trial`: el trial queda en memoria y no se
+			-- lanzan procesos que van a fallar en cada escritura. El aviso sale
+			-- UNA vez por VM: en cada escritura seria ruido.
+			if not S.trialWarned then
+				S.trialWarned = true
+				noctalia.log("settings: trial no persistido (el backend no tiene `trial`)")
+			end
+		else
+			-- El sondeo todavia no termino: el trial espera en vez de
+			-- escribirse a ciegas.
+			S.trialPending = trial
+		end
+		return
+	end
+	local text = trialJSON(trial)
+	if text == nil then
+		noctalia.log("settings: trial no persistido (json)")
+		return
+	end
+	noctalia.runAsync({ BIN, "settings", "trial", "set", text }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: trial no persistido")
+		end
+	end, TRIAL_TIMEOUT_MS)
+end
+
+-- Borra el trial persistido. Best-effort: si el backend no lo tiene, el
+-- archivo no existe y no hay nada que borrar.
+local function clearPersistedTrial(): ()
+	if not S.trialSupported then return end
+	noctalia.runAsync({ BIN, "settings", "trial", "clear" }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: no pude limpiar el trial persistido")
+		end
+	end, TRIAL_TIMEOUT_MS)
+end
+
+-- Arranca la ventana de arrepentimiento de una escritura.
+local function startTrial(kind: string, target: string, previous: any): ()
 	if type(previous) ~= "table" then return end
+	local now = noctalia.nowMs()
 	S.trial = {
-		root = root,
+		id = "trial-" .. tostring(now) .. "-" .. target,
+		kind = kind,
+		target = target,
 		previous = umbStructures.clone(previous),
-		expiresAt = noctalia.nowMs() + TRIAL_MS,
+		expiresAt = now + TRIAL_MS,
 	}
 	-- Sin `setTimeout`: `update()` corre cada segundo mientras dura el trial.
 	noctalia.setUpdateInterval(TRIAL_TICK_MS)
+	publishTrial()
+	persistTrial(S.trial)
 end
 
 keepTrial = function(): ()
 	-- `Keep`: el valor nuevo se queda; solo se apaga el contador.
 	if S.trial == nil then return end
 	clearTrial()
-	if S.structValue ~= nil then publishStructure(S.structRoot, "ready", S.structValue, nil) end
+	clearPersistedTrial()
 end
 
 -- `Go back` (o vencimiento): se reescribe el bloque anterior con el mismo
--- camino que un guardado y se re-lee. Un fallo del backend se publica como
--- error conservando lo que hay en pantalla.
+-- camino que un guardado y se re-lee la pagina afectada. Un fallo del backend
+-- se publica como error conservando lo que hay en pantalla.
 revertTrial = function(expired: boolean): ()
 	local trial = S.trial
 	if trial == nil then return end
-	local root = trial.root
+	local kind = trial.kind
+	local target = trial.target
 	local previous = trial.previous
 	clearTrial()
-	local info = umbStructures.rootById(umbStructures.roots(S.schema), root)
-	local text = encodeStructure(info, previous)
+	clearPersistedTrial()
+	local text = nil
+	if kind == TRIAL_KIND_STRUCTURE then
+		local info = umbStructures.rootById(umbStructures.roots(S.schema), target)
+		text = encodeStructure(info, previous)
+	else
+		text = encode(previous)
+	end
 	if text == nil then
-		publishStructure(root, "ready", S.structValue, T("umbriel.error.encode"))
+		noctalia.log("settings: no se pudo restaurar " .. target)
 		return
 	end
-	if expired then noctalia.log("settings: trial de " .. root .. " vencido, se restaura") end
-	publishStructure(root, "loading", nil, nil)
-	noctalia.runAsync({ BIN, "settings", "umbriel", "set", root, text }, function(result: any)
+	if expired then noctalia.log("settings: trial de " .. target .. " vencido, se restaura") end
+	noctalia.runAsync({ BIN, "settings", "umbriel", "set", target, text }, function(result: any)
 		local code = result and result.exitCode or -1
 		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
 		local message = ""
@@ -556,11 +700,15 @@ revertTrial = function(expired: boolean): ()
 		end
 		if code ~= 0 or message ~= "" then
 			if message == "" then message = "exit " .. tostring(code) end
-			noctalia.log("settings: no se pudo restaurar " .. root .. ": " .. message)
-			publishStructure(root, "ready", S.structValue, message)
+			noctalia.log("settings: no se pudo restaurar " .. target .. ": " .. message)
 			return
 		end
-		loadStructure(root)
+		-- Se re-lee la pagina afectada por el restore.
+		if kind == TRIAL_KIND_STRUCTURE then
+			loadStructure(target)
+		else
+			loadKeybinds()
+		end
 	end, WRITE_TIMEOUT_MS)
 end
 
@@ -581,8 +729,9 @@ writeStructure = function(request: any): ()
 	-- `previous` es el ultimo valor publicado ANTES de esta escritura: es a lo
 	-- que vuelve `Go back`. Se toma aca porque `loadStructure` lo reemplaza, y
 	-- solo vale si el valor publicado es de ESTA raiz.
-	local previous = nil
-	if S.structRoot == root then previous = S.structValue end
+	-- `previous` es el ultimo valor publicado de ESTA raiz (no de otra): sin
+	-- el no hay trial, porque no se puede volver a un valor desconocido.
+	local previous = S.structPrev[root]
 	local text = encodeStructure(info, value)
 	if text == nil then
 		publishStructure(root, "ready", S.structValue, T("umbriel.error.encode"))
@@ -601,9 +750,9 @@ writeStructure = function(request: any): ()
 			publishStructure(root, "ready", S.structValue, message)
 			return
 		end
-		-- Escritura confirmada: en `output` abre la ventana de 15 s. Si el set
-		-- fallo no hay trial (el contrato ya volvio con error).
-		startTrial(root, previous)
+		-- Escritura confirmada: CUALQUIER raiz abre la ventana de 15 s (B6).
+		-- Si el set fallo no hay trial (el contrato ya volvio con error).
+		startTrial(TRIAL_KIND_STRUCTURE, root, previous)
 		loadStructure(root)
 	end, WRITE_TIMEOUT_MS)
 end
@@ -709,6 +858,10 @@ end
 -- argumento y el JSON como argumento separado; despues se re-lee. Un mapa
 -- vacio viaja como `{}` (lo acepta el backend).
 writeKeybindMap = function(name: string, value: any): ()
+	-- El mapa publicado hasta ahora es el `previous` del trial (B6): lo que
+	-- `Go back` reescribe.
+	local previous = nil
+	if name == "global_shortcuts" then previous = S.kbGlobal else previous = S.kbKeybinds end
 	local valid = false
 	if name == "global_shortcuts" then
 		valid = validGlobalMap(value)
@@ -738,6 +891,8 @@ writeKeybindMap = function(name: string, value: any): ()
 			publishKeybinds("ready", S.kbKeybinds or {}, S.kbGlobal or {}, message)
 			return
 		end
+		-- Escritura confirmada: el mapa tambien abre la ventana de 15 s.
+		startTrial(TRIAL_KIND_KEYBINDS, name, previous)
 		loadKeybinds()
 	end, WRITE_TIMEOUT_MS)
 end
@@ -1036,6 +1191,185 @@ deletePreset = function(request: any): ()
 	end, WRITE_TIMEOUT_MS)
 end
 
+-- ── Trial persistido (B6) ──────────────────────────────────────────────────
+--
+-- `b3l0w settings trial get` devuelve `{"trial": null}` si no hay archivo y el
+-- trial vivo si lo hay. Un trial que vencio con la VM caida se restaura y se
+-- borra; uno que sigue vivo se adopta (banner + tick de 1 s).
+--
+-- El backend B0 todavia NO tiene el subcomando `trial`: la llamada falla y el
+-- plugin sigue con el trial solo en memoria (best-effort, sin bloquear).
+
+local function adoptTrial(payload: any): ()
+	if type(payload) ~= "table" then return end
+	local id = tostring(payload.id or "")
+	local kind = tostring(payload.kind or "")
+	local target = tostring(payload.target or "")
+	local expiresAt = tonumber(payload.expires_at) or 0
+	local previous = payload.previous
+	if id == "" or expiresAt <= 0 or type(previous) ~= "table" then
+		noctalia.log("settings: trial persistido invalido")
+		return
+	end
+	if kind ~= TRIAL_KIND_STRUCTURE and kind ~= TRIAL_KIND_KEYBINDS then
+		noctalia.log("settings: trial persistido de kind desconocido")
+		return
+	end
+	-- Guard contra doble restore: si el trial ya se restoreo, no se vuelve a
+	-- tocar el archivo.
+	if S.trialRestored then return end
+	if expiresAt <= noctalia.nowMs() then
+		-- Vencio con la VM caida: se restaura el valor anterior y se limpia.
+		S.trialRestored = true
+		S.trial = {
+			id = id,
+			kind = kind,
+			target = target,
+			previous = previous,
+			expiresAt = expiresAt,
+		}
+		noctalia.log("settings: el trial persistido vencio, se restaura")
+		revertTrial(true)
+		return
+	end
+	-- Sigue vivo: se adopta con su cuenta regresiva.
+	S.trial = {
+		id = id,
+		kind = kind,
+		target = target,
+		previous = previous,
+		expiresAt = expiresAt,
+	}
+	noctalia.setUpdateInterval(TRIAL_TICK_MS)
+	publishTrial()
+end
+
+local function loadTrial(): ()
+	S.trialChecked = true
+	S.trialProbeDone = true
+	if not noctalia.commandExists(BIN) then
+		S.trialSupported = false
+		return
+	end
+	noctalia.runAsync({ BIN, "settings", "trial", "get" }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			-- El backend B0 no tiene el subcomando `trial`: el plugin sigue en
+			-- memoria y no vuelve a preguntar (ni a lanzar procesos inútiles).
+			S.trialSupported = false
+			S.trialPending = nil
+			-- El aviso sale aca: en las escrituras siguientes ya se sabe que
+			-- el backend no lo soporta y no se repite.
+			S.trialWarned = true
+			noctalia.log("settings: el backend no tiene `trial`: el trial queda en memoria")
+			return
+		end
+		-- El backend soporta `trial`: el que abrio antes del sondeo se
+		-- persiste ahora.
+		S.trialSupported = true
+		local pending = S.trialPending
+		S.trialPending = nil
+		if pending ~= nil then persistTrial(pending) end
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		if not ok or type(decoded) ~= "table" then
+			noctalia.log("settings: trial persistido ilegible")
+			return
+		end
+		adoptTrial(decoded.trial)
+	end, TRIAL_TIMEOUT_MS)
+end
+
+-- ── Backups (B6) ───────────────────────────────────────────────────────────
+--
+-- `b3l0w settings backup list` devuelve `{"backups":[{id, created_at,
+-- files}]}`. `backup restore <id>` devuelve `{"ok":true,"id":...,"restored":
+-- [...]}` y, con el backend B6, tambien `pre_backup` (el backup del estado
+-- anterior, para deshacer). El backend B0 restaura SIN red de seguridad: el
+-- plugin lo avisa y no promete un undo que no existe.
+
+local function publishBackups(status: string, extra: any?): ()
+	local out: any = {
+		status = status,
+		list = S.bkList or {},
+		id = S.bkID,
+		error = S.bkError,
+		restored = S.bkRestored,
+		updatedAt = noctalia.nowMs(),
+	}
+	if type(extra) == "table" then
+		for name, value in pairs(extra) do out[name] = value end
+	end
+	noctalia.state.set(BK_KEY, out)
+end
+
+loadBackups = function(): ()
+	if S.bkLoading then return end
+	if S.paused then return end
+	if not noctalia.commandExists(BIN) then
+		S.bkError = T("umbriel.error.backend")
+		publishBackups("error", { message = S.bkError })
+		return
+	end
+	S.bkLoading = true
+	publishBackups("loading")
+	noctalia.runAsync({ BIN, "settings", "backup", "list" }, function(result: any)
+		S.bkLoading = false
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		if code ~= 0 or not ok or type(decoded) ~= "table" then
+			S.bkError = T("backups.error.list")
+			publishBackups("error", { message = S.bkError })
+			return
+		end
+		S.bkList = backups.list(decoded)
+		S.bkError = nil
+		-- La seleccion sobrevive al refresh solo si el backup sigue existiendo.
+		if backups.find(S.bkList, S.bkID) == nil then
+			S.bkID = nil
+			S.bkRestored = nil
+		end
+		publishBackups("ready")
+	end, BACKUP_TIMEOUT_MS)
+end
+
+restoreBackup = function(id: string): ()
+	if not backups.validID(id) then
+		S.bkError = T("backups.error.id")
+		publishBackups("ready", { message = S.bkError })
+		return
+	end
+	S.bkError = nil
+	S.bkRestored = nil
+	publishBackups("restoring", { id = id })
+	noctalia.runAsync({ BIN, "settings", "backup", "restore", id }, function(result: any)
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		if code ~= 0 or not ok or type(decoded) ~= "table" or decoded.ok == false then
+			local message = ""
+			if ok and type(decoded) == "table" then message = tostring(decoded.error or "") end
+			if message == "" then message = "exit " .. tostring(code) end
+			S.bkError = message
+			noctalia.log("settings: no pude restaurar el backup " .. id .. ": " .. message)
+			publishBackups("ready", { message = message })
+			return
+		end
+		S.bkError = nil
+		S.bkRestored = {
+			id = tostring(decoded.id or id),
+			restored = type(decoded.restored) == "table" and decoded.restored or {},
+			-- Con el backend B6 el restore deja un backup del estado anterior.
+			-- Con el B0 no viene: la UI avisa que no hay como deshacer.
+			preBackup = tostring(decoded.pre_backup or ""),
+		}
+		publishBackups("ready")
+		-- El restore pisa archivos: el schema, las estructuras, los atajos y
+		-- los presets se releen para que la UI muestre el estado nuevo.
+		loadSnapshot(nil)
+		loadKeybinds()
+		loadPresets()
+	end, BACKUP_TIMEOUT_MS)
+end
+
 local function handle(request: any): ()
 	if type(request) ~= "table" then return end
 	local nonce = tostring(request.nonce or "")
@@ -1068,8 +1402,9 @@ function update(): ()
 	if S.trial ~= nil then
 		if noctalia.nowMs() >= S.trial.expiresAt then
 			revertTrial(true)
-		elseif S.structValue ~= nil then
-			publishStructure(S.structRoot, "ready", S.structValue, nil)
+		else
+			-- El contador del banner vive en el estado global del trial.
+			publishTrial()
 		end
 		return
 	end
@@ -1101,6 +1436,10 @@ end
 
 function onEnable(): ()
 	probe()
+	-- B6: el trial de la VM anterior se adopta al arrancar (o se restaura si
+	-- vencio mientras la VM estaba caida). El sondeo ya corrio al cargar la
+	-- VM: solo se repite si esta instance es nueva.
+	if not S.trialChecked then loadTrial() end
 end
 
 function onSuspend(): ()
@@ -1110,6 +1449,8 @@ end
 function onResume(): ()
 	S.paused = false
 	probe()
+	-- El trial pudo vencer durante la suspension: se vuelve a mirar.
+	if not S.trialChecked then loadTrial() end
 end
 
 function onOutputsChanged(): ()
@@ -1119,8 +1460,8 @@ end
 
 function onExit(_signal: number, reason: string?): ()
 	S.paused = true
-	-- El trial vive en memoria: sin VM no hay quien restaure. Un reinicio
-	-- durante la ventana deja el valor escrito (documentado en el README).
+	-- El trial persistido (B6) NO se borra al salir: el proximo arranque lo
+	-- adopta y, si vencio, restaura el valor anterior.
 	S.trial = nil
 	S.prPending = nil
 	noctalia.log("settings: exit " .. tostring(reason))
@@ -1131,3 +1472,6 @@ noctalia.state.watch(REQUEST_KEY, handle)
 noctalia.setUpdateInterval(REFRESH_MS)
 publish({ available = false, reason = "checking" })
 probe()
+-- El soporte de `trial` se sondea al arrancar la VM: una service recargada
+-- sin `onEnable` igual lo sabe y no lanza procesos a ciegas.
+loadTrial()
