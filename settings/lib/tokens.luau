@@ -35,10 +35,12 @@ M.layout = {
 	-- cuerpo. Su alto lo descuenta `layout.bodyH()`.
 	bannerH = 32,
 	columns = 2,
-	-- 11 tarjetas (B1 + tienda 016): la grilla pasa a 6 filas de 2 para que
-	-- la tarjeta de la tienda entre sin achicar el resto.
-	rows = 6,
-	cardPad = 16,
+	-- 13 tarjetas (B1 + tienda 016 + Red P2 + Audio P3): la grilla pasa a 7
+	-- filas de 2 para que la tarjeta de Audio entre sin achicar el resto.
+	rows = 7,
+	-- 7 filas (13 tarjetas): la tarjeta achica y el padding baja para que el
+	-- icono de 44 px entre sin recortarse.
+	cardPad = 12,
 	cardGap = 12,
 	iconBox = 44,
 	iconSize = 22,
@@ -214,6 +216,23 @@ M.network = {
 	passwordW = 260,
 	-- Alto del bloque de la contrasena (label + hint + fila de control).
 	passwordCardH = 104,
+}
+
+-- Pagina de Audio (P3): una columna con scroll; filas de dispositivo, de
+-- codec y de preset de EasyEffects. Medidas explicitas como las otras
+-- paginas: el host no reparte anchos entre los hijos de un `ui.scroll`.
+M.audio = {
+	rowH = 40,
+	headH = 22,
+	actionH = 30,
+	padH = 10,
+	gap = 10,
+	chipH = 24,
+	chipW = 120,
+	buttonH = 28,
+	nameW = 220,
+	volW = 80,
+	labelW = 200,
 }
 
 M.presets = {

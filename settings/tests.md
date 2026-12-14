@@ -870,3 +870,22 @@ y `nav { page = "updates", section = "check" }`) con `grim`. Las capturas
 `/tmp/store.png` y `/tmp/updates.png` se revisaron a 1920x1080 (sin clipping;
 el detalle de la tienda y la ventana centrada entran en 1076x676 internos).
 El click real sigue sin poder verificarse en headless (ver `bugs.md`).
+
+## Audio (P3)
+
+| Spec | Checks | Qué cubre |
+|---|---|---|
+| `tests/audio_model_spec.luau` | 113 | modelo puro: parseo de `wpctl status` (sinks, sources, hardware, default configurado, `MUTED`, `*` de default), detección de la gráfica de EasyEffects, `wpctl list audio` (id + nodo + `*`), `pactl list short` (formato, canales, rate, estado, spec con espacios), cruce por **nombre de nodo** entre `wpctl` y `pactl`, códec de bluetooth del `pw-dump`, `easyeffects -p`/`-s`/`-b 3` (con y sin daemon), preferencia de códecs de WirePlumber (solo lectura), y todas las validaciones que el service aplica antes de armar el argv (id, volumen, paso de 5 %, nombre de preset, bypass, tipo de preset) |
+| `tests/audio_page_spec.luau` | 49 | home con 13 tarjetas + tarjeta `card:audio` con su icono; la página de Audio se abre localmente (publica `audio`, no ejecuta); sección de dispositivos (nombre, volumen, default, mute, hardware, botones ±5 %, silenciar); el pedido `audio-set` lleva el **valor absoluto** (1.25) y el id del dispositivo; sección de códecs (formato, rate, estado, aviso de bluetooth, preferencia de WirePlumber y su ruta); sección de EasyEffects (estado, aviso de daemon apagado, bypass, presets, botón Cargar → `ee-preset`); el error del service se dibuja como chip; volver repinta la home |
+| `tests/service_audio_spec.luau` | 148 | contrato espejado (`keys.actions` ↔ `ACTIONS`), `TARGETS.audio` como página local; la lectura lanza los cinco comandos (`wpctl status`, `wpctl list audio sinks|sources`, `pactl list sinks|sources short`) con timeout de 5 s; el estado publicado (volumen, mute, default, hardware, formato, rate, EasyEffects apagado, sin códec de bluetooth); allowlist de binarios (`wpctl`/`pactl`/`pw-dump`/`easyeffects`, sin shell ni `sudo`/`pacman`/`docker`); `audio-set` para volumen (2 decimales), mute (`1`/`0`) y default (`wpctl set-default`); **rechazo antes de lanzar proceso** de un id con shell, un volumen fuera de rango y una operación desconocida; con EasyEffects vivo se leen presets, preset cargado y bypass, y `ee-preset`/`ee-bypass` llegan al CLI; un nombre de preset con control no llega al argv |
+
+Suite completa: **3443 ok / 0 fallas** (base P2: 3122; **+321**). Gates:
+`check_spacing`, `check_i18n` (523 claves, paridad en/es, bloque `audio.*` en su
+idioma), `luau-compile` y `noctalia plugins lint` verdes.
+
+### Capturas de P3 (sesión `wayland-1` por IPC)
+
+La página de Audio se abre por el deep link del service
+(`nav { page = "audio", section = "devices" }`) y se capturó con `grim`. Las
+capturas se revisaron a 1920x1080 y a 1280x720: sin clipping, con el panel
+completo dentro del área interna de 1076x676.

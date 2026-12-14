@@ -4,17 +4,17 @@
 
 Panel central de ajustes de b3l0wz3r0-os. Plugin de Noctalia **API 56**
 (host 5.7.0): un shell flotante de 1100x700, un widget de barra, un service y
-nueve páginas: **home de 12 tarjetas**, **navegador de los escalares de Umbriel**
+diez páginas: **home de 13 tarjetas**, **navegador de los escalares de Umbriel**
 (B2), **editor de estructuras de Umbriel** (B3a), **atajos** (B4), **presets**
 (B5), **backups** (B6), **tienda b3l0w**, **ventana de actualizaciones** (016),
-**huecos de Noctalia** (P1) y **Red** (P2).
+**huecos de Noctalia** (P1), **Red** (P2) y **Audio** (P3).
 
 ## Qué hace
 
-- **Home**: 12 tarjetas en grilla 2x6 (`kitty`, `yazi`, `nvim`, `easyeffects`,
+- **Home**: 13 tarjetas en grilla 2x7 (`kitty`, `yazi`, `nvim`, `easyeffects`,
   `shelly`, `sunshine`, `tailscale`, `btop`, ajustes de Noctalia, ajustes de
-  Umbriel, **tienda b3l0w** y **Red**). Cada click publica un pedido; el service
-  valida el target contra su allowlist y ejecuta. La tienda, Umbriel y Red son
+  Umbriel, **tienda b3l0w**, **Red** y **Audio**). Cada click publica un pedido; el service
+  valida el target contra su allowlist y ejecuta. La tienda, Umbriel, Red y Audio son
   páginas locales (no lanzan proceso).
 - **Estado del backend**: el service corre `b3l0w settings doctor` (argv, sin
   shell, timeout 15 s). Si el CLI o la extensión no están, publica
@@ -469,14 +469,14 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 2553 |
-| `lib/home.luau` | 44 |
-| `lib/keys.luau` | 71 |
-| `lib/layout.luau` | 249 |
+| `service.luau` | 2931 |
+| `lib/home.luau` | 48 |
+| `lib/keys.luau` | 78 |
+| `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 2632 |
+| `lib/screen.luau` | 2786 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 239 |
+| `lib/tokens.luau` | 258 |
 | `lib/ui.luau` | 157 |
 | `lib/backups_page.luau` | 406 |
 | `lib/presets_page.luau` | 511 |
@@ -496,9 +496,9 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 448 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 173 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 637 |
-| `translations/es.json` | 637 |
-| `tests/run.sh` | 501 |
+| `translations/en.json` | 711 |
+| `translations/es.json` | 711 |
+| `tests/run.sh` | 556 |
 | `tests/host_stub.luau` | 169 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1000 |
@@ -520,6 +520,11 @@ app → id → chord).
 | `tests/network_model_spec.luau` | 171 | modelo puro de Red con las salidas reales medidas (P2) |
 | `tests/network_page_spec.luau` | 273 | pagina de Red: pestanas, contrasena enmascarada y firewall read-only (P2) |
 | `tests/service_network_spec.luau` | 305 | service de Red: allowlist, argv, timeouts y contrasena por archivo (P2) |
+| `lib/audio_model.luau` | 462 | modelo puro de Audio: parseo de wpctl/pactl/pw-dump/easyeffects y validaciones (P3) |
+| `lib/audio_page.luau` | 508 | pagina de Audio: dispositivos, codecs y EasyEffects (P3) |
+| `tests/audio_model_spec.luau` | 291 | modelo puro de Audio con las salidas reales medidas (P3) |
+| `tests/audio_page_spec.luau` | 260 | pagina de Audio: pestanas, volumen/mute/default y EasyEffects (P3) |
+| `tests/service_audio_spec.luau` | 271 | service de Audio: allowlist, argv y timeouts (P3) |
 
 `panel.luau` es el gemelo no declarado del entry flotante: el manifest monta
 `float.luau` como `b3l0w/settings:panel` (1100x700 flotante). Existe para un
@@ -824,3 +829,43 @@ shape y el plugin muestra fallback limpio (`store.error.backend` /
   `update channel <canal>` y la respuesta de `catalog install|uninstall`. El
   service ya invoca `b3l0w settings update channel <canal>` al cambiar y sin
   argumento al leer; si 015 fija otro flag se ajusta solo esa línea.
+
+## Audio (P3)
+
+Página propia del plugin (`lib/audio_page.luau`, modelo puro `lib/audio_model.luau`)
+con tres secciones: **Dispositivos**, **Códecs** y **EasyEffects**. Es la
+13.ª tarjeta de la home y una página local: el panel publica el pedido y el
+service es el único que llama a las herramientas.
+
+- **Dispositivos**: salidas y entradas con el nombre legible, el volumen, el
+  mute y la marca de default. Los controles son **±5 %**, **silenciar** y
+  **usar por defecto**; el hardware (tarjetas) se lista como referencia.
+- **Códecs**: el formato, la frecuencia y el estado **en uso** de cada
+  dispositivo (los lee `pactl list short`), el códec de bluetooth si hay un
+  nodo `bluez_*` (lo lee `pw-dump`) y la **preferencia de códecs de
+  WirePlumber**, que es de **solo lectura**: se muestra el valor, el archivo
+  donde está y la ruta, con el aviso de que cambiarla pide editar el `.conf`
+  y reiniciar WirePlumber. El panel **nunca** escribe esa config ni reinicia
+  el daemon.
+- **EasyEffects**: estado (corriendo o apagado), preset cargado de entrada y
+  de salida, lista de presets con botón **Cargar** y el **bypass global**.
+  Con EasyEffects apagado el panel avisa y **no manda** las acciones: el CLI
+  de `easyeffects` se cuelga esperando al daemon y el callback nunca
+  llegaría.
+
+- **IPC nuevos** (`lib/keys.luau`, `service.luau`): `audio` (lee todo),
+  `audio-set` (volumen / mute / default), `ee-preset` (cargar preset),
+  `ee-bypass` (bypass global) y `ee-refresh` (relee EasyEffects).
+  `nav { page = "audio", section? }` abre por IPC.
+- **Allowlist de binarios**: `AUDIO_BINS` suma `wpctl`, `pactl`, `pw-dump` y
+  `easyeffects`. El argv va separado (nunca `sh -c`), sin `sudo` y sin nada
+  que pida root. Timeouts: **5 s** para las lecturas y **15 s** para las
+  acciones.
+- **Cruce de fuentes**: el id de `pactl` **no** es el id de `wpctl` (medido:
+  el mismo sink de prueba fue 84 en `wpctl` y 258396 en `pactl`), así que el
+  cruce es por **nombre de nodo**. El volumen de `wpctl` es un factor lineal
+  (1.00 = 100 %): 1.20 se muestra como 120 %.
+- **Límites**: no cambia la config de WirePlumber, no reinicia
+  PipeWire/WirePlumber, no toca hardware ni kernel, y no administra red (eso
+  es P2). El `pw-dump` (200 KB) solo se lanza cuando hay un nodo de bluetooth
+  de audio: sin él, no se pide.
