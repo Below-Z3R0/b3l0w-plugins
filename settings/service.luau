@@ -21,6 +21,8 @@ local matchModel = require("./lib/umbriel/matches.luau")
 local noctaliaModel = require("./lib/noctalia/model.luau")
 local netModel = require("./lib/network_model.luau")
 local audioModel = require("./lib/audio_model.luau")
+local tailscaleModel = require("./lib/tailscale_model.luau")
+local sunshineModel = require("./lib/sunshine_model.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -78,8 +80,8 @@ local TARGETS = {
 	nvim = { kind = "exec", argv = { "kitty", "-e", "nvim" } },
 	easyeffects = { kind = "exec", argv = { "easyeffects" } },
 	shelly = { kind = "exec", argv = { "shelly" } },
-	sunshine = { kind = "url", url = "http://localhost:47990" },
-	tailscale = { kind = "exec", argv = { "kitty", "-e", "tailscale", "status" } },
+	sunshine = { kind = "page", page = "sunshine" },
+	tailscale = { kind = "page", page = "tailscale" },
 	btop = { kind = "exec", argv = { "kitty", "-e", "btop" } },
 	noctalia = { kind = "exec", argv = { "noctalia", "msg", "settings-open" } },
 	umbriel = { kind = "page", page = "umbriel" },
@@ -141,6 +143,10 @@ local S = {
 	-- restore de un trial vencido que se adopto sin schema cargado
 	pendingRestore = nil :: any,
 	-- backups (B6): lista publicada, seleccion y resultado del restore
+	-- (campos agregados abajo por los bloques siguientes).
+	-- P7: `tailscale up/down` piden root si el usuario no es operador;
+	-- se recuerda el ultimo error de permisos para mostrar el aviso.
+	tsRoot = false,
 	bkLoading = false,
 	bkList = nil :: any,
 	bkID = nil :: any,
@@ -255,6 +261,13 @@ local audioSet: (any) -> ()
 local eePreset: (any) -> ()
 local eeBypass: (any) -> ()
 local eeRefresh: () -> ()
+-- Tailscale y Sunshine (P7): el service es el unico que llama a `tailscale`,
+-- `sunshine`, `systemctl --user`, `kitty` y `xdg-open`; argv separado.
+local loadTailscale: () -> ()
+local tailscaleUp: (any) -> ()
+local tailscaleDown: (any) -> ()
+local loadSunshine: (any) -> ()
+local sunshineOpen: () -> ()
 
 local function cleanText(value: any, limit: number): string?
 	if type(value) ~= "string" or value == "" then return nil end
@@ -270,7 +283,7 @@ local ACTIONS = {
 	-- dibuja; el service solo valida el destino y publica el pedido.
 	nav = function(request: any)
 		local page = tostring(request.page or "")
-		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" then
+		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" then
 			noctalia.log("settings: nav a pagina desconocida " .. page)
 			return
 		end
@@ -365,6 +378,14 @@ local ACTIONS = {
 	["ee-preset"] = function(request: any) eePreset(request) end,
 	["ee-bypass"] = function(request: any) eeBypass(request) end,
 	["ee-refresh"] = function(_request: any) eeRefresh() end,
+	-- Tailscale y Sunshine (P7): el service es el unico que llama a
+	-- `tailscale`, `sunshine` o `systemctl --user` (allowlist `P7_*`, argv
+	-- separado, sin shell). Lo que pide root o login se abre en terminal.
+	tailscale = function(_request: any) loadTailscale() end,
+	["tailscale-up"] = function(request: any) tailscaleUp(request) end,
+	["tailscale-down"] = function(request: any) tailscaleDown(request) end,
+	sunshine = function(request: any) loadSunshine(request) end,
+	["sunshine-open"] = function(_request: any) sunshineOpen() end,
 	reset = function(request: any)
 		-- El default lo resuelve el service con su snapshot: el panel no puede
 		-- inventar el valor al que se vuelve.
@@ -2817,6 +2838,311 @@ eeRefresh = function(): ()
 		if type(bypass) == "string" then audioData.ee.bypass = bypass end
 		publishAudio("ready")
 	end)
+end
+
+-- ── Tailscale y Sunshine (P7) ──────────────────────────────────────────────
+--
+-- El service es el UNICO que lanza `tailscale`, `sunshine`, `systemctl
+-- --user`, `kitty` y `xdg-open`. Allowlist por binario, argv separado y sin
+-- `sh -c`; timeouts de 5 s para leer y 15 s para up/down/start/stop.
+--
+-- Tailscale: `tailscale status --json` funciona como usuario (medido:
+-- 1.106.5, BackendState Running). `tailscale up/down` escriben en la API
+-- local, que exige root u `OperatorUser` (medido: `tailscale debug prefs`
+-- no trae `OperatorUser` y el socket es root:root). Si el comando falla con
+-- un error de permisos, se publica `rootRequired = true` y la pagina ofrece
+-- "Abrir en terminal" (`kitty -e tailscale up|down`); nunca `sudo`.
+--
+-- Sunshine: el estado sale de `systemctl --user is-active sunshine` y la
+-- version de `sunshine --version` (la salida mezcla logs; el modelo parsea
+-- la linea `Sunshine version:`). La config (`sunshine.conf`) y las apps
+-- (`apps.json`) se LEEN de `~/.config/sunshine/` en solo lectura. Las
+-- credenciales de Sunshine NO se abren ni se publican nunca. Iniciar y
+-- detener usan la unidad de USUARIO (`systemctl --user start|stop sunshine`),
+-- que no pide root; si el argv no es exactamente ese, no se ejecuta.
+
+local TS_BINS = {
+	tailscale = true,
+	kitty = true,
+}
+local SUN_BINS = {
+	sunshine = true,
+	systemctl = true,
+	kitty = true,
+	["xdg-open"] = true,
+}
+local P7_READ_TIMEOUT_MS = 5000
+local P7_ACTION_TIMEOUT_MS = 15000
+local SUNSHINE_URL = "http://localhost:47990"
+
+-- Allowlist de `systemctl`: solo `--user` con verbo fijo y unidad fija. No
+-- llega ningun argumento del panel a este argv: se arma en el service.
+local function validSystemctlUser(argv: any): boolean
+	if type(argv) ~= "table" then return false end
+	if #argv ~= 4 then return false end
+	if argv[1] ~= "systemctl" or argv[2] ~= "--user" then return false end
+	local verb, unit = argv[3], argv[4]
+	if verb ~= "is-active" and verb ~= "start" and verb ~= "stop" then return false end
+	if unit ~= "sunshine" and unit ~= "tailscaled" then return false end
+	return true
+end
+
+-- Un binario de la allowlist P7 y, si es systemctl, argv fijo validado.
+local function p7Allowed(bins: any, argv: any): boolean
+	if type(argv) ~= "table" then return false end
+	local bin = argv[1]
+	if bins == SUN_BINS and bin == "systemctl" then
+		return validSystemctlUser(argv)
+	end
+	return bins[bin] == true
+end
+
+local function p7Exec(bins: any, label: string, argv: { string }, timeoutMs: number, onDone: (any) -> ()): ()
+	if not p7Allowed(bins, argv) then
+		noctalia.log("settings: argv de " .. label .. " fuera de la allowlist: " .. tostring(argv[1]))
+		onDone(nil)
+		return
+	end
+	noctalia.runAsync(argv, onDone, timeoutMs)
+end
+
+-- ── Tailscale ──────────────────────────────────────────────────────────────
+
+local tsData: any = {
+	backendState = "NoState",
+	version = "",
+	ips = {},
+	self = {},
+	peers = {},
+	health = {},
+	onlineCount = 0,
+}
+
+local function publishTailscale(status: string, extra: any?): ()
+	local out: any = {
+		status = status,
+		data = tsData,
+		rootRequired = S.tsRoot == true,
+		updatedAt = noctalia.nowMs(),
+	}
+	if type(extra) == "table" then
+		for name, value in pairs(extra) do out[name] = value end
+	end
+	noctalia.state.set(keys.tailscale, out)
+end
+
+loadTailscale = function(): ()
+	if S.paused then return end
+	publishTailscale("loading")
+	if not noctalia.commandExists("tailscale") then
+		publishTailscale("error", { message = T("tailscale.error.missing") })
+		return
+	end
+	p7Exec(TS_BINS, "tailscale", { "tailscale", "status", "--json" }, P7_READ_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		local parsed = nil
+		if result ~= nil and stdout ~= "" then
+			local okDecode, decoded = pcall(noctalia.json.decode, stdout)
+			if okDecode and type(decoded) == "table" then
+				parsed = tailscaleModel.parseStatus(decoded)
+			end
+		end
+		if parsed == nil then
+			publishTailscale("error", {
+				message = if code == 0 then T("tailscale.error.read") else T("tailscale.error.read"),
+			})
+			return
+		end
+		tsData = parsed
+		publishTailscale("ready")
+	end)
+end
+
+-- `up`/`down`: directo si el usuario puede; si pide root o si se pide
+-- `terminal = true`, abre `kitty -e tailscale <verbo>` (argv separado, sin
+-- sudo). El verbo es fijo por accion (`tailscale-up` / `tailscale-down`).
+local function tailscaleAction(verb: string, request: any): ()
+	if not tailscaleModel.validVerb(verb) then return end
+	if type(request) == "table" and request.terminal == true then
+		if not noctalia.commandExists("kitty") then
+			publishTailscale("ready", { error = T("tailscale.error.terminal") })
+			return
+		end
+		p7Exec(TS_BINS, "tailscale", { "kitty", "-e", "tailscale", verb }, P7_READ_TIMEOUT_MS, function(result: any)
+			local code = result and result.exitCode or -1
+			if code ~= 0 then
+				noctalia.log("settings: la terminal de tailscale salio con " .. tostring(code))
+			end
+		end)
+		publishTailscale("ready", { result = T("tailscale.opened") })
+		return
+	end
+	if S.paused then return end
+	publishTailscale("loading")
+	p7Exec(TS_BINS, "tailscale", { "tailscale", verb }, P7_ACTION_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		local stderr = tostring(result and result.stderr or "")
+		if code ~= 0 then
+			if tailscaleModel.rootRequired(code, stdout, stderr) then
+				S.tsRoot = true
+				publishTailscale("ready", { error = T("tailscale.error.root") })
+				return
+			end
+			publishTailscale("ready", { error = T("tailscale.error.action") })
+			return
+		end
+		S.tsRoot = false
+		loadTailscale()
+	end)
+end
+
+tailscaleUp = function(request: any): () tailscaleAction("up", request) end
+tailscaleDown = function(request: any): () tailscaleAction("down", request) end
+
+-- ── Sunshine ───────────────────────────────────────────────────────────────
+
+-- Estado publicado de la pagina de Sunshine (solo lectura de config/apps).
+local sunData: any = {
+	serviceState = "unknown",
+	version = "",
+	conf = {},
+	apps = { env = {}, apps = {}, envCount = 0, appCount = 0 },
+}
+
+local function publishSunshine(status: string, extra: any?): ()
+	local out: any = {
+		status = status,
+		data = sunData,
+		updatedAt = noctalia.nowMs(),
+	}
+	if type(extra) == "table" then
+		for name, value in pairs(extra) do out[name] = value end
+	end
+	noctalia.state.set(keys.sunshine, out)
+end
+
+-- Lee `sunshine.conf` y `apps.json` del HOME del usuario. Son los UNICOS
+-- archivos del directorio que el plugin abre; las credenciales no se tocan.
+local function readSunshineFiles(): (any, any)
+	local conf: any = {}
+	local apps: any = sunshineModel.parseApps(nil)
+	local okHome, home = pcall(noctalia.getenv, "HOME")
+	if not okHome or type(home) ~= "string" or home == "" then
+		return conf, apps
+	end
+	local base = home .. "/.config/sunshine/"
+	local okConf, confText = pcall(noctalia.readFile, base .. "sunshine.conf")
+	if okConf and type(confText) == "string" then
+		conf = sunshineModel.parseConf(confText)
+	end
+	local okApps, appsText = pcall(noctalia.readFile, base .. "apps.json")
+	if okApps and type(appsText) == "string" and appsText ~= "" then
+		local okDecode, decoded = pcall(noctalia.json.decode, appsText)
+		if okDecode and type(decoded) == "table" then
+			apps = sunshineModel.parseApps(decoded)
+		end
+	end
+	return conf, apps
+end
+
+local function sunshineRead(done: (any?) -> ()): ()
+	local steps = {
+		{
+			key = "service",
+			argv = { "systemctl", "--user", "is-active", "sunshine" },
+		},
+		{
+			key = "version",
+			argv = { "sunshine", "--version" },
+		},
+	}
+	local results: any = {}
+	local function step(index: number): ()
+		if index > #steps then
+			done(results)
+			return
+		end
+		local item = steps[index]
+		p7Exec(SUN_BINS, "sunshine", item.argv, P7_READ_TIMEOUT_MS, function(result: any)
+			local stdout = tostring(result and result.stdout or "")
+			results[item.key] = stdout
+			step(index + 1)
+		end)
+	end
+	step(1)
+end
+
+-- `request.op` = start|stop: `systemctl --user <op> sunshine` (sin root).
+-- `request.terminal` = true: `kitty -e systemctl --user <op> sunshine`.
+loadSunshine = function(request: any): ()
+	if type(request) ~= "table" then request = {} end
+	local op = request.op
+	if op ~= nil then
+		if not sunshineModel.validUnitOp(op) then
+			publishSunshine("ready", { error = T("sunshine.error.action") })
+			return
+		end
+		if request.terminal == true then
+			if not noctalia.commandExists("kitty") then
+				publishSunshine("ready", { error = T("sunshine.error.terminal") })
+				return
+			end
+			p7Exec(SUN_BINS, "sunshine", { "kitty", "-e", "systemctl", "--user", op, "sunshine" }, P7_READ_TIMEOUT_MS, function(result: any)
+				local code = result and result.exitCode or -1
+				if code ~= 0 then
+					noctalia.log("settings: la terminal de sunshine salio con " .. tostring(code))
+				end
+			end)
+			publishSunshine("ready", { result = T("sunshine.result.terminal") })
+			return
+		end
+		if S.paused then return end
+		publishSunshine("loading")
+		p7Exec(SUN_BINS, "sunshine", { "systemctl", "--user", op, "sunshine" }, P7_ACTION_TIMEOUT_MS, function(result: any)
+			local code = result and result.exitCode or -1
+			if code ~= 0 then
+				publishSunshine("ready", { error = T("sunshine.error.action") })
+				return
+			end
+			loadSunshine({ result = T("sunshine.result." .. op) })
+		end)
+		return
+	end
+	if S.paused then return end
+	publishSunshine("loading")
+	sunshineRead(function(results: any)
+		local serviceText = tostring(results.service or "")
+		local state = sunshineModel.serviceState(serviceText)
+		local version = sunshineModel.parseVersion(tostring(results.version or ""))
+		local conf, apps = readSunshineFiles()
+		sunData = {
+			serviceState = state,
+			version = version,
+			conf = conf,
+			apps = apps,
+		}
+		local extra: any = {}
+		if type(request.result) == "string" and request.result ~= "" then extra.result = request.result end
+		if type(request.error) == "string" and request.error ~= "" then extra.error = request.error end
+		publishSunshine("ready", extra)
+	end)
+end
+
+-- Abre `http://localhost:47990` con xdg-open (URL fija que pasa allowedUrl).
+sunshineOpen = function(): ()
+	if not allowedUrl(SUNSHINE_URL) then
+		publishSunshine("ready", { error = T("sunshine.error.action") })
+		return
+	end
+	p7Exec(SUN_BINS, "sunshine", { "xdg-open", SUNSHINE_URL }, P7_READ_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: el manager web de sunshine salio con " .. tostring(code))
+		end
+	end)
+	publishSunshine("ready", { result = T("sunshine.result.opened") })
 end
 
 local function handle(request: any): ()

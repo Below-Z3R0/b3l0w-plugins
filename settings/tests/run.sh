@@ -321,6 +321,73 @@ for nombre in ("audio_page.luau",):
         if aguja in page_src:
             sys.exit(f"{nombre} no puede usar " + aguja)
 
+# Tailscale y Sunshine (P7): claves i18n en los dos idiomas.
+claves_p7 = [
+    "tailscale.title", "tailscale.back", "tailscale.refresh", "tailscale.retry",
+    "tailscale.loading", "tailscale.loadingDesc", "tailscale.authPending",
+    "tailscale.rootNote", "tailscale.opened",
+    "tailscale.state.title", "tailscale.state.backend", "tailscale.state.running",
+    "tailscale.state.stopped", "tailscale.state.needsLogin",
+    "tailscale.state.needsMachineAuth", "tailscale.state.starting",
+    "tailscale.state.noState", "tailscale.state.other", "tailscale.state.version",
+    "tailscale.state.hostname", "tailscale.state.ip", "tailscale.state.tailnet",
+    "tailscale.action.connect", "tailscale.action.disconnect",
+    "tailscale.action.terminal", "tailscale.action.terminalHint",
+    "tailscale.action.login", "tailscale.action.loginHint",
+    "tailscale.nodes.title", "tailscale.nodes.empty", "tailscale.nodes.online",
+    "tailscale.nodes.offline", "tailscale.nodes.lastSeen", "tailscale.nodes.count",
+    "tailscale.error.title", "tailscale.error.missing", "tailscale.error.read",
+    "tailscale.error.action", "tailscale.error.root", "tailscale.error.terminal",
+    "sunshine.title", "sunshine.back", "sunshine.refresh", "sunshine.retry",
+    "sunshine.loading", "sunshine.loadingDesc",
+    "sunshine.service.title", "sunshine.service.active", "sunshine.service.inactive",
+    "sunshine.service.unknown", "sunshine.service.version", "sunshine.service.start",
+    "sunshine.service.stop", "sunshine.service.startHint", "sunshine.service.stopHint",
+    "sunshine.service.note",
+    "sunshine.config.title", "sunshine.config.readOnly", "sunshine.config.capture",
+    "sunshine.config.encoder", "sunshine.config.outputName", "sunshine.config.sunshineName",
+    "sunshine.config.empty",
+    "sunshine.apps.title", "sunshine.apps.empty", "sunshine.apps.noCommand",
+    "sunshine.manager.open", "sunshine.manager.openHint", "sunshine.manager.url",
+    "sunshine.action.terminal", "sunshine.action.terminalHint",
+    "sunshine.result.opened", "sunshine.result.started", "sunshine.result.stopped",
+    "sunshine.result.terminal",
+    "sunshine.error.title", "sunshine.error.action", "sunshine.error.terminal",
+]
+for clave in claves_p7:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de P7 " + clave)
+# La paridad no prueba el idioma: los bloques P7 estan en su idioma.
+if en.get("tailscale.action.connect") != "Connect" or es.get("tailscale.action.connect") != "Conectar":
+    sys.exit("i18n: el bloque tailscale no esta en su idioma")
+if en.get("sunshine.service.active") != "Active" or es.get("sunshine.service.active") != "Activo":
+    sys.exit("i18n: el bloque sunshine no esta en su idioma")
+
+# Las paginas P7 no hablan con el host ni ejecutan; el service es el unico
+# que llama a tailscale/sunshine/systemctl/kitty/xdg-open.
+for nombre in ("tailscale_page.luau", "sunshine_page.luau"):
+    page_src = (raiz / "lib" / nombre).read_text(encoding="utf-8")
+    for aguja in ("noctalia.run", "noctalia.state", "runAsync", "sh -c", "bash -c", '"sudo"'):
+        if aguja in page_src:
+            sys.exit(f"{nombre} no puede usar " + aguja)
+if re.search(r"#[0-9a-fA-F]{6}", (raiz / "lib/tailscale_page.luau").read_text(encoding="utf-8")):
+    sys.exit("tailscale_page.luau no puede tener colores literales")
+if re.search(r"#[0-9a-fA-F]{6}", (raiz / "lib/sunshine_page.luau").read_text(encoding="utf-8")):
+    sys.exit("sunshine_page.luau no puede tener colores literales")
+
+# El service P7 nunca abre el archivo de credenciales de Sunshine ni usa
+# un shell: solo sunshine.conf y apps.json.
+p7_service_src = (raiz / "service.luau").read_text(encoding="utf-8")
+if "credentials" in p7_service_src:
+    sys.exit("service.luau: P7 no puede nombrar ni leer las credenciales de Sunshine")
+if '"sh"' in p7_service_src or '"bash"' in p7_service_src:
+    sys.exit("service.luau: P7 no puede usar un shell")
+for accion in ("tailscale", "tailscale-up", "tailscale-down", "sunshine", "sunshine-open"):
+    if f'"{accion}"' not in keys_src:
+        sys.exit("keys.luau: falta la accion " + accion)
+    if f'["{accion}"]' not in p7_service_src and f"\t{accion} = function" not in p7_service_src:
+        sys.exit("service.luau: falta la accion " + accion)
+
 # ── el preset shipped `b3l0w` ─────────────────────────────────────────────
 # El backend lee los shipped de `<state_dir>/presets`; el plugin los trae en
 # `presets/noctalia/`. Se valida el archivo: TOML valido, con la config de
@@ -429,7 +496,9 @@ UMBRIEL = [("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructure
            ("store_page", "storePage"), ("updates_page", "updPage"),
            ("noctalia/model", "noctaliaModel"), ("noctalia_page", "noctaliaPage"),
            ("network_model", "netModel"), ("network_page", "netPage"),
-           ("audio_model", "audioModel"), ("audio_page", "audioPage")]
+           ("audio_model", "audioModel"), ("audio_page", "audioPage"),
+           ("tailscale_model", "tailscaleModel"), ("tailscale_page", "tailscalePage"),
+           ("sunshine_model", "sunshineModel"), ("sunshine_page", "sunshinePage")]
 
 def chunk(destino, modulos, spec, extra=""):
     partes = [stub]
@@ -527,11 +596,34 @@ chunk("spec_service_audio.luau",
       [("keys", "keys"), ("network_model", "netModel"), ("audio_model", "audioModel")],
       "service_audio_spec.luau",
       extra=inline_entry("service.luau"))
+# Tailscale y Sunshine (P7): modelos puros, paginas y service.
+chunk("spec_tailscale_model.luau", [("tailscale_model", "tailscaleModel")],
+      "tailscale_model_spec.luau",
+      extra='tailscaleModel = tailscaleModel\n')
+chunk("spec_tailscale_page.luau", BASE + UMBRIEL + [("screen", "screen")],
+      "tailscale_page_spec.luau",
+      extra='tailscaleModel = tailscaleModel\ntailscalePage = tailscalePage\n')
+chunk("spec_service_tailscale.luau",
+      [("keys", "keys"), ("network_model", "netModel"), ("audio_model", "audioModel"),
+       ("tailscale_model", "tailscaleModel"), ("sunshine_model", "sunshineModel")],
+      "service_tailscale_spec.luau",
+      extra=inline_entry("service.luau"))
+chunk("spec_sunshine_model.luau", [("sunshine_model", "sunshineModel")],
+      "sunshine_model_spec.luau",
+      extra='sunshineModel = sunshineModel\n')
+chunk("spec_sunshine_page.luau", BASE + UMBRIEL + [("screen", "screen")],
+      "sunshine_page_spec.luau",
+      extra='sunshineModel = sunshineModel\nsunshinePage = sunshinePage\n')
+chunk("spec_service_sunshine.luau",
+      [("keys", "keys"), ("network_model", "netModel"), ("audio_model", "audioModel"),
+       ("tailscale_model", "tailscaleModel"), ("sunshine_model", "sunshineModel")],
+      "service_sunshine_spec.luau",
+      extra=inline_entry("service.luau"))
 PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"
