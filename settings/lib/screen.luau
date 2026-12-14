@@ -24,6 +24,10 @@ local presets = require("./umbriel/presets.luau")
 local presetsPage = require("./presets_page.luau")
 local backups = require("./umbriel/backups.luau")
 local backupsPage = require("./backups_page.luau")
+local storeMod = require("./store.luau")
+local updatesMod = require("./updates.luau")
+local storePage = require("./store_page.luau")
+local updPage = require("./updates_page.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -36,6 +40,8 @@ local MATCH_KEY = keys.matchPicker
 local PR_KEY = keys.presets
 local TRIAL_KEY = keys.trial
 local BK_KEY = keys.backups
+local STORE_KEY = keys.store
+local UPD_KEY = keys.updates
 local NAV_KEY = keys.nav
 local L = tokens.layout
 
@@ -136,6 +142,31 @@ local S = {
 	-- trial general (B6): el service publica el estado y el shell dibuja el
 	-- banner. Es global: se ve en Estructuras, Atajos y Backups.
 	trialData = nil :: any,
+	-- tienda b3l0w (016): catalogo por pestana, busqueda en memoria, item en
+	-- detalle y confirmacion pendiente de instalar/desinstalar.
+	stData = nil :: any,
+	st = {
+		tab = "apps",
+		query = "",
+		id = nil :: any,
+		confirm = nil :: any,
+		busy = false,
+		result = nil :: any,
+		error = nil :: any,
+		hasData = false,
+	},
+	-- ventana de actualizaciones (016): se dibuja como ventana sobre la pagina
+	-- anterior (`back`); `section` es check|status|doctor|channel y `confirm`
+	-- el cambio de canal pendiente.
+	updData = nil :: any,
+	upd = {
+		open = false,
+		section = "check",
+		confirm = nil :: any,
+		busy = false,
+		error = nil :: any,
+		back = "home",
+	},
 }
 local M = {}
 
@@ -150,6 +181,9 @@ local openKeybinds: () -> () = function() end
 local openPresets: () -> () = function() end
 -- `openBackups` lo llama la cabecera de la home: misma razon que arriba.
 local openBackups: () -> () = function() end
+-- Tienda y actualizaciones (016): la cabecera de la home y la tienda las abren.
+local openStore: (string?) -> () = function() end
+local openUpdates: (string?) -> () = function() end
 
 local function data(): { [string]: any }?
 	local value = S.data
@@ -1497,10 +1531,222 @@ local function presetsContext(): any
 	}
 end
 
+-- ── Tienda b3l0w y actualizaciones (016) ──────────────────────────────────
+--
+-- La tienda y la ventana de actualizaciones son paginas locales: el panel no
+-- lanza procesos, publica `store`, `store-install`, `store-uninstall` y
+-- `update-*`. La busqueda de la tienda es en memoria (modelo puro `store`).
+
+openStore = function(tab: string?): ()
+	S.page = "store"
+	S.st.error = nil
+	S.st.confirm = nil
+	S.st.result = nil
+	if type(tab) == "string" and storeMod.validCategory(tab) then S.st.tab = tab end
+	publish("store", { category = S.st.tab })
+	render()
+end
+
+local function closeUpdates(): ()
+	S.upd.open = false
+	S.upd.confirm = nil
+	local back = S.upd.back
+	if back ~= "store" and back ~= "home" then back = "home" end
+	S.page = back
+	if S.open then render() end
+end
+
+openUpdates = function(section: string?): ()
+	if S.page ~= "updates" then S.upd.back = S.page end
+	S.upd.open = true
+	S.page = "updates"
+	S.upd.confirm = nil
+	S.upd.error = nil
+	if type(section) == "string" and updatesMod.validSection(section) then S.upd.section = section end
+	publish("update-" .. S.upd.section)
+	render()
+end
+
+local function storeContext(): any
+	local value = S.stData
+	local rawItems = {}
+	if type(value) == "table" and type(value.items) == "table" then rawItems = value.items end
+	local rawList = rawItems[S.st.tab]
+	if type(rawList) ~= "table" then rawList = {} end
+	S.st.hasData = type(value) == "table" and value.status == "ready"
+	if type(value) == "table" then
+		if type(value.error) == "string" and value.error ~= "" then S.st.error = value.error end
+		if type(value.result) == "string" and value.result ~= "" then S.st.result = value.result end
+		S.st.busy = type(value.busy) == "string" and value.busy ~= ""
+	end
+	local list = storeMod.filter(rawList, S.st.query)
+	if S.st.id == nil and #list > 0 then S.st.id = list[1].name end
+	local trailing: { any } = {}
+	local updatesBtn = ui.button({
+		key = "st:updates",
+		text = T("updates.open"),
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = T("updates.openHint"),
+		onClick = function() openUpdates() end,
+	})
+	table.insert(trailing, updatesBtn)
+	local close = kit.closeAction(T("panel.close"))
+	if close ~= nil then table.insert(trailing, close) end
+	return {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		store = storeMod,
+		data = value,
+		category = S.st.tab,
+		list = list,
+		item = storeMod.find(rawList, S.st.id),
+		state = S.st,
+		trailing = trailing,
+		onBack = function()
+			if S.st.confirm ~= nil then
+				S.st.confirm = nil
+				render()
+				return
+			end
+			S.page = "home"
+			render()
+		end,
+		onTab = function(category: string)
+			if not storeMod.validCategory(category) then return end
+			S.st.tab = category
+			S.st.query = ""
+			S.st.id = nil
+			S.st.confirm = nil
+			S.st.error = nil
+			S.st.result = nil
+			publish("store", { category = category })
+			render()
+		end,
+		onSearch = function(query: string)
+			S.st.query = query
+			render()
+		end,
+		onSelect = function(name: string)
+			S.st.id = name
+			S.st.confirm = nil
+			render()
+		end,
+		onRefresh = function()
+			S.st.error = nil
+			publish("store", { category = S.st.tab })
+			render()
+		end,
+		onRetry = function()
+			S.st.error = nil
+			S.stData = nil
+			publish("store", { category = S.st.tab })
+			render()
+		end,
+		onConfirm = function(kind: string, name: string)
+			S.st.confirm = { kind = kind, name = name }
+			render()
+		end,
+		onCancel = function()
+			S.st.confirm = nil
+			render()
+		end,
+		onConfirmAction = function(name: string, kind: string)
+			S.st.confirm = nil
+			S.st.busy = true
+			S.st.result = nil
+			S.st.error = nil
+			local action = if kind == "uninstall" then "store-uninstall" else "store-install"
+			publish(action, { name = name, category = S.st.tab })
+			render()
+		end,
+		onTerminal = function(name: string, kind: string)
+			S.st.result = nil
+			local action = if kind == "uninstall" then "store-uninstall" else "store-install"
+			publish(action, { name = name, category = S.st.tab, terminal = true })
+			render()
+		end,
+	}
+end
+
+local function updatesContext(): any
+	local value = S.updData
+	if type(value) == "table" then
+		if type(value.section) == "string" and updatesMod.validSection(value.section) then S.upd.section = value.section end
+		if type(value.error) == "string" and value.error ~= "" then S.upd.error = value.error end
+		S.upd.busy = value.status == "loading"
+	end
+	local trailing: { any } = {}
+	local close = kit.closeAction(T("panel.close"))
+	if close ~= nil then table.insert(trailing, close) end
+	return {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		updates = updatesMod,
+		data = value,
+		state = S.upd,
+		trailing = trailing,
+		onBack = function() closeUpdates() end,
+		onSection = function(section: string)
+			if not updatesMod.validSection(section) then return end
+			S.upd.section = section
+			S.upd.confirm = nil
+			S.upd.error = nil
+			publish("update-" .. section)
+			render()
+		end,
+		onRefresh = function()
+			S.upd.error = nil
+			publish("update-" .. S.upd.section)
+			render()
+		end,
+		onRetry = function()
+			S.updData = nil
+			S.upd.error = nil
+			publish("update-" .. S.upd.section)
+			render()
+		end,
+		onChannelAsk = function(channel: string)
+			if not updatesMod.validChannel(channel) then return end
+			S.upd.confirm = { kind = "channel", channel = channel }
+			render()
+		end,
+		onChannelCancel = function()
+			S.upd.confirm = nil
+			render()
+		end,
+		onChannelConfirm = function(channel: string)
+			if not updatesMod.validChannel(channel) then return end
+			S.upd.confirm = nil
+			S.upd.busy = true
+			S.upd.error = nil
+			S.upd.section = "channel"
+			publish("update-channel", { channel = channel })
+			render()
+		end,
+		onUpgrade = function()
+			-- El upgrade real necesita sudo/TTY: se abre en terminal, el panel
+			-- no lo ejecuta.
+			publish("update-check", { upgrade = true })
+			render()
+		end,
+	}
+end
+
 local function activate(card: any): ()
-	-- La pagina de Umbriel es local: no hay proceso que lanzar.
+	-- La pagina de Umbriel y la tienda son locales: no hay proceso que lanzar.
 	if card.target == "umbriel" then
 		openUmbriel()
+		return
+	end
+	if card.target == "store" then
+		openStore()
 		return
 	end
 	publish("open", { target = card.target })
@@ -1552,6 +1798,16 @@ render = function(): ()
 		table.insert(children, kit.footer(footerText()))
 		return layout.page({}, children)
 	end
+	if S.page == "store" then
+		local ctx = storeContext()
+		panel.render(page(storePage.header(ctx), storePage.body(ctx)))
+		return
+	end
+	if S.page == "updates" then
+		local ctx = updatesContext()
+		panel.render(page(updPage.header(ctx), updPage.body(ctx)))
+		return
+	end
 	if S.page == "structure" then
 		local ctx = structureContext()
 		panel.render(page(structPage.header(ctx), structPage.body(ctx), banner))
@@ -1587,6 +1843,20 @@ render = function(): ()
 	if close ~= nil then table.insert(actions, close) end
 	local chip = statusChip()
 	if chip ~= nil then table.insert(actions, 1, chip) end
+	-- Estado de actualizaciones en la home: si el ultimo `check` trajo
+	-- novedades, un chip lo avisa y el boton abre la ventana.
+	local disponibles = updatesMod.availableCount(S.updData)
+	if disponibles > 0 then
+		table.insert(actions, 1, kit.statusChip(T("updates.availableCount", { count = tostring(disponibles) }), "warn"))
+	end
+	table.insert(actions, 1, ui.button({
+		key = "home:updates",
+		text = T("updates.open"),
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = T("updates.openHint"),
+		onClick = function() openUpdates() end,
+	}))
 	table.insert(actions, 1, ui.button({
 		key = "home:backups",
 		text = T("backups.open"),
@@ -1686,7 +1956,30 @@ function M.onKey(chord: string, pressed: boolean): ()
 			return
 		end
 	end
-	if chord == "Escape" then panel.close() end
+	if chord == "Escape" then
+		-- Orden de Escape: picker (arriba) -> ventana (updates) -> pagina
+		-- (store) -> panel. La ventana y la confirmacion se cierran antes.
+		if S.page == "updates" then
+			if S.upd.confirm ~= nil then
+				S.upd.confirm = nil
+				render()
+				return
+			end
+			closeUpdates()
+			return
+		end
+		if S.page == "store" then
+			if S.st.confirm ~= nil then
+				S.st.confirm = nil
+				render()
+				return
+			end
+			S.page = "home"
+			render()
+			return
+		end
+		panel.close()
+	end
 end
 
 function M.open(_context: any, _mode: string?): ()
@@ -1743,6 +2036,22 @@ function M.open(_context: any, _mode: string?): ()
 	S.bk.error = nil
 	S.bk.hasList = false
 	S.trialData = noctalia.state.get(TRIAL_KEY)
+	S.stData = noctalia.state.get(STORE_KEY)
+	S.st.tab = "apps"
+	S.st.query = ""
+	S.st.id = nil
+	S.st.confirm = nil
+	S.st.busy = false
+	S.st.result = nil
+	S.st.error = nil
+	S.st.hasData = false
+	S.updData = noctalia.state.get(UPD_KEY)
+	S.upd.open = false
+	S.upd.section = "check"
+	S.upd.confirm = nil
+	S.upd.busy = false
+	S.upd.error = nil
+	S.upd.back = "home"
 	render()
 end
 
@@ -1750,6 +2059,7 @@ function M.close(): ()
 	S.open = false
 	S.data = nil
 	S.page = "home"
+	S.upd.open = false
 end
 
 -- `show_status` cambio: repintar sin esperar el proximo publish.
@@ -1856,12 +2166,49 @@ noctalia.state.watch(BK_KEY, function(value: any)
 	if S.open and S.page == "backups" then render() end
 end)
 
+-- Tienda (016): el catalogo por categoria, el proceso en vuelo y el
+-- resultado se publican juntos. `busy` se apaga cuando el service termina.
+noctalia.state.watch(STORE_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.stData = value
+	local status = tostring(value.status or "")
+	if status ~= "loading" then S.st.busy = false end
+	if type(value.result) == "string" and value.result ~= "" then S.st.result = value.result end
+	if status == "ready" or status == "error" then
+		if type(value.error) == "string" and value.error ~= "" then S.st.error = value.error end
+	end
+	if S.open and S.page == "store" then render() end
+end)
+
+-- Actualizaciones (016): check/status/doctor/channel. La seccion activa se
+-- sincroniza con la que publica el service y la confirmacion de canal se
+-- limpia cuando llega la respuesta.
+noctalia.state.watch(UPD_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.updData = value
+	if type(value.section) == "string" and updatesMod.validSection(value.section) then S.upd.section = value.section end
+	S.upd.busy = value.status == "loading"
+	if value.channelResult ~= nil then S.upd.confirm = nil end
+	if type(value.error) == "string" and value.error ~= "" then S.upd.error = value.error end
+	if S.open then render() end
+end)
+
 -- Navegacion pedida por IPC: `open {"target":"umbriel"}` o `nav {...}`. Abre la
 -- pagina y aplica búsqueda/filtro/dominio si vinieron en el pedido.
 noctalia.state.watch(NAV_KEY, function(value: any)
 	if type(value) ~= "table" then return end
 	local page = tostring(value.page or "")
-	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" then return end
+	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" then return end
+	if page == "store" then
+		S.st.id = nil
+		if type(value.query) == "string" then S.st.query = value.query end
+		openStore(if type(value.tab) == "string" then value.tab else nil)
+		return
+	end
+	if page == "updates" then
+		openUpdates(if type(value.section) == "string" then value.section else nil)
+		return
+	end
 	if page == "keybinds" then
 		openKeybinds()
 		-- Deep link al picker (B4c): `nav { page = "keybinds", query = "..." }`

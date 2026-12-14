@@ -72,8 +72,8 @@ if faltan:
 
 home = (raiz / "lib/home.luau").read_text(encoding="utf-8")
 claves_home = re.findall(r'(?:title|subtitle) = "([a-z0-9_.]+)"', home)
-if len(claves_home) != 20:
-    sys.exit(f"home.luau: esperaba 20 claves de tarjeta, hay {len(claves_home)}")
+if len(claves_home) != 22:
+    sys.exit(f"home.luau: esperaba 22 claves de tarjeta, hay {len(claves_home)}")
 for clave in claves_home:
     if clave not in en or clave not in es:
         sys.exit("i18n: falta la clave dinamica " + clave)
@@ -223,6 +223,63 @@ if en.get("backups.restoreAsk") != "A backup of the current state is saved befor
 if es.get("backups.restoreAsk") != "Se guarda un backup del estado actual antes de restaurar.":
     sys.exit("i18n: es.json/backups no esta en espanol")
 
+
+keys_src = (raiz / "lib/keys.luau").read_text(encoding="utf-8")
+service_src = (raiz / "service.luau").read_text(encoding="utf-8")
+# Tienda y actualizaciones (016): pestanas, detalle, confirmacion, terminal,
+# ventana de actualizaciones y errores en los dos idiomas.
+claves_store = [
+    "store.title", "store.open", "store.openHint", "store.back", "store.refresh",
+    "store.retry", "store.loading", "store.loadingDesc", "store.error.title",
+    "store.error.list", "store.error.backend", "store.error.name",
+    "store.tab.apps", "store.tab.plugins", "store.tab.services", "store.tab.system",
+    "store.search", "store.count", "store.countOne", "store.empty", "store.noResults",
+    "store.pick", "store.install", "store.uninstall", "store.installAsk",
+    "store.uninstallAsk", "store.confirm", "store.cancel", "store.terminal",
+    "store.terminalHint", "store.terminalOpened", "store.running", "store.installedOk",
+    "store.uninstalledOk", "store.state.installed", "store.state.available",
+    "store.version", "store.needsSudo", "store.noDescription", "store.description",
+    "store.list",
+]
+for clave in claves_store:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de la tienda " + clave)
+if en.get("store.install") != "Install" or es.get("store.install") != "Instalar":
+    sys.exit("i18n: el bloque store no esta en su idioma")
+claves_updates = [
+    "updates.title", "updates.open", "updates.openHint", "updates.close",
+    "updates.refresh", "updates.retry", "updates.cancel", "updates.loading",
+    "updates.loadingDesc", "updates.tab.check", "updates.tab.status",
+    "updates.tab.doctor", "updates.tab.channel", "updates.availableCount",
+    "updates.check.none", "updates.status.empty", "updates.doctor.empty",
+    "updates.doctor.summary", "updates.channel.current", "updates.channel.unknown",
+    "updates.channelStable", "updates.channelEdge", "updates.channelAsk",
+    "updates.channelConfirm", "updates.upgrade", "updates.upgradeHint",
+    "updates.hint", "updates.running", "updates.error.title", "updates.error.action",
+    "updates.error.channel", "updates.error.upgrade",
+]
+for clave in claves_updates:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de actualizaciones " + clave)
+if en.get("updates.upgrade") != "Upgrade" or es.get("updates.upgrade") != "Actualizar":
+    sys.exit("i18n: el bloque updates no esta en su idioma")
+
+# Las paginas de tienda y actualizaciones no hablan con el host ni ejecutan.
+for nombre in ("store_page.luau", "updates_page.luau"):
+    page_src = (raiz / "lib" / nombre).read_text(encoding="utf-8")
+    for aguja in ("noctalia.run", "noctalia.state", "runAsync", "sh -c", "bash -c", '"pacman"', '"docker"', '"sudo"'):
+        if aguja in page_src:
+            sys.exit(f"{nombre} no puede usar " + aguja)
+
+# El contrato de acciones 016 esta espejado en keys y service, con argv separado
+# y sin shell. El upgrade no se ejecuta: el service abre kitty.
+for accion in ("store", "store-install", "store-uninstall", "update-check",
+               "update-status", "update-doctor", "update-channel"):
+    if f'"{accion}"' not in keys_src:
+        sys.exit("keys.luau: falta la accion " + accion)
+    if f'["{accion}"]' not in service_src and f"\t{accion} = function" not in service_src:
+        sys.exit("service.luau: falta la accion " + accion)
+
 # ── el preset shipped `b3l0w` ─────────────────────────────────────────────
 # El backend lee los shipped de `<state_dir>/presets`; el plugin los trae en
 # `presets/noctalia/`. Se valida el archivo: TOML valido, con la config de
@@ -326,7 +383,9 @@ UMBRIEL = [("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructure
            ("umbriel/chord", "chordMod"), ("umbriel/actions", "umbActions"),
            ("umbriel/keybinds_page", "kbPage"), ("umbriel/presets", "umbPresets"),
            ("presets_page", "prPage"), ("umbriel/backups", "umbBackups"),
-           ("backups_page", "bkPage"), ("umbriel/matches", "umbMatches")]
+           ("backups_page", "bkPage"), ("umbriel/matches", "umbMatches"),
+           ("store", "storeMod"), ("updates", "updatesMod"),
+           ("store_page", "storePage"), ("updates_page", "updPage")]
 
 def chunk(destino, modulos, spec, extra=""):
     partes = [stub]
@@ -347,7 +406,8 @@ chunk("spec_b3_edge.luau", [("umbriel/structures", "umbStructures")], "b3_edge_s
 chunk("spec_structure_page.luau", BASE + UMBRIEL + [("screen", "screen")], "structure_page_spec.luau",
       extra='structures = umbStructures\nactionList = umbActions\nmatches = umbMatches\n')
 chunk("spec_service.luau",
-      [("keys", "keys"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
+      [("keys", "keys"), ("store", "store"), ("updates", "updates"),
+       ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
        ("umbriel/presets", "presets"), ("umbriel/backups", "backups"),
        ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches")],
       "service_spec.luau",
@@ -381,11 +441,20 @@ chunk("spec_trial_banner.luau", BASE + UMBRIEL + [("screen", "screen")],
 # design system de espaciado: tokens.gap + primitivas de lib/ui.luau
 chunk("spec_spacing.luau", [("tokens", "tokens"), ("theme", "theme"), ("ui", "kit")],
       "spacing_spec.luau")
+chunk("spec_store.luau", [("store", "storeModel"), ("updates", "updatesModel")],
+      "store_spec.luau")
+chunk("spec_store_page.luau", BASE + UMBRIEL + [("screen", "screen")],
+      "store_page_spec.luau",
+      extra='storeModel = storeMod\nupdatesModel = updatesMod\n')
+chunk("spec_service_store.luau",
+      [("keys", "keys"), ("store", "store"), ("updates", "updates")],
+      "service_store_spec.luau",
+      extra=inline_entry("service.luau"))
 PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"

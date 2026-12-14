@@ -4,16 +4,17 @@
 
 Panel central de ajustes de b3l0wz3r0-os. Plugin de Noctalia **API 56**
 (host 5.7.0): un shell flotante de 1100x700, un widget de barra, un service y
-seis páginas: **home de 10 tarjetas**, **navegador de los escalares de Umbriel**
+ocho páginas: **home de 11 tarjetas**, **navegador de los escalares de Umbriel**
 (B2), **editor de estructuras de Umbriel** (B3a), **atajos** (B4), **presets**
-(B5) y **backups** (B6).
+(B5), **backups** (B6), **tienda b3l0w** y **ventana de actualizaciones** (016).
 
 ## Qué hace
 
-- **Home**: 10 tarjetas en grilla 2x5 (`kitty`, `yazi`, `nvim`, `easyeffects`,
-  `shelly`, `sunshine`, `tailscale`, `btop`, ajustes de Noctalia y ajustes de
-  Umbriel). Cada click publica un pedido; el service valida el target contra su
-  allowlist y ejecuta.
+- **Home**: 11 tarjetas en grilla 2x6 (`kitty`, `yazi`, `nvim`, `easyeffects`,
+  `shelly`, `sunshine`, `tailscale`, `btop`, ajustes de Noctalia, ajustes de
+  Umbriel y **tienda b3l0w**). Cada click publica un pedido; el service valida
+  el target contra su allowlist y ejecuta. La tienda y Umbriel son páginas
+  locales (no lanzan proceso).
 - **Estado del backend**: el service corre `b3l0w settings doctor` (argv, sin
   shell, timeout 15 s). Si el CLI o la extensión no están, publica
   `{ available = false, reason = "not-installed" | "extension-missing" }` y la UI
@@ -384,6 +385,7 @@ app → id → chord).
 | `btop` | `kitty -e btop` |
 | `noctalia` | `noctalia msg settings-open` |
 | `umbriel` | página local (sin proceso) |
+| `store` | página local de la tienda (016, sin proceso) |
 
 ## Archivos
 
@@ -393,14 +395,14 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 1709 |
-| `lib/home.luau` | 38 |
-| `lib/keys.luau` | 51 |
-| `lib/layout.luau` | 206 |
+| `service.luau` | 1977 |
+| `lib/home.luau` | 41 |
+| `lib/keys.luau` | 59 |
+| `lib/layout.luau` | 229 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 1929 |
+| `lib/screen.luau` | 2276 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 163 |
+| `lib/tokens.luau` | 202 |
 | `lib/ui.luau` | 157 |
 | `lib/backups_page.luau` | 406 |
 | `lib/presets_page.luau` | 511 |
@@ -416,9 +418,9 @@ app → id → chord).
 | `lib/umbriel/keybinds_page.luau` | 846 |
 | `lib/umbriel/presets.luau` | 382 |
 | `lib/umbriel/backups.luau` | 120 |
-| `translations/en.json` | 397 |
-| `translations/es.json` | 397 |
-| `tests/run.sh` | 410 |
+| `translations/en.json` | 496 |
+| `translations/es.json` | 496 |
+| `tests/run.sh` | 479 |
 | `tests/host_stub.luau` | 161 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1000 |
@@ -448,6 +450,14 @@ normalizado o `nil`, sin estado ni host.
 `structures.luau` es además el único que declara el alcance de raíces; el gate
 de claves hardcodeadas de `tests/run.sh` lo excluye a propósito y sigue
 aplicando a las páginas y los controles.
+
+| `lib/store.luau` | 148 |
+| `lib/updates.luau` | 144 |
+| `lib/store_page.luau` | 428 |
+| `lib/updates_page.luau` | 400 |
+| `tests/store_spec.luau` | 120 |
+| `tests/store_page_spec.luau` | 289 |
+| `tests/service_store_spec.luau` | 228 |
 
 ## Escala de espacio (B5c)
 
@@ -628,3 +638,46 @@ Escape), `lib/keys.luau` (`matchPicker` + acción `matches`), `lib/tokens.luau`
 acciones, buscador, cuerpo agrupado dentro de un `ui.scroll`, pie con el hint.
 No hay estilos duplicados: los tokens son propios pero las primitivas y los
 cálculos de ancho son los mismos.
+
+## Tienda b3l0w y actualizaciones (016)
+
+La tienda y la ventana de actualizaciones consumen el contrato del backend 015:
+`b3l0w settings catalog apps|plugins|services|system` →
+`{"ok":true,"items":[...]}` y `b3l0w settings update check|status|doctor|channel`
+→ `{"ok":true,...}`. Si 015 todavía no está mergeado, el falso del arnés fija el
+shape y el plugin muestra fallback limpio (`store.error.backend` /
+`store.error.list`) sin romper.
+
+- **Tienda** (`lib/store_page.luau`, modelo puro `lib/store.luau`): pestañas
+  Apps / Plugins / Servicios / Sistema, buscador en memoria (nombre, descripción
+  y versión, sin distinguir mayúsculas), lista con nombre, versión y estado,
+  detalle con descripción y acciones Instalar / Desinstalar con confirmación de
+  dos pasos. Un ítem con `needsSudo` (o `source = "pacman"|"system"`) muestra
+  "Abrir en terminal": el panel publica `store-install`/`store-uninstall` con
+  `terminal = true` y el service abre `kitty -e b3l0w settings catalog <verbo>
+  <name>` con argv separado. El panel **nunca** ejecuta `pacman`, `docker`,
+  `sudo` ni `sh -c`.
+- **Ventana de actualizaciones** (`lib/updates_page.luau`, modelo puro
+  `lib/updates.luau`): se dibuja centrada sobre la página anterior
+  (`st:updates` desde la tienda, botón `home:updates` desde la home). Secciones
+  Disponibles (`check`), Estado (`status`), Doctor (`doctor`, checks ok/fail con
+  resumen) y Canal (`stable`/`edge`, con confirmación antes de cambiarlo).
+  "Actualizar" publica `update-check { upgrade = true }` y el service abre
+  `kitty -e b3l0w update` (el upgrade real necesita sudo/TTY y no se ejecuta).
+  Con novedades del último `check`, la home muestra un chip
+  (`updates.availableCount`).
+- **IPC nuevos** (`lib/keys.luau:54-56`, `service.luau:276-287`): `store`,
+  `store-install`, `store-uninstall`, `update-check`, `update-status`,
+  `update-doctor`, `update-channel`. El service usa `noctalia.runAsync` con argv
+  separado y timeout de 30 s (`STORE_TIMEOUT_MS`). `nav { page = "store", tab?,
+  query? }` y `nav { page = "updates", section? }` abren por IPC.
+- **Allowlist**: `TARGETS.store` es `{ kind = "page", page = "store" }`; total
+  11 targets igual que las 11 tarjetas de la home.
+- **Ruteo de Escape**: picker (estructuras/atajos) → ventana de actualizaciones
+  → confirmación/página (`store` vuelve a la home) → panel. La ventana de
+  actualizaciones recuerda la página desde la que se abrió (`S.upd.back`).
+- **Pendiente de integrar (015)**: el shape real de `update status` (la
+  ventana pinta los escalares que publique), el alias exacto de
+  `update channel <canal>` y la respuesta de `catalog install|uninstall`. El
+  service ya invoca `b3l0w settings update channel <canal>` al cambiar y sin
+  argumento al leer; si 015 fija otro flag se ajusta solo esa línea.
