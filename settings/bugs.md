@@ -47,6 +47,90 @@
   secciones se hacen por IPC (`nav {"page":"noctalia","section":"..."}`),
   igual que B6/B7.
 
+## P2 — Red (wifi, bluetooth, firewall)
+
+- **La contraseña no puede ir por stdin: la API de procesos del host no
+  expone stdin.** El encargo la pedía por stdin a `nmcli --ask`. Medido en el
+  fuente del host: `lib/core/process/process.cpp:391-412` (el camino async)
+  hace `fork`, redirige **stdout** y **stderr** a pipes y ejecuta `execvp`; el
+  `RunOptions` (`lib/core/process/process.h`) no tiene ningún campo de
+  entrada, y `attachStdioToDevNull` (`:52-62`) manda stdin a `/dev/null` en el
+  camino de proceso suelto. No hay una API para escribirle al stdin de un hijo
+  desde Luau, así que `nmcli --ask` no puede recibir la clave desde el plugin.
+  **La forma real que sí funciona** es `nmcli connection up <perfil>
+  passwd-file <archivo>` (medido en nmcli 1.58.1-3: acepta
+  `802-11-wireless-security.psk:<secreto>` y rechaza el formato roto con
+  `Error: invalid passwd-file '…' at line 1: missing dot for
+  "<setting>.<property>:<secret>" format`). El service escribe ese archivo en
+  el **data dir del plugin** con modo **0600** (`luau_writeFile`,
+  `src/scripting/luau_host.cpp:1185-1205`, abre con `O_CREAT … 0600`) y lo
+  borra al terminar (`luau_removeFile`, `:1252`). El secreto **no** va en argv,
+  **no** se loguea y **no** se publica en el estado. Queda documentado como
+  desviación del encargo, con la evidencia.
+- **La contraseña pasa por el canal de pedidos del plugin.** El panel publica
+  el pedido con `noctalia.state.set(b3l0w_settings_request, …)` y el service lo
+  toma del watcher: ese canal es la **memoria del proceso**
+  (`PluginStateStore`, `src/scripting/plugin_state_store.cpp:12-29`: un mapa
+  en memoria, **sin escritura a disco**), o sea que el secreto no se persiste
+  en ningún archivo del estado de Noctalia. Sigue siendo el mismo canal que
+  usa el resto del plugin (y que el encargo no pidió cambiar); si algún día
+  el store se persistiera, la contraseña quedaría en ese archivo: por eso el
+  input se limpia al enviar y el service borra el archivo 0600.
+- **`nmcli connection up` necesita un perfil para ese SSID.** Para una red con
+  clave que no tiene perfil, el service lo crea **sin secreto**
+  (`nmcli connection add type wifi … ssid <ssid>`) y lo activa con el
+  `passwd-file`. El perfil queda en la config del sistema: es lo que hace
+  NetworkManager cuando uno se conecta desde una GUI.
+- **El bluetooth de la máquina estaba apagado.** Medido: `bluetoothctl show`
+  devuelve `Powered: no` y `scan on` falla con
+  `SetDiscoveryFilter failed: org.bluez.Error.NotReady` /
+  `Failed to start discovery: org.bluez.Error.NotReady`. El service lo trata
+  como un resultado con error (el bluetooth sigue siendo del usuario); para
+  escanear de verdad hay que encender el radio.
+- **El estado del bluetooth no sale de `systemctl is-active bluetooth`**: ese
+  servicio puede estar `inactive` con el adaptador presente. La página usa
+  `bluetoothctl devices` (los dispositivos conocidos) y `bluetoothctl info
+  <MAC>` (el estado real de uno), que es lo que el bluetooth responde de
+  verdad.
+- **El firewall se lee, no se ejecuta.** `ufw status` como usuario responde
+  `ERROR: You need to be root` (medido): por eso el estado sale de
+  `systemctl is-active ufw` (no pide root) y los tres verbos (`status`,
+  `enable`, `disable`) **abren una terminal** con el comando de `ufw`. El
+  panel nunca corre `ufw` ni `sudo`: el `kitty` que abre el service es el
+  único proceso que se ejecuta, y la elevación ocurre **dentro** de la
+  terminal del usuario.
+- **La elevación de la terminal es `sudo`, no `run0`.** Medido: `run0 id -u`
+  sin agente de autenticación responde `Failed to start transient service
+  unit: Access denied` (16 s). La terminal **tiene TTY**, así que `sudo` es la
+  vía que siempre funciona (el usuario autoriza con su contraseña); `run0`
+  queda de respaldo para cuando hay agente de polkit. `kitty -e <cmd> <args…>`
+  reparte los argumentos al comando (medido).
+- **El `signal` no es un glyph de la casa.** El plan de la barra de señal usaba
+  `signal`, que **no existe** en la fuente (`assets/fonts/tabler.json`): el
+  host tiraba `missing glyph: signal`. Ahora la fila usa el glyph `wifi`
+  (coloreado por señal) más el número. El mismo paso detectó que `store`
+  tampoco existía y la tarjeta de la tienda quedó sin icono: se cambió por
+  `apps`.
+- **La fila de la lista de wifi recorta el lado derecho.** En la captura de
+  1280x720 los botones `Conectar` quedan pegados al borde del panel (el
+  `ui.scroll` reparte el ancho como en la lista de items de B3). La red y la
+  señal se leen bien; el botón se ve entero en 1920x1080.
+- **La captura en headless no prueba click real** (mismo límite que B1–B7):
+  las capturas de las tres secciones se hacen por IPC
+  (`nav {"page":"network","section":"…"}`).
+- **La red real del usuario: solo lectura, salvo la forma del comando.** Las
+  **lecturas** que se midieron sobre la red real son
+  `nmcli … device wifi list`, `nmcli … device status`,
+  `bluetoothctl devices`, `rfkill list` y `systemctl is-active ufw`: ninguna
+  cambia nada. Para verificar la **forma real** de `nmcli connection up …
+  passwd-file` hubo que **crear y activar un perfil de prueba**
+  (`b3l0w-p2probe`, con un SSID que no existe): al activarlo, NetworkManager
+  **desactivó la conexión activa** (`wlan0` pasó a `deactivating:
+  b3l0w-p2probe`) y **`Fides` volvió solo** al expirar la activación; el
+  perfil se borró y la red quedó como estaba (`wlan0:wifi:connected:Fides`).
+  El **connect/disconnect** del plugin, en sí, se verificó contra el **stub**
+  del arnés, no contra la red real.
+
 ## 016 — tienda y actualizaciones
 
 - **Backend 015 en paralelo**: si `b3l0w settings catalog|update` no está

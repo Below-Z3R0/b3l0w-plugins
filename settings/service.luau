@@ -19,6 +19,7 @@ local backups = require("./lib/umbriel/backups.luau")
 local actionList = require("./lib/umbriel/actions.luau")
 local matchModel = require("./lib/umbriel/matches.luau")
 local noctaliaModel = require("./lib/noctalia/model.luau")
+local netModel = require("./lib/network_model.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -83,6 +84,8 @@ local TARGETS = {
 	umbriel = { kind = "page", page = "umbriel" },
 	-- 11.ª tarjeta (016): la tienda b3l0w es una pagina propia del panel.
 	store = { kind = "page", page = "store" },
+	-- 12.ª tarjeta (P2): la pagina de Red es local (wifi/bluetooth/firewall).
+	network = { kind = "page", page = "network" },
 }
 
 -- Secciones del Settings nativo a las que el panel puede ENLAZAR (G1-G4).
@@ -231,6 +234,15 @@ local updateAction: (string, any) -> ()
 local loadNoctalia: () -> ()
 local writeNoctalia: (any) -> ()
 local openNative: (any) -> ()
+-- Red (P2): estado (wifi/bluetooth/firewall) y acciones de cada seccion.
+local loadNetwork: () -> ()
+local wifiScan: () -> ()
+local wifiConnect: (any) -> ()
+local wifiDisconnect: (any) -> ()
+local btScan: () -> ()
+local btDevice: (string, any) -> ()
+local firewallStatus: () -> ()
+local firewallTerminal: (any) -> ()
 
 local function cleanText(value: any, limit: number): string?
 	if type(value) ~= "string" or value == "" then return nil end
@@ -246,7 +258,7 @@ local ACTIONS = {
 	-- dibuja; el service solo valida el destino y publica el pedido.
 	nav = function(request: any)
 		local page = tostring(request.page or "")
-		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" then
+		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" then
 			noctalia.log("settings: nav a pagina desconocida " .. page)
 			return
 		end
@@ -319,6 +331,20 @@ local ACTIONS = {
 	noctalia = function(_request: any) loadNoctalia() end,
 	["noctalia-set"] = function(request: any) writeNoctalia(request) end,
 	["noctalia-native"] = function(request: any) openNative(request) end,
+	-- Red (P2): el service es el unico que llama a `nmcli`, `bluetoothctl` o
+	-- `rfkill` (allowlist `NET_BINS`, argv separado, sin shell). El firewall
+	-- se LEE con `systemctl is-active ufw` y se MODIFICA solo en terminal.
+	network = function(_request: any) loadNetwork() end,
+	["wifi-scan"] = function(_request: any) wifiScan() end,
+	["wifi-connect"] = function(request: any) wifiConnect(request) end,
+	["wifi-disconnect"] = function(request: any) wifiDisconnect(request) end,
+	["bt-scan"] = function(_request: any) btScan() end,
+	["bt-connect"] = function(request: any) btDevice("connect", request) end,
+	["bt-disconnect"] = function(request: any) btDevice("disconnect", request) end,
+	["bt-pair"] = function(request: any) btDevice("pair", request) end,
+	["bt-forget"] = function(request: any) btDevice("forget", request) end,
+	["firewall-status"] = function(_request: any) firewallStatus() end,
+	["firewall-terminal"] = function(request: any) firewallTerminal(request) end,
 	reset = function(request: any)
 		-- El default lo resuelve el service con su snapshot: el panel no puede
 		-- inventar el valor al que se vuelve.
@@ -2041,6 +2067,378 @@ openNative = function(request: any): ()
 			noctalia.log("settings: settings-open " .. section .. " salio con " .. tostring(code))
 		end
 	end, OPEN_TIMEOUT_MS)
+end
+
+-- ── Red (P2) ───────────────────────────────────────────────────────────────
+--
+-- Wifi, bluetooth y firewall. El service es el UNICO que lanza estos
+-- comandos: el panel publica el pedido y lee el estado.
+--
+-- Allowlist de binarios: nada fuera de esta tabla llega a un argv. Los
+-- argumentos van SIEMPRE separados (nunca `sh -c`) y los timeouts son
+-- cortos: 5 s para leer el estado y 15 s para conectar o escanear.
+--
+-- La CONTRASENA de una red con clave nunca va en argv ni en un log: el
+-- service la escribe en un archivo 0600 de `pluginDataDir` y se la pasa a
+-- `nmcli connection up ... passwd-file <archivo>` (la forma real que
+-- soporta nmcli 1.58; ver `bugs.md`). El archivo se borra al terminar.
+--
+-- El FIREWALL se lee con `systemctl is-active ufw` (no pide root) y se
+-- MODIFICA solo en una terminal: el panel nunca corre `ufw` ni `sudo`.
+
+local NET_BINS = {
+	nmcli = true,
+	bluetoothctl = true,
+	rfkill = true,
+	systemctl = true,
+	kitty = true,
+}
+local NET_STATUS_TIMEOUT_MS = 5000
+local NET_ACTION_TIMEOUT_MS = 15000
+-- Archivo de la contrasena: vive en el data dir del plugin (0600) y se
+-- borra en cuanto `nmcli` termino.
+local NET_PASS_FILE = "wifi-passwd"
+
+-- Estado publicado de la pagina de Red.
+local netData: any = {
+	wifi = { list = {}, device = "", connected = "" },
+	bluetooth = { devices = {}, info = {} },
+	rfkill = { list = {}, blocked = nil },
+	firewall = { state = "unknown" },
+}
+
+local function publishNet(status: string, extra: any?): ()
+	local out: any = {
+		status = status,
+		wifi = netData.wifi,
+		bluetooth = netData.bluetooth,
+		rfkill = netData.rfkill,
+		firewall = netData.firewall,
+		updatedAt = noctalia.nowMs(),
+	}
+	if type(extra) == "table" then
+		for name, value in pairs(extra) do out[name] = value end
+	end
+	noctalia.state.set(keys.network, out)
+end
+
+-- Corre un comando de red: el binario tiene que estar en la allowlist y el
+-- argv va separado (el host lo ejecuta sin shell).
+local function netExec(argv: { string }, timeoutMs: number, onDone: (any) -> ()): ()
+	if not NET_BINS[argv[1]] then
+		noctalia.log("settings: binario de red fuera de la allowlist: " .. tostring(argv[1]))
+		onDone(nil)
+		return
+	end
+	noctalia.runAsync(argv, onDone, timeoutMs)
+end
+
+-- Ejecuta una lista de pasos en cadena y entrega el resultado de cada uno.
+-- Cada paso es { argv = {...}, parse = function(stdout) -> any }.
+local function netChain(steps: { any }, index: number, results: any, done: (any) -> ()): ()
+	if index > #steps then
+		done(results)
+		return
+	end
+	local step = steps[index]
+	netExec(step.argv, NET_STATUS_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		local value = nil
+		if code == 0 and step.parse ~= nil then
+			local ok, parsed = pcall(step.parse, stdout)
+			if ok then value = parsed end
+		end
+		results[step.key] = value
+		netChain(steps, index + 1, results, done)
+	end)
+end
+
+-- La lista de redes Wifi, el estado del bluetooth, el bloqueo por rfkill y el
+-- estado del firewall. Todo sale de lecturas (`nmcli`, `bluetoothctl`,
+-- `rfkill`, `systemctl is-active ufw`): ninguna de estas necesita root.
+local NET_READS = {
+	{
+		key = "wifiList",
+		argv = { "nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list" },
+		parse = netModel.parseWifiList,
+	},
+	{
+		key = "wifiDevice",
+		argv = { "nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status" },
+		parse = netModel.parseWifiDevice,
+	},
+	{
+		key = "btDevices",
+		argv = { "bluetoothctl", "devices" },
+		parse = netModel.parseBtDevices,
+	},
+	{
+		key = "rfkill",
+		argv = { "rfkill", "list" },
+		parse = netModel.parseRfkill,
+	},
+	{
+		key = "firewall",
+		argv = { "systemctl", "is-active", "ufw" },
+		parse = netModel.parseUnitState,
+	},
+}
+
+loadNetwork = function(): ()
+	if S.paused then return end
+	publishNet("loading")
+	netChain(NET_READS, 1, {}, function(results: any)
+		local wifi = results.wifiList
+		local device = results.wifiDevice
+		local bt = results.btDevices
+		local rf = results.rfkill
+		local fw = results.firewall
+		if type(wifi) == "table" then netData.wifi.list = wifi end
+		if type(device) == "table" then
+			netData.wifi.device = tostring(device.device or "")
+			netData.wifi.connected = tostring(device.connection or "")
+		end
+		if type(bt) == "table" then netData.bluetooth.devices = bt end
+		if type(rf) == "table" then
+			netData.rfkill.list = rf
+			-- La fila del radio bloqueado (o nada): el panel muestra su id.
+			netData.rfkill.blocked = netModel.rfkillBlocked(rf)
+		end
+		if type(fw) == "string" then
+			netData.firewall.state = netModel.firewallState(fw)
+		end
+		publishNet("ready")
+	end)
+end
+
+-- Escaneo de wifi: `nmcli device wifi rescan` (no cambia la conexion) y
+-- despues se relee la lista.
+wifiScan = function(): ()
+	if S.paused then return end
+	publishNet("loading")
+	netExec({ "nmcli", "device", "wifi", "rescan" }, NET_ACTION_TIMEOUT_MS, function(_result: any)
+		loadNetwork()
+	end)
+end
+
+-- Borra el archivo de la contrasena: existe para que un fallo no deje el
+-- secreto en disco.
+local function clearPassFile(): ()
+	local path = noctalia.pluginDataDir() .. "/" .. NET_PASS_FILE
+	noctalia.removeFile(path)
+end
+
+-- Conecta a una red.
+--
+-- Red ABIERTA (sin clave): `nmcli device wifi connect <ssid>`. El SSID va
+-- como argumento y no hay ningun secreto de por medio.
+--
+-- Red CON CLAVE: el secreto va a un archivo 0600 del data dir del plugin y
+-- se lo pasa `nmcli connection up <perfil> passwd-file <archivo>`. La
+-- contrasena NO va en argv, NO se loguea y el archivo se borra al terminar
+-- (tambien si el comando falla).
+wifiConnect = function(request: any): ()
+	local ssid = tostring(request.ssid or "")
+	if not netModel.validSSID(ssid) then
+		publishNet("ready", { error = T("network.error.ssid") })
+		return
+	end
+	local password = request.password
+	local hasPassword = type(password) == "string" and password ~= ""
+	if hasPassword and (#password > 128 or string.find(password, "[\r\n]") ~= nil) then
+		publishNet("ready", { error = T("network.error.password") })
+		return
+	end
+	if S.paused then return end
+	-- La seguridad sale de la lista ya leida: si la red pide clave y el
+	-- usuario no la mando, se avisa (no se intenta una conexion a ciegas).
+	local row = netModel.findNetwork(netData.wifi.list, ssid)
+	local security = if type(row) == "table" then tostring(row.security or "") else ""
+	if not hasPassword then
+		if netModel.needsPassword(security) then
+			publishNet("ready", { error = T("network.error.password") })
+			return
+		end
+		publishNet("loading")
+		netExec({ "nmcli", "device", "wifi", "connect", ssid }, NET_ACTION_TIMEOUT_MS, function(result: any)
+			local code = result and result.exitCode or -1
+			if code ~= 0 then
+				publishNet("ready", { error = T("network.error.connect") })
+				return
+			end
+			loadNetwork()
+		end)
+		return
+	end
+	-- Red con clave: el perfil puede no existir. Se busca uno con el mismo
+	-- nombre (los que crea NetworkManager usan el SSID) y, si no hay, se crea
+	-- SIN secreto (el SSID va como argumento).
+	local path = noctalia.pluginDataDir() .. "/" .. NET_PASS_FILE
+	local body = "802-11-wireless-security.psk:" .. password .. "\n"
+	local ok = noctalia.writeFile(path, body)
+	if ok ~= true then
+		publishNet("ready", { error = T("network.error.write") })
+		return
+	end
+	publishNet("loading")
+	local function activate(profile: string): ()
+		netExec({ "nmcli", "connection", "up", profile, "passwd-file", path }, NET_ACTION_TIMEOUT_MS, function(result: any)
+			local code = result and result.exitCode or -1
+			clearPassFile()
+			if code ~= 0 then
+				publishNet("ready", { error = T("network.error.connect") })
+				return
+			end
+			loadNetwork()
+		end)
+	end
+	netExec({ "nmcli", "-t", "-f", "NAME,TYPE", "connection", "show" }, NET_STATUS_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		local found = false
+		if code == 0 then
+			for line in string.gmatch(stdout .. "\n", "([^\n]*)\n") do
+				local name, kind = string.match(line, "^([^:]+):(%S+)$")
+				if name == ssid and kind == "802-11-wireless" then found = true end
+			end
+		end
+		if found then
+			activate(ssid)
+			return
+		end
+		-- No hay perfil: se crea uno con el SSID y el tipo de cifrado de la
+		-- red (la clave va al archivo, nunca al argv).
+		local device = netData.wifi.device
+		local argv = { "nmcli", "connection", "add", "type", "wifi" }
+		if netModel.validDevice(device) then
+			table.insert(argv, "ifname")
+			table.insert(argv, device)
+		end
+		table.insert(argv, "con-name")
+		table.insert(argv, ssid)
+		table.insert(argv, "ssid")
+		table.insert(argv, ssid)
+		local mgmt = netModel.keyMgmt(security)
+		if mgmt ~= "none" and mgmt ~= "owe" then
+			table.insert(argv, "wifi-sec.key-mgmt")
+			table.insert(argv, mgmt)
+		end
+		netExec(argv, NET_STATUS_TIMEOUT_MS, function(_added: any)
+			activate(ssid)
+		end)
+	end)
+end
+
+-- Desconecta de la red activa: `nmcli device disconnect <ifname>`.
+wifiDisconnect = function(request: any): ()
+	local device = tostring(request.device or netData.wifi.device or "")
+	if not netModel.validDevice(device) then
+		publishNet("ready", { error = T("network.error.device") })
+		return
+	end
+	if S.paused then return end
+	publishNet("loading")
+	netExec({ "nmcli", "device", "disconnect", device }, NET_ACTION_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			publishNet("ready", { error = T("network.error.disconnect") })
+			return
+		end
+		loadNetwork()
+	end)
+end
+
+-- Escaneo de bluetooth: `bluetoothctl --timeout N scan on` y despues
+-- `scan off`. El timeout del comando es corto: el service no se queda
+-- esperando un escaneo largo.
+btScan = function(): ()
+	if S.paused then return end
+	publishNet("loading")
+	netExec({ "bluetoothctl", "--timeout", "8", "scan", "on" }, NET_ACTION_TIMEOUT_MS, function(_result: any)
+		netExec({ "bluetoothctl", "scan", "off" }, NET_ACTION_TIMEOUT_MS, function(_done: any)
+			loadNetwork()
+		end)
+	end)
+end
+
+-- Accion de bluetooth sobre un dispositivo: connect, disconnect, pair o
+-- forget. La MAC se valida antes de armar el argv (nada de lo que llega del
+-- panel entra crudo).
+btDevice = function(action: string, request: any): ()
+	if action ~= "connect" and action ~= "disconnect" and action ~= "pair" and action ~= "forget" then
+		return
+	end
+	local address = tostring(request.address or "")
+	if not netModel.validAddress(address) then
+		publishNet("ready", { error = T("network.error.address") })
+		return
+	end
+	if S.paused then return end
+	publishNet("loading")
+	local argv = { "bluetoothctl", "--timeout", "10", action, address }
+	netExec(argv, NET_ACTION_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			publishNet("ready", { error = T("network.error.bt") })
+			return
+		end
+		-- `bluetoothctl info <mac>` deja el estado real del dispositivo.
+		netExec({ "bluetoothctl", "info", address }, NET_STATUS_TIMEOUT_MS, function(info: any)
+			local icode = info and info.exitCode or -1
+			if icode == 0 then
+				netData.bluetooth.info = netModel.parseBtInfo(tostring(info.stdout or ""))
+			end
+			loadNetwork()
+		end)
+	end)
+end
+
+-- Estado del firewall: `systemctl is-active ufw` (lectura, no pide root).
+firewallStatus = function(): ()
+	if S.paused then return end
+	netExec({ "systemctl", "is-active", "ufw" }, NET_STATUS_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		if code == 0 or stdout ~= "" then
+			netData.firewall.state = netModel.firewallState(netModel.parseUnitState(stdout))
+		end
+		publishNet("ready")
+	end)
+end
+
+-- Los cambios del firewall se ABREN en una terminal: el panel nunca corre
+-- `ufw` ni `sudo`. El verbo esta en la allowlist y el comando se arma con
+-- argv separado dentro de kitty.
+firewallTerminal = function(request: any): ()
+	local verb = tostring(request.verb or "")
+	local known = false
+	for _, item in ipairs(netModel.FIREWALL_VERBS) do
+		if item.id == verb then known = true end
+	end
+	if not known then
+		publishNet("ready", { error = T("network.error.verb") })
+		return
+	end
+	if not noctalia.commandExists("kitty") then
+		publishNet("ready", { error = T("network.error.terminal") })
+		return
+	end
+	-- La elevacion corre DENTRO de la terminal del usuario, que tiene TTY:
+	-- `sudo` (el usuario autoriza con su contrasena) es la via que funciona
+	-- sin agente de autenticacion; `run0` (systemd/polkit) queda como
+	-- respaldo para cuando hay agente. Medido: `run0 id -u` sin agente
+	-- responde `Failed to start transient service unit: Access denied`.
+	local elevator = "sudo"
+	if not noctalia.commandExists("sudo") then elevator = "run0" end
+	local argv = { "kitty", "-e", elevator, "ufw", verb }
+	noctalia.runAsync(argv, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: la terminal del firewall salio con " .. tostring(code))
+		end
+	end, NET_STATUS_TIMEOUT_MS)
+	publishNet("ready", { result = T("network.firewall.opened") })
 end
 
 local function handle(request: any): ()

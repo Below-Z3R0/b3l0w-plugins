@@ -199,6 +199,19 @@ function M.noctaliaBodyW(): number
 	return M.innerW()
 end
 
+-- ── Red (P2) ──────────────────────────────────────────────────────────────
+
+-- Alto del scroll de la lista (redes o dispositivos): el cuerpo menos la
+-- fila de acciones. Cuando esta el bloque de la contrasena, se descuenta
+-- tambien (el bloque va arriba de la lista).
+function M.networkListH(hasPassword: boolean?): number
+	local N = tokens.network
+	local height = M.bodyH() - N.actionH - L.gap
+	if hasPassword == true then height = height - N.passwordCardH - L.gap end
+	if height < N.rowH * 3 then height = N.rowH * 3 end
+	return height
+end
+
 -- ── Tienda (016) ──────────────────────────────────────────────────────────
 
 -- Ancho del detalle: lo que queda del area interna despues de la lista.

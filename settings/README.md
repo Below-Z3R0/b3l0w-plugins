@@ -4,17 +4,18 @@
 
 Panel central de ajustes de b3l0wz3r0-os. Plugin de Noctalia **API 56**
 (host 5.7.0): un shell flotante de 1100x700, un widget de barra, un service y
-ocho páginas: **home de 11 tarjetas**, **navegador de los escalares de Umbriel**
+nueve páginas: **home de 12 tarjetas**, **navegador de los escalares de Umbriel**
 (B2), **editor de estructuras de Umbriel** (B3a), **atajos** (B4), **presets**
-(B5), **backups** (B6), **tienda b3l0w** y **ventana de actualizaciones** (016).
+(B5), **backups** (B6), **tienda b3l0w**, **ventana de actualizaciones** (016),
+**huecos de Noctalia** (P1) y **Red** (P2).
 
 ## Qué hace
 
-- **Home**: 11 tarjetas en grilla 2x6 (`kitty`, `yazi`, `nvim`, `easyeffects`,
+- **Home**: 12 tarjetas en grilla 2x6 (`kitty`, `yazi`, `nvim`, `easyeffects`,
   `shelly`, `sunshine`, `tailscale`, `btop`, ajustes de Noctalia, ajustes de
-  Umbriel y **tienda b3l0w**). Cada click publica un pedido; el service valida
-  el target contra su allowlist y ejecuta. La tienda y Umbriel son páginas
-  locales (no lanzan proceso).
+  Umbriel, **tienda b3l0w** y **Red**). Cada click publica un pedido; el service
+  valida el target contra su allowlist y ejecuta. La tienda, Umbriel y Red son
+  páginas locales (no lanzan proceso).
 - **Estado del backend**: el service corre `b3l0w settings doctor` (argv, sin
   shell, timeout 15 s). Si el CLI o la extensión no están, publica
   `{ available = false, reason = "not-installed" | "extension-missing" }` y la UI
@@ -53,6 +54,29 @@ ocho páginas: **home de 11 tarjetas**, **navegador de los escalares de Umbriel*
   (G4). Todo lo que el nativo sí cubre se **enlaza** (`settings-open`), no se
   reimplementa. Entrada: botón **Noctalia avanzado** en la cabecera de la home
   y navegación por IPC (`nav {"page":"noctalia","section":"backdrop"}`).
+- **Red (P2)**: página propia con tres secciones — **Wifi**, **Bluetooth** y
+  **Firewall** — abierta desde la tarjeta **Red** de la home (la 12.ª, la
+  grilla 2x6 ya tenía el hueco). El **service** es el único que lanza
+  `nmcli`, `bluetoothctl`, `rfkill` y `systemctl` (allowlist `NET_BINS`, argv
+  separado, sin shell, timeouts de 5 s para leer y 15 s para conectar o
+  escanear).
+  - **Wifi**: lista de redes (`nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device
+    wifi list`) con señal, seguridad y la activa; **escanear**
+    (`nmcli device wifi rescan`), **conectar** y **desconectar**. Una red
+    **abierta** se conecta de un clic; una red **con clave** pide la
+    contraseña en un input **enmascarado** (`password = true`): el service la
+    escribe en un archivo **0600** del data dir del plugin y se la pasa a
+    `nmcli connection up <perfil> passwd-file <archivo>`; el secreto **nunca**
+    va en argv, nunca se loguea y el archivo se borra al terminar.
+  - **Bluetooth**: dispositivos (`bluetoothctl devices`), **escanear**
+    (`bluetoothctl --timeout 8 scan on` + `scan off`), **conectar**,
+    **desconectar**, **emparejar** y **olvidar** (`bluetoothctl <verbo> <MAC>`,
+    con la MAC validada antes de armar el argv) y el estado de bloqueo por
+    `rfkill list`.
+  - **Firewall**: el estado se lee con `systemctl is-active ufw` (**no pide
+    root**). Leer las reglas y cambiarlas **piden root**: la página **no las
+    ejecuta** — los tres verbos (`status`, `enable`, `disable`) abren una
+    **terminal** con el comando de `ufw`. El panel nunca corre `ufw` ni `sudo`.
 - **Widget**: glyph `settings`; el tooltip muestra el estado del backend si
   `show_status` está activo. Click abre el panel, click derecho abre los ajustes
   del plugin.
@@ -75,6 +99,11 @@ ocho páginas: **home de 11 tarjetas**, **navegador de los escalares de Umbriel*
 - No reimplementa el Settings nativo de Noctalia: el botón del header y la
   tarjeta de Noctalia delegan en `noctalia msg settings-open`.
 - No toca otros plugins ni `catalog.toml` de otros entries.
+- No ejecuta `ufw` ni `sudo` desde el panel: el firewall que necesita root se
+  **abre en una terminal** (el service arma el argv de kitty; el `sudo` corre
+  dentro de la terminal del usuario, si hace falta).
+- No toca la red real desde el panel salvo que el usuario apriete Conectar o
+  Desconectar: el resto son lecturas.
 
 ## Cómo lo consume otro módulo
 
@@ -86,6 +115,7 @@ ocho páginas: **home de 11 tarjetas**, **navegador de los escalares de Umbriel*
 | Estructuras | `noctalia.state` → `b3l0w_settings_structures` | `{ status, root, kind, roots, fields, value, error?, updatedAt }` |
 | Trial (B6) | `noctalia.state` → `b3l0w_settings_trial` | `{ active, id?, kind? = "structure"\|"keybinds", target?, seconds?, remainingMs?, expiresAt?, updatedAt }` |
 | Backups (B6) | `noctalia.state` → `b3l0w_settings_backups` | `{ status = "loading"\|"ready"\|"error"\|"restoring", list = { id, createdAt, files, targets }, id?, error?, restored? = { id, restored, preBackup }, updatedAt }` |
+| Red (P2) | `noctalia.state` → `b3l0w_settings_network` | `{ status = "loading"\|"ready", wifi = { list = { ssid, signal, security, active }, device, connected }, bluetooth = { devices = { address, name }, info = { [clave] = valor } }, rfkill = { list = { id, name, soft, hard }, blocked? }, firewall = { state = "active"\|"inactive"\|"unknown" }, error?, result?, updatedAt }` — **nunca** lleva la contraseña |
 | IPC refresh | `noctalia msg plugin b3l0w/settings:service all refresh '{}'` | reprobea el doctor |
 | IPC schema | `noctalia msg plugin b3l0w/settings:service all schema '{}'` | carga/retorna el índice cacheado |
 | IPC open | `noctalia msg plugin b3l0w/settings:service all open '{"target":"kitty"}'` | valida el target |
@@ -93,6 +123,43 @@ ocho páginas: **home de 11 tarjetas**, **navegador de los escalares de Umbriel*
 
 La allowlist vive en `service.luau` (`local TARGETS`). Un target desconocido se
 descarta con log; el panel nunca arma un comando con datos propios.
+
+## Página de Red (P2)
+
+| Acción | Qué manda el panel | Qué hace el service |
+|---|---|---|
+| abrir / actualizar | `{ action = "network" }` | cinco lecturas en cadena: `nmcli … device wifi list`, `nmcli … device status`, `bluetoothctl devices`, `rfkill list`, `systemctl is-active ufw`; publica el estado |
+| escanear wifi | `{ action = "wifi-scan" }` | `nmcli device wifi rescan` y después relee el estado |
+| conectar (abierta) | `{ action = "wifi-connect", ssid }` | `nmcli device wifi connect <ssid>` (el SSID va como argumento) |
+| conectar (con clave) | `{ action = "wifi-connect", ssid, password }` | escribe `802-11-wireless-security.psk:<clave>` en un archivo **0600** del data dir y corre `nmcli connection up <perfil> passwd-file <archivo>`; borra el archivo al terminar |
+| desconectar | `{ action = "wifi-disconnect", ssid }` | `nmcli device disconnect <ifname>` (el device sale de la última lectura) |
+| bluetooth | `{ action = "bt-scan"\|"bt-connect"\|"bt-disconnect"\|"bt-pair"\|"bt-forget", address }` | `bluetoothctl --timeout 8 scan on` + `scan off`, o `bluetoothctl --timeout 10 <verbo> <MAC>` con la MAC validada |
+| firewall (leer) | `{ action = "firewall-status" }` | `systemctl is-active ufw` (sin root) |
+| firewall (cambiar) | `{ action = "firewall-terminal", verb }` | **abre kitty** con el comando de `ufw`; el panel no ejecuta `ufw` ni `sudo` |
+
+- El **service** es el único que lanza procesos: el panel publica pedidos y
+  dibuja el estado. La allowlist de binarios es `NET_BINS` (`nmcli`,
+  `bluetoothctl`, `rfkill`, `systemctl`, `kitty`); nada fuera de esa tabla
+  llega a un argv, y el argv **siempre** va como tabla (el host ejecuta sin
+  `sh -c`).
+- La **contraseña** viaja en el pedido (una sola vez), no se guarda en el
+  estado del panel y no aparece en ningún argv ni en el log. El canal de
+  pedidos (`noctalia.state`) es **memoria del proceso**, sin persistencia a
+  disco (`PluginStateStore`, `src/scripting/plugin_state_store.cpp:12-29`). El input del
+  panel va enmascarado (`password = true`) y se limpia al enviar: el host
+  siembra el buffer solo al crear el control, así que la `key` del input lleva
+  un nonce que cambia en cada envío.
+- `nmcli` **no** acepta la contraseña por el stdin del plugin: el backend de
+  procesos del host (`lib/core/process/process.cpp`) redirige stdout/stderr a
+  pipes y deja el stdin del hijo heredado, sin una API para escribir en él. Por
+  eso la forma real es `passwd-file` con un archivo 0600 (medido: nmcli 1.58.1-3
+  acepta `<setting>.<property>:<secret>` y rechaza el formato roto con
+  `missing dot for "<setting>.<property>:<secret>" format`).
+- La red con clave necesita un **perfil** de NetworkManager para ese SSID: si
+  no existe, el service lo crea **sin secreto** (`nmcli connection add type
+  wifi … ssid <ssid>`, con el `key-mgmt` de la red) y lo activa con el
+  `passwd-file`.
+- Navegación por IPC: `nav {"page":"network","section":"wifi"|"bluetooth"|"firewall"}`.
 
 ## Página de Umbriel
 
@@ -402,14 +469,14 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 2155 |
-| `lib/home.luau` | 41 |
-| `lib/keys.luau` | 64 |
-| `lib/layout.luau` | 236 |
+| `service.luau` | 2553 |
+| `lib/home.luau` | 44 |
+| `lib/keys.luau` | 71 |
+| `lib/layout.luau` | 249 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 2425 |
+| `lib/screen.luau` | 2632 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 216 |
+| `lib/tokens.luau` | 239 |
 | `lib/ui.luau` | 157 |
 | `lib/backups_page.luau` | 406 |
 | `lib/presets_page.luau` | 511 |
@@ -429,10 +496,10 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 448 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 173 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 567 |
-| `translations/es.json` | 567 |
-| `tests/run.sh` | 489 |
-| `tests/host_stub.luau` | 161 |
+| `translations/en.json` | 637 |
+| `translations/es.json` | 637 |
+| `tests/run.sh` | 501 |
+| `tests/host_stub.luau` | 169 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1000 |
 | `tests/umbriel_page_spec.luau` | 367 |
@@ -448,6 +515,11 @@ app → id → chord).
 | `tests/trial_banner_spec.luau` | 159 |
 | `tests/b3_edge_spec.luau` | 198 |
 | `tests/spacing_spec.luau` | 112 |
+| `lib/network_model.luau` | 314 | modelo puro de Red: parseo de `nmcli`, `bluetoothctl`, `rfkill` y `systemctl` + validaciones (P2) |
+| `lib/network_page.luau` | 519 | pagina de Red: wifi, bluetooth y firewall (el firewall solo en terminal) (P2) |
+| `tests/network_model_spec.luau` | 171 | modelo puro de Red con las salidas reales medidas (P2) |
+| `tests/network_page_spec.luau` | 273 | pagina de Red: pestanas, contrasena enmascarada y firewall read-only (P2) |
+| `tests/service_network_spec.luau` | 305 | service de Red: allowlist, argv, timeouts y contrasena por archivo (P2) |
 
 `panel.luau` es el gemelo no declarado del entry flotante: el manifest monta
 `float.luau` como `b3l0w/settings:panel` (1100x700 flotante). Existe para un
@@ -545,7 +617,7 @@ noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
-bash settings/tests/run.sh          # 21 chunks verdes: 2484 checks, spacing 0
+bash settings/tests/run.sh          # 24 chunks verdes: 3122 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 
