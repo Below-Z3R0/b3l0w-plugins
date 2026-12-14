@@ -2,6 +2,26 @@
 
 <!-- markdownlint-disable MD013 MD060 -->
 
+## 016 — tienda y actualizaciones
+
+- **Backend 015 en paralelo**: si `b3l0w settings catalog|update` no está
+  mergeado todavía, el service recibe error del backend y publica
+  `store.error.list` / `updates.error.action`; la UI muestra el estado de error
+  con Reintentar y no se rompe. El shape de `update status` se pinta como filas
+  clave/valor genéricas; el cambio de canal invoca `b3l0w settings update
+  channel <canal>` (si 015 usa otro flag se ajusta `service.luau` en una línea).
+- **El upgrade real no se ejecuta**: "Actualizar" manda `update-check` con
+  `upgrade = true` y el service abre `kitty -e b3l0w update` (necesita sudo/TTY).
+- **Instalar/Desinstalar sin sudo corre en el service** (timeout 30 s); si el
+  ítem necesita sudo la UI ofrece "Abrir en terminal" y el service abre kitty
+  con argv separado. Nunca se invoca `pacman`, `docker`, `sudo` ni `sh -c`.
+- **Escape en el host**: el panel rutea picker → ventana → confirmación/página
+  → panel en `screen.onKey`, pero según lo medido en B4b el host puede cerrar el
+  panel con su acción Cancel antes de entregar Escape; las páginas ofrecen
+  botones Volver/Cancelar propios como respaldo.
+- **Click real en headless no verificable**: las capturas de la tienda y de la
+  ventana de actualizaciones se hacen por IPC (`nav`), igual que B6/B7.
+
 ## B4c — picker de acciones
 
 - **Flechas y Enter no llegan por `onKey`**: `capture_keys` (`plugin.toml:73-491`)

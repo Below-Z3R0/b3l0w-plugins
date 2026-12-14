@@ -35,7 +35,9 @@ M.layout = {
 	-- cuerpo. Su alto lo descuenta `layout.bodyH()`.
 	bannerH = 32,
 	columns = 2,
-	rows = 5,
+	-- 11 tarjetas (B1 + tienda 016): la grilla pasa a 6 filas de 2 para que
+	-- la tarjeta de la tienda entre sin achicar el resto.
+	rows = 6,
 	cardPad = 16,
 	cardGap = 12,
 	iconBox = 44,
@@ -138,6 +140,43 @@ M.backups = {
 	chipH = 24,
 	dateW = 120,
 	pathW = 300,
+}
+
+-- Tienda b3l0w (016): lista a la izquierda (pestanas + buscador + catalogo) y
+-- detalle a la derecha. Medidas explicitas como las otras paginas: el host no
+-- reparte anchos entre los hijos de un scroll.
+M.store = {
+	listW = 340,
+	tabsH = 32,
+	searchH = 30,
+	searchW = 280,
+	rowH = 36,
+	headH = 22,
+	padH = 10,
+	gap = 10,
+	rowGap = 4,
+	chipH = 24,
+	buttonH = 28,
+	confirmH = 32,
+	metaH = 24,
+	descH = 96,
+	pathW = 300,
+}
+
+-- Ventana de actualizaciones (016): tarjeta centrada con las cuatro vistas
+-- (check/status/doctor/channel) y sus acciones.
+M.updates = {
+	cardW = 640,
+	rowH = 30,
+	headH = 24,
+	padH = 12,
+	gap = 10,
+	rowGap = 4,
+	chipH = 24,
+	buttonH = 28,
+	confirmH = 32,
+	labelW = 180,
+	valueW = 300,
 }
 
 M.presets = {

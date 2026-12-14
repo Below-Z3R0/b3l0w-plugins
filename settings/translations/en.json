@@ -63,6 +63,10 @@
       "umbriel": {
         "title": "Umbriel settings",
         "desc": "Windows, rules and keybinds"
+      },
+      "store": {
+        "title": "b3l0w Store",
+        "desc": "Apps, plugins, services and system"
       }
     }
   },
@@ -393,5 +397,100 @@
     "targetsOne": "{count} target",
     "title": "Backups",
     "undoHint": "Go back to Backups to undo this restore."
+  },
+  "store": {
+    "title": "b3l0w Store",
+    "open": "Store",
+    "openHint": "Browse and install apps, plugins, services and system packages",
+    "back": "Back home",
+    "refresh": "Reload the catalog",
+    "retry": "Retry",
+    "loading": "Reading the catalog",
+    "loadingDesc": "Loading the b3l0w store catalog",
+    "list": "CATALOG",
+    "description": "DESCRIPTION",
+    "error": {
+      "title": "Could not read the store",
+      "list": "Could not read the catalog",
+      "backend": "The b3l0w backend is not available",
+      "name": "Invalid item name"
+    },
+    "tab": {
+      "apps": "Apps",
+      "plugins": "Plugins",
+      "services": "Services",
+      "system": "System"
+    },
+    "search": "Search the catalog",
+    "count": "{count} items",
+    "countOne": "{count} item",
+    "empty": "Nothing in this category yet.",
+    "noResults": "No item matches the search.",
+    "pick": "Pick an item from the list to see its details",
+    "install": "Install",
+    "uninstall": "Uninstall",
+    "installAsk": "Install {name}? The backend runs the install after this confirmation.",
+    "uninstallAsk": "Uninstall {name}? The backend removes it after this confirmation.",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "terminal": "Open in terminal",
+    "terminalHint": "Needs sudo/TTY: opens in kitty, the panel never runs sudo",
+    "terminalOpened": "Opened {name} in the terminal",
+    "running": "Working...",
+    "installedOk": "Installed {name}",
+    "uninstalledOk": "Uninstalled {name}",
+    "state": {
+      "installed": "Installed",
+      "available": "Available"
+    },
+    "version": "v{version}",
+    "needsSudo": "Needs sudo",
+    "noDescription": "No description."
+  },
+  "updates": {
+    "title": "Updates",
+    "open": "Updates",
+    "openHint": "Check available updates, status, doctor and channel",
+    "close": "Close updates",
+    "refresh": "Reload",
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "loading": "Checking updates",
+    "loadingDesc": "Talking to the b3l0w backend",
+    "tab": {
+      "check": "Available",
+      "status": "Status",
+      "doctor": "Doctor",
+      "channel": "Channel"
+    },
+    "availableCount": "{count} updates",
+    "check": {
+      "none": "Everything is up to date."
+    },
+    "status": {
+      "empty": "The backend did not report a status."
+    },
+    "doctor": {
+      "empty": "The backend did not report any check.",
+      "summary": "{ok} ok, {fail} failed"
+    },
+    "channel": {
+      "current": "Current channel",
+      "unknown": "Unknown"
+    },
+    "channelStable": "Stable",
+    "channelEdge": "Edge",
+    "channelAsk": "Switch the update channel to {channel}?",
+    "channelConfirm": "Switch channel",
+    "upgrade": "Upgrade",
+    "upgradeHint": "Needs sudo/TTY: opens in the terminal",
+    "hint": "The panel never runs sudo",
+    "running": "Working...",
+    "error": {
+      "title": "Could not read the updates",
+      "action": "The update command failed",
+      "channel": "Invalid channel",
+      "upgrade": "Could not open the terminal"
+    }
   }
 }
