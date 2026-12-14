@@ -12,6 +12,10 @@ function onClose(): ()
 	screen.close()
 end
 
+function onKey(chord: string, pressed: boolean): ()
+	if pressed and chord == "Escape" then panel.close() end
+end
+
 function onConfigChanged(): ()
 	screen.configChanged()
 end
