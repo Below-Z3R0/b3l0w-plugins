@@ -492,5 +492,76 @@
       "channel": "Canal invalido",
       "upgrade": "No se pudo abrir la terminal"
     }
+  },
+  "noctalia": {
+    "open": "Noctalia avanzado",
+    "openHint": "Ajustes que el panel propio de Noctalia no expone",
+    "title": "Noctalia avanzado",
+    "back": "Volver",
+    "refresh": "Releer los valores",
+    "retry": "Reintentar",
+    "loading": "Leyendo la config de Noctalia…",
+    "loadingDesc": "El backend lee la config efectiva y tus plantillas de usuario.",
+    "revert": "Deshacer este cambio",
+    "listHint": "Separado por comas",
+    "empty": {
+      "templates": "No hay plantillas de usuario en esta config."
+    },
+    "section": {
+      "templates": "Plantillas de usuario",
+      "backdrop": "Fondo / Backdrop",
+      "brightness": "Pantalla y brillo",
+      "shell": "Shell avanzado"
+    },
+    "key": {
+      "backdrop": {
+        "enabled": "Activado",
+        "blur": "Intensidad del blur",
+        "tint": "Intensidad del tinte"
+      },
+      "brightness": {
+        "ignore": "Pantallas ignoradas (MMD)"
+      },
+      "shell": {
+        "mipmaps": "Desactivar mipmaps",
+        "gl": "Contexto GL compartido",
+        "wizard": "Asistente de configuración"
+      },
+      "bar": {
+        "order": "Orden de las barras"
+      }
+    },
+    "tpl": {
+      "enabled": "Activada",
+      "inputPath": "Ruta de entrada",
+      "outputPath": "Ruta de salida",
+      "outputPathDynamic": "Ruta de salida dinámica",
+      "modeDark": "Ruta de entrada (oscuro)",
+      "modeLight": "Ruta de entrada (claro)",
+      "count": "{count} campos editables"
+    },
+    "note": {
+      "plantillas": "Tus plantillas se editan clave por clave. Las claves que Noctalia no conoce se conservan. Las plantillas built-in y de comunidad viven en el panel propio de Noctalia.",
+      "backdrop": "Solo lectura: Noctalia 5.7.0 solo aplica [backdrop] en Niri (medido). En Umbriel estos valores son inertes, por eso se muestran pero no se editan.",
+      "brightness": "DDC/CI, brillo mínimo y sincronización de monitores viven en el panel Servicios de Noctalia.",
+      "shell": "Estos flags cambian cómo se dibuja el shell. Cada uno pide confirmación antes de escribirse."
+    },
+    "native": {
+      "open": "Abrir en Noctalia",
+      "openHint": "Abre la sección de ajustes propia de Noctalia"
+    },
+    "confirm": {
+      "text": "{key} cambia cómo se dibuja el shell. ¿Lo aplico?",
+      "ok": "Aplicar",
+      "cancel": "Cancelar"
+    },
+    "error": {
+      "title": "No pude leer la config de Noctalia",
+      "backend": "El backend de b3l0w no está disponible",
+      "read": "El backend no pudo leer la config",
+      "key": "Esa clave no es parte de esta página",
+      "confirm": "Esta clave pide una confirmación explícita",
+      "encode": "No pude codificar el valor"
+    }
   }
 }

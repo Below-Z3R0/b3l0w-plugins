@@ -179,6 +179,20 @@ M.updates = {
 	valueW = 300,
 }
 
+-- Paginas de los huecos de Noctalia (P1): una columna con scroll, filas de
+-- clave + control y tarjetas por plantilla de usuario.
+M.noctalia = {
+	rowH = 34,
+	headH = 24,
+	padH = 10,
+	gap = 10,
+	chipH = 24,
+	buttonH = 28,
+	confirmH = 34,
+	labelW = 260,
+	controlW = 320,
+}
+
 M.presets = {
 	listW = 300,
 	rowH = 34,

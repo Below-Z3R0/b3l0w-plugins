@@ -28,6 +28,8 @@ local storeMod = require("./store.luau")
 local updatesMod = require("./updates.luau")
 local storePage = require("./store_page.luau")
 local updPage = require("./updates_page.luau")
+local noctaliaModel = require("./noctalia/model.luau")
+local noctaliaPage = require("./noctalia_page.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -42,6 +44,7 @@ local TRIAL_KEY = keys.trial
 local BK_KEY = keys.backups
 local STORE_KEY = keys.store
 local UPD_KEY = keys.updates
+local NOCT_KEY = keys.noctalia
 local NAV_KEY = keys.nav
 local L = tokens.layout
 
@@ -159,6 +162,15 @@ local S = {
 	-- anterior (`back`); `section` es check|status|doctor|channel y `confirm`
 	-- el cambio de canal pendiente.
 	updData = nil :: any,
+	-- huecos de Noctalia (P1): seccion activa, confirmacion pendiente de G4
+	-- y error de la ultima lectura o escritura.
+	ncData = nil :: any,
+	nc = {
+		section = "plantillas",
+		confirm = nil :: any,
+		error = nil :: any,
+		hasData = false,
+	},
 	upd = {
 		open = false,
 		section = "check",
@@ -184,6 +196,8 @@ local openBackups: () -> () = function() end
 -- Tienda y actualizaciones (016): la cabecera de la home y la tienda las abren.
 local openStore: (string?) -> () = function() end
 local openUpdates: (string?) -> () = function() end
+-- La cabecera de la home abre la pagina de los huecos de Noctalia (P1).
+local openNoctalia: (string?) -> () = function() end
 
 local function data(): { [string]: any }?
 	local value = S.data
@@ -1418,6 +1432,115 @@ local function backupsContext(): any
 	}
 end
 
+-- ── Huecos de Noctalia (P1) ─────────────────────────────────────────────────
+--
+-- La pagina no calcula nada del backend: los valores y las plantillas llegan
+-- publicados por el service. Aca vive solo el estado de vista (seccion,
+-- confirmacion pendiente) y los pedidos.
+
+openNoctalia = function(section: string?): ()
+	S.page = "noctalia"
+	S.nc.error = nil
+	S.nc.confirm = nil
+	if type(section) == "string" and noctaliaModel.section(section) ~= nil then
+		S.nc.section = section
+	end
+	publish("noctalia")
+	render()
+end
+
+local function noctaliaContext(): any
+	local value = S.ncData
+	local values: any = {}
+	local templates: { any } = {}
+	local previous: any = {}
+	if type(value) == "table" then
+		if type(value.values) == "table" then values = value.values end
+		if type(value.templates) == "table" then templates = value.templates end
+		if type(value.previous) == "table" then previous = value.previous end
+	end
+	S.nc.hasData = type(value) == "table" and value.status == "ready"
+	local trailing: { any } = {}
+	local close = kit.closeAction(T("panel.close"))
+	if close ~= nil then table.insert(trailing, close) end
+	return {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		model = noctaliaModel,
+		data = value,
+		values = values,
+		templates = templates,
+		previous = previous,
+		section = S.nc.section,
+		state = S.nc,
+		trailing = trailing,
+		onBack = function()
+			S.page = "home"
+			S.nc.confirm = nil
+			render()
+		end,
+		onSection = function(section: string)
+			S.nc.section = section
+			S.nc.confirm = nil
+			render()
+		end,
+		onRefresh = function()
+			S.nc.error = nil
+			publish("noctalia")
+			render()
+		end,
+		onRetry = function()
+			S.nc.error = nil
+			S.ncData = nil
+			publish("noctalia")
+			render()
+		end,
+		-- G4 pide confirmacion; el resto de las claves se escriben de una.
+		onAsk = function(key: string, value: any)
+			if noctaliaModel.requiresConfirm(key) then
+				S.nc.confirm = { key = key, value = value }
+				render()
+				return
+			end
+			publish("noctalia-set", { key = key, value = value })
+			render()
+		end,
+		onSet = function(key: string, value: any)
+			if noctaliaModel.requiresConfirm(key) then
+				S.nc.confirm = { key = key, value = value }
+				render()
+				return
+			end
+			publish("noctalia-set", { key = key, value = value })
+			render()
+		end,
+		onConfirm = function()
+			local confirm = S.nc.confirm
+			if type(confirm) ~= "table" then return end
+			S.nc.confirm = nil
+			publish("noctalia-set", { key = confirm.key, value = confirm.value, confirm = true })
+			render()
+		end,
+		onCancel = function()
+			S.nc.confirm = nil
+			render()
+		end,
+		onRevert = function(key: string)
+			local old = previous[key]
+			if old == nil then return end
+			publish("noctalia-set", { key = key, value = old, confirm = true })
+			render()
+		end,
+		onNative = function(section: string)
+			publish("noctalia-native", { section = section })
+			render()
+		end,
+	}
+end
+
 -- ── Home ────────────────────────────────────────────────────────────────────
 
 -- ── Presets de Noctalia (B5) ───────────────────────────────────────────────
@@ -1808,6 +1931,11 @@ render = function(): ()
 		panel.render(page(updPage.header(ctx), updPage.body(ctx)))
 		return
 	end
+	if S.page == "noctalia" then
+		local ctx = noctaliaContext()
+		panel.render(page(noctaliaPage.header(ctx), noctaliaPage.body(ctx)))
+		return
+	end
 	if S.page == "structure" then
 		local ctx = structureContext()
 		panel.render(page(structPage.header(ctx), structPage.body(ctx), banner))
@@ -1864,6 +1992,14 @@ render = function(): ()
 		variant = "ghost",
 		tooltip = T("backups.openHint"),
 		onClick = function() openBackups() end,
+	}))
+	table.insert(actions, 1, ui.button({
+		key = "home:noctalia",
+		text = T("noctalia.open"),
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = T("noctalia.openHint"),
+		onClick = function() openNoctalia() end,
 	}))
 	table.insert(actions, 1, ui.button({
 		key = "home:presets",
@@ -2193,12 +2329,21 @@ noctalia.state.watch(UPD_KEY, function(value: any)
 	if S.open then render() end
 end)
 
+-- Huecos de Noctalia (P1): los valores y las plantillas llegan por aca. La
+-- seccion activa se conserva; un error queda visible en la cabecera.
+noctalia.state.watch(NOCT_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.ncData = value
+	if type(value.error) == "string" and value.error ~= "" then S.nc.error = value.error end
+	if S.open and S.page == "noctalia" then render() end
+end)
+
 -- Navegacion pedida por IPC: `open {"target":"umbriel"}` o `nav {...}`. Abre la
 -- pagina y aplica búsqueda/filtro/dominio si vinieron en el pedido.
 noctalia.state.watch(NAV_KEY, function(value: any)
 	if type(value) ~= "table" then return end
 	local page = tostring(value.page or "")
-	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" then return end
+	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" then return end
 	if page == "store" then
 		S.st.id = nil
 		if type(value.query) == "string" then S.st.query = value.query end
@@ -2220,6 +2365,10 @@ noctalia.state.watch(NAV_KEY, function(value: any)
 			S.kb.picker.query = value.query
 			render()
 		end
+		return
+	end
+	if page == "noctalia" then
+		openNoctalia(if type(value.section) == "string" then value.section else nil)
 		return
 	end
 	if page == "presets" then

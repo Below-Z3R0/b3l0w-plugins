@@ -192,6 +192,13 @@ function M.backupsFilesH(): number
 	return M.bodyH() - B.metaH - B.gap - B.buttonH - B.gap - B.confirmH - B.gap - B.resultH - B.gap
 end
 
+-- ── Huecos de Noctalia (P1) ────────────────────────────────────────────────
+
+-- La pagina es una sola columna con scroll: no hay ancho de detalle.
+function M.noctaliaBodyW(): number
+	return M.innerW()
+end
+
 -- ── Tienda (016) ──────────────────────────────────────────────────────────
 
 -- Ancho del detalle: lo que queda del area interna despues de la lista.
