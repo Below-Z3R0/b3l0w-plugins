@@ -235,6 +235,44 @@ M.audio = {
 	labelW = 200,
 }
 
+-- Pagina de Tailscale (P7): una columna con scroll; estado propio (filas
+-- etiqueta/valor) y nodos (nombre, IP, SO, online, ultima vez).
+M.tailscale = {
+	rowH = 34,
+	headH = 22,
+	actionH = 30,
+	padH = 10,
+	gap = 10,
+	chipH = 24,
+	chipW = 110,
+	buttonH = 28,
+	labelW = 200,
+	valueW = 420,
+	nameW = 220,
+	ipW = 150,
+	osW = 90,
+	seenW = 150,
+	countW = 110,
+}
+
+-- Pagina de Sunshine (P7): servicio (estado, version, acciones), config en
+-- solo lectura y apps (nombre + comando).
+M.sunshine = {
+	rowH = 34,
+	headH = 22,
+	actionH = 30,
+	padH = 10,
+	gap = 10,
+	chipH = 24,
+	chipW = 120,
+	buttonH = 28,
+	labelW = 220,
+	valueW = 420,
+	keyW = 200,
+	nameW = 220,
+	cmdW = 460,
+}
+
 M.presets = {
 	listW = 300,
 	rowH = 34,

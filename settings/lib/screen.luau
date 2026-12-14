@@ -34,6 +34,10 @@ local netModel = require("./network_model.luau")
 local netPage = require("./network_page.luau")
 local audioModel = require("./audio_model.luau")
 local audioPage = require("./audio_page.luau")
+local tailscaleModel = require("./tailscale_model.luau")
+local tailscalePage = require("./tailscale_page.luau")
+local sunshineModel = require("./sunshine_model.luau")
+local sunshinePage = require("./sunshine_page.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -51,6 +55,8 @@ local UPD_KEY = keys.updates
 local NOCT_KEY = keys.noctalia
 local NET_KEY = keys.network
 local AUD_KEY = keys.audio
+local TS_KEY = keys.tailscale
+local SUN_KEY = keys.sunshine
 local NAV_KEY = keys.nav
 local L = tokens.layout
 
@@ -194,6 +200,23 @@ local S = {
 	audData = nil :: any,
 	aud = {
 		section = "devices",
+		error = nil :: any,
+		result = nil :: any,
+		hasData = false,
+	},
+	-- Tailscale (P7): estado publicado por el service (backendState, IPs,
+	-- nodos) y el error/resultado de la ultima accion.
+	tsData = nil :: any,
+	ts = {
+		error = nil :: any,
+		result = nil :: any,
+		rootRequired = false,
+		hasData = false,
+	},
+	-- Sunshine (P7): estado del servicio, version, config y apps en solo
+	-- lectura (el service nunca publica credenciales).
+	sunData = nil :: any,
+	sun = {
 		error = nil :: any,
 		result = nil :: any,
 		hasData = false,
@@ -1831,6 +1854,157 @@ local function audioContext(): any
 	}
 end
 
+-- ── Tailscale y Sunshine (P7) ───────────────────────────────────────────────
+--
+-- Las dos paginas son LOCALES: el panel no lanza procesos, publica el pedido
+-- y lee el estado que el service publica en `keys.tailscale` /
+-- `keys.sunshine`. Lo que pide root (Tailscale up/down o login) se abre en
+-- terminal: el panel publica `terminal = true` y el service abre kitty.
+
+local function openTailscale(): ()
+	S.page = "tailscale"
+	S.ts.error = nil
+	S.ts.result = nil
+	publish("tailscale")
+	render()
+end
+
+local function openSunshine(): ()
+	S.page = "sunshine"
+	S.sun.error = nil
+	S.sun.result = nil
+	publish("sunshine")
+	render()
+end
+
+local function tailscaleContext(): any
+	local value = S.tsData
+	if type(value) == "table" then
+		if type(value.error) == "string" and value.error ~= "" then S.ts.error = value.error end
+		if type(value.result) == "string" and value.result ~= "" then S.ts.result = value.result end
+		S.ts.rootRequired = value.rootRequired == true
+	end
+	S.ts.hasData = type(value) == "table" and value.status == "ready"
+	local trailing: { any } = {}
+	local close = kit.closeAction(T("panel.close"))
+	if close ~= nil then table.insert(trailing, close) end
+	return {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		model = tailscaleModel,
+		data = value,
+		state = S.ts,
+		trailing = trailing,
+		onBack = function()
+			S.page = "home"
+			S.ts.error = nil
+			S.ts.result = nil
+			render()
+		end,
+		onRefresh = function()
+			S.ts.error = nil
+			S.ts.result = nil
+			publish("tailscale")
+			render()
+		end,
+		onRetry = function()
+			S.ts.error = nil
+			S.tsData = nil
+			publish("tailscale")
+			render()
+		end,
+		onUp = function()
+			S.ts.error = nil
+			S.ts.result = nil
+			publish("tailscale-up")
+			render()
+		end,
+		onDown = function()
+			S.ts.error = nil
+			S.ts.result = nil
+			publish("tailscale-down")
+			render()
+		end,
+		-- Lo que pide root o login se abre en terminal: el service arma
+		-- `kitty -e tailscale <verbo>` con argv separado, sin sudo.
+		onTerminal = function(verb: string)
+			S.ts.error = nil
+			S.ts.result = nil
+			local action = if verb == "down" then "tailscale-down" else "tailscale-up"
+			publish(action, { terminal = true })
+			render()
+		end,
+	}
+end
+
+local function sunshineContext(): any
+	local value = S.sunData
+	if type(value) == "table" then
+		if type(value.error) == "string" and value.error ~= "" then S.sun.error = value.error end
+		if type(value.result) == "string" and value.result ~= "" then S.sun.result = value.result end
+	end
+	S.sun.hasData = type(value) == "table" and value.status == "ready"
+	local trailing: { any } = {}
+	local close = kit.closeAction(T("panel.close"))
+	if close ~= nil then table.insert(trailing, close) end
+	return {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		model = sunshineModel,
+		data = value,
+		state = S.sun,
+		trailing = trailing,
+		onBack = function()
+			S.page = "home"
+			S.sun.error = nil
+			S.sun.result = nil
+			render()
+		end,
+		onRefresh = function()
+			S.sun.error = nil
+			S.sun.result = nil
+			publish("sunshine")
+			render()
+		end,
+		onRetry = function()
+			S.sun.error = nil
+			S.sunData = nil
+			publish("sunshine")
+			render()
+		end,
+		onOpen = function()
+			S.sun.error = nil
+			S.sun.result = nil
+			publish("sunshine-open")
+			render()
+		end,
+		onStart = function()
+			S.sun.error = nil
+			S.sun.result = nil
+			publish("sunshine", { op = "start" })
+			render()
+		end,
+		onStop = function()
+			S.sun.error = nil
+			S.sun.result = nil
+			publish("sunshine", { op = "stop" })
+			render()
+		end,
+		onTerminal = function()
+			S.sun.error = nil
+			S.sun.result = nil
+			publish("sunshine", { terminal = true, op = "start" })
+			render()
+		end,
+	}
+end
+
 -- ── Home ────────────────────────────────────────────────────────────────────
 
 -- ── Presets de Noctalia (B5) ───────────────────────────────────────────────
@@ -2170,6 +2344,14 @@ local function activate(card: any): ()
 		openAudio()
 		return
 	end
+	if card.target == "tailscale" then
+		openTailscale()
+		return
+	end
+	if card.target == "sunshine" then
+		openSunshine()
+		return
+	end
 	publish("open", { target = card.target })
 end
 
@@ -2242,6 +2424,16 @@ render = function(): ()
 	if S.page == "audio" then
 		local ctx = audioContext()
 		panel.render(page(audioPage.header(ctx), audioPage.body(ctx)))
+		return
+	end
+	if S.page == "tailscale" then
+		local ctx = tailscaleContext()
+		panel.render(page(tailscalePage.header(ctx), tailscalePage.body(ctx)))
+		return
+	end
+	if S.page == "sunshine" then
+		local ctx = sunshineContext()
+		panel.render(page(sunshinePage.header(ctx), sunshinePage.body(ctx)))
 		return
 	end
 	if S.page == "structure" then
@@ -2434,6 +2626,20 @@ function M.onKey(chord: string, pressed: boolean): ()
 			render()
 			return
 		end
+		if S.page == "tailscale" then
+			S.page = "home"
+			S.ts.error = nil
+			S.ts.result = nil
+			render()
+			return
+		end
+		if S.page == "sunshine" then
+			S.page = "home"
+			S.sun.error = nil
+			S.sun.result = nil
+			render()
+			return
+		end
 		panel.close()
 	end
 end
@@ -2508,6 +2714,15 @@ function M.open(_context: any, _mode: string?): ()
 	S.st.hasData = false
 	S.updData = noctalia.state.get(UPD_KEY)
 	S.netData = noctalia.state.get(NET_KEY)
+	S.tsData = noctalia.state.get(TS_KEY)
+	S.ts.error = nil
+	S.ts.result = nil
+	S.ts.rootRequired = false
+	S.ts.hasData = false
+	S.sunData = noctalia.state.get(SUN_KEY)
+	S.sun.error = nil
+	S.sun.result = nil
+	S.sun.hasData = false
 	S.net.section = "wifi"
 	S.net.ssid = nil
 	S.net.address = nil
@@ -2691,12 +2906,39 @@ noctalia.state.watch(AUD_KEY, function(value: any)
 	if S.open and S.page == "audio" then render() end
 end)
 
+-- Tailscale (P7): el estado publicado por el service (backendState, IPs y
+-- nodos ya normalizados). El panel solo lo dibuja.
+noctalia.state.watch(TS_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.tsData = value
+	if type(value.error) == "string" and value.error ~= "" then S.ts.error = value.error end
+	if type(value.result) == "string" and value.result ~= "" then S.ts.result = value.result end
+	if S.open and S.page == "tailscale" then render() end
+end)
+
+-- Sunshine (P7): estado del servicio, version, config y apps en solo lectura.
+noctalia.state.watch(SUN_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.sunData = value
+	if type(value.error) == "string" and value.error ~= "" then S.sun.error = value.error end
+	if type(value.result) == "string" and value.result ~= "" then S.sun.result = value.result end
+	if S.open and S.page == "sunshine" then render() end
+end)
+
 -- Navegacion pedida por IPC: `open {"target":"umbriel"}` o `nav {...}`. Abre la
 -- pagina y aplica búsqueda/filtro/dominio si vinieron en el pedido.
 noctalia.state.watch(NAV_KEY, function(value: any)
 	if type(value) ~= "table" then return end
 	local page = tostring(value.page or "")
-	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" then return end
+	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" then return end
+	if page == "tailscale" then
+		openTailscale()
+		return
+	end
+	if page == "sunshine" then
+		openSunshine()
+		return
+	end
 	if page == "store" then
 		S.st.id = nil
 		if type(value.query) == "string" then S.st.query = value.query end
