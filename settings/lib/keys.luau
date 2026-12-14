@@ -29,8 +29,14 @@ local M = {
 	trial = "b3l0w_settings_trial",
 	-- Backups (B6): historial del backend y resultado del restore.
 	backups = "b3l0w_settings_backups",
+	-- Tienda b3l0w (016): catalogo por categoria, resultado de la ultima
+	-- instalacion/desinstalacion y estado de la carga.
+	store = "b3l0w_settings_store",
+	-- Ventana de actualizaciones (016): check, status, doctor y channel.
+	updates = "b3l0w_settings_updates",
 	-- Navegacion por IPC: { page = "home"|"umbriel"|"structure"|"keybinds"|
-	-- "presets"|"backups", query?, filter?, domain?, root? }.
+	-- "presets"|"backups"|"store"|"updates", query?, filter?, domain?, root?,
+	-- tab?, section? }.
 	nav = "b3l0w_settings_nav",
 	-- Los muestra el footer del panel; la version viaja en el manifest y se
 	-- repite aca porque el panel no lee el manifest en runtime.
@@ -45,6 +51,8 @@ local M = {
 		"matches",
 		"presets", "preset-show", "preset-apply", "preset-save", "preset-delete",
 		"backups", "backup-refresh", "backup-restore",
+		"store", "store-install", "store-uninstall",
+		"update-check", "update-status", "update-doctor", "update-channel",
 	},
 }
 

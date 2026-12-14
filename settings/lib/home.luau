@@ -1,11 +1,12 @@
 --!strict
--- Catalogo de la home: 10 tarjetas que abren las apps del sistema.
+-- Catalogo de la home: 11 tarjetas que abren las apps del sistema y la tienda
+-- b3l0w (016). Shelly es una app externa; la tienda es una pagina propia.
 -- Modulo puro: `build(C)` recibe el traductor y devuelve las tarjetas ya
 -- resueltas. Los targets son los ids; el service los valida contra su allowlist.
 
 local M = {}
 
--- Una sola lista: el orden de la grilla (2 x 5) es este.
+-- Una sola lista: el orden de la grilla (2 columnas x 6 filas) es este.
 M.CARDS = {
 	{ id = "kitty", icon = "terminal-2", title = "home.card.kitty.title", subtitle = "home.card.kitty.desc" },
 	{ id = "yazi", icon = "folder", title = "home.card.yazi.title", subtitle = "home.card.yazi.desc" },
@@ -17,6 +18,8 @@ M.CARDS = {
 	{ id = "btop", icon = "activity", title = "home.card.btop.title", subtitle = "home.card.btop.desc" },
 	{ id = "noctalia", icon = "adjustments", title = "home.card.noctalia.title", subtitle = "home.card.noctalia.desc" },
 	{ id = "umbriel", icon = "layout-dashboard", title = "home.card.umbriel.title", subtitle = "home.card.umbriel.desc" },
+	-- 11.ª tarjeta (016): pagina propia de la tienda b3l0w (no abre Shelly).
+	{ id = "store", icon = "store", title = "home.card.store.title", subtitle = "home.card.store.desc" },
 }
 
 -- C = { tr = function(key) -> string }

@@ -192,6 +192,29 @@ function M.backupsFilesH(): number
 	return M.bodyH() - B.metaH - B.gap - B.buttonH - B.gap - B.confirmH - B.gap - B.resultH - B.gap
 end
 
+-- ── Tienda (016) ──────────────────────────────────────────────────────────
+
+-- Ancho del detalle: lo que queda del area interna despues de la lista.
+function M.storeDetailW(): number
+	local T = tokens.store
+	return M.innerW() - T.listW - T.gap
+end
+
+-- Alto del scroll de la lista: cuerpo menos pestanas, buscador y encabezado.
+function M.storeListH(): number
+	local T = tokens.store
+	return M.bodyH() - T.tabsH - T.gap - T.searchH - T.gap - T.headH - T.gap
+end
+
+-- ── Actualizaciones (016) ─────────────────────────────────────────────────
+
+-- Alto del scroll de la ventana de actualizaciones: cuerpo menos cabecera,
+-- acciones y la fila de confirmacion del cambio de canal.
+function M.updatesListH(): number
+	local U = tokens.updates
+	return M.bodyH() - U.headH - U.gap - U.buttonH - U.gap - U.confirmH - U.gap
+end
+
 -- Raiz del panel flotante: declara el area INTERNA del modo. El host ya
 -- inseta la superficie, asi que la raiz no lleva `fill` ni `padding`.
 function M.page(props: any, children: { any }): any
