@@ -889,3 +889,36 @@ La página de Audio se abre por el deep link del service
 (`nav { page = "audio", section = "devices" }`) y se capturó con `grim`. Las
 capturas se revisaron a 1920x1080 y a 1280x720: sin clipping, con el panel
 completo dentro del área interna de 1076x676.
+
+## Tailscale y Sunshine (P7)
+
+Seis chunks nuevos; la suite pasa de **3443 ok** a **4056 ok, 0 fallas**
+(medido: `SUITE: 4056 ok, 0 fallas`, 33 chunks).
+
+| Spec | Checks | Qué cubre |
+|---|---|---|
+| `tests/tailscale_model_spec.luau` | 61 | parseo de `tailscale status --json` con la forma real medida (Running, 1.106.5, dos IPs, Self, dos peers android offline, tailnet/MagicDNS); orden de peers (online primero y por nombre); `NeedsLogin` + `AuthURL`; rechazo de `{}`/sin `BackendState`; claves y tonos de estado; `formatLastSeen` (ISO, fecha cero, vacío); `rootRequired` con mensajes reales de tailscaled; `validVerb`; `ipSummary` |
+| `tests/tailscale_page_spec.luau` | 63 | home conserva 13 tarjetas; `card:tailscale` abre la página local y publica `tailscale`; render de estado Running, versión, hostname, IPs, tailnet, nodos (nombre, IP, SO, online/offline, última vez); Desconectar → `tailscale-down` sin terminal; Conectar en Stopped → `tailscale-up`; `rootRequired` muestra aviso y el botón de terminal publica `tailscale-up` con `terminal = true`; `AuthURL` muestra aviso de login y `ts:login` → `tailscale-up terminal`; Escape vuelve a la home; carga/error; ningún pedido lleva argv/comando/sudo |
+| `tests/service_tailscale_spec.luau` | 158 | contrato `keys.actions` ↔ `ACTIONS`; `TARGETS.tailscale` es página; `tailscale` corre `tailscale status --json` con timeout 5 s y publica `data` normalizada; status inválido publica error; `tailscale-up`/`down` con timeout 15 s y relectura; fallo con mensaje de root publica `rootRequired = true` + error; `terminal = true` abre `kitty -e tailscale up|down` con argv separado; allowlist (`tailscale`/`kitty`), sin shell/sudo/`;` |
+| `tests/sunshine_model_spec.luau` | 51 | `sunshine.conf` real (`capture`, `encoder`, `output_name`, `sunshine_name`), comentarios/comillas/`=` interno; `apps.json` real (Desktop sin comando, Steam Big Picture con `detached`, `env`); `sunshine --version` real mezclado con logs → `2026.1127.15710`; `systemctl is-active` active/inactive/failed/unknown y tonos; `validUnitOp`; el modelo no inventa campo de credenciales |
+| `tests/sunshine_page_spec.luau` | 54 | `card:sunshine` abre la página local y publica `sunshine`; render servicio activo/versión/config en solo lectura/apps/con comando y sin comando; Abrir manager web → `sunshine-open`; Detener → `sunshine` `op = "stop"`; Inactivo → Iniciar `op = "start"` y ya no ofrece Detener; terminal `op = "start"` `terminal = true`; Escape; carga/error; no muestra credenciales ni manda argv/comando/sudo |
+| `tests/service_sunshine_spec.luau` | 221 | contrato de acciones; `validSystemctlUser` acepta solo `systemctl --user is-active/start/stop sunshine|tailscaled` (rechaza sin `--user`, `restart`, unidad ajena, args extra, argv corto); `sunshine` lee `systemctl --user is-active sunshine` (5 s) + `sunshine --version` (5 s) y publica servicio, versión, conf (desde `files[HOME]`) y apps (decode); inactivo con exit 3; `op = start|stop` corre `systemctl --user <op> sunshine` (15 s) y relee; op inválida no ejecuta; terminal `kitty -e systemctl --user start sunshine` (6 args); `sunshine-open` → `xdg-open http://localhost:47990` (5 s); allowlist, sin shell/sudo y ningún argumento con `credentials` |
+
+Gates: `check_spacing` (`OK: spacing`), `check_i18n` (601 claves, paridad
+en/es, bloques `tailscale.*` y `sunshine.*` en su idioma), `luau-compile` y
+`noctalia plugins lint` (`ok`, 0 errors/0 warnings).
+
+### Capturas de P7 (sesión `wayland-1` por IPC)
+
+Plugin cargado desde este worktree
+(`loaded plugin 'b3l0w/settings' (3 entries) from .../branches/settings-p7/settings`).
+Se abrieron las páginas con
+`noctalia msg plugin b3l0w/settings:service all nav '{"page":"tailscale"}'` y
+`... nav '{"page":"sunshine"}'`, y se capturó con `grim` a 1280x720 y 1920x1080
+(`wlr-randr --output HEADLESS-1 --custom-mode 1920x1080`). Archivos:
+`/tmp/p7-tailscale.png`, `/tmp/p7-tailscale-1920.png`, `/tmp/p7-sunshine.png`,
+`/tmp/p7-sunshine-1920.png`. Las cuatro se revisaron con visión: estado real
+de Tailscale (`Connected`, `1.106.5`, `100.120.59.1`, `below-z3r0.github`, dos
+nodos offline con `Last seen`), Sunshine (`Active`, `2026.1127.15710`, `wlr`,
+`vaapi`, `eDP-1`, `parallel-cachyos`, `Desktop` y `Steam Big Picture`), botones
+visibles y footer sin solaparse; sin clipping.

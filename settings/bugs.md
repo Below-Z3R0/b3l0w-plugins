@@ -663,3 +663,56 @@ después).
   del arnés (sección 15), que dibujan `pickerView` con la lista sembrada.
 - **El picker reemplaza la columna del formulario.** No se dibuja encima: con el
   picker abierto el nombre del item (raíces mapa) tampoco se ve hasta cerrarlo.
+
+## P7 — Tailscale y Sunshine (2026-12-14)
+
+- **`tailscale up/down` pide root en este equipo (medido).** `tailscale status
+  --json` funciona como usuario (`BackendState = Running`, 1.106.5,
+  `TailscaleIPs`/`Self`/`Peer`) y `tailscale debug prefs` también, pero las
+  prefs **no traen `OperatorUser`** y el socket `/run/tailscale/tailscaled.sock`
+  es `srw-rw-rw- root:root`; la API local de tailscaled exige root u operador
+  para las escrituras. No se ejecutó `tailscale up/down` contra la red real
+  (para no cambiar el estado); el service llama al comando, detecta el error de
+  permisos con `tailscale_model.rootRequired` y publica `rootRequired = true`,
+  y la página ofrece **Abrir en terminal** (`kitty -e tailscale up|down`, sin
+  `sudo` desde el panel). Si el usuario configura `--operator`, el mismo botón
+  Conectar/Desconectar funciona directo sin cambios.
+- **Login por terminal.** Con `AuthURL` no vacía o `BackendState = NeedsLogin`
+  la página no intenta `tailscale up` directo (podría quedar esperando el
+  login hasta el timeout de 15 s): muestra el aviso y el botón que abre
+  `tailscale up` en kitty.
+- **`tailscale status --json` puede salir con código ≠ 0** (p. ej. `Stopped`) y
+  aun traer JSON válido: el service decodifica el stdout y acepta el resultado
+  si tiene `BackendState`; si el decode falla o no hay JSON publica error en
+  vez de un estado inventado.
+- **Sunshine no expone las credenciales y el plugin no las toca.** El service
+  solo lee `~/.config/sunshine/sunshine.conf` y `~/.config/sunshine/apps.json`
+  (vía `HOME` de `noctalia.getenv`); el spec siembra un archivo `credentials`
+  falso y el check de `run.sh` prohíbe la palabra `credentials` en
+  `service.luau`. La página muestra config y apps en solo lectura.
+- **`sunshine --version` mezcla logs en stdout/stderr** (medido: líneas
+  `[...] [info] ...`, `config: ...` y la real `[...]: Info: Sunshine version:
+  2026.1127.15710 commit: ...`). El modelo parsea `Sunshine version: <token>`;
+  si el formato cambia, se toca solo `sunshine_model.parseVersion`.
+- **El estado del servicio Sunshine se lee aunque `systemctl is-active` salga
+  con código 3** (`inactive`): el service parsea el stdout sin exigir exit 0.
+- **Iniciar/detener Sunshine es seguro como usuario (medido parcialmente).**
+  `systemd --user` está activo y `systemctl --user is-active sunshine`
+  responde `active`; la unidad es de usuario (no pide root). En las pruebas se
+  usaron mocks (`reply_run`) y **no** se ejecutó start/stop contra el servicio
+  real. El argv está validado: solo `systemctl --user
+  is-active|start|stop sunshine|tailscaled`; cualquier otra forma se rechaza.
+- **El manager web abre por `xdg-open` con URL fija.** `sunshine-open` corre
+  `xdg-open http://localhost:47990` (allowlist `xdg-open`, URL validada por
+  `allowedUrl`); en las pruebas se mockeó, no se abrió el navegador real.
+- **Click real en headless no verificado** (mismo límite que B1–P3): las
+  capturas de las dos páginas se hicieron por IPC (`nav`) con el plugin cargado
+  desde `branches/settings-p7`; cubren el render real con Tailscale/Sunshine
+  del equipo. La interacción (Conectar/Desconectar, Iniciar/Detener, terminal,
+  Escape) la cubren los specs disparando los callbacks del árbol.
+- **La sesión de prueba `wayland-1` guarda las fuentes de plugins en el state**
+  (`/tmp/noc-test/state/noctalia/settings.toml`): apuntar el `config.toml` a
+  este worktree no alcanza si el state todavía lista la rama vieja; se
+  reemplazó `branches/settings-p3` por `branches/settings-p7` en el state de
+  la sesión aislada y quedó registrado
+  `loaded plugin 'b3l0w/settings' ... from .../branches/settings-p7/settings`.

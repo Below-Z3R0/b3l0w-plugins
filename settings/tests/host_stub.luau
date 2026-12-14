@@ -35,6 +35,9 @@ local encodedValues = {}
 -- sin sembrar devuelve nil, como el host real.
 local files = {}
 local writes = {}
+-- Variables de entorno del host simulado (P7: el service lee HOME para
+-- `~/.config/sunshine/`). Solo devuelve lo sembrado; si no, nil.
+local env = {}
 -- `removeFile` deja rastro: el service borra el archivo de la contrasena al
 -- terminar y el spec verifica que no queda el secreto en disco.
 local removed = {}
@@ -103,6 +106,7 @@ noctalia = setmetatable({
 	commandExists = function() return true end,
 	pluginDataDir = function() return "/tmp/noctalia-host-stub" end,
 	pluginDir = function() return "/tmp/noctalia-plugin-stub" end,
+	getenv = function(name) return env[name] end,
 	readFile = function(path)
 		if files[path] ~= nil then return files[path] end
 		return nil, "no such file"
