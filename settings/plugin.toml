@@ -51,4 +51,5 @@ height = 700
 placement = "floating"
 layer = "follow"
 keyboard_focus = "exclusive"
+capture_keys = ["Escape"]
 dismiss_on_outside_click = true
