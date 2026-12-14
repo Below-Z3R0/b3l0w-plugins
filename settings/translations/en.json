@@ -492,5 +492,76 @@
       "channel": "Invalid channel",
       "upgrade": "Could not open the terminal"
     }
+  },
+  "noctalia": {
+    "open": "Noctalia advanced",
+    "openHint": "Settings that Noctalia's own panel does not expose",
+    "title": "Noctalia advanced",
+    "back": "Back",
+    "refresh": "Reload values",
+    "retry": "Try again",
+    "loading": "Reading Noctalia's config…",
+    "loadingDesc": "The backend reads the effective config and your user templates.",
+    "revert": "Undo this change",
+    "listHint": "Comma separated",
+    "empty": {
+      "templates": "No user templates found in this config."
+    },
+    "section": {
+      "templates": "User templates",
+      "backdrop": "Backdrop",
+      "brightness": "Screen and brightness",
+      "shell": "Advanced shell"
+    },
+    "key": {
+      "backdrop": {
+        "enabled": "Enabled",
+        "blur": "Blur intensity",
+        "tint": "Tint intensity"
+      },
+      "brightness": {
+        "ignore": "Ignored screens (MMD)"
+      },
+      "shell": {
+        "mipmaps": "Disable mipmaps",
+        "gl": "Shared GL context",
+        "wizard": "Setup wizard"
+      },
+      "bar": {
+        "order": "Bar order"
+      }
+    },
+    "tpl": {
+      "enabled": "Enabled",
+      "inputPath": "Input path",
+      "outputPath": "Output path",
+      "outputPathDynamic": "Dynamic output path",
+      "modeDark": "Input path (dark)",
+      "modeLight": "Input path (light)",
+      "count": "{count} editable fields"
+    },
+    "note": {
+      "plantillas": "Your templates are edited one key at a time. Keys Noctalia does not know are kept as they are. Built-in and community templates live in Noctalia's own panel.",
+      "backdrop": "Read only: Noctalia 5.7.0 only applies [backdrop] on Niri (measured). On Umbriel these values are inert, so they are shown but not edited.",
+      "brightness": "DDC/CI, minimum brightness and monitor sync live in Noctalia's own Services panel.",
+      "shell": "These flags change how the shell renders. Each one asks for confirmation before it is written."
+    },
+    "native": {
+      "open": "Open in Noctalia",
+      "openHint": "Opens Noctalia's own settings section"
+    },
+    "confirm": {
+      "text": "{key} changes how the shell renders. Apply it?",
+      "ok": "Apply",
+      "cancel": "Cancel"
+    },
+    "error": {
+      "title": "Could not read Noctalia's config",
+      "backend": "The b3l0w backend is not available",
+      "read": "The backend could not read the config",
+      "key": "That key is not part of this page",
+      "confirm": "This key needs an explicit confirmation",
+      "encode": "The value could not be encoded"
+    }
   }
 }
