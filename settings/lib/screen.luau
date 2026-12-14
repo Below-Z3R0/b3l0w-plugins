@@ -18,6 +18,7 @@ local structPage = require("./umbriel/structure_page.luau")
 local keybinds = require("./umbriel/keybinds.luau")
 local chordMod = require("./umbriel/chord.luau")
 local keybindsPage = require("./umbriel/keybinds_page.luau")
+local actionList = require("./umbriel/actions.luau")
 local presets = require("./umbriel/presets.luau")
 local presetsPage = require("./presets_page.luau")
 local backups = require("./umbriel/backups.luau")
@@ -29,6 +30,7 @@ local REQUEST_KEY = keys.request
 local UMB_KEY = keys.umbriel
 local STRUCT_KEY = keys.structures
 local KBD_KEY = keys.keybinds
+local ACT_KEY = keys.actionPicker
 local PR_KEY = keys.presets
 local TRIAL_KEY = keys.trial
 local BK_KEY = keys.backups
@@ -65,6 +67,8 @@ local S = {
 	-- atajos de Umbriel (B4): pestaña activa, fila seleccionada, borradores y
 	-- su estado. `dirty` es la unica fuente del aviso sin guardar.
 	kbData = nil :: any,
+	-- acciones del picker (B4c): lo que publica el service desde `umbriel msg --help`.
+	actData = nil :: any,
 	kb = {
 		mode = "keybinds",
 		selected = nil :: any,
@@ -80,6 +84,16 @@ local S = {
 		-- "gchord").
 		capturing = false,
 		captureTarget = nil :: any,
+		-- Picker de acciones (B4c): abierto, busqueda e indice resaltado sobre
+		-- la lista FILTRADA (1-based). `manual` es el fallback: el input de
+		-- texto otra vez, para acciones con argumentos o que Umbriel no lista.
+		picker = {
+			open = false,
+			query = "",
+			index = 1,
+			manual = false,
+			requested = false,
+		},
 		error = nil :: any,
 		globalApp = nil :: any,
 		globalId = nil :: any,
@@ -781,6 +795,89 @@ local function leaveKeybinds(kind: string): ()
 	goUmbriel()
 end
 
+-- ── Picker de acciones (B4c) ────────────────────────────────────────────────
+-- La lista la publica el service (`umbriel msg --help` ya parseado): el panel
+-- solo filtra y elige. Aca no se ejecuta nada ni se conoce el formato del help.
+
+local function pickerSource(): { any }
+	local data = S.actData
+	if type(data) ~= "table" or type(data.actions) ~= "table" then return {} end
+	return data.actions
+end
+
+local function pickerFiltered(): { any }
+	return actionList.filter(pickerSource(), S.kb.picker.query)
+end
+
+local function pickerStatus(): string
+	local data = S.actData
+	if type(data) ~= "table" then return "loading" end
+	return tostring(data.status or "loading")
+end
+
+-- El indice resaltado vive sobre la lista FILTRADA: si el filtro la acorta, se
+-- vuelve al primero en vez de apuntar a una fila que ya no esta.
+local function pickerClamp(): ()
+	local total = #pickerFiltered()
+	if total == 0 then
+		S.kb.picker.index = 0
+		return
+	end
+	local index = S.kb.picker.index
+	if type(index) ~= "number" or index < 1 or index > total then S.kb.picker.index = 1 end
+end
+
+local function openPicker(): ()
+	local picker = S.kb.picker
+	picker.open = true
+	picker.query = ""
+	picker.index = 1
+	picker.manual = false
+	-- Abrir el picker cancela una captura armada: el chord capturado va al
+	-- campo que esperaba, no a una lista que acaba de aparecer.
+	S.kb.capturing = false
+	S.kb.captureTarget = nil
+	S.kb.error = nil
+	-- La lista se pide UNA vez por sesion del panel: `requested` evita un
+	-- proceso por cada click y el service ademas cachea.
+	if not picker.requested then
+		picker.requested = true
+		if type(S.actData) ~= "table" or S.actData.status ~= "ready" then publish("actions") end
+	end
+	render()
+end
+
+local function closePicker(): ()
+	S.kb.picker.open = false
+	S.kb.picker.query = ""
+	S.kb.picker.index = 1
+	S.kb.picker.manual = false
+	render()
+end
+
+-- Elegir fija el NOMBRE de la accion en el borrador (lo que escribe Umbriel en
+-- el TOML). Si la accion lleva argumentos el picker deja el input abierto con
+-- el nombre puesto y un espacio: los argumentos no se inventan.
+local function pickAction(action: any): boolean
+	if type(action) ~= "table" or type(S.kb.draft) ~= "table" then return false end
+	local name = actionList.label(action)
+	if name == "" then return false end
+	if tostring(action.args or "") ~= "" then
+		S.kb.draft.action = name .. " "
+		S.kb.picker.manual = true
+	else
+		S.kb.draft.action = name
+		S.kb.picker.manual = false
+	end
+	S.kb.dirty = true
+	S.kb.error = nil
+	S.kb.picker.open = false
+	S.kb.picker.query = ""
+	S.kb.picker.index = 1
+	render()
+	return true
+end
+
 local function keybindsContext(): any
 	local draft = S.kb.draft
 	if type(draft) ~= "table" then
@@ -792,6 +889,10 @@ local function keybindsContext(): any
 		gdraft = keybinds.globalNewDraft()
 		S.kb.gdraft = gdraft
 	end
+	-- Picker de acciones (B4c): se filtra UNA vez por render (la pagina dibuja
+	-- grupos y el indice resaltado de la misma lista).
+	local filtered = pickerFiltered()
+	pickerClamp()
 	local trailing: { any } = {}
 	local close = kit.closeAction(T("panel.close"), function() leaveKeybinds("close") end, "kb:close")
 	if close ~= nil then table.insert(trailing, close) end
@@ -814,6 +915,18 @@ local function keybindsContext(): any
 		capturing = S.kb.capturing,
 		captureTarget = S.kb.captureTarget,
 		conflict = kbConflict(),
+		-- Picker de acciones (B4c): estado, lista filtrada y grupos.
+		picker = {
+			open = S.kb.picker.open,
+			manual = S.kb.picker.manual,
+			query = S.kb.picker.query,
+			index = S.kb.picker.index,
+			status = pickerStatus(),
+			message = if type(S.actData) == "table" then tostring(S.actData.error or "") else "",
+			actions = filtered,
+			groups = actionList.groups(filtered),
+			total = #filtered,
+		},
 		errorText = S.kb.error,
 		trailing = trailing,
 		onBack = function() leaveKeybinds("back") end,
@@ -901,6 +1014,43 @@ local function keybindsContext(): any
 			S.kb.draft.action = text
 			S.kb.dirty = true
 			S.kb.error = nil
+			render()
+		end,
+		-- Picker de acciones (B4c). El campo Accion abre la lista; elegir fija
+		-- el nombre y Escape cierra solo el picker, no el panel.
+		onPickOpen = function() openPicker() end,
+		onPickClose = function() closePicker() end,
+		onPickManual = function()
+			-- Fallback explicito: el input de texto, para acciones con argumentos
+			-- o acciones que el help de Umbriel todavia no lista.
+			S.kb.picker.open = false
+			S.kb.picker.manual = true
+			S.kb.picker.query = ""
+			S.kb.picker.index = 1
+			render()
+		end,
+		onPickQuery = function(text: string)
+			S.kb.picker.query = text
+			S.kb.picker.index = 1
+			render()
+		end,
+		onPickIndex = function(index: number)
+			if type(index) ~= "number" then return end
+			S.kb.picker.index = index
+			render()
+		end,
+		onPickAction = function(action: any) pickAction(action) end,
+		onPickStep = function(delta: number)
+			S.kb.picker.index = actionList.step(S.kb.picker.index, #pickerFiltered(), delta)
+			render()
+		end,
+		onPickConfirm = function()
+			pickAction(actionList.at(pickerFiltered(), S.kb.picker.index))
+		end,
+		onActionsRetry = function()
+			S.actData = nil
+			S.kb.picker.requested = true
+			publish("actions")
 			render()
 		end,
 		onSubmap = function(text: string)
@@ -1348,6 +1498,26 @@ function M.onKey(chord: string, pressed: boolean): ()
 		render()
 		return
 	end
+	-- Picker de acciones (B4c): con la lista abierta, el teclado es del picker.
+	-- Escape cierra el picker y NO el panel (el Escape del panel sigue igual
+	-- cuando no hay picker, B7); Enter elige y las flechas mueven el resaltado.
+	if S.page == "keybinds" and S.kb.picker.open then
+		if chord == "Escape" then
+			closePicker()
+			return
+		end
+		if chord == "Enter" then
+			pickAction(actionList.at(pickerFiltered(), S.kb.picker.index))
+			return
+		end
+		if chord == "ArrowDown" or chord == "ArrowUp" then
+			local delta = 1
+			if chord == "ArrowUp" then delta = -1 end
+			S.kb.picker.index = actionList.step(S.kb.picker.index, #pickerFiltered(), delta)
+			render()
+			return
+		end
+	end
 	if chord == "Escape" then panel.close() end
 end
 
@@ -1372,6 +1542,7 @@ function M.open(_context: any, _mode: string?): ()
 	S.struct.error = nil
 	S.struct.fieldPage = 1
 	S.kbData = noctalia.state.get(KBD_KEY)
+	S.actData = noctalia.state.get(ACT_KEY)
 	S.kb.mode = "keybinds"
 	S.kb.selected = nil
 	S.kb.globalKey = nil
@@ -1384,6 +1555,11 @@ function M.open(_context: any, _mode: string?): ()
 	S.kb.dirty = false
 	S.kb.confirm = false
 	S.kb.error = nil
+	S.kb.picker.open = false
+	S.kb.picker.query = ""
+	S.kb.picker.index = 1
+	S.kb.picker.manual = false
+	S.kb.picker.requested = false
 	S.prData = noctalia.state.get(PR_KEY)
 	S.pr.id = nil
 	S.pr.name = ""
@@ -1519,6 +1695,15 @@ noctalia.state.watch(NAV_KEY, function(value: any)
 	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" then return end
 	if page == "keybinds" then
 		openKeybinds()
+		-- Deep link al picker (B4c): `nav { page = "keybinds", query = "..." }`
+		-- abre la lista de acciones ya filtrada. Lo usa la captura por IPC y
+		-- sirve para "mandame al atajo de <accion>" desde otro modulo.
+		if type(value.query) == "string" and value.query ~= "" then
+			S.kb.picker.query = value.query
+			openPicker()
+			S.kb.picker.query = value.query
+			render()
+		end
 		return
 	end
 	if page == "presets" then
@@ -1556,6 +1741,13 @@ noctalia.state.watch(NAV_KEY, function(value: any)
 	-- El service cachea: el pedido no cuesta un proceso por apertura.
 	publish("schema")
 	render()
+end)
+
+-- Acciones del picker (B4c): el service publica la lista parseada del help de
+-- Umbriel; se repinta solo si el panel esta abierto.
+noctalia.state.watch(ACT_KEY, function(value: any)
+	S.actData = value
+	if S.open then render() end
 end)
 
 return M
