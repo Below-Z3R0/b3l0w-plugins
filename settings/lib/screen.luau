@@ -19,6 +19,7 @@ local keybinds = require("./umbriel/keybinds.luau")
 local chordMod = require("./umbriel/chord.luau")
 local keybindsPage = require("./umbriel/keybinds_page.luau")
 local actionList = require("./umbriel/actions.luau")
+local matches = require("./umbriel/matches.luau")
 local presets = require("./umbriel/presets.luau")
 local presetsPage = require("./presets_page.luau")
 local backups = require("./umbriel/backups.luau")
@@ -31,6 +32,7 @@ local UMB_KEY = keys.umbriel
 local STRUCT_KEY = keys.structures
 local KBD_KEY = keys.keybinds
 local ACT_KEY = keys.actionPicker
+local MATCH_KEY = keys.matchPicker
 local PR_KEY = keys.presets
 local TRIAL_KEY = keys.trial
 local BK_KEY = keys.backups
@@ -63,12 +65,23 @@ local S = {
 		pending = nil :: any,
 		error = nil :: any,
 		fieldPage = 1,
+		-- Picker de `match` (B3d): abierto, campo que se esta eligiendo,
+		-- busqueda e indice resaltado sobre la lista FILTRADA (1-based).
+		picker = {
+			open = false,
+			field = nil :: any,
+			query = "",
+			index = 1,
+			requested = false,
+		},
 	},
 	-- atajos de Umbriel (B4): pestaña activa, fila seleccionada, borradores y
 	-- su estado. `dirty` es la unica fuente del aviso sin guardar.
 	kbData = nil :: any,
 	-- acciones del picker (B4c): lo que publica el service desde `umbriel msg --help`.
 	actData = nil :: any,
+	-- coincidencias del picker de `match` (B3d): lo que publica el service.
+	mtData = nil :: any,
 	kb = {
 		mode = "keybinds",
 		selected = nil :: any,
@@ -270,6 +283,10 @@ local function openStructure(rootId: string?): ()
 	S.struct.pending = nil
 	S.struct.error = nil
 	S.struct.fieldPage = 1
+	S.struct.picker.open = false
+	S.struct.picker.field = nil
+	S.struct.picker.query = ""
+	S.struct.picker.index = 1
 	local roots = structRoots()
 	if S.struct.root == "" and roots[1] ~= nil then S.struct.root = roots[1].id end
 	-- Sin el estado anterior la pagina dibuja "cargando" hasta que el service
@@ -379,10 +396,98 @@ local function leaveStructure(kind: string): ()
 	goUmbriel()
 end
 
+-- ── picker de `match` (B3d) ──────────────────────────────────────────────
+-- La lista la publica el service (coincidencias de la config + ventanas y
+-- capas vivas del compositor) y el panel solo filtra, agrupa y elige. El
+-- valor del borrador se suma a la lista para que el picker no le esconda al
+-- usuario el valor que ya tiene escrito.
+
+local function matchSource(): { any }
+	local data = S.mtData
+	if type(data) ~= "table" or type(data.entries) ~= "table" then return {} end
+	return data.entries
+end
+
+local function matchFiltered(): { any }
+	local list = matches.withDraft(matchSource(), S.struct.draft, S.struct.picker.field)
+	return matches.filter(list, S.struct.picker.query)
+end
+
+local function matchStatus(): string
+	local data = S.mtData
+	if type(data) ~= "table" then return "loading" end
+	return tostring(data.status or "loading")
+end
+
+-- El indice resaltado vive sobre la lista FILTRADA: si el filtro la acorta se
+-- vuelve al primero en vez de apuntar a una fila que ya no esta.
+local function matchClamp(): ()
+	local total = #matchFiltered()
+	if total == 0 then
+		S.struct.picker.index = 0
+		return
+	end
+	local index = S.struct.picker.index
+	if type(index) ~= "number" or index < 1 or index > total then S.struct.picker.index = 1 end
+end
+
+local function openMatchPicker(path: string): ()
+	local field = matches.fieldOf(path)
+	if field == nil then return end
+	local picker = S.struct.picker
+	picker.open = true
+	picker.field = field
+	picker.query = ""
+	picker.index = 1
+	S.struct.error = nil
+	-- La lista se pide una vez por sesion del panel: `requested` evita un
+	-- proceso por click y el service ademas cachea.
+	if not picker.requested then
+		picker.requested = true
+		if type(S.mtData) ~= "table" or S.mtData.status ~= "ready" then publish("matches") end
+	end
+	render()
+end
+
+local function closeMatchPicker(): ()
+	local picker = S.struct.picker
+	picker.open = false
+	picker.query = ""
+	picker.index = 1
+	render()
+end
+
+-- Elegir escribe el campo del borrador (sin guardar) y cierra el picker: el
+-- guardado sigue siendo explícito, como todo el editor.
+local function chooseMatch(entry: any): boolean
+	local field = S.struct.picker.field
+	local value = matches.label(entry)
+	if field == nil or value == "" or type(S.struct.draft) ~= "table" then return false end
+	-- Una regla nueva puede venir sin `match`: la tabla se crea en el borrador.
+	local match = S.struct.draft.match
+	if type(match) ~= "table" then
+		match = {}
+		S.struct.draft.match = match
+	end
+	match[field] = value
+	S.struct.dirty = true
+	S.struct.error = nil
+	local picker = S.struct.picker
+	picker.open = false
+	picker.query = ""
+	picker.index = 1
+	render()
+	return true
+end
+
 local function structureContext(): any
 	local info = structRootInfo()
 	local fields = structFields()
 	local fieldMap = structures.fieldMap(fields)
+	-- Picker de `match` (B3d): se filtra una vez por render (la pagina dibuja
+	-- grupos y resaltado de la misma lista).
+	local filtered = matchFiltered()
+	matchClamp()
 	local trailing: { any } = {}
 	local close = kit.closeAction(T("panel.close"), function() leaveStructure("close") end, "st:close")
 	if close ~= nil then table.insert(trailing, close) end
@@ -393,6 +498,7 @@ local function structureContext(): any
 		layout = layout,
 		kit = kit,
 		structures = structures,
+		matches = matches,
 		format = structures.format,
 		data = S.structData,
 		value = S.struct.value,
@@ -404,6 +510,48 @@ local function structureContext(): any
 		trial = structTrial(),
 		errorText = S.struct.error,
 		trailing = trailing,
+		-- Picker de `match` (B3d): estado, lista filtrada y grupos. La pagina
+		-- dibuja; el panel no conoce las fuentes.
+		picker = {
+			open = S.struct.picker.open,
+			field = S.struct.picker.field,
+			query = S.struct.picker.query,
+			index = S.struct.picker.index,
+			status = matchStatus(),
+			message = if type(S.mtData) == "table" then tostring(S.mtData.error or "") else "",
+			entries = filtered,
+			groups = matches.groups(filtered),
+			total = #filtered,
+		},
+		onPickOpen = function(path: string) openMatchPicker(path) end,
+		onPickClose = function() closeMatchPicker() end,
+		onPickManual = function()
+			-- Fallback: el input del campo, para valores que ninguna fuente
+			-- trae (una clase X11, un titulo que todavia no existe).
+			S.struct.picker.open = false
+			S.struct.picker.query = ""
+			S.struct.picker.index = 1
+			render()
+		end,
+		onPickQuery = function(text: string)
+			S.struct.picker.query = text
+			S.struct.picker.index = 1
+			render()
+		end,
+		onPickStep = function(delta: number)
+			S.struct.picker.index = matches.step(S.struct.picker.index, #matchFiltered(), delta)
+			render()
+		end,
+		onPickConfirm = function()
+			chooseMatch(matches.at(matchFiltered(), S.struct.picker.index))
+		end,
+		onPickChoose = function(entry: any) chooseMatch(entry) end,
+		onPickRetry = function()
+			S.mtData = nil
+			S.struct.picker.requested = true
+			publish("matches")
+			render()
+		end,
 		onBack = function()
 			S.struct.confirm = nil
 			leaveStructure("back")
@@ -1498,6 +1646,26 @@ function M.onKey(chord: string, pressed: boolean): ()
 		render()
 		return
 	end
+	-- Picker de `match` (B3d): con la lista abierta, el teclado es del picker.
+	-- Escape cierra el picker y NO el panel; Enter elige y las flechas mueven
+	-- el resaltado sobre la lista filtrada.
+	if S.page == "structure" and S.struct.picker.open then
+		if chord == "Escape" then
+			closeMatchPicker()
+			return
+		end
+		if chord == "Enter" then
+			chooseMatch(matches.at(matchFiltered(), S.struct.picker.index))
+			return
+		end
+		if chord == "ArrowDown" or chord == "ArrowUp" then
+			local delta = 1
+			if chord == "ArrowUp" then delta = -1 end
+			S.struct.picker.index = matches.step(S.struct.picker.index, #matchFiltered(), delta)
+			render()
+			return
+		end
+	end
 	-- Picker de acciones (B4c): con la lista abierta, el teclado es del picker.
 	-- Escape cierra el picker y NO el panel (el Escape del panel sigue igual
 	-- cuando no hay picker, B7); Enter elige y las flechas mueven el resaltado.
@@ -1543,6 +1711,7 @@ function M.open(_context: any, _mode: string?): ()
 	S.struct.fieldPage = 1
 	S.kbData = noctalia.state.get(KBD_KEY)
 	S.actData = noctalia.state.get(ACT_KEY)
+	S.mtData = noctalia.state.get(MATCH_KEY)
 	S.kb.mode = "keybinds"
 	S.kb.selected = nil
 	S.kb.globalKey = nil
@@ -1747,6 +1916,13 @@ end)
 -- Umbriel; se repinta solo si el panel esta abierto.
 noctalia.state.watch(ACT_KEY, function(value: any)
 	S.actData = value
+	if S.open then render() end
+end)
+
+-- Coincidencias del picker de `match` (B3d): el service publica la lista ya
+-- deduplicada; se repinta solo si el panel esta abierto.
+noctalia.state.watch(MATCH_KEY, function(value: any)
+	S.mtData = value
 	if S.open then render() end
 end)
 

@@ -701,3 +701,14 @@ recorte: confirmado en las seis capturas.
   de teclas (B4c)**: no existen en el código.
 - La sesión de prueba quedó **parada** al terminar (el helper `stop`); el
   sandbox `/tmp/b7sbx*` es temporal y se puede borrar.
+
+## B3d — picker de `match`
+
+| Spec | Checks | Qué cubre |
+|---|---|---|
+| `tests/matches_spec.luau` | 70 | campos elegibles, colecta de las tres fuentes, dedupe (config gana), orden (config en el orden del archivo, vivas y catálogo alfabéticos), vacíos y basura, filtro multi-término, grupos por fuente, índice/paso, valor del borrador |
+| `tests/structure_page_spec.luau` | 142 | sección 15: botón Elegir… en `match.app_id` y no en otros campos, abrir pide `matches`, carga, lista de 4 filas en 2 grupos, buscador que filtra sin elegir, "sin coincidencias", elegir escribe el borrador y no guarda, Escape cierra el picker y no el panel, flechas + Enter, "Escribir a mano", error + Reintentar, botón Volver |
+
+Suite completa: **2007 ok / 0 fallas** (base B4c: 1895). Gates: `check_spacing`,
+`check_i18n` (295 claves, paridad en/es, bloque `umbriel.match.*` en su idioma),
+`luau-compile` y `noctalia plugins lint` verdes.

@@ -67,6 +67,30 @@
     }
   },
   "umbriel": {
+    "match": {
+      "open": "Elegir…",
+      "title": "Elegir {field}",
+      "search": "Buscar una ventana, una capa o un valor…",
+      "count": "{count} coincidencias",
+      "countOne": "1 coincidencia",
+      "empty": "Todavía no hay coincidencias",
+      "loading": "Leyendo ventanas y capas…",
+      "hint": "Enter elige · Esc cierra el picker · tipear filtra",
+      "up": "Coincidencia anterior",
+      "down": "Coincidencia siguiente",
+      "manual": "Escribir a mano",
+      "back": "Volver al formulario",
+      "retry": "Reintentar",
+      "error": {
+        "title": "No se pudieron leer las coincidencias",
+        "backend": "Sin fuente: faltan el backend y Umbriel"
+      },
+      "group": {
+        "config": "En tu config",
+        "live": "Ventanas y capas vivas",
+        "catalog": "Del catálogo"
+      }
+    },
     "title": "Umbriel",
     "back": "Volver a la home",
     "count": "{count} escalares",
