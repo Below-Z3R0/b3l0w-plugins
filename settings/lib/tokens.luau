@@ -104,6 +104,11 @@ M.keybinds = {
 	-- Boton Capturar del chord (B4b): ancho fijo al lado del input; entra
 	-- "Capturar" y "Cancelar" en el mismo boton sin recortar el texto.
 	captureW = 96,
+	-- Picker de acciones (B4c): boton "Elegir..." al lado del input de accion,
+	-- buscador y alto de la fila de accion dentro de la lista.
+	pickW = 96,
+	pickRowH = 26,
+	pickSearchH = 30,
 }
 
 -- Pagina de presets (B5): lista a la izquierda, detalle y diff a la derecha.

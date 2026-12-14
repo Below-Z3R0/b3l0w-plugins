@@ -69,6 +69,13 @@ local function typed(node, text)
 	if node.props.onSubmit ~= nil then node.props.onSubmit(text) else node.props.onChange(text) end
 end
 
+-- Tipear SIN Enter: en el buscador del picker `onSubmit` elige, asi que un
+-- cambio de texto se dispara por `onChange` y el Enter se prueba aparte.
+local function changed(node, text)
+	if node == nil or node.props.onChange == nil then return end
+	node.props.onChange(text)
+end
+
 -- ── fixture: mapa real con forma corta, tabla, submapa y global shortcuts ───
 
 local KEYBINDS = {
@@ -433,6 +440,123 @@ screen.onKey("Escape", true)
 panel.close = hostClose
 check("Escape sin captura sigue cerrando el panel", closes == 1, closes)
 check("Escape sin captura no captura nada", not hasText("umbriel.keybinds.capturing"))
+
+-- ── 13. picker de acciones (B4c) ───────────────────────────────────────────
+-- La lista la publica el service desde `umbriel msg --help`; aca se simula esa
+-- publicacion con `fire` y se prueba el picker: abrir, buscar, elegir, Escape
+-- (que cierra el picker y NO el panel), el fallback de texto y el error.
+
+local PICK_HELP = [[Apps
+  spawn <cmd...>           Run a command with a launch activation token
+  spawn-floating <cmd...>  Run a command whose first window opens floating
+
+Overview
+  overview-close            Close the workspace overview or window spread
+  overview-open [spread]    Open the workspace overview, or the window spread
+  overview-toggle [spread]  Open or close the workspace overview, or the window spread
+]]
+
+local backToKeybinds = nodeByKey("kb:tab:keybinds")
+check("hay pestaña de keybinds para volver", backToKeybinds ~= nil)
+if backToKeybinds ~= nil then backToKeybinds.props.onClick() end
+check("el campo accion tiene boton Elegir", nodeByKey("kb:pick") ~= nil)
+check("el picker arranca cerrado", nodeByKey("kb:pick:list") == nil)
+
+local parsed = actionList.parse(PICK_HELP)
+check("el fixture del picker trae cinco acciones", #parsed.actions == 5, #parsed.actions)
+fire(keys.actionPicker, { status = "ready", actions = parsed.actions, groups = parsed.groups, updatedAt = 0 })
+
+-- Valor del campo antes de abrir: el picker no puede tocarlo hasta elegir.
+local beforeSearch = input("action").props.value
+local pickOpens = 0
+local openPick = nodeByKey("kb:pick")
+if openPick ~= nil then openPick.props.onClick() end
+check("abrir el picker no pide otra lectura si la lista ya esta", #requests("actions") == pickOpens, #requests("actions"))
+check("el picker se dibuja", hasText("umbriel.actions.title"))
+check("el picker tiene buscador", nodeByKey("kb:pick:input") ~= nil)
+check("el picker lista las cinco acciones", #rowsWithPrefix("kb:pick:row:") == 5, #rowsWithPrefix("kb:pick:row:"))
+check("el picker agrupa en secciones", #rowsWithPrefix("kb:pick:group:") == 2, #rowsWithPrefix("kb:pick:group:"))
+check("el picker muestra los argumentos de spawn", (function()
+	local row = nodeByKey("kb:pick:row:spawn")
+	if row == nil then return false end
+	local args = false
+	for _, child in ipairs(row.children or {}) do
+		if child.props and child.props.text == "<cmd...>" then args = true end
+	end
+	return args
+end)())
+
+-- Buscar filtra sin tocar el borrador (tipear no elige). Con el picker
+-- abierto el formulario no se dibuja: el valor del campo se compara antes y
+-- despues de cerrarlo.
+changed(nodeByKey("kb:pick:input"), "overview")
+check("buscar filtra la lista", #rowsWithPrefix("kb:pick:row:") == 3, #rowsWithPrefix("kb:pick:row:"))
+check("buscar saca las acciones que no coinciden", nodeByKey("kb:pick:row:spawn") == nil)
+check("buscar deja un solo grupo", #rowsWithPrefix("kb:pick:group:") == 1, #rowsWithPrefix("kb:pick:group:"))
+check("buscar no pide nada al backend", #requests("actions") == 0)
+changed(nodeByKey("kb:pick:input"), "zzz")
+check("sin coincidencias el picker avisa", hasText("umbriel.actions.empty"))
+changed(nodeByKey("kb:pick:input"), "")
+check("borrar la busqueda devuelve la lista", #rowsWithPrefix("kb:pick:row:") == 5, #rowsWithPrefix("kb:pick:row:"))
+screen.onKey("Escape", true)
+check("buscar no escribe el borrador", input("action").props.value == beforeSearch, input("action").props.value)
+nodeByKey("kb:pick").props.onClick()
+
+-- Enter en el buscador elige el resaltado (Escape y Enter no se declaran en
+-- `capture_keys`: el host se queda con Return, ver plugin.toml).
+local writesBeforePick = #requests("save-keybinds")
+typed(nodeByKey("kb:pick:input"), "overview")
+check("elegir con Enter cierra el picker", nodeByKey("kb:pick:list") == nil)
+check("elegir con Enter fija la accion", input("action").props.value == "overview-close", input("action").props.value)
+check("elegir marca cambios sin guardar", hasText("umbriel.keybinds.dirty"))
+check("elegir no escribe en el backend", #requests("save-keybinds") == writesBeforePick)
+
+-- Una accion con argumentos deja el input abierto con el nombre puesto.
+nodeByKey("kb:pick").props.onClick()
+local spawnRow = nodeByKey("kb:pick:row:spawn")
+check("la fila de spawn se puede clickear", spawnRow ~= nil)
+if spawnRow ~= nil then spawnRow.props.onClick() end
+check("clickear una fila cierra el picker", nodeByKey("kb:pick:list") == nil)
+check("una accion con argumentos deja el nombre y un espacio", input("action").props.value == "spawn ", input("action").props.value)
+check("el fallback de texto avisa como seguir", hasText("umbriel.actions.manualHint"))
+
+-- Escape con el picker abierto cierra el picker, no el panel (B7 intacto).
+nodeByKey("kb:pick").props.onClick()
+local pickerCloses = 0
+local hostClose2 = panel.close
+panel.close = function() pickerCloses += 1 end
+screen.onKey("Escape", true)
+check("Escape cierra el picker", nodeByKey("kb:pick:list") == nil)
+check("Escape con el picker abierto no cierra el panel", pickerCloses == 0, pickerCloses)
+screen.onKey("Escape", true)
+check("sin picker Escape sigue cerrando el panel", pickerCloses == 1, pickerCloses)
+panel.close = hostClose2
+
+-- Flechas y Enter por `onKey`: el ruteo existe para el dia que el host los
+-- entregue; con `capture_keys` actuales no llegan (plugin.toml:60-63).
+nodeByKey("kb:pick").props.onClick()
+screen.onKey("ArrowDown", true)
+screen.onKey("ArrowDown", true)
+screen.onKey("Enter", true)
+check("las flechas mueven el resaltado y Enter elige", input("action").props.value == "overview-close", input("action").props.value)
+check("el picker quedo cerrado", nodeByKey("kb:pick:list") == nil)
+
+-- Sin backend: la pagina cae al input de texto y ofrece reintentar.
+fire(keys.actionPicker, { status = "error", actions = {}, groups = {}, error = "boom", updatedAt = 0 })
+nodeByKey("kb:pick").props.onClick()
+check("sin acciones el picker avisa el error", hasText("umbriel.actions.error.title"))
+check("el error del backend se muestra", hasText("boom"))
+check("sin acciones queda el reintento", nodeByKey("kb:pick:retry") ~= nil)
+check("sin acciones queda Escribir a mano", nodeByKey("kb:pick:manual") ~= nil)
+check("sin acciones la lista no se dibuja", #rowsWithPrefix("kb:pick:row:") == 0)
+local retries = #requests("actions")
+nodeByKey("kb:pick:retry").props.onClick()
+check("reintentar pide la lista de nuevo", #requests("actions") == retries + 1, #requests("actions") - retries)
+-- Reintentar deja el picker abierto en "leyendo": el fallback de texto sigue ahi.
+check("reintentar deja el picker en carga", hasText("umbriel.actions.loading"))
+nodeByKey("kb:pick:manual").props.onClick()
+check("Escribir a mano cierra el picker", nodeByKey("kb:pick:list") == nil)
+check("Escribir a mano deja el input de texto", input("action") ~= nil)
 
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then

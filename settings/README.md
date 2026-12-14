@@ -276,8 +276,8 @@ Decisiones del bloque:
 - **Sin colores ni medidas literales**: `tokens.keybinds` (lista 340, fila 26,
   formulario 30, botón de captura 96) y `layout.keybindsListH/FormH` derivan los
   altos del cuerpo; todo color sale de `theme`.
-- **Picker de acciones (B4c)** fuera de este bloque: la acción sigue siendo un
-  input de texto. La captura de teclas es B4b, abajo.
+- **Picker de acciones (B4c)**: la acción se elige de la lista real de Umbriel;
+  el input de texto queda como fallback. Sección propia abajo.
 
 ## Captura física de teclas (B4b)
 
@@ -325,6 +325,51 @@ la combinación se toma del teclado. Aplica a las dos pestañas (`chord` y
   declarada (F13+, media keys, símbolos con modificador) no se puede capturar.
   Está anotado en `bugs.md` y en `tests.md`.
 
+## Picker de acciones (B4c)
+
+El campo **Acción** ya no se escribe de memoria: el botón `Elegir…` abre la
+lista de acciones de Umbriel con búsqueda. Sólo existe en la pestaña
+**Keybinds** (el mapa `global_shortcuts` no tiene campo de acción: es
+app → id → chord).
+
+- **Fuente**: `umbriel msg --help` (219 líneas, **194 acciones** en **9 grupos**:
+  Apps, Screencasting, Focus, Move & size, Windows, Scratchpad, Workspaces,
+  Overview, System), medido en esta máquina. Se ejecuta **sólo en el service**;
+  el panel no lanza procesos.
+- **IPC `actions`** (`service.luau`): `{ UMBRIEL_BIN, "msg", "--help" }`, argv
+  separado sin shell y timeout de 5 s. Publica
+  `{ status, groups, actions, error }` en `keys.actionPicker`
+  (`b3l0w_settings_actions`). La lista parseada se cachea en la VM: abrir el
+  picker otra vez no gasta un proceso.
+- **Parseo puro** (`lib/umbriel/actions.luau`): `parse`, `filter`, `groups`,
+  `at`, `step`, `label` y el parseo **por tramos** (`lines`, `chunk`, `merge`).
+  El formato real tiene dos alineaciones (columna corta y columna ancha) y los
+  argumentos siempre empiezan con `<` o `[`: por eso el corte es por el primer
+  hueco de 2+ espacios y no por columna fija.
+- **Presupuesto de CPU**: el callback de `runAsync` revienta con 2,1 ms de
+  parseo (medido: *exceeded its CPU budget*). El callback sólo guarda el texto;
+  `update()` procesa **40 líneas por tick** (intervalo 20 ms) y al terminar
+  publica `ready` y restaura el intervalo normal.
+- **UI** (`keybinds_page.luau`, `pickerView`): ocupa la columna del formulario
+  con su mismo alto. Cabecera con contador + `↑`/`↓` + **Escribir a mano** +
+  volver, buscador (`kb:pick:input`), aviso de teclas y lista agrupada
+  (`kb:pick:group:*`, `kb:pick:row:<acción>`). El resaltado sigue al índice de
+  la lista **filtrada**.
+- **Teclado**: se filtra tipeando y **Enter en el buscador elige el resaltado**
+  (`onSubmit`). Las flechas y Return **no** se declaran en `capture_keys`
+  (`plugin.toml:60-63`: declararlas deja al panel sin cursor en sus campos de
+  texto), así que el paso arriba/abajo también está como botones y el ruteo de
+  `onKey` para `ArrowUp`/`ArrowDown`/`Enter` queda listo por si el host los
+  entrega (`screen.luau`, mismo bloque).
+- **Escape**: con el picker abierto cierra **el picker**; sin picker sigue
+  cerrando el panel (B7).
+- **Fallback**: `ok=false` → el picker muestra el error, **Reintentar** y
+  **Escribir a mano**; el input de texto del campo sigue disponible. Una acción
+  con argumentos (`spawn <cmd...>`) deja el nombre y un espacio en el campo para
+  completar los argumentos a mano.
+- **Deep link**: `nav { page = "keybinds", query = "..." }` abre el picker ya
+  filtrado (lo usa la captura por IPC).
+
 ## Tarjetas
 
 | target | acción |
@@ -348,14 +393,14 @@ la combinación se toma del teclado. Aplica a las dos pestañas (`chord` y
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 1476 |
+| `service.luau` | 1593 |
 | `lib/home.luau` | 38 |
-| `lib/keys.luau` | 43 |
+| `lib/keys.luau` | 47 |
 | `lib/layout.luau` | 206 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 1561 |
+| `lib/screen.luau` | 1753 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 149 |
+| `lib/tokens.luau` | 154 |
 | `lib/ui.luau` | 157 |
 | `lib/backups_page.luau` | 406 |
 | `lib/presets_page.luau` | 511 |
@@ -366,12 +411,13 @@ la combinación se toma del teclado. Aplica a las dos pestañas (`chord` y
 | `lib/umbriel/structure_page.luau` | 477 |
 | `lib/umbriel/keybinds.luau` | 438 |
 | `lib/umbriel/chord.luau` | 197 |
-| `lib/umbriel/keybinds_page.luau` | 583 |
+| `lib/umbriel/actions.luau` | 217 | parseo del help de `umbriel msg` + filtro y parseo por tramos (B4c) |
+| `lib/umbriel/keybinds_page.luau` | 846 |
 | `lib/umbriel/presets.luau` | 382 |
 | `lib/umbriel/backups.luau` | 120 |
-| `translations/en.json` | 352 |
-| `translations/es.json` | 352 |
-| `tests/run.sh` | 372 |
+| `translations/en.json` | 373 |
+| `translations/es.json` | 373 |
+| `tests/run.sh` | 391 |
 | `tests/host_stub.luau` | 161 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1000 |
@@ -379,7 +425,7 @@ la combinación se toma del teclado. Aplica a las dos pestañas (`chord` y
 | `tests/structures_spec.luau` | 308 |
 | `tests/structure_page_spec.luau` | 458 |
 | `tests/keybinds_spec.luau` | 227 |
-| `tests/keybinds_page_spec.luau` | 440 |
+| `tests/keybinds_page_spec.luau` | 564 |
 | `tests/presets_spec.luau` | 197 |
 | `tests/presets_page_spec.luau` | 333 |
 | `tests/backups_spec.luau` | 110 |
@@ -476,7 +522,7 @@ noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
-bash settings/tests/run.sh          # 14 chunks verdes: 1773 checks, spacing 0
+bash settings/tests/run.sh          # 15 chunks verdes: 1895 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 
@@ -502,7 +548,10 @@ editor de estructuras, keybinds + global shortcuts, presets y trial general
 1280x720, Escape del panel, capturas 1920/1280 y tester final.
 **B4b (captura física de teclas) en esta rama**: botón Capturar, ruteo por
 `onKey` y `capture_keys` estático; ver la sección de arriba.
-Post-MVP: picker de acciones (B4c), picker visual de ventana/capa (B3d),
+**B4c (picker de acciones) en esta rama**: `lib/umbriel/actions.luau`, IPC
+`actions`, picker con búsqueda y fallback de texto; ver
+«Picker de acciones (B4c)».
+Post-MVP: picker visual de ventana/capa (B3d),
 tienda b3l0w y actualizaciones.
 
 ## Presets de Noctalia (B5)

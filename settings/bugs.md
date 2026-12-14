@@ -2,6 +2,28 @@
 
 <!-- markdownlint-disable MD013 MD060 -->
 
+## B4c — picker de acciones
+
+- **Flechas y Enter no llegan por `onKey`**: `capture_keys` (`plugin.toml:73-491`)
+  no declara `ArrowUp`, `ArrowDown` ni `Return` porque el panel los necesita para
+  el cursor de sus campos de texto (medido en B4b). El picker mueve el resaltado
+  con los botones `↑`/`↓` y elige con **Enter en el buscador** (`onSubmit` del
+  input). El ruteo de `onKey` para esas teclas está escrito y probado en el spec,
+  pero con el manifest actual es código inalcanzable hasta que el host cambie.
+- **El callback de `runAsync` tiene ~1 ms de CPU**: el parseo completo del help
+  (2,1 ms medidos) revienta con *exceeded its CPU budget* (log del host,
+  2026-12-14). Se resuelve con parseo por tramos en `update()`: 40 líneas por
+  tick, intervalo 20 ms, ~6 ticks para las 219 líneas. Mientras tanto el picker
+  dice «Leyendo las acciones…».
+- **Las descripciones largas se truncan** al ancho de la fila, igual que en la
+  lista de atajos: el host no dibuja elipsis y `maxLines = 1` corta el texto.
+- **`ui.scroll` no recorta**: la lista de atajos ya se sale del panel por abajo
+  (medido en `wayland-1`, captura del picker); el picker pone sus botones en la
+  cabecera para que sigan visibles aunque la última fila quede fuera.
+- **Deep link `nav { page = "keybinds", query = "..." }`**: abre el picker ya
+  filtrado. Es lo que usa la captura por IPC: el click inyectado en headless no
+  llega al compositor.
+
 ## B4b — captura de teclas
 
 - **La lista de `capture_keys` es estática en el manifest.** El host entrega a

@@ -11,7 +11,16 @@ bash settings/tests/run.sh
 
 Salida esperada: un `TOTAL` por chunk (`89`, `105`, `98`, `45`, `101`, `879`,
 `76`, `133`, `66`, `55`, `37`, `29`, `16`, `44`), el resumen
-`SUITE: 1773 ok, 0 fallas` y exit 0.
+`SUITE: 1895 ok, 0 fallas` y exit 0.
+**B4c**: `spec_actions` (55 checks) cubre el parseo del fixture real del help
+(8 acciones, 3 grupos, dos alineaciones, `Usage:`/prosa/pie descartados), el
+filtro por nombre/grupo/argumento/descripción, `step`/`at`/`count`/`label` y el
+parseo por tramos en tamaños 1/2/3/7/40, que tiene que dar exactamente lo mismo
+que el parseo completo. `spec_keybinds_page` suma 40 checks del picker: abrir,
+filtrar sin tocar el borrador, Enter sobre el resaltado, fila con argumentos
+(deja `spawn ` y el aviso), Escape que cierra el picker y **no** el panel,
+flechas + Enter por `onKey`, y el fallback con error del service + Reintentar.
+
 Antes de los chunks el runner corre el gate de espaciado (`OK: spacing`). No hay
 specs rojos: los cinco que el
 tester pinneó en B3 se cerraron en B3c y sus checks viven en el verde.
@@ -22,7 +31,7 @@ final del spec y el veredicto no se veía.
 
 ## Qué hace el runner
 
-`tests/run.sh` arma **catorce chunks verdes** en `settings/.test/`
+`tests/run.sh` arma **quince chunks verdes** en `settings/.test/`
 (se borra al salir):
 
 | Chunk | Módulos inlineados | Spec |
@@ -35,7 +44,8 @@ final del spec y el veredicto no se veía.
 | `spec_service` | `keys`, `umbriel/schema`, `umbriel/structures` y `service.luau` inlineado como entry (globals `update`/`onIpc`/`onExit` y sus locales visibles al spec) | `service_spec.luau` |
 | `spec_presets_page` | `tokens`, `theme`, `layout`, `ui` (`kit`), `umbriel/presets`, `presets_page` | `presets_page_spec.luau` |
 | `spec_keybinds` | sólo `umbriel/keybinds` | `keybinds_spec.luau` |
-| `spec_keybinds_page` | los de `spec_umbriel` + `umbriel/keybinds`, `umbriel/chord`, `umbriel/keybinds_page`, `screen` | `keybinds_page_spec.luau` |
+| `spec_keybinds_page` | los de `spec_umbriel` + `umbriel/keybinds`, `umbriel/chord`, `umbriel/actions`, `umbriel/keybinds_page`, `screen` | `keybinds_page_spec.luau` (incluye el picker B4c) |
+| `spec_actions` | sólo `umbriel/actions` (módulo puro) | `actions_spec.luau` (parseo del help real, filtro y parseo por tramos) |
 | `spec_presets` | sólo `umbriel/presets` | `presets_spec.luau` |
 | `spec_backups` | sólo `umbriel/backups` | `backups_spec.luau` |
 | `spec_backups_page` | `tokens`, `theme`, `layout`, `ui` (`kit`), `umbriel/backups`, `backups_page` | `backups_page_spec.luau` |
