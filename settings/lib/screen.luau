@@ -16,6 +16,7 @@ local umbPage = require("./umbriel/page.luau")
 local structures = require("./umbriel/structures.luau")
 local structPage = require("./umbriel/structure_page.luau")
 local keybinds = require("./umbriel/keybinds.luau")
+local chordMod = require("./umbriel/chord.luau")
 local keybindsPage = require("./umbriel/keybinds_page.luau")
 local presets = require("./umbriel/presets.luau")
 local presetsPage = require("./presets_page.luau")
@@ -74,6 +75,11 @@ local S = {
 		gdraft = nil :: any,
 		dirty = false,
 		confirm = false,
+		-- Captura fisica de teclas (B4b): `capturing` dice que el panel espera
+		-- una pulsacion y `captureTarget` que campo la llena ("chord" o
+		-- "gchord").
+		capturing = false,
+		captureTarget = nil :: any,
 		error = nil :: any,
 		globalApp = nil :: any,
 		globalId = nil :: any,
@@ -760,6 +766,8 @@ end
 local function leaveKeybinds(kind: string): ()
 	S.kb.dirty = false
 	S.kb.confirm = false
+	S.kb.capturing = false
+	S.kb.captureTarget = nil
 	S.kb.error = nil
 	if kind == "close" then
 		panel.close()
@@ -803,6 +811,8 @@ local function keybindsContext(): any
 		mode = S.kb.mode,
 		draft = if S.kb.mode == "global" then gdraft else draft,
 		state = S.kb,
+		capturing = S.kb.capturing,
+		captureTarget = S.kb.captureTarget,
 		conflict = kbConflict(),
 		errorText = S.kb.error,
 		trailing = trailing,
@@ -819,12 +829,20 @@ local function keybindsContext(): any
 			S.kb.confirm = false
 			S.kb.error = nil
 			S.kb.dirty = false
+			-- Cambiar de pestana cancela la captura: el chord capturado va al
+			-- campo de la pestana donde se aprieto la tecla.
+			S.kb.capturing = false
+			S.kb.captureTarget = nil
 			render()
 		end,
 		onAdd = function()
 			S.kb.confirm = false
 			S.kb.error = nil
 			S.kb.dirty = true
+			-- Un borrador nuevo no hereda la captura armada: el chord capturado
+			-- se escribe siempre en el campo que estaba esperando.
+			S.kb.capturing = false
+			S.kb.captureTarget = nil
 			if S.kb.mode == "global" then
 				S.kb.globalKey = nil
 				S.kb.globalApp = nil
@@ -845,6 +863,8 @@ local function keybindsContext(): any
 			S.kb.confirm = false
 			S.kb.dirty = false
 			S.kb.error = nil
+			S.kb.capturing = false
+			S.kb.captureTarget = nil
 			if S.kb.mode == "global" then
 				-- La fila es `app.id`: el app no lleva puntos por convencion de
 				-- Umbriel (ids de aplicacion), y el ultimo punto separa el id.
@@ -860,6 +880,19 @@ local function keybindsContext(): any
 			if type(S.kb.draft) ~= "table" then return end
 			S.kb.draft.chord = text
 			S.kb.dirty = true
+			S.kb.error = nil
+			render()
+		end,
+		-- El boton Capturar alterna: armar la captura o cancelarla. El target
+		-- dice que campo se llena cuando llegue la pulsacion.
+		onCapture = function(target: string)
+			if S.kb.capturing and S.kb.captureTarget == target then
+				S.kb.capturing = false
+				S.kb.captureTarget = nil
+			else
+				S.kb.capturing = true
+				S.kb.captureTarget = target
+			end
 			S.kb.error = nil
 			render()
 		end,
@@ -1277,6 +1310,45 @@ render = function(): ()
 		cardsView(),
 		kit.footer(footerText()),
 	}))
+end
+
+-- ── Captura fisica de teclas (B4b) ────────────────────────────────────────────
+--
+-- El host entrega por `onKey` el LITERAL del manifest: medido en wayland-1,
+-- `capture_keys = ["Ctrl+Shift+t"]` llega como "Ctrl+Shift+t" y declarar el
+-- chord es la decision de consumirlo (el panel se queda con esa tecla y no
+-- llega al control que tenga el foco). Por eso la lista del manifest es
+-- estatica: una pulsacion que no este ahi nunca llega al panel.
+--
+-- `Escape` NO llega: el host lo reserva para la accion Cancel y cierra el
+-- panel antes de consultar al plugin (medido: el panel se cerro y `onKey` no
+-- lo recibio). Por eso el panel ofrece su propio boton "Cancelar" y el
+-- Escape que cierra el panel sigue siendo del host.
+function M.onKey(chord: string, pressed: boolean): ()
+	if not S.open then return end
+	if S.kb.capturing then
+		if chord == "Escape" then
+			S.kb.capturing = false
+			S.kb.captureTarget = nil
+			render()
+			return
+		end
+		local normalized = chordMod.normalize(chord)
+		if normalized == nil then return end
+		local target = S.kb.captureTarget
+		S.kb.capturing = false
+		S.kb.captureTarget = nil
+		if target == "gchord" then
+			if type(S.kb.gdraft) == "table" then S.kb.gdraft.chord = normalized end
+		else
+			if type(S.kb.draft) == "table" then S.kb.draft.chord = normalized end
+		end
+		S.kb.dirty = true
+		S.kb.error = nil
+		render()
+		return
+	end
+	if chord == "Escape" then panel.close() end
 end
 
 function M.open(_context: any, _mode: string?): ()

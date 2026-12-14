@@ -15,7 +15,9 @@ function onClose(): ()
 end
 
 function onKey(chord: string, pressed: boolean): ()
-	if pressed and chord == "Escape" then panel.close() end
+	-- El ruteo vive en el shell (lib/screen.luau): el panel decide si la
+	-- pulsacion arma el chord o si Escape cierra el panel.
+	screen.onKey(chord, pressed)
 end
 
 function onConfigChanged(): ()

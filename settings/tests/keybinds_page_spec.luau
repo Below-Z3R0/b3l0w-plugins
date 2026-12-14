@@ -319,6 +319,121 @@ local rendersBefore = renders.n
 fire(keys.keybinds, payload(KEYBINDS, GLOBAL))
 check("cerrado, el watcher de atajos no repinta", renders.n == rendersBefore, renders.n - rendersBefore)
 
+-- ── 10. captura fisica de teclas (B4b) ────────────────────────────────────
+-- El host entrega la pulsacion por `onKey`; el spec lo llama directo. Un
+-- chord capturado llena el campo y NO guarda: el guardado sigue siendo el
+-- click explicito en Guardar.
+
+screen.open({}, "float")
+fire(keys.keybinds, payload(KEYBINDS, GLOBAL))
+fire(keys.nav, { page = "keybinds" })
+check("la pagina de atajos se reabre para capturar", hasText("umbriel.keybinds.title"))
+
+local rowCapture = nodeByKey("kb:row:Mod+T")
+if rowCapture ~= nil then rowCapture.props.onClick() end
+
+local captureButton = nodeByKey("kb:capture:chord")
+check("el campo del chord tiene boton Capturar", captureButton ~= nil)
+check("el boton muestra su texto", hasText("umbriel.keybinds.capture"))
+check("sin captura no hay estado de captura", not hasText("umbriel.keybinds.capturing"))
+
+local writesBeforeCapture = #requests("save-keybinds")
+if captureButton ~= nil then captureButton.props.onClick() end
+check("armar la captura no escribe", #requests("save-keybinds") == writesBeforeCapture)
+check("armar la captura muestra el estado", hasText("umbriel.keybinds.capturing"))
+check("el estado de captura esta a la vista", nodeByKey("kb:capture-state") ~= nil)
+check("el boton pasa a cancelar", hasText("umbriel.keybinds.captureCancel"))
+check("el input del chord queda deshabilitado", input("chord") ~= nil and input("chord").props.enabled == false)
+check("en captura el input no muestra el chord viejo", input("chord") ~= nil and input("chord").props.value == "", input("chord") and input("chord").props.value)
+
+-- Tipear mientras se captura no puede pisar el chord que va a llegar.
+typed(input("chord"), "Mod+Z")
+check("tipear en captura no apaga el estado", hasText("umbriel.keybinds.capturing"))
+
+local rendersBeforeKey = renders.n
+screen.onKey("Ctrl+Shift+t", true)
+check("la pulsacion capturada repinta", renders.n > rendersBeforeKey)
+check("el chord capturado se normaliza", input("chord").props.value == "Ctrl+Shift+t", input("chord") and input("chord").props.value)
+check("capturar no dispara el guardado", #requests("save-keybinds") == writesBeforeCapture)
+check("la captura se apaga al fijar el chord", not hasText("umbriel.keybinds.capturing"))
+check("el boton vuelve a Capturar", hasText("umbriel.keybinds.capture"))
+check("el input vuelve a aceptar texto", input("chord").props.enabled == true)
+check("el chord capturado marca cambios", hasText("umbriel.keybinds.dirty"))
+
+local saveCapture = nodeByKey("kb:save")
+if saveCapture ~= nil then saveCapture.props.onClick() end
+local capturedSave = lastRequest("save-keybinds")
+check("guardar escribe el chord capturado", capturedSave ~= nil and capturedSave.value["Ctrl+Shift+t"] ~= nil)
+check("el tipeo durante la captura no entra", capturedSave ~= nil and capturedSave.value["Mod+Z"] == nil)
+check("el chord capturado conserva la accion", capturedSave ~= nil and capturedSave.value["Ctrl+Shift+t"].action == "spawn kitty", capturedSave and capturedSave.value["Ctrl+Shift+t"] and capturedSave.value["Ctrl+Shift+t"].action)
+check("el chord viejo sale del mapa", capturedSave ~= nil and capturedSave.value["Mod+T"] == nil)
+
+-- Escape cancela la captura sin cerrar el panel.
+local chordAfterSave = input("chord").props.value
+captureButton = nodeByKey("kb:capture:chord")
+if captureButton ~= nil then captureButton.props.onClick() end
+check("la captura se puede rearmar", hasText("umbriel.keybinds.capturing"))
+screen.onKey("Escape", true)
+check("Escape cancela la captura", not hasText("umbriel.keybinds.capturing"))
+check("Escape en captura no cierra el panel", nodeByKey("kb:save") ~= nil)
+check("cancelar deja el chord que habia", input("chord").props.value == chordAfterSave, input("chord") and input("chord").props.value)
+
+-- El boton es la salida real: el host se queda con Escape.
+captureButton = nodeByKey("kb:capture:chord")
+if captureButton ~= nil then captureButton.props.onClick() end
+check("el boton arma la captura", hasText("umbriel.keybinds.capturing"))
+captureButton = nodeByKey("kb:capture:chord")
+if captureButton ~= nil then captureButton.props.onClick() end
+check("el boton desarma la captura", not hasText("umbriel.keybinds.capturing"))
+check("desarmar no escribe", #requests("save-keybinds") == writesBeforeCapture + 1, #requests("save-keybinds") - writesBeforeCapture)
+
+-- Un chord que no se puede normalizar no fija nada y la captura sigue armada.
+captureButton = nodeByKey("kb:capture:chord")
+if captureButton ~= nil then captureButton.props.onClick() end
+screen.onKey("Hyper+k", true)
+check("un modificador desconocido no fija el chord", hasText("umbriel.keybinds.capturing"))
+screen.onKey("Escape", true)
+check("Escape limpia la captura invalida", not hasText("umbriel.keybinds.capturing"))
+
+-- La pestaña global captura igual: el campo es `gchord`.
+fire(keys.keybinds, payload(KEYBINDS, GLOBAL))
+local tabGlobalCapture = nodeByKey("kb:tab:global")
+if tabGlobalCapture ~= nil then tabGlobalCapture.props.onClick() end
+local globalCapture = nodeByKey("kb:capture:gchord")
+check("la pestaña global tiene su boton Capturar", globalCapture ~= nil)
+local writesBeforeGlobal = #requests("save-global-shortcuts")
+if globalCapture ~= nil then globalCapture.props.onClick() end
+check("armar la captura global muestra el estado", hasText("umbriel.keybinds.capturing"))
+
+local otherGlobal = nodeByKey("kb:grow:kitty.terminal")
+if otherGlobal ~= nil then otherGlobal.props.onClick() end
+check("elegir otra fila cancela la captura", not hasText("umbriel.keybinds.capturing"))
+
+globalCapture = nodeByKey("kb:capture:gchord")
+if globalCapture ~= nil then globalCapture.props.onClick() end
+screen.onKey("F5", true)
+check("una tecla simple se captura en global", input("gchord") ~= nil and input("gchord").props.value == "F5", input("gchord") and input("gchord").props.value)
+check("capturar global no escribe", #requests("save-global-shortcuts") == writesBeforeGlobal)
+check("la captura global se apaga", not hasText("umbriel.keybinds.capturing"))
+local saveGlobalCapture = nodeByKey("kb:save")
+if saveGlobalCapture ~= nil then saveGlobalCapture.props.onClick() end
+local globalSavedCapture = lastRequest("save-global-shortcuts")
+check("guardar global escribe el chord capturado", globalSavedCapture ~= nil and globalSavedCapture.value.kitty ~= nil and globalSavedCapture.value.kitty.terminal == "F5", globalSavedCapture and globalSavedCapture.value.kitty and globalSavedCapture.value.kitty.terminal)
+
+-- Sin captura una tecla no hace nada, y Escape sigue cerrando el panel. El
+-- stub no implementa `panel.close` (es noop), asi que el spec lo intercepta
+-- para ver la llamada: lo que se prueba es el ruteo, no el host.
+local idleRenders = renders.n
+screen.onKey("t", true)
+check("sin captura una tecla no repinta", renders.n == idleRenders, renders.n - idleRenders)
+local closes = 0
+local hostClose = panel.close
+panel.close = function() closes += 1 end
+screen.onKey("Escape", true)
+panel.close = hostClose
+check("Escape sin captura sigue cerrando el panel", closes == 1, closes)
+check("Escape sin captura no captura nada", not hasText("umbriel.keybinds.capturing"))
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))

@@ -335,6 +335,80 @@ local function input(C: any, key: string, value: string, onChange: (any) -> (), 
 	})
 end
 
+-- ── captura fisica del chord (B4b) ─────────────────────────────────────────
+-- El boton Capturar arma la espera y el boton Cancelar la desarma: el host
+-- entrega la pulsacion por `onKey` (screen.onKey) y ahi se normaliza. Escape
+-- NO llega por `capture_keys` (el host lo reserva para cerrar el panel), asi
+-- que el boton sigue siendo la salida visible; el camino de Escape en el
+-- shell queda para cuando el host lo entregue.
+--
+-- Mientras se captura, el input se deshabilita y muestra el texto del estado:
+-- el chord que se va a guardar es el que llego del teclado, no lo que quede
+-- tipeado en el campo.
+
+local function capturing(C: any, target: string): boolean
+	return C.capturing == true and C.captureTarget == target
+end
+
+-- Estado de la captura: debajo del campo, para que se lea aunque el input
+-- deshabilitado recorte su placeholder.
+local function captureHint(C: any): any
+	local tokens = C.tokens
+	local K = tokens.keybinds
+	return ui.row({ key = "kb:capture-state", width = K.controlW, paddingH = K.padH, align = "center" }, {
+		ui.label({
+			text = C.tr("umbriel.keybinds.capturing"),
+			fontSize = tokens.font.micro,
+			color = C.theme.accent(),
+			maxWidth = K.controlW - K.padH * 2,
+			maxLines = 1,
+		}),
+	})
+end
+
+-- Fila del chord: input + boton Capturar/Cancelar. El ancho del input sale
+-- del control y del boton, nunca de un literal.
+local function chordRow(C: any, fieldKey: string, fieldLabel: string, target: string, value: string, onChange: (string) -> ()): any
+	local tokens = C.tokens
+	local K = tokens.keybinds
+	local active = capturing(C, target)
+	local inputW = K.controlW - K.captureW - tokens.space.sm
+	if inputW < 0 then inputW = 0 end
+	local field = ui.input({
+		key = "kb:input:" .. fieldKey,
+		width = inputW,
+		controlSize = "sm",
+		fontSize = tokens.font.small,
+		value = if active then "" else value,
+		placeholder = if active then C.tr("umbriel.keybinds.capturing") else nil,
+		enabled = not active,
+		submitOnEnter = false,
+		onChange = function(text: any)
+			if active then return end
+			onChange(tostring(text or ""))
+		end,
+		onSubmit = function(text: any)
+			if active then return end
+			onChange(tostring(text or ""))
+		end,
+	})
+	local button = ui.button({
+		key = "kb:capture:" .. target,
+		text = C.tr(if active then "umbriel.keybinds.captureCancel" else "umbriel.keybinds.capture"),
+		width = K.captureW,
+		controlSize = "sm",
+		variant = if active then "primary" else "secondary",
+		selected = active,
+		onClick = function() C.onCapture(target) end,
+	})
+	return fieldRow(C, fieldKey, fieldLabel, ui.row({
+		width = K.controlW,
+		gap = tokens.space.sm,
+		align = "center",
+		justify = "end",
+	}, { field, button }))
+end
+
 -- Conflictos: el chord ya esta tomado en el mismo submapa. Se ve arriba del
 -- formulario y Guardar no escribe (lo decide el panel antes de publicar).
 local function bannerView(C: any): any
@@ -432,7 +506,8 @@ local function keybindForm(C: any): any
 	local width = C.layout.keybindsFormW()
 	local children: { any } = {}
 	if C.conflict ~= nil then table.insert(children, bannerView(C)) end
-	table.insert(children, fieldRow(C, "chord", label(C, "umbriel.keybinds.field.chord", "Chord"), input(C, "chord", C.draft.chord, function(text: string) C.onChord(text) end)))
+	table.insert(children, chordRow(C, "chord", label(C, "umbriel.keybinds.field.chord", "Chord"), "chord", C.draft.chord, function(text: string) C.onChord(text) end))
+if capturing(C, "chord") then table.insert(children, captureHint(C)) end
 	table.insert(children, fieldRow(C, "action", label(C, "umbriel.keybinds.field.action", "Action"), input(C, "action", C.draft.action, function(text: string) C.onAction(text) end)))
 	table.insert(children, fieldRow(C, "submap", label(C, "umbriel.keybinds.field.submap", "Submap"), input(C, "submap", C.draft.submap, function(text: string) C.onSubmap(text) end)))
 	table.insert(children, submapChips(C))
@@ -464,7 +539,8 @@ local function globalForm(C: any): any
 	if C.conflict ~= nil then table.insert(children, bannerView(C)) end
 	table.insert(children, fieldRow(C, "app", label(C, "umbriel.keybinds.field.app", "App"), input(C, "app", C.draft.app, function(text: string) C.onGlobalField("app", text) end)))
 	table.insert(children, fieldRow(C, "id", label(C, "umbriel.keybinds.field.id", "ID"), input(C, "gid", C.draft.id, function(text: string) C.onGlobalField("id", text) end)))
-	table.insert(children, fieldRow(C, "gchord", label(C, "umbriel.keybinds.field.chord", "Chord"), input(C, "gchord", C.draft.chord, function(text: string) C.onGlobalField("chord", text) end)))
+	table.insert(children, chordRow(C, "gchord", label(C, "umbriel.keybinds.field.chord", "Chord"), "gchord", C.draft.chord, function(text: string) C.onGlobalField("chord", text) end))
+if capturing(C, "gchord") then table.insert(children, captureHint(C)) end
 	table.insert(children, ui.column({ width = width, gap = tokens.space.xxs, paddingH = K.padH, align = "start" }, {
 		ui.label({
 			text = C.tr("umbriel.keybinds.globalHint"),
