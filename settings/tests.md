@@ -260,6 +260,62 @@ llama `T(...)` por alias y las claves dinámicas no se ven. El exit es 0.
   (`trial de output vencido, se restaura`). La config real del usuario quedó
   intacta (md5 del `config.toml` igual antes y después).
 
+
+## P1 — huecos del Settings nativo
+
+Dos chunks nuevos; la suite pasa de **2349 ok** a **2484 ok, 0 fallas**.
+
+- `noctalia_spec.luau` (82 checks, verde): modelo puro. Cuatro secciones y su
+  orden; `keysFor` por sección (backdrop 3, brillo 1, shell 4, plantillas 0);
+  allowlist de escritura (`backdrop.*` de solo lectura,
+  `brightness.ignore_mmids` y `shell.*` editables, `theme.templates.user.*`
+  editable y un campo de plantilla desconocido **no**); G4 pide confirmación y
+  el resto no; `kindOf` por clave fija y por campo de plantilla;
+  `splitTemplateKey`; `parseList` con tabla JSON y con texto TOML
+  (`[ 'top', 'bottom' ]`); `splitList`/`joinList`; `parseTemplates` con el
+  bloque real de `b3l0w settings noctalia get theme.templates.user` (dos
+  plantillas, `enabled`, `input_path`, `output_path` como lista, las claves
+  desconocidas en `extra`), con headers absolutos y con la subtabla
+  `input_path_modes`; `encodeValue` (bool, float, lista, string con el literal
+  TOML); `exportValue` de un documento anidado; `displayValue`.
+- `noctalia_page_spec.luau` (50 checks, verde): la página. Estados cargando,
+  error con reintento y ready; cabecera con las cuatro secciones, volver y
+  recargar; sección de plantillas (una tarjeta por plantilla, toggle de
+  `enabled`, input de `input_path` y de `output_path`, la clave editada viaja
+  como `theme.templates.user.<id>.<campo>`); sección de backdrop **sin**
+  controles editables y con su nota; sección de brillo con el input de la
+  lista y el enlace nativo a *Servicios*; sección de shell con los tres
+  toggles, la barra de confirmación **Aplicar / Cancelar** (un flag de G4 pide
+  confirmación y no escribe solo) y `bar.order` como lista; botón de deshacer
+  sólo cuando hay valor anterior.
+
+### Verificación manual (wayland-1, sesión aislada)
+
+- El plugin se sirvió desde el worktree (`plugins source add p1 path
+  <worktree>`) y se abrió por IPC (`nav {"page":"noctalia"}`).
+- **Plantillas**: se ven `nvim`, `seanime` (y las que hubiera) con su toggle
+  de `enabled`, sus inputs de `input_path`, `output_path` y
+  `output_path_dynamic`; captura `/tmp/p1-plantillas.png` revisada.
+- **Backdrop**: las tres filas con su valor y **sin** control editable, más la
+  nota del límite; captura `/tmp/p1-backdrop.png` revisada.
+- **Brillo**: `brightness.ignore_mmids` con su input y el enlace "Abrir en
+  Noctalia"; captura `/tmp/p1-brillo.png` revisada.
+- **Shell avanzado**: los tres flags con toggle, `bar.order` con su input, la
+  nota de los flags y el enlace nativo; captura `/tmp/p1-shell.png` revisada.
+- **Escrituras por IPC contra el service** (session `wayland-1`, estado
+  temporal): `noctalia-set` de `brightness.ignore_mmids` escribió
+  `["eDP-1","DP-2"]`; `noctalia-set` de `shell.disable_mipmaps` **sin**
+  `confirm` **no** escribió (el valor quedó como estaba) y **con**
+  `confirm: true` escribió; `noctalia-set` de `wallpaper.enabled` (fuera de la
+  allowlist) **no** escribió.
+- **Escritura de una plantilla**: editar `theme.templates.user.nvim.input_path`
+  deja el resto del bloque intacto en el `get` efectivo (`compare_to`,
+  `requires_path`, `output_path` siguen ahí).
+- **La config del usuario no se tocó**: el md5 de
+  `~/.local/state/noctalia/settings.toml` fue el mismo antes y después de
+  todas las pruebas; los cambios cayeron en el estado temporal de la sesión
+  (`/tmp/noc-test/state/noctalia/settings.toml`).
+
 ## Auditoría de B3 en contexto cero (tester)
 
 Specs agregados por el tester; no tocan código de producción.

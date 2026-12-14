@@ -2,6 +2,51 @@
 
 <!-- markdownlint-disable MD013 MD060 -->
 
+## P1 — huecos del Settings nativo
+
+- **`[backdrop]` es inerte en Umbriel (medido, no inventado)**: el backdrop de
+  Noctalia 5.7.0 sólo existe en Niri —
+  `Backdrop::isSupportedForCurrentCompositor()` es
+  `m_wayland != nullptr && compositors::isNiri()`
+  (`src/shell/backdrop/backdrop.cpp:25`) y `shouldHaveInstances()` corta con
+  `!isSupportedForCurrentCompositor()`. En la sesión `wayland-1` (Umbriel,
+  `niri` no instalado) se forzó `backdrop.enabled = true` + `config-reload` y
+  el log del host **no** registró ninguna instancia de backdrop: las líneas
+  `[backdrop]` son todas `disabled in config` de arranques anteriores. La
+  sección **Fondo / Backdrop** queda por eso **informativa** (muestra los tres
+  valores, no los edita) con la nota a la vista. En un host Niri la clave sí
+  aplica, pero el plugin no puede cambiar de compositor.
+- **Un string necesita el literal TOML**: `b3l0w settings noctalia set` pasa
+  el valor tal cual al `noctalia msg config-set`, que lo parsea como TOML. Un
+  string sin comillas falla (`invalid TOML value`); el modelo lo envuelve en
+  un literal TOML dentro de un JSON string (`model.encodeValue`). Si el
+  backend cambia ese contrato, hay que tocar `model.encodeValue` y nada más.
+- **`config-set` reescribe el bloque de la plantilla**: el estado de Noctalia
+  guarda la plantilla con las claves **escritas** (medido: tras editar
+  `input_path`, el bloque en `settings.toml` queda con `enabled` +
+  `input_path`), no con el bloque entero. Las claves que el plugin no conoce
+  (`compare_to`, `requires_path`, `colors_to_compare`) **no se borran**: viven
+  en el archivo de *defaults* (`~/.config/noctalia/config.toml`) y el `get`
+  efectivo las sigue devolviendo (medido). El plugin nunca reescribe el
+  bloque entero por su cuenta: escribe **una clave por vez**.
+- **El bloque de plantillas llega como texto TOML, no como tabla**: `config-get`
+  imprime el subárbol (`[nvim]`, `[nvim.input_path_modes]`) y el backend lo
+  devuelve como string. El modelo lo parsea; si Noctalia cambia el formato de
+  `config-get`, hay que tocar `model.parseTemplates`.
+- **Sin `noctalia msg config-reload` explícito**: el backend ya hace el
+  `config-reload` después del `set` (medido: el valor se ve al instante en el
+  `get` siguiente). El plugin no lo duplica.
+- **Sin trial de 15 s para estas escrituras**: el trial general (B6) cubre
+  estructuras y atajos de Umbriel. Las escrituras de esta página se deshacen
+  con el botón de la fila (valor anterior guardado por el service), no con el
+  banner de trial.
+- **`bar.order` no tiene editor nativo** (verificado en el inventario: no
+  aparece en ningún `settings_registry_bar.cpp`): el plugin lo edita como
+  lista ordenada, con la misma confirmación que los otros flags de G4.
+- **Click real en headless no verificable**: las capturas de las cuatro
+  secciones se hacen por IPC (`nav {"page":"noctalia","section":"..."}`),
+  igual que B6/B7.
+
 ## 016 — tienda y actualizaciones
 
 - **Backend 015 en paralelo**: si `b3l0w settings catalog|update` no está
