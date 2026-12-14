@@ -9,9 +9,11 @@ cd /home/b3low-z3r0/Documents/Github/Plugins/branches/settings
 bash settings/tests/run.sh
 ```
 
-Salida esperada: un `TOTAL` por chunk (`89`, `105`, `98`, `45`, `101`, `879`,
-`76`, `133`, `66`, `55`, `37`, `29`, `16`, `44`), el resumen
-`SUITE: 1895 ok, 0 fallas` y exit 0.
+Salida esperada: un `TOTAL` por chunk (`101`, `105`, `98`, `45`, `142`, `902`,
+`76`, `82`, `70`, `172`, `66`, `55`, `37`, `29`, `16`, `44`, `52`, `66`, `210`,
+`82`, `50`, `78`, `57`, `485`), el resumen `SUITE: 3122 ok, 0 fallas` y exit 0.
+**P2**: tres chunks nuevos (`spec_network_model`, `spec_network_page`,
+`spec_service_network`) llevan la suite de **2484 ok** a **3122 ok, 0 fallas**.
 **B4c**: `spec_actions` (55 checks) cubre el parseo del fixture real del help
 (8 acciones, 3 grupos, dos alineaciones, `Usage:`/prosa/pie descartados), el
 filtro por nombre/grupo/argumento/descripción, `step`/`at`/`count`/`label` y el
@@ -51,6 +53,9 @@ final del spec y el veredicto no se veía.
 | `spec_backups_page` | `tokens`, `theme`, `layout`, `ui` (`kit`), `umbriel/backups`, `backups_page` | `backups_page_spec.luau` |
 | `spec_trial_banner` | los de `spec_umbriel` + `screen` | `trial_banner_spec.luau` (banner global) |
 | `spec_spacing` | `tokens`, `theme`, `ui` (`kit`): design system sin páginas | `spacing_spec.luau` |
+| `spec_network_model` | sólo `network_model` (módulo puro, sin host) | `network_model_spec.luau` (parseo de `nmcli`, `bluetoothctl`, `rfkill` y `systemctl` con las salidas reales medidas + validaciones) |
+| `spec_network_page` | los de `spec_umbriel` + `network_model`, `network_page`, `screen` | `network_page_spec.luau` (pestañas, input enmascarado, pedidos y firewall read-only) |
+| `spec_service_network` | `keys`, `network_model` y `service.luau` inlineado como entry | `service_network_spec.luau` (allowlist, argv, timeouts, contraseña por archivo, firewall por terminal) |
 
 1. `tests/host_stub.luau`: host falso con `ui.*` genérico, `panel.render` que
    captura el árbol, `noctalia.state` con `values`/`config`/`sent`/`watch`,
@@ -260,6 +265,82 @@ llama `T(...)` por alias y las claves dinámicas no se ven. El exit es 0.
   (`trial de output vencido, se restaura`). La config real del usuario quedó
   intacta (md5 del `config.toml` igual antes y después).
 
+
+## P2 — Red (wifi, bluetooth, firewall)
+
+Tres chunks nuevos; la suite pasa de **2484 ok** a **3122 ok, 0 fallas**
+(medido: `SUITE: 3122 ok, 0 fallas`).
+
+### Qué cubren
+
+- **`spec_network_model` (57 checks)**: modelo puro, sin host.
+  - El parseo de la salida **real** de `nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY
+    device wifi list` (`" :Fides:85:WPA2 WPA3"`, `"*:Fides:57:WPA2 WPA3"`,
+    `"::69:"`): una red por SSID, la activa marcada, la mejor señal, el SSID
+    oculto descartado y el SSID con dos puntos desarmado (`Cafe\: Sur`).
+  - `nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status`: el dispositivo
+    wifi conectado y su conexión (`wlan0` / `Fides`).
+  - `bluetoothctl devices` y `bluetoothctl info <MAC>` (los pares con sangria
+    y los flags `yes`/`no`).
+  - `rfkill list`: los ids, el bloqueo soft/hard y `rfkillBlocked`.
+  - `systemctl is-active ufw`: `active` / `inactive` / `failed` y el estado
+    del firewall; los tres verbos y cuáles piden root.
+  - Las validaciones que el service aplica **antes** de armar un argv: SSID
+    (largo, con salto, con NUL), MAC (formato y dígitos), device (punto y
+    coma), el `key-mgmt` de cada tipo de cifrado y las barras de señal.
+- **`spec_network_page` (50 checks)**: la página dibujada en el arnés.
+  - La tarjeta **Red** de la home abre la página y publica `network` (sin
+    lanzar procesos desde el panel).
+  - Las tres pestañas (Wifi / Bluetooth / Firewall) y el cambio de sección.
+  - La red activa, la red abierta (chip "Abierta") y la red con clave.
+  - **La contraseña**: el input va `password = true` y arranca vacío; al
+    enviar, el pedido lleva `ssid` y `password` **una sola vez**, el input se
+    **recrea** (nonce nuevo) y queda **vacío**; una red abierta se conecta sin
+    pedir contraseña.
+  - El firewall: los tres botones publican `firewall-terminal` con el verbo, y
+    **ningún** pedido lleva `sudo`, `ufw` ni un argv.
+  - Las acciones de bluetooth (`bt-connect`, `bt-forget`, `bt-scan`) con la
+    dirección; el estado de carga y el de error.
+- **`spec_service_network` (485 checks)**: el service con el stub de host.
+  - El contrato de acciones: las once de Red están en `keys.actions` y en la
+    tabla `ACTIONS` del service, y `TARGETS.network` es una página local.
+  - La lectura del estado: **cinco** comandos (los cinco medidos) con timeout
+    de **5 s**, y el estado publicado (redes, dispositivo, dispositivos
+    bluetooth, firewall) **sin contraseña**.
+  - La **allowlist**: ningún comando de red puede ser `sh`/`bash` ni llevar
+    `sudo`/`pacman`/`docker`; el binario tiene que estar en `NET_BINS`.
+  - `wifi-scan`: el rescan y la relectura, con timeout de 15 s.
+  - `wifi-connect` **abierta**: `nmcli device wifi connect <ssid>`, con el SSID
+    como argumento y sin contraseña.
+  - `wifi-connect` **con clave**: se escribe un archivo (0600, en el data dir)
+    con el formato de `nmcli` (`802-11-wireless-security.psk:<secreto>`), el
+    comando es `nmcli connection up <perfil> passwd-file <archivo>` y **la
+    contraseña no aparece en ningún argv**; el archivo se borra al terminar.
+    Un SSID o una contraseña inválidos no lanzan ningún proceso.
+  - `wifi-disconnect`: `nmcli device disconnect <ifname>`.
+  - Bluetooth: `scan on` + `scan off`, `connect`/`pair`/`forget` con la MAC
+    validada, `info` del dispositivo, y una MAC inválida que no lanza nada.
+  - Firewall: `firewall-status` lee `systemctl is-active ufw` y **no** ejecuta
+    `ufw`; `firewall-terminal` abre kitty y **no** ejecuta `ufw` ni `sudo`; un
+    verbo fuera de la allowlist no abre nada.
+
+### Verificación manual (wayland-1, sesión aislada)
+
+- El plugin se sirvió desde el worktree (`plugins source add p2 path
+  <worktree>`) y se abrió por IPC (`nav {"page":"network","section":"…"}`).
+- **Wifi**: se ven las redes reales (`Fides` activa con `WPA2 WPA3` y el botón
+  **Desconectar**; las demás con `WPA2` y **Conectar**), el dispositivo
+  (`wlan0`) y el botón **Escanear**; captura `/tmp/p2-red.png` revisada.
+- **Bluetooth**: los tres dispositivos reales (`Cubitt Headphones`,
+  `HP H23C Earbuds`, `T09`) con su MAC y los botones Conectar / Desconectar /
+  Emparejar / Olvidar; captura `/tmp/p2-red-bt.png` revisada.
+- **Firewall**: el chip **Active**, el aviso de que las reglas necesitan root y
+  los tres botones de terminal; captura `/tmp/p2-red-fw.png` revisada.
+- A **1280x720** (`/tmp/p2-red-720.png`) el panel entra con las filas y los
+  botones visibles; a 1920x1080 se ve entero.
+- **La red real quedó intacta**: `wlan0:wifi:connected:Fides` antes y después
+  de la sesión, y ningún perfil de prueba quedó en NetworkManager.
+- Click real en headless: no verificado (mismo límite que B1–B7).
 
 ## P1 — huecos del Settings nativo
 

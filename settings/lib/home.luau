@@ -1,6 +1,7 @@
 --!strict
--- Catalogo de la home: 11 tarjetas que abren las apps del sistema y la tienda
--- b3l0w (016). Shelly es una app externa; la tienda es una pagina propia.
+-- Catalogo de la home: 12 tarjetas que abren las apps del sistema, la tienda
+-- b3l0w (016) y la pagina de Red (P2). Shelly es una app externa; la tienda y
+-- Red son paginas propias.
 -- Modulo puro: `build(C)` recibe el traductor y devuelve las tarjetas ya
 -- resueltas. Los targets son los ids; el service los valida contra su allowlist.
 
@@ -19,7 +20,9 @@ M.CARDS = {
 	{ id = "noctalia", icon = "adjustments", title = "home.card.noctalia.title", subtitle = "home.card.noctalia.desc" },
 	{ id = "umbriel", icon = "layout-dashboard", title = "home.card.umbriel.title", subtitle = "home.card.umbriel.desc" },
 	-- 11.ª tarjeta (016): pagina propia de la tienda b3l0w (no abre Shelly).
-	{ id = "store", icon = "store", title = "home.card.store.title", subtitle = "home.card.store.desc" },
+	{ id = "store", icon = "apps", title = "home.card.store.title", subtitle = "home.card.store.desc" },
+	-- 12.ª tarjeta (P2): la pagina de Red (wifi, bluetooth y firewall).
+	{ id = "network", icon = "wifi", title = "home.card.network.title", subtitle = "home.card.network.desc" },
 }
 
 -- C = { tr = function(key) -> string }

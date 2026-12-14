@@ -35,6 +35,9 @@ local encodedValues = {}
 -- sin sembrar devuelve nil, como el host real.
 local files = {}
 local writes = {}
+-- `removeFile` deja rastro: el service borra el archivo de la contrasena al
+-- terminar y el spec verifica que no queda el secreto en disco.
+local removed = {}
 
 local function reply_run(result)
 	table.insert(replies, result)
@@ -107,6 +110,11 @@ noctalia = setmetatable({
 	writeFile = function(path, text)
 		table.insert(writes, { path = path, text = text })
 		files[path] = text
+		return true
+	end,
+	removeFile = function(path)
+		table.insert(removed, path)
+		files[path] = nil
 		return true
 	end,
 	json = {

@@ -67,6 +67,10 @@
       "store": {
         "title": "b3l0w Store",
         "desc": "Apps, plugins, services and system"
+      },
+      "network": {
+        "title": "Network",
+        "desc": "Wifi, bluetooth and firewall state"
       }
     }
   },
@@ -562,6 +566,72 @@
       "key": "That key is not part of this page",
       "confirm": "This key needs an explicit confirmation",
       "encode": "The value could not be encoded"
+    }
+  },
+  "network": {
+    "title": "Network",
+    "back": "Back",
+    "refresh": "Refresh the network state",
+    "retry": "Try again",
+    "loading": "Reading the network state…",
+    "loadingDesc": "The service is asking nmcli, bluetoothctl and rfkill.",
+    "tab": {
+      "wifi": "Wifi",
+      "bluetooth": "Bluetooth",
+      "firewall": "Firewall"
+    },
+    "wifi": {
+      "title": "Wifi",
+      "open": "Open",
+      "active": "Active",
+      "connect": "Connect",
+      "disconnect": "Disconnect",
+      "scan": "Scan",
+      "device": "Device: {device}",
+      "empty": "No network visible. Press Scan to look again.",
+      "passwordLabel": "Password",
+      "passwordHint": "The password is masked and sent once; it never reaches the log or the command line.",
+      "passwordPlaceholder": "Network password",
+      "cancel": "Cancel"
+    },
+    "bt": {
+      "title": "Bluetooth",
+      "connect": "Connect",
+      "disconnect": "Disconnect",
+      "pair": "Pair",
+      "forget": "Forget",
+      "scan": "Scan",
+      "empty": "No device visible. Press Scan to look again.",
+      "blocked": "The radio is blocked by rfkill ({id}). Unblock it from the system."
+    },
+    "firewall": {
+      "title": "Firewall",
+      "note": "The state is read with systemctl (it does not need root). Reading the rules and changing them need root, so they open in a terminal.",
+      "terminalHint": "Opens a terminal with the ufw command",
+      "state": {
+        "active": "Active",
+        "inactive": "Inactive",
+        "unknown": "Unknown"
+      },
+      "verb": {
+        "status": "Status in a terminal",
+        "enable": "Enable in a terminal",
+        "disable": "Disable in a terminal"
+      },
+      "opened": "The terminal opened with the ufw command"
+    },
+    "error": {
+      "title": "The network state could not be read",
+      "ssid": "That network name is not valid",
+      "password": "That password is not valid",
+      "write": "The password file could not be written",
+      "connect": "The connection could not be made",
+      "disconnect": "The network could not be disconnected",
+      "device": "That network device is not valid",
+      "address": "That bluetooth address is not valid",
+      "bt": "The bluetooth action failed",
+      "verb": "That firewall action is not allowed",
+      "terminal": "No terminal was found on this system"
     }
   }
 }
