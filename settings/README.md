@@ -58,7 +58,7 @@ y **Sunshine** (P7).
   y navegación por IPC (`nav {"page":"noctalia","section":"backdrop"}`).
 - **Red (P2)**: página propia con tres secciones — **Wifi**, **Bluetooth** y
   **Firewall** — abierta desde la tarjeta **Red** de la home (la 12.ª, la
-  grilla 2x6 ya tenía el hueco). El **service** es el único que lanza
+  grilla 2x7 ya tenía el hueco). El **service** es el único que lanza
   `nmcli`, `bluetoothctl`, `rfkill` y `systemctl` (allowlist `NET_BINS`, argv
   separado, sin shell, timeouts de 5 s para leer y 15 s para conectar o
   escanear).
@@ -564,76 +564,76 @@ app → id → chord).
 | `lib/keys.luau` | 92 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 3463 |
+| `lib/screen.luau` | 3565 |
 | `lib/theme.luau` | 32 |
 | `lib/tokens.luau` | 307 |
 | `lib/ui.luau` | 157 |
-| `lib/backups_page.luau` | 406 |
-| `lib/presets_page.luau` | 511 |
+| `lib/backups_page.luau` | 454 |
+| `lib/presets_page.luau` | 545 |
 | `lib/umbriel/schema.luau` | 233 |
 | `lib/umbriel/labels.luau` | 534 |
-| `lib/umbriel/pager.luau` | 151 | paginacion por alto y pager `< n / m >` compartidos (P8f) |
+| `lib/umbriel/pager.luau` | 203 | paginacion por alto y pager `< n / m >` compartidos (P8f) |
 | `lib/umbriel/controls.luau` | 345 |
-| `lib/umbriel/page.luau` | 740 |
-| `lib/umbriel/structures.luau` | 515 |
-| `lib/umbriel/structure_page.luau` | 1064 |
+| `lib/umbriel/page.luau` | 753 |
+| `lib/umbriel/structures.luau` | 532 |
+| `lib/umbriel/structure_page.luau` | 1096 |
 | `lib/umbriel/keybinds.luau` | 438 |
 | `lib/umbriel/chord.luau` | 199 |
 | `lib/umbriel/actions.luau` | 217 | parseo del help de `umbriel msg` + filtro y parseo por tramos (B4c) |
 | `lib/umbriel/matches.luau` | 296 | coincidencias existentes + ventanas vivas de `umbriel windows --json` (B3d) |
 | `lib/umbriel/apps.luau` | 186 | parseo de `.desktop` para el picker de `spawn_when_empty` (P8c) |
-| `lib/umbriel/keybinds_page.luau` | 1001 |
+| `lib/umbriel/keybinds_page.luau` | 1084 |
 | `lib/umbriel/presets.luau` | 382 |
 | `lib/umbriel/backups.luau` | 120 |
-| `lib/noctalia/model.luau` | 345 | modelo puro: secciones, allowlist de claves, parseo del bloque de plantillas y codificacion de valores (P1) |
-| `lib/noctalia_page.luau` | 448 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
-| `tests/noctalia_spec.luau` | 173 | modelo puro de los huecos (P1) |
+| `lib/noctalia/model.luau` | 368 | modelo puro: secciones, allowlist de claves, parseo del bloque de plantillas y codificacion de valores (P1) |
+| `lib/noctalia_page.luau` | 491 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
+| `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 978 |
-| `translations/es.json` | 978 |
-| `tests/run.sh` | 743 |
+| `translations/en.json` | 994 |
+| `translations/es.json` | 994 |
+| `tests/run.sh` | 761 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1036 |
 | `tests/umbriel_page_spec.luau` | 367 |
 | `tests/umbriel_fixture.luau` | 50 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
 | `tests/labels_spec.luau` | 69 | labels es/en, grupo padre y fallback (P8b) |
-| `tests/pager_spec.luau` | 133 | paginacion y pager: paginas por alto, grupos, clamp y botones (P8f) |
+| `tests/pager_spec.luau` | 139 | paginacion y pager: paginas por alto, grupos, clamp y botones (P8f) |
 | `tests/schema_spec.luau` | 88 | campos nuevos, grupos y busqueda por etiqueta (P8b) |
 | `tests/controls_spec.luau` | 190 | control por tipo/formato del schema (P8b) |
-| `tests/page_spec.luau` | 250 | render con fixture real, grupos, breadcrumb y picker (P8b) |
-| `tests/structures_spec.luau` | 308 |
-| `tests/structure_page_spec.luau` | 831 |
+| `tests/page_spec.luau` | 259 | render con fixture real, grupos, breadcrumb y picker (P8b) |
+| `tests/structures_spec.luau` | 318 |
+| `tests/structure_page_spec.luau` | 838 |
 | `tests/matches_spec.luau` | 217 | modelo de coincidencias y fuente viva (B3d) |
 | `tests/apps_spec.luau` | 132 | parseo `.desktop`, dedupe, tope y filtro del picker de apps (P8c) |
 | `tests/keybinds_spec.luau` | 227 |
-| `tests/keybinds_page_spec.luau` | 738 |
+| `tests/keybinds_page_spec.luau` | 762 |
 | `tests/presets_spec.luau` | 197 |
-| `tests/presets_page_spec.luau` | 333 |
+| `tests/presets_page_spec.luau` | 339 |
 | `tests/backups_spec.luau` | 110 |
-| `tests/backups_page_spec.luau` | 217 |
+| `tests/backups_page_spec.luau` | 226 |
 | `tests/trial_banner_spec.luau` | 159 |
 | `tests/b3_edge_spec.luau` | 198 |
 | `tests/spacing_spec.luau` | 112 |
 | `lib/network_model.luau` | 344 | modelo puro de Red: parseo de `nmcli`, `bluetoothctl`, `rfkill` y `systemctl` + validaciones (P2) |
-| `lib/network_page.luau` | 525 | pagina de Red: wifi, bluetooth y firewall (el firewall solo en terminal) (P2) |
+| `lib/network_page.luau` | 627 | pagina de Red: wifi, bluetooth y firewall (el firewall solo en terminal) (P2) |
 | `tests/network_model_spec.luau` | 171 | modelo puro de Red con las salidas reales medidas (P2) |
-| `tests/network_page_spec.luau` | 275 | pagina de Red: pestanas, contrasena enmascarada y firewall read-only (P2) |
+| `tests/network_page_spec.luau` | 339 | pagina de Red: pestanas, contrasena enmascarada y firewall read-only (P2) |
 | `tests/service_network_spec.luau` | 335 | service de Red: allowlist, argv, timeouts y contrasena por archivo (P2) |
 | `lib/audio_model.luau` | 462 | modelo puro de Audio: parseo de wpctl/pactl/pw-dump/easyeffects y validaciones (P3) |
-| `lib/audio_page.luau` | 508 | pagina de Audio: dispositivos, codecs y EasyEffects (P3) |
+| `lib/audio_page.luau` | 605 | pagina de Audio: dispositivos, codecs y EasyEffects (P3) |
 | `tests/audio_model_spec.luau` | 291 | modelo puro de Audio con las salidas reales medidas (P3) |
-| `tests/audio_page_spec.luau` | 260 | pagina de Audio: pestanas, volumen/mute/default y EasyEffects (P3) |
+| `tests/audio_page_spec.luau` | 268 | pagina de Audio: pestanas, volumen/mute/default y EasyEffects (P3) |
 | `tests/service_audio_spec.luau` | 271 | service de Audio: allowlist, argv y timeouts (P3) |
 | `lib/tailscale_model.luau` | 495 | modelo puro de Tailscale: parseo de `status --json`, estados, rootRequired (P7) |
-| `lib/tailscale_page.luau` | 798 | pagina de Tailscale: estado, IPs, nodos y acciones/terminal (P7) |
+| `lib/tailscale_page.luau` | 827 | pagina de Tailscale: estado, IPs, nodos y acciones/terminal (P7) |
 | `lib/sunshine_model.luau` | 326 | modelo puro de Sunshine: `sunshine.conf`, `apps.json`, version y estado (P7) |
-| `lib/sunshine_page.luau` | 502 | pagina de Sunshine: servicio, config y apps en solo lectura + manager web (P7) |
+| `lib/sunshine_page.luau` | 527 | pagina de Sunshine: servicio, config y apps en solo lectura + manager web (P7) |
 | `tests/tailscale_model_spec.luau` | 301 | modelo de Tailscale con la salida real medida (P7) |
-| `tests/tailscale_page_spec.luau` | 377 | pagina de Tailscale: estado/nodos, acciones, root/login y Escape (P7) |
+| `tests/tailscale_page_spec.luau` | 378 | pagina de Tailscale: estado/nodos, acciones, root/login y Escape (P7) |
 | `tests/service_tailscale_spec.luau` | 346 | service de Tailscale: allowlist, argv, timeouts, root y terminal (P7) |
 | `tests/sunshine_model_spec.luau` | 202 | modelo de Sunshine con conf/apps/version reales (P7) |
-| `tests/sunshine_page_spec.luau` | 303 | pagina de Sunshine: config/apps, manager, start/stop, sin credenciales (P7) |
+| `tests/sunshine_page_spec.luau` | 304 | pagina de Sunshine: config/apps, manager, start/stop, sin credenciales (P7) |
 | `tests/service_sunshine_spec.luau` | 302 | service de Sunshine: systemctl --user validado, conf/apps, manager web (P7) |
 
 `panel.luau` es el gemelo no declarado del entry flotante: el manifest monta
@@ -1137,3 +1137,49 @@ tarjetas**; `TARGETS.tailscale` y `TARGETS.sunshine` pasan a `kind = "page"`).
 - **Límites**: la captura en `wayland-1` y el click real en headless siguen
   sin verificarse en este bloque (ver `bugs.md`); los payloads reales de
   updates se cubren en `store_spec`/`store_page_spec`.
+
+
+## P8g — fixes MEDIO de la revisión (2026-12-15)
+
+- **Red**: la tarjeta de contraseña wifi tiene botón **Conectar** (el texto se
+  guarda como borrador con `onChange`, Enter sigue enviando y el input se
+  recrea con el nonce), hint que menciona Enter/Conectar y error propio
+  `network.error.passwordEmpty`; `btRow` lee `bt.info` (chip **Conectado**,
+  oculta Conectar/Emparejar según corresponda); la red activa no abre la
+  tarjeta de contraseña; wifi y bluetooth paginan con `net:wifi:pager` /
+  `net:bt:pager`; el chip de arranque del firewall usa tono propio (`warn`
+  si `ENABLED=no`).
+- **Audio**: Bypass y Cargar quedan deshabilitados con EasyEffects apagado
+  (`enabled = active`, tooltip `audio.ee.disabledHint` y guard en handlers del
+  panel y del screen); el cuerpo pagina por secciones con `aud:pager`; el
+  estado del codec saliente de `pactl` se mapea a i18n
+  (`audio.codec.state.{running,idle,suspended,unknown,other}`).
+- **Presets/Backups**: `presetsDiffH(hasConfirm, hasName)` recibe `true` como
+  nombre (antes era un global inexistente); la fila `pr:diffhead` descuenta el
+  ancho del chip extra; listas de presets y backups paginadas (`pr:list:pager`,
+  `bk:list:pager`); `undoHint` sólo aparece si `pre_backup` existe; la vista de
+  archivos/destinos se acota a 6 filas con `backups.filesMore`.
+- **Keybinds**: el flag `release` es un `ui.select` sobre el inventario de
+  acciones del picker (con «(ninguno)») en vez de texto libre; los chips de
+  submapa se recortan a 3 + `+N` con tooltip cuando no entran.
+- **Noctalia avanzado**: `bar.order` se valida contra el inventario de barras
+  (`noctaliaModel.validateBarOrder`: `bar|top|bottom|left|right`, sin duplicados)
+  y un nombre desconocido muestra `noctalia.error.barOrder` sin publicar; el
+  cuerpo pagina por secciones (`nc:pager`).
+- **Estructuras/Umbriel**: `structures.clearPath(item, path)` borra la clave y
+  el select `default_scratchpad` manda `nil` para «(ninguno)» (sin guardar un
+  espacio); la lista de items pagina (`st:items:pager`); Umbriel muestra
+  `umbriel.noResults` cuando la búsqueda/filtro deja el dominio activo vacío
+  con `view.total > 0`.
+- **Tailscale/Sunshine**: con `rootRequired` no se muestra el botón directo
+  Conectar/Desconectar (sólo terminal/desbloqueo); nodos y apps paginan
+  (`ts:nodes:pager`, `sun:apps:pager`); pager común extendido con
+  `nodeHeight`/`splitBlocks`.
+- **Home**: comentarios actualizados a 13 tarjetas en 2x7.
+- **Tests y gates**: suite **5357 ok / 0 fallas** (39 chunks), `check_i18n`
+  **748 claves** en paridad, `check_spacing`, `check_readme_table`,
+  `luau-compile` y `noctalia plugins lint` verdes.
+- **Límites**: `release` ofrece nombres de acción del inventario (acciones con
+  argumentos se editan por TOML o con el campo Acción); el inventario de
+  `bar.order` es la lista de barras conocidas; la captura en `wayland-1` de
+  este bloque queda pendiente (ver `bugs.md`).

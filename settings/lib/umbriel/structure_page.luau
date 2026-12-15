@@ -247,6 +247,23 @@ local function itemsView(C: any, items: any): any
 	local confirm = C.state.confirm ~= nil and C.state.confirm == C.state.key
 	local deleteText = C.tr("umbriel.structure.delete")
 	if confirm then deleteText = C.tr("umbriel.structure.deleteConfirm") end
+	local pagerH = tokens.umbriel.pagerH
+	local fullH = C.layout.structureListH()
+	local contentH = fullH - pagerH - S.gap
+	if contentH < S.itemRowH then contentH = S.itemRowH end
+	local rowGap = tokens.space.xxs
+	local perPage = math.floor((contentH + rowGap) / (S.itemRowH + rowGap))
+	if perPage < 1 then perPage = 1 end
+	local total = #rows
+	local pages = math.max(1, math.ceil(total / perPage))
+	local pageNumber = pager.clamp(C.state.itemPage or 1, pages)
+	local first = (pageNumber - 1) * perPage + 1
+	local last = math.min(total, first + perPage - 1)
+	local pageRows: { any } = {}
+	for index = first, last do
+		local row = rows[index]
+		if row ~= nil then table.insert(pageRows, row) end
+	end
 	return ui.column({ width = S.itemW, height = C.layout.bodyH(), gap = S.gap, align = "start" }, {
 		ui.button({
 			key = "st:add",
@@ -256,7 +273,18 @@ local function itemsView(C: any, items: any): any
 			variant = "secondary",
 			onClick = function() C.onAdd() end,
 		}),
-		ui.scroll({ key = "st:items", width = S.itemW, height = C.layout.structureListH(), gap = tokens.space.xxs }, rows),
+		ui.scroll({ key = "st:items", width = S.itemW, height = contentH, gap = rowGap }, pageRows),
+		pager.row({
+			tokens = tokens,
+			theme = theme,
+			tr = C.tr,
+			width = S.itemW,
+			height = pagerH,
+			page = pageNumber,
+			pages = pages,
+			keyPrefix = "st:items",
+			onPage = C.onItemPage,
+		}),
 		ui.button({
 			key = "st:delete",
 			text = deleteText,
@@ -325,9 +353,13 @@ local function scratchpadSelect(C: any, field: any, row: any, value: any): any
 				if raw == labels[1] then raw = "" end
 				nextValue = raw
 			end
-			local parsed: any = nextValue
-			if parsed == "" then parsed = " " end
-			C.onSet(row, parsed)
+			-- `(ninguno)` viaja como `nil`: el screen usa `clearPath` y la clave
+			-- desaparece del TOML en vez de guardar un espacio.
+			if nextValue == nil or nextValue == "" then
+				C.onSet(row, nil)
+			else
+				C.onSet(row, nextValue)
+			end
 		end,
 	})
 end

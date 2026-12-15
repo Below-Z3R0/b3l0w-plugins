@@ -96,6 +96,8 @@ values[keys.nav] = nil
 values[keys.keybinds] = payload(KEYBINDS, GLOBAL)
 
 screen.open({}, "float")
+-- Inventario de acciones para el select del flag `release` (P8g).
+fire(keys.actionPicker, { status = "ready", actions = { { name = "spawn", args = "<cmd...>", desc = "Run" }, { name = "window-close", args = "", desc = "Close" } }, groups = {}, updatedAt = 0 })
 
 -- ── 1. entrada desde Umbriel ───────────────────────────────────────────────
 
@@ -127,7 +129,12 @@ check("el toggle de repeat arranca como el schema (true)", (function()
 	return toggle ~= nil and toggle.props.checked == true
 end)())
 check("el cooldown arranca vacio", input("flag:cooldown_ms") ~= nil and input("flag:cooldown_ms").props.value == "")
-check("el release es un input de accion", input("flag:release") ~= nil)
+check("el release es un select de acciones", (function()
+	local select = nodeByKey("kb:select:flag:release")
+	if select == nil or select.__name ~= "select" then return false end
+	local opts = select.props.options or {}
+	return #opts >= 3 and opts[1] == "umbriel.keybinds.releaseNone" and opts[2] == "spawn"
+end)(), nodeByKey("kb:select:flag:release") and table.concat(nodeByKey("kb:select:flag:release").props.options or {}, ","))
 check("el boton guardar arranca deshabilitado", (function()
 	local save = nodeByKey("kb:save")
 	return save ~= nil and save.props.enabled ~= true
@@ -161,7 +168,10 @@ local toggleRepeat = nodeByKey("kb:toggle:repeat")
 check("el toggle sigue en el formulario", toggleRepeat ~= nil)
 if toggleRepeat ~= nil then toggleRepeat.props.onChange(false) end
 typed(input("flag:cooldown_ms"), "300")
-typed(input("flag:release"), "spawn notify-send up")
+local releaseSelect = nodeByKey("kb:select:flag:release")
+if releaseSelect ~= nil and releaseSelect.props.onChange ~= nil then
+	releaseSelect.props.onChange(2, nil)
+end
 
 save = nodeByKey("kb:save")
 if save ~= nil then save.props.onClick() end
@@ -175,7 +185,7 @@ check("guardar conserva el submapa de otra entrada", saved ~= nil and saved.valu
 check("guardar conserva el repeat false de otra entrada", saved ~= nil and saved.value["Mod+R"]["repeat"] == false)
 check("guardar escribe el repeat false nuevo", saved ~= nil and saved.value["Mod+N"]["repeat"] == false)
 check("guardar escribe el cooldown", saved ~= nil and saved.value["Mod+N"].cooldown_ms == 300)
-check("guardar escribe el release como accion", saved ~= nil and saved.value["Mod+N"].release == "spawn notify-send up")
+check("guardar escribe el release como accion", saved ~= nil and saved.value["Mod+N"].release == "spawn", saved and saved.value["Mod+N"] and saved.value["Mod+N"].release)
 check("la accion editada se conserva", saved ~= nil and saved.value["Mod+N"].action == "spawn kitty", saved and saved.value["Mod+N"].action)
 check("tras guardar no hay aviso", not hasText("umbriel.keybinds.dirty"))
 
@@ -730,6 +740,20 @@ check("H-04 actions: el recorrido no repite filas", (function()
 	local count = 0
 	for _ in pairs(seenPick) do count += 1 end
 	return count == 194
+end)())
+
+-- P8g: con mas de 3 submapas los chips se recortan a +N con tooltip.
+local closePickBtn = nodeByKey("kb:pick:close")
+if closePickBtn ~= nil and type(closePickBtn.props.onClick) == "function" then closePickBtn.props.onClick() end
+local manyKeys = {}
+for index = 1, 6 do
+	manyKeys["Mod+Y" .. tostring(index)] = { action = "spawn", submap = "sm" .. tostring(index) }
+end
+fire(keys.keybinds, payload(manyKeys, GLOBAL))
+check("con muchos submapas aparece el resumen +N", nodeByKey("kb:submap-more") ~= nil)
+check("el resumen +N lleva el tooltip con todos los submapas", (function()
+	local more = nodeByKey("kb:submap-more")
+	return more ~= nil and type(more.props.tooltip) == "string" and string.find(more.props.tooltip, "sm6", 1, true) ~= nil
 end)())
 
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))

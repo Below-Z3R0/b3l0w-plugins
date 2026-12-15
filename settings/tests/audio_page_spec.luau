@@ -187,7 +187,8 @@ tabCodecs[1].props.onClick()
 check("la seccion de codecs se dibuja", hasText("audio.codecs.title"))
 check("la seccion muestra el formato", hasText("s32le"))
 check("la seccion muestra el rate", hasTextContaining("48000"))
-check("la seccion muestra el estado", hasText("RUNNING"))
+check("la seccion muestra el estado del codec mapeado a i18n", hasText("audio.codec.state.running"))
+check("la pagina de audio tiene paginador del cuerpo", byKey("aud:pager")[1] ~= nil)
 check("sin bluetooth se avisa", hasText("audio.codecs.btNone"))
 check("la preferencia de WirePlumber se muestra", hasText("audio.codecs.wp"))
 check("la preferencia se marca como solo lectura", hasText("audio.codecs.wpReadOnly"))
@@ -203,12 +204,14 @@ check("con EasyEffects apagado se avisa", hasText("audio.ee.hint"))
 check("se muestra el estado apagado", hasText("audio.ee.state.off"))
 check("se muestra el bypass", hasText("audio.ee.bypassLabel"))
 
--- Con EasyEffects apagado el bypass no se pide: el CLI cuelga.
+-- Con EasyEffects apagado el bypass esta deshabilitado y no se pide: el CLI cuelga.
 local bypass = byKey("aud:ee:bypass")
 check("hay un boton de bypass", #bypass == 1, #bypass)
+check("el bypass se deshabilita con EasyEffects apagado", bypass[1].props.enabled == false)
+check("el bypass apagado explica que hay que encender EasyEffects", bypass[1].props.tooltip == "audio.ee.disabledHint", bypass[1].props.tooltip)
 local antesBypass = #requestsOf("ee-bypass")
 bypass[1].props.onClick()
-check("el bypass se pide por ee-bypass", #requestsOf("ee-bypass") == antesBypass + 1,
+check("con EasyEffects apagado el bypass no se pide", #requestsOf("ee-bypass") == antesBypass,
 	#requestsOf("ee-bypass") - antesBypass)
 
 -- ── 6. EasyEffects vivo ────────────────────────────────────────────────────
@@ -225,6 +228,11 @@ check("se ve el preset de salida", hasText("audio.ee.output"))
 check("se ve el preset de entrada", hasText("audio.ee.input"))
 check("se ve el boton de cargar", #byKey("aud:ee:load:output:BAD") == 1)
 check("el bypass desactivado se ve", hasText("audio.ee.bypass.off"))
+check("con EasyEffects vivo el boton de carga se habilita", byKey("aud:ee:load:output:BAD")[1].props.enabled == true)
+local liveBypass = byKey("aud:ee:bypass")[1]
+local liveBefore = #requestsOf("ee-bypass")
+liveBypass.props.onClick()
+check("con EasyEffects vivo el bypass se pide", #requestsOf("ee-bypass") == liveBefore + 1)
 
 local load = byKey("aud:ee:load:output:BAD")
 load[1].props.onClick()

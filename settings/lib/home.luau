@@ -8,7 +8,7 @@
 
 local M = {}
 
--- Una sola lista: el orden de la grilla (2 columnas x 6 filas) es este.
+-- Una sola lista: el orden de la grilla (13 tarjetas, 2 columnas x 7 filas) es este.
 M.CARDS = {
 	{ id = "kitty", icon = "terminal-2", title = "home.card.kitty.title", subtitle = "home.card.kitty.desc" },
 	{ id = "yazi", icon = "folder", title = "home.card.yazi.title", subtitle = "home.card.yazi.desc" },

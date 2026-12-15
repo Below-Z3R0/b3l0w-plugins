@@ -132,6 +132,15 @@ local search = nodeByKey("umb:search")
 if search ~= nil then
 	search.props.onSubmit("primary accent")
 	check("buscar por etiqueta en deja solo el color", #rows() == 1 and hasText("Primary accent"), #rows())
+	-- P8g: si el dominio activo queda sin filas pero la vista tiene resultados,
+	-- se muestra "sin resultados" en vez de una tabla vacia.
+	local otherDomain = nodeByKey("umb:domain:animation")
+	if otherDomain ~= nil then
+		otherDomain.props.onClick()
+		check("busqueda sin filas en el dominio muestra sin resultados", nodeByKey("umb:no-results") ~= nil and hasText("umbriel.noResults"))
+		local backColors = nodeByKey("umb:domain:colors")
+		if backColors ~= nil then backColors.props.onClick() end
+	end
 	local again = nodeByKey("umb:search")
 	again.props.onSubmit("acento primario")
 	check("buscar por etiqueta es deja solo el color", #rows() == 1 and hasText("Primary accent"), #rows())

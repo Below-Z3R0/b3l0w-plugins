@@ -861,21 +861,62 @@ local function submapChips(C: any): any
 	local tokens = C.tokens
 	local theme = C.theme
 	local K = tokens.keybinds
-	local chips: { any } = {}
+	local maxChips = 3
+	local shown: { any } = {}
+	local names: { string } = {}
 	for _, name in ipairs(C.submaps) do
 		local active = C.keybinds.submapKey(C.draft.submap) == name
 		local text = name
 		if C.keybinds.isDefaultSubmap(name) then text = C.tr("umbriel.keybinds.submapDefault") end
+		table.insert(names, name)
+		table.insert(shown, { name = name, active = active, text = text })
+	end
+	if #shown > maxChips then
+		-- Recorta a `maxChips` sin perder el activo; el resto va en `+N`.
+		local filtered: { any } = {}
+		for index = 1, maxChips - 1 do
+			if shown[index] ~= nil then table.insert(filtered, shown[index]) end
+		end
+		local activeShown = false
+		for _, item in ipairs(filtered) do
+			if item.active then activeShown = true end
+		end
+		if not activeShown then
+			for _, item in ipairs(shown) do
+				if item.active then
+					table.insert(filtered, item)
+					break
+				end
+			end
+		end
+		shown = filtered
+	end
+	local hidden = #names - #shown
+	local chips: { any } = {}
+	for _, item in ipairs(shown) do
 		table.insert(chips, ui.row({
-			key = "kb:submap:" .. name,
+			key = "kb:submap:" .. item.name,
 			height = K.chipH,
 			paddingH = tokens.space.sm,
 			align = "center",
-			fill = if active then theme.alpha("primary", 0.2) else theme.alpha("surface_container_high", 0.5),
+			fill = if item.active then theme.alpha("primary", 0.2) else theme.alpha("surface_container_high", 0.5),
 			radius = tokens.radius.pill,
-			onClick = function() C.onSubmap(name) end,
+			onClick = function() C.onSubmap(item.name) end,
 		}, {
-			ui.label({ text = text, fontSize = tokens.font.micro, color = if active then theme.accent() else theme.muted(), maxWidth = K.labelW, maxLines = 1 }),
+			ui.label({ text = item.text, fontSize = tokens.font.micro, color = if item.active then theme.accent() else theme.muted(), maxWidth = K.labelW, maxLines = 1 }),
+		}))
+	end
+	if hidden > 0 then
+		table.insert(chips, ui.row({
+			key = "kb:submap-more",
+			height = K.chipH,
+			paddingH = tokens.space.sm,
+			align = "center",
+			fill = theme.alpha("surface_container_high", 0.5),
+			radius = tokens.radius.pill,
+			tooltip = table.concat(names, ", "),
+		}, {
+			ui.label({ text = "+" .. tostring(hidden), fontSize = tokens.font.micro, color = theme.muted(), maxWidth = K.labelW, maxLines = 1 }),
 		}))
 	end
 	return ui.row({ key = "kb:submaps", width = C.layout.keybindsFormW(), height = K.chipH, paddingH = K.padH, gap = tokens.space.xs, align = "center" }, chips)
@@ -904,6 +945,48 @@ local function flagRows(C: any): { any }
 				local number = tonumber(raw)
 				C.onFlag(flag.key, number or 0)
 			end)
+		elseif flag.key == "release" then
+			-- `release` es una accion (format = action): select sobre el mismo
+			-- inventario del picker, con "(ninguno)" para limpiarla.
+			local current = type(value) == "string" and value or ""
+			local options: { string } = { C.tr("umbriel.keybinds.releaseNone") }
+			local values: { string } = { "" }
+			local seen: { [string]: boolean } = {}
+			local actions = if type(C.picker) == "table" and type(C.picker.actions) == "table" then C.picker.actions else {}
+			for _, action in ipairs(actions) do
+				local name = tostring(action.name or "")
+				if name ~= "" and not seen[name] then
+					seen[name] = true
+					table.insert(options, name)
+					table.insert(values, name)
+				end
+			end
+			local selectedIndex = 1
+			for index, candidate in ipairs(values) do
+				if candidate == current then selectedIndex = index break end
+			end
+			if current ~= "" and not seen[current] then
+				table.insert(options, current)
+				table.insert(values, current)
+				selectedIndex = #values
+			end
+			control = ui.select({
+				key = "kb:select:flag:" .. flag.key,
+				width = tokens.keybinds.controlW,
+				controlSize = "sm",
+				options = options,
+				selectedIndex = selectedIndex,
+				onChange = function(index: any, text: any)
+					local position = tonumber(index)
+					local wanted = if position ~= nil then values[position] else nil
+					if wanted == nil then
+						local raw = tostring(text or "")
+						if raw == options[1] then raw = "" end
+						wanted = raw
+					end
+					C.onFlag(flag.key, wanted or "")
+				end,
+			})
 		else
 			local text = type(value) == "string" and value or ""
 			control = input(C, "flag:" .. flag.key, text, function(raw: string) C.onFlag(flag.key, raw) end)

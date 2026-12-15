@@ -266,7 +266,8 @@
       },
       "capture": "Capturar",
       "captureCancel": "Cancelar",
-      "capturing": "Presioná la combinación… (Escape cancela)"
+      "capturing": "Presioná la combinación… (Escape cancela)",
+      "releaseNone": "(ninguno)"
     },
     "domain": {
       "animation": "Animación",
@@ -329,7 +330,8 @@
     "control": {
       "choose": "Elegir…",
       "none": "(ninguno)"
-    }
+    },
+    "noResults": "Ningún item coincide con la búsqueda."
   },
   "presets": {
     "title": "Presets",
@@ -427,7 +429,8 @@
     "targets": "{count} destinos",
     "targetsOne": "{count} destino",
     "title": "Backups",
-    "undoHint": "Volve a Backups para deshacer este restore."
+    "undoHint": "Volve a Backups para deshacer este restore.",
+    "filesMore": "+{count} archivos o destinos más"
   },
   "store": {
     "title": "Tienda b3l0w",
@@ -621,7 +624,8 @@
       "read": "El backend no pudo leer la config",
       "key": "Esa clave no es parte de esta página",
       "confirm": "Esta clave pide una confirmación explícita",
-      "encode": "No pude codificar el valor"
+      "encode": "No pude codificar el valor",
+      "barOrder": "Barra desconocida: \"{name}\". Usá bar, top, bottom, left o right."
     }
   },
   "network": {
@@ -646,7 +650,7 @@
       "device": "Dispositivo: {device}",
       "empty": "No se ve ninguna red. Presioná Escanear para buscar de nuevo.",
       "passwordLabel": "Contraseña",
-      "passwordHint": "La contraseña va enmascarada y se manda una sola vez; nunca llega al log ni a la línea de comandos.",
+      "passwordHint": "La contraseña va enmascarada y se manda una sola vez; nunca llega al log ni a la línea de comandos. Apretá Enter o el botón Conectar.",
       "passwordPlaceholder": "Contraseña de la red",
       "cancel": "Cancelar"
     },
@@ -658,7 +662,8 @@
       "forget": "Olvidar",
       "scan": "Escanear",
       "empty": "No se ve ningún dispositivo. Presioná Escanear para buscar de nuevo.",
-      "blocked": "La radio está bloqueada por rfkill ({id}). Desbloqueala desde el sistema."
+      "blocked": "La radio está bloqueada por rfkill ({id}). Desbloqueala desde el sistema.",
+      "connected": "Conectado"
     },
     "firewall": {
       "title": "Firewall",
@@ -691,7 +696,8 @@
       "address": "Esa dirección bluetooth no es válida",
       "bt": "Falló la acción de bluetooth",
       "verb": "Esa acción de firewall no está permitida",
-      "terminal": "No se encontró ninguna terminal en el sistema"
+      "terminal": "No se encontró ninguna terminal en el sistema",
+      "passwordEmpty": "Escribí la contraseña para conectar."
     }
   },
   "audio": {
@@ -750,7 +756,8 @@
       "output": "Presets de salida",
       "input": "Presets de entrada",
       "load": "Cargar",
-      "applied": "EasyEffects actualizado"
+      "applied": "EasyEffects actualizado",
+      "disabledHint": "Encendé EasyEffects"
     },
     "applied": "Aplicado",
     "error": {
@@ -762,6 +769,15 @@
       "preset": "No se pudo cargar ese preset",
       "bypass": "No se pudo cambiar el bypass",
       "inactive": "EasyEffects no está corriendo: abrilo primero"
+    },
+    "codec": {
+      "state": {
+        "running": "En uso",
+        "idle": "Inactivo",
+        "suspended": "Suspendido",
+        "unknown": "Sin estado",
+        "other": "Otro"
+      }
     }
   },
   "tailscale": {

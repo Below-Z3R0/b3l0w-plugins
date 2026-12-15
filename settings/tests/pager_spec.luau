@@ -127,6 +127,12 @@ local fp = nodesWhere(function(n) return n.props and n.props.key == "t:page:prev
 local fn = nodesWhere(function(n) return n.props and n.props.key == "t:page:next" end)[1]
 check("pager de una pagina deshabilita anterior y siguiente", fp.props.enabled ~= true and fn.props.enabled ~= true)
 
+-- P8g: splitBlocks y nodeHeight para paginar cuerpos por secciones.
+local blocks = { { __name = "label", props = { fontSize = 12 }, children = {} }, { __name = "column", props = { height = 40 }, children = {} }, { __name = "column", props = { height = 40 }, children = {} } }
+local blockPages = pager.splitBlocks(blocks, 70, 10, function(node) return pager.nodeHeight(node, tokens) end)
+check("splitBlocks reparte por alto disponible", #blockPages == 2 and #blockPages[1] == 2 and #blockPages[2] == 1, #blockPages)
+check("nodeHeight usa el alto explicito", pager.nodeHeight({ __name = "column", props = { height = 40 }, children = {} }, tokens) == 40)
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))

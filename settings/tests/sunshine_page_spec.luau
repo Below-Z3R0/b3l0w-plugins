@@ -136,6 +136,7 @@ check("la app Desktop se ve", hasText("Desktop"))
 check("la app Steam se ve", hasText("Steam Big Picture"))
 check("el comando de la app se ve", hasTextContaining("steam://open/bigpicture"))
 check("la app sin comando dice sin comando", hasText("sunshine.apps.noCommand"))
+check("la lista de apps tiene paginador", nodeByKey("sun:apps:pager") ~= nil)
 
 -- Manager web.
 local openBtn = nodeByKey("sun:open")
