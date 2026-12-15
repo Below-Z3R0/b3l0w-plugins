@@ -559,12 +559,12 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 3703 |
+| `service.luau` | 3705 |
 | `lib/home.luau` | 49 |
 | `lib/keys.luau` | 92 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 3443 |
+| `lib/screen.luau` | 3463 |
 | `lib/theme.luau` | 32 |
 | `lib/tokens.luau` | 307 |
 | `lib/ui.luau` | 157 |
@@ -572,40 +572,42 @@ app → id → chord).
 | `lib/presets_page.luau` | 511 |
 | `lib/umbriel/schema.luau` | 233 |
 | `lib/umbriel/labels.luau` | 534 |
+| `lib/umbriel/pager.luau` | 151 | paginacion por alto y pager `< n / m >` compartidos (P8f) |
 | `lib/umbriel/controls.luau` | 345 |
-| `lib/umbriel/page.luau` | 699 |
+| `lib/umbriel/page.luau` | 740 |
 | `lib/umbriel/structures.luau` | 515 |
-| `lib/umbriel/structure_page.luau` | 947 |
+| `lib/umbriel/structure_page.luau` | 1064 |
 | `lib/umbriel/keybinds.luau` | 438 |
 | `lib/umbriel/chord.luau` | 199 |
 | `lib/umbriel/actions.luau` | 217 | parseo del help de `umbriel msg` + filtro y parseo por tramos (B4c) |
 | `lib/umbriel/matches.luau` | 296 | coincidencias existentes + ventanas vivas de `umbriel windows --json` (B3d) |
 | `lib/umbriel/apps.luau` | 186 | parseo de `.desktop` para el picker de `spawn_when_empty` (P8c) |
-| `lib/umbriel/keybinds_page.luau` | 952 |
+| `lib/umbriel/keybinds_page.luau` | 1001 |
 | `lib/umbriel/presets.luau` | 382 |
 | `lib/umbriel/backups.luau` | 120 |
 | `lib/noctalia/model.luau` | 345 | modelo puro: secciones, allowlist de claves, parseo del bloque de plantillas y codificacion de valores (P1) |
 | `lib/noctalia_page.luau` | 448 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 173 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 954 |
-| `translations/es.json` | 954 |
-| `tests/run.sh` | 713 |
+| `translations/en.json` | 978 |
+| `translations/es.json` | 978 |
+| `tests/run.sh` | 743 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1036 |
 | `tests/umbriel_page_spec.luau` | 367 |
 | `tests/umbriel_fixture.luau` | 50 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
 | `tests/labels_spec.luau` | 69 | labels es/en, grupo padre y fallback (P8b) |
+| `tests/pager_spec.luau` | 133 | paginacion y pager: paginas por alto, grupos, clamp y botones (P8f) |
 | `tests/schema_spec.luau` | 88 | campos nuevos, grupos y busqueda por etiqueta (P8b) |
 | `tests/controls_spec.luau` | 190 | control por tipo/formato del schema (P8b) |
-| `tests/page_spec.luau` | 197 | render con fixture real, grupos, breadcrumb y picker (P8b) |
+| `tests/page_spec.luau` | 250 | render con fixture real, grupos, breadcrumb y picker (P8b) |
 | `tests/structures_spec.luau` | 308 |
-| `tests/structure_page_spec.luau` | 719 |
+| `tests/structure_page_spec.luau` | 831 |
 | `tests/matches_spec.luau` | 217 | modelo de coincidencias y fuente viva (B3d) |
 | `tests/apps_spec.luau` | 132 | parseo `.desktop`, dedupe, tope y filtro del picker de apps (P8c) |
 | `tests/keybinds_spec.luau` | 227 |
-| `tests/keybinds_page_spec.luau` | 682 |
+| `tests/keybinds_page_spec.luau` | 738 |
 | `tests/presets_spec.luau` | 197 |
 | `tests/presets_page_spec.luau` | 333 |
 | `tests/backups_spec.luau` | 110 |
@@ -638,9 +640,9 @@ app → id → chord).
 `float.luau` como `b3l0w/settings:panel` (1100x700 flotante). Existe para un
 futuro modo adjunto y compila en las mismas suites; si el modo no llega, se borra.
 
-Los catorce archivos de `lib/umbriel/` no hablan con el host (`noctalia`, `ui`):
-reciben tokens, tema, traductor y callbacks por el contexto `C`. `labels.luau`
-y `chord.luau` son puros de punta a punta; `schema`, `controls` y `page`
+Los quince archivos de `lib/umbriel/` no hablan con el host (`noctalia`, `ui`):
+reciben tokens, tema, traductor y callbacks por el contexto `C`. `labels.luau`,
+`pager.luau` y `chord.luau` son puros de punta a punta; `schema`, `controls` y `page`
 requieren esos dos módulos hermanos con `require("./...")` (P8b) y el arnés los
 expone como globales `labels`/`chordMod` al inlinear. `labels.luau` es además el
 diccionario es/en de segmentos y nunca devuelve una clave con puntos como
@@ -649,13 +651,13 @@ etiqueta principal.
 de claves hardcodeadas de `tests/run.sh` lo excluye a propósito y sigue
 aplicando a las páginas y los controles.
 
-| `lib/store.luau` | 284 |
-| `lib/updates.luau` | 144 |
-| `lib/store_page.luau` | 460 |
-| `lib/updates_page.luau` | 400 |
-| `tests/store_spec.luau` | 191 |
-| `tests/store_page_spec.luau` | 326 |
-| `tests/service_store_spec.luau` | 279 |
+| `lib/store.luau` | 293 |
+| `lib/updates.luau` | 197 |
+| `lib/store_page.luau` | 521 |
+| `lib/updates_page.luau` | 465 |
+| `tests/store_spec.luau` | 243 |
+| `tests/store_page_spec.luau` | 474 |
+| `tests/service_store_spec.luau` | 280 |
 
 ## Escala de espacio (B5c)
 
@@ -1093,3 +1095,45 @@ tarjetas**; `TARGETS.tailscale` y `TARGETS.sunshine` pasan a `kind = "page"`).
   pruebas de escritura de `sunshine.conf` son puras/en mock (`host_stub` con
   `files`/`writes`/`failWrites`), sin tocar el conf real. `apps.json` y logs
   quedan para P8d-2; Serve/Funnel sólo lectura post-MVP.
+
+
+## P8f — fixes ALTO de la revisión y glyphs (2026-12-15)
+
+- **H-01 labels de estructuras**: `structureContext` pasa `labels` y `lang`
+  (`screen.luau`); `fieldRow` usa `labels.label(path, lang)` como etiqueta
+  principal, humaniza como fallback (`snake_case` -> palabras) y deja el path
+  crudo como micro texto y tooltip (`structure_page.luau`, claves
+  `st:field-label:*` / `st:field-path:*`).
+- **H-02 + M updates**: `statusRows` aplana el JSON real `{base:{updater,
+  available,repo,aur},plugins:[...]}` a filas i18n (repo, AUR, actualizador,
+  disponible y resumen de plugins con `update_available`); `availableItem`
+  conserva `kind` y `count`; la lista de Disponibles muestra «N paquetes», sin
+  `?` cuando no hay `current`, y el botón Actualizar queda deshabilitado sin
+  novedades; `doctor` conserva `level` (warn -> `alert-triangle` + tono warn),
+  usa key `up:doctor:<i>:<name>` y la ventana pagina la lista con el pager
+  común.
+- **H-03 tienda**: `service.loadStore` publica `status="error"` con el mensaje
+  cuando `catalog` falla; `store_page` muestra la vista de error con Reintentar
+  también si un payload viejo trae `status="ready"` + error + lista vacía.
+- **Tienda M**: `store.luau` normaliza `version` de catálogo vs
+  `installed_version`, `update_available` y `catalog_behind`; la lista y el
+  detalle muestran chips «actualización» / «catálogo atrasado» y las dos
+  versiones cuando difieren; la lista pagina por alto (pager `st:*`).
+- **H-04 pickers paginados**: `lib/umbriel/pager.luau` (puro) concentra
+  `paginateRows`/`pagesOf`/`pageOfRange`/`clamp`/`row`; lo usan los 4 pickers
+  (acciones en `keybinds_page.luau` y `page.luau`, `match` y apps en
+  `structure_page.luau`), la lista de la tienda, la ventana de actualizaciones y
+  la lista de atajos de P8c. Cada pagina entra en el alto del contenedor y el
+  resaltado sigue siendo alcanzable con el pager.
+- **Glyphs**: `store` -> `apps`, `refresh-cw` -> `refresh`, `undo-2` ->
+  `arrow-back-up`, `close` -> `x` (todos verificados contra
+  `/usr/share/noctalia/assets/fonts/tabler.json`, 5958 glyphs). Gate en
+  `tests/run.sh`: extrae `glyph = "..."` y `ui.glyph({ name = "..." })` de
+  `settings/**/*.luau` y falla si falta el glyph; si la fuente no existe,
+  avisa y saltea.
+- **Tests y gates**: suite **5315 ok / 0 fallas** (39 chunks, incluye
+  `spec_pager`), `check_i18n` **736 claves** en paridad, `check_spacing`,
+  `check_readme_table`, `luau-compile` y `noctalia plugins lint` verdes.
+- **Límites**: la captura en `wayland-1` y el click real en headless siguen
+  sin verificarse en este bloque (ver `bugs.md`); los payloads reales de
+  updates se cubren en `store_spec`/`store_page_spec`.

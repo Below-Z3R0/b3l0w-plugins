@@ -37,7 +37,7 @@ end
 -- llamador lo inserta con `if x ~= nil` (nunca en una lista literal).
 function M.closeAction(tooltip: string?, onClose: (() -> ())?, key: string?): any
 	if noctalia.getSetting("shell.show_close_buttons") == false then return nil end
-	return ui.button({ key = key, glyph = "close", variant = "ghost", controlSize = "sm", tooltip = tooltip or "", onClick = onClose or function() panel.close() end })
+	return ui.button({ key = key, glyph = "x", variant = "ghost", controlSize = "sm", tooltip = tooltip or "", onClick = onClose or function() panel.close() end })
 end
 
 -- Chip de estado: `ok` para backend listo, `warn` para el fallback.

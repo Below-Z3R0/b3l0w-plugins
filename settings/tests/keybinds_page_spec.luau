@@ -676,6 +676,62 @@ check("la lista chica tambien muestra el paginador", nodeByKey("kb:pager") ~= ni
 local pageOneNext = nodeByKey("kb:page:next")
 check("con tres atajos Siguiente esta deshabilitado", pageOneNext ~= nil and pageOneNext.props.enabled ~= true, pageOneNext and tostring(pageOneNext.props.enabled))
 
+-- ── 15. P8f: picker de acciones paginado (194 acciones) ────────────────────
+
+local MANY_ACTIONS = {}
+for i = 1, 194 do
+	MANY_ACTIONS[i] = {
+		name = string.format("act%03d", i),
+		group = if i % 2 == 0 then "Apps" else "Windows",
+		args = "", desc = "Action " .. tostring(i),
+	}
+end
+fire(keys.actionPicker, { status = "ready", actions = MANY_ACTIONS, groups = actionList.groups(MANY_ACTIONS), updatedAt = 0 })
+fire(keys.nav, { page = "keybinds" })
+local kbManyTab = nodeByKey("kb:tab:keybinds")
+if kbManyTab ~= nil then kbManyTab.props.onClick() end
+local openManyPick = nodeByKey("kb:pick")
+if openManyPick ~= nil then openManyPick.props.onClick() end
+check("H-04 actions: picker paginado visible", nodeByKey("kb:pick:pager") ~= nil and nodeByKey("kb:pick:page") ~= nil)
+check("H-04 actions: la primera pagina no dibuja las 194", #rowsWithPrefix("kb:pick:row:") > 0
+	and #rowsWithPrefix("kb:pick:row:") < 194, #rowsWithPrefix("kb:pick:row:"))
+local seenPick = {}
+local visitedPick = 0
+local pickFits = true
+local pickFitDetail = ""
+local pickGuard = 0
+while true do
+	pickGuard += 1
+	if pickGuard > 40 then break end
+	for _, row in ipairs(rowsWithPrefix("kb:pick:row:")) do
+		local key = tostring(row.props.key)
+		if not seenPick[key] then seenPick[key] = true; visitedPick += 1 end
+	end
+	local listNode = nodeByKey("kb:pick:list")
+	if listNode ~= nil then
+		local used = 0
+		local children = listNode.children or {}
+		for index, child in ipairs(children) do
+			used += tonumber(child.props and child.props.height) or 0
+			if index > 1 then used += tonumber(tokens.space.xxs) end
+		end
+		if used > listNode.props.height then
+			pickFits = false
+			pickFitDetail = tostring(used) .. ">" .. tostring(listNode.props.height)
+		end
+	end
+	local nextPick = nodeByKey("kb:pick:next")
+	if nextPick == nil or nextPick.props.enabled ~= true then break end
+	nextPick.props.onClick()
+end
+check("H-04 actions: las 194 acciones son alcanzables", visitedPick == 194, visitedPick)
+check("H-04 actions: alto por pagina entra en el contenedor", pickFits, pickFitDetail)
+check("H-04 actions: el recorrido no repite filas", (function()
+	local count = 0
+	for _ in pairs(seenPick) do count += 1 end
+	return count == 194
+end)())
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))

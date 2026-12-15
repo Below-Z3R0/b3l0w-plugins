@@ -39,6 +39,7 @@ local tailscaleModel = require("./tailscale_model.luau")
 local tailscalePage = require("./tailscale_page.luau")
 local sunshineModel = require("./sunshine_model.luau")
 local sunshinePage = require("./sunshine_page.luau")
+local labels = require("./umbriel/labels.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -195,6 +196,7 @@ local S = {
 	st = {
 		tab = "apps",
 		query = "",
+		page = 1,
 		id = nil :: any,
 		confirm = nil :: any,
 		busy = false,
@@ -258,6 +260,7 @@ local S = {
 	upd = {
 		open = false,
 		section = "check",
+		page = 1,
 		confirm = nil :: any,
 		busy = false,
 		error = nil :: any,
@@ -708,6 +711,8 @@ local function structureContext(): any
 		kit = kit,
 		structures = structures,
 		matches = matches,
+		labels = labels,
+		lang = if T("umbriel.lang") == "es" then "es" else "en",
 		-- El editor de estructuras conserva sus inputs hasta su bloque de UX;
 		-- los selects/colorPicker de P8b son de la pagina de Umbriel (los
 		-- enums y el select de scratchpad de P8c se resuelven en la pagina).
@@ -2489,6 +2494,7 @@ end
 
 openStore = function(tab: string?): ()
 	S.page = "store"
+	S.st.page = 1
 	S.st.error = nil
 	S.st.confirm = nil
 	S.st.result = nil
@@ -2512,6 +2518,7 @@ openUpdates = function(section: string?): ()
 	S.page = "updates"
 	S.upd.confirm = nil
 	S.upd.error = nil
+	S.upd.page = 1
 	if type(section) == "string" and updatesMod.validSection(section) then S.upd.section = section end
 	publish("update-" .. S.upd.section)
 	render()
@@ -2595,6 +2602,7 @@ local function storeContext(): any
 			if not storeMod.validCategory(category) then return end
 			S.st.tab = category
 			S.st.query = ""
+			S.st.page = 1
 			S.st.id = nil
 			S.st.confirm = nil
 			S.st.error = nil
@@ -2604,6 +2612,11 @@ local function storeContext(): any
 		end,
 		onSearch = function(query: string)
 			S.st.query = query
+			S.st.page = 1
+			render()
+		end,
+		onListPage = function(pageNumber: number)
+			S.st.page = pageNumber
 			render()
 		end,
 		onSelect = function(id: string)
@@ -2672,9 +2685,14 @@ local function updatesContext(): any
 		onSection = function(section: string)
 			if not updatesMod.validSection(section) then return end
 			S.upd.section = section
+			S.upd.page = 1
 			S.upd.confirm = nil
 			S.upd.error = nil
 			publish("update-" .. section)
+			render()
+		end,
+		onPage = function(pageNumber: number)
+			S.upd.page = pageNumber
 			render()
 		end,
 		onRefresh = function()
@@ -3115,6 +3133,7 @@ function M.open(_context: any, _mode: string?): ()
 	S.stData = noctalia.state.get(STORE_KEY)
 	S.st.tab = "apps"
 	S.st.query = ""
+	S.st.page = 1
 	S.st.id = nil
 	S.st.confirm = nil
 	S.st.busy = false
@@ -3141,6 +3160,7 @@ function M.open(_context: any, _mode: string?): ()
 	S.net.hasData = false
 	S.upd.open = false
 	S.upd.section = "check"
+	S.upd.page = 1
 	S.upd.confirm = nil
 	S.upd.busy = false
 	S.upd.error = nil

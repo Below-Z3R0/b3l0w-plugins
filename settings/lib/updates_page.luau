@@ -11,6 +11,8 @@
 
 local M = {}
 
+local pager = require("./umbriel/pager.luau")
+
 M.SECTIONS = { "check", "status", "doctor", "channel" }
 
 local SECTION_KEY = {
@@ -46,7 +48,7 @@ local function stateView(C: any, title: string, desc: string?, retry: boolean?):
 	local theme = C.theme
 	local width = tokens.updates.cardW
 	local children: { any } = {
-		ui.glyph({ name = "refresh-cw", size = tokens.layout.iconSize, color = theme.muted() }),
+		ui.glyph({ name = "refresh", size = tokens.layout.iconSize, color = theme.muted() }),
 		ui.label({ text = title, fontSize = tokens.font.label, fontWeight = "bold", color = theme.text(), maxWidth = width, maxLines = 2, textAlign = "center" }),
 	}
 	if desc ~= nil and desc ~= "" then
@@ -152,31 +154,49 @@ local function checkView(C: any): any
 	local children: { any } = {}
 	if parsed.count == 0 then
 		table.insert(children, ui.label({
+			key = "up:check:none",
 			text = C.tr("updates.check.none"),
 			fontSize = tokens.font.small,
 			color = theme.muted(),
 			maxWidth = U.cardW - U.padH * 2,
 			maxLines = 2,
 		}))
-		return ui.column({ gap = U.rowGap, align = "start" }, children)
+		return children
 	end
 	for _, item in ipairs(parsed.items) do
 		local summary = item.name
-		if item.current ~= "" or item.target ~= "" then
-			summary = item.name .. "  " .. (if item.current ~= "" then item.current else "?") .. " → " .. (if item.target ~= "" then item.target else "?")
+		if item.count ~= nil and item.count > 0 then
+			summary = item.name .. " · " .. C.tr("updates.item.count", { count = tostring(item.count) })
+		elseif item.current ~= "" and item.target ~= "" then
+			summary = item.name .. "  " .. item.current .. " → " .. item.target
+		elseif item.target ~= "" then
+			summary = item.name .. "  → " .. item.target
+		elseif item.current ~= "" then
+			summary = item.name .. "  " .. item.current
 		end
-		table.insert(children, row(C, "up:row:" .. item.name, {
+		local rowChildren: { any } = {
 			ui.glyph({ name = "arrow-up-circle", size = tokens.font.label, color = theme.accent() }),
-			ui.label({
-				text = summary,
-				fontSize = tokens.font.small,
-				color = theme.text(),
-				maxWidth = U.cardW - U.padH * 2 - tokens.font.label - tokens.space.sm,
-				maxLines = 1,
-			}),
+		}
+		local kindText = ""
+		if type(item.kind) == "string" and item.kind ~= "" then
+			local key = "updates.kind." .. item.kind
+			local text = C.tr(key)
+			if text == nil or text == "" or text == key then text = item.kind end
+			kindText = tostring(text)
+			table.insert(rowChildren, chip(C, kindText, "muted", U.labelW * 0.5))
+		end
+		local summaryW = U.cardW - U.padH * 2 - tokens.font.label - tokens.space.sm
+		if kindText ~= "" then summaryW -= U.labelW * 0.5 + tokens.space.sm end
+		table.insert(rowChildren, ui.label({
+			text = summary,
+			fontSize = tokens.font.small,
+			color = theme.text(),
+			maxWidth = summaryW,
+			maxLines = 1,
 		}))
+		table.insert(children, row(C, "up:row:" .. item.name, rowChildren))
 	end
-	return ui.column({ gap = U.rowGap, align = "start" }, children)
+	return children
 end
 
 local function statusView(C: any): any
@@ -186,16 +206,24 @@ local function statusView(C: any): any
 	local rows = C.updates.statusRows(C.data and C.data.statusInfo)
 	local children: { any } = {}
 	for _, entry in ipairs(rows) do
-		table.insert(children, row(C, "up:status:" .. entry.label, {
+		local labelText = C.tr(entry.label)
+		if labelText == nil or labelText == "" or labelText == entry.label then labelText = entry.label end
+		local valueText = entry.value
+		if type(entry.valueKey) == "string" and entry.valueKey ~= "" then
+			valueText = C.tr(entry.valueKey, entry.args)
+		end
+		table.insert(children, row(C, "up:status:" .. tostring(entry.key or entry.label), {
 			ui.label({
-				text = entry.label,
+				key = "up:status-label:" .. tostring(entry.key or entry.label),
+				text = labelText,
 				fontSize = tokens.font.small,
 				color = theme.muted(),
 				maxWidth = U.labelW,
 				maxLines = 1,
 			}),
 			ui.label({
-				text = entry.value,
+				key = "up:status-value:" .. tostring(entry.key or entry.label),
+				text = valueText,
 				fontSize = tokens.font.small,
 				color = theme.text(),
 				maxWidth = U.valueW,
@@ -205,6 +233,7 @@ local function statusView(C: any): any
 	end
 	if #rows == 0 then
 		table.insert(children, ui.label({
+			key = "up:status:none",
 			text = C.tr("updates.status.empty"),
 			fontSize = tokens.font.small,
 			color = theme.muted(),
@@ -212,7 +241,7 @@ local function statusView(C: any): any
 			maxLines = 2,
 		}))
 	end
-	return ui.column({ gap = U.rowGap, align = "start" }, children)
+	return children
 end
 
 local function doctorView(C: any): any
@@ -223,31 +252,66 @@ local function doctorView(C: any): any
 	local children: { any } = {}
 	if #parsed.checks == 0 then
 		table.insert(children, ui.label({
+			key = "up:doctor:none",
 			text = C.tr("updates.doctor.empty"),
 			fontSize = tokens.font.small,
 			color = theme.muted(),
 			maxWidth = U.cardW - U.padH * 2,
 			maxLines = 2,
 		}))
-		return ui.column({ gap = U.rowGap, align = "start" }, children)
+		return children
 	end
-	for _, check in ipairs(parsed.checks) do
-		local glyph = if check.ok then "circle-check" else "circle-x"
-		local color = if check.ok then theme.ok() else theme.danger()
+	for index, check in ipairs(parsed.checks) do
+		local warn = check.warn == true or check.level == "warn" or check.level == "warning"
+		local glyph = if warn then "alert-triangle" elseif check.ok then "circle-check" else "circle-x"
+		local color = if warn then theme.warn() elseif check.ok then theme.ok() else theme.danger()
+		local textColor = if warn then theme.warn() elseif check.ok then theme.text() else theme.danger()
 		local text = check.name
 		if check.detail ~= "" then text = text .. " — " .. check.detail end
-		table.insert(children, row(C, "up:doctor:" .. check.name, {
+		table.insert(children, row(C, "up:doctor:" .. tostring(index) .. ":" .. check.name, {
 			ui.glyph({ name = glyph, size = tokens.font.label, color = color }),
 			ui.label({
 				text = text,
 				fontSize = tokens.font.small,
-				color = if check.ok then theme.text() else theme.danger(),
+				color = textColor,
 				maxWidth = U.cardW - U.padH * 2 - tokens.font.label - tokens.space.sm,
 				maxLines = 1,
 			}),
 		}))
 	end
-	return ui.column({ gap = U.rowGap, align = "start" }, children)
+	return children
+end
+
+local function pagedRows(C: any, nodes: { any }, listH: number, pagerH: number): any
+	local tokens = C.tokens
+	local U = tokens.updates
+	local contentH = listH - pagerH - U.rowGap
+	if contentH < U.rowH then contentH = U.rowH end
+	local perPage = math.floor((contentH + U.rowGap) / (U.rowH + U.rowGap))
+	if perPage < 1 then perPage = 1 end
+	local pages = math.max(1, math.ceil(#nodes / perPage))
+	local page = pager.clamp(C.state.page or 1, pages)
+	local first = (page - 1) * perPage + 1
+	local last = math.min(#nodes, first + perPage - 1)
+	local slice: { any } = {}
+	for index = first, last do
+		local node = nodes[index]
+		if node ~= nil then table.insert(slice, node) end
+	end
+	return ui.column({ width = U.cardW - U.padH * 2, height = listH, gap = U.rowGap, align = "start" }, {
+		ui.scroll({ key = "up:list", width = U.cardW - U.padH * 2, height = contentH, gap = U.rowGap }, slice),
+		pager.row({
+			tokens = tokens,
+			theme = C.theme,
+			tr = C.tr,
+			width = U.cardW - U.padH * 2,
+			height = pagerH,
+			page = page,
+			pages = pages,
+			keyPrefix = "up",
+			onPage = C.onPage,
+		}),
+	})
 end
 
 local function confirmView(C: any): any?
@@ -326,12 +390,12 @@ local function channelView(C: any): any
 	return ui.column({ gap = U.gap, align = "start" }, children)
 end
 
-local function sectionContent(C: any): any
+local function sectionContent(C: any, listH: number, pagerH: number): any
 	local section = C.state.section
-	if section == "status" then return statusView(C) end
-	if section == "doctor" then return doctorView(C) end
+	if section == "status" then return pagedRows(C, statusView(C), listH, pagerH) end
+	if section == "doctor" then return pagedRows(C, doctorView(C), listH, pagerH) end
 	if section == "channel" then return channelView(C) end
-	return checkView(C)
+	return pagedRows(C, checkView(C), listH, pagerH)
 end
 
 local function actionsView(C: any): any
@@ -341,12 +405,15 @@ local function actionsView(C: any): any
 	local section = C.state.section
 	local children: { any } = {}
 	if section == "check" then
+		local parsedCheck = C.updates.check(C.data and C.data.check)
+		local hasUpdates = parsedCheck.count > 0
 		table.insert(children, ui.button({
 			key = "up:upgrade",
 			text = C.tr("updates.upgrade"),
 			controlSize = "sm",
 			variant = "secondary",
-			tooltip = C.tr("updates.upgradeHint"),
+			enabled = hasUpdates,
+			tooltip = if hasUpdates then C.tr("updates.upgradeHint") else C.tr("updates.upgradeNone"),
 			onClick = function() C.onUpgrade() end,
 		}))
 	end
@@ -380,17 +447,15 @@ function M.body(C: any): any
 	end
 	if C.state.section == "doctor" then
 		local parsedDoctor = C.updates.doctor(data.doctor)
-		table.insert(headChildren, chip(C, C.tr("updates.doctor.summary", { ok = tostring(parsedDoctor.okCount), fail = tostring(parsedDoctor.failCount) }), if parsedDoctor.allOk then "ok" else "danger", U.labelW))
+		local tone = if parsedDoctor.allOk then "ok" elseif parsedDoctor.failCount > 0 then "danger" else "warn"
+		table.insert(headChildren, chip(C, C.tr("updates.doctor.summary", { ok = tostring(parsedDoctor.okCount), fail = tostring(parsedDoctor.failCount) }), tone, U.labelW))
 	end
 	local children: { any } = { ui.row({ height = U.headH, gap = tokens.space.sm, align = "center" }, headChildren) }
 	local confirm = confirmView(C)
 	if confirm ~= nil then table.insert(children, confirm) end
-	table.insert(children, ui.scroll({
-		key = "up:list",
-		width = U.cardW - U.padH * 2,
-		height = C.layout.updatesListH(),
-		gap = U.rowGap,
-	}, { sectionContent(C) }))
+	local listH = C.layout.updatesListH()
+	local pagerH = tokens.umbriel.pagerH
+	table.insert(children, sectionContent(C, listH, pagerH))
 	table.insert(children, actionsView(C))
 	return ui.column({ width = C.layout.innerW(), height = C.layout.bodyH(), gap = tokens.space.sm, align = "center", justify = "center" }, {
 		C.kit.card(children, { key = "up:window", width = U.cardW }),

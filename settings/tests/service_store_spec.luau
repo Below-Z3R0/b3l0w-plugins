@@ -140,6 +140,7 @@ arm(FAIL, { ok = false, error = "boom" })
 request({ action = "store", category = "plugins", nonce = "st-4" })
 local failed = lastPublished(keys.store)
 check("error de catalogo queda visible", failed ~= nil and type(failed.error) == "string" and failed.error ~= "")
+check("error de catalogo publica status error (H-03)", failed ~= nil and failed.status == "error", failed and failed.status)
 
 -- ── 3. instalar / desinstalar ──────────────────────────────────────────────
 

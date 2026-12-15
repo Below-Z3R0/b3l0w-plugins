@@ -882,3 +882,32 @@ después).
   (`Active`, versión, Stop/Restart, selects `wlr`/`vaapi`/`lan`/`ipv4`,
   inputs `eDP-1`/`parrallel-cachyos`). El click real sobre toggles/botones lo
   cubren los specs del árbol.
+
+## P8f — fixes de la revisión y glyphs (2026-12-15)
+
+- **Sin captura en `wayland-1` en este bloque.** No se levantó la sesión
+  aislada para no chocar con los otros worktrees; H-01 (labels), H-02/M
+  (Estado/Doctor), H-03 (tienda error), H-04 (pagers) y glyphs se verifican con
+  `settings/tests/run.sh` (5315 checks) y los gates. Queda pendiente la captura
+  visual cuando la sesión esté libre.
+- **Gate de glyphs depende de la fuente del host.** Si
+  `/usr/share/noctalia/assets/fonts/tabler.json` no existe, el gate imprime
+  `AVISO` y no falla (otro host puede traer otra fuente). En este equipo
+  (5958 glyphs) `store`, `refresh-cw`, `undo-2` y `close` no existían y se
+  reemplazaron por `apps`, `refresh`, `arrow-back-up` y `x`; `circle-alert`
+  tampoco está en la fuente y el tono warn de Doctor usa `alert-triangle`.
+- **Pager de pickers sigue al resaltado.** El estado de los pickers guarda un
+  índice (no una página): los botones del paginador mueven el índice al primer
+  elemento de la página destino y la página visible se deriva del índice. Las
+  flechas/Enter siguen funcionando y todas las filas son alcanzables; si en el
+  futuro se quiere recordar una página distinta de la del resaltado, hay que
+  agregar `listPage` al estado del picker.
+- **`statusRows` conserva el fallback de escalares viejos.** Un payload sin
+  `base`/`plugins` sigue mostrando sus escalares top-level como antes (el test
+  legacy de `store_spec` lo cubre); las filas nuevas usan claves i18n
+  `updates.status.*`, `updates.common.*`.
+- **Error de tienda: doble guardia.** El service ahora publica
+  `status="error"` cuando falla `catalog`; `store_page` además muestra la vista
+  de error si recibe un payload viejo con `status="ready"`, mensaje de error y
+  lista vacía. Un error de mutación sigue mostrando el chip de error en la
+  cabecera con la lista existente (no se convierte en vista de error).
