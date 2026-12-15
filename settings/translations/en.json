@@ -421,7 +421,8 @@
       "title": "Could not read the store",
       "list": "Could not read the catalog",
       "backend": "The b3l0w backend is not available",
-      "name": "Invalid item name"
+      "name": "Invalid item name",
+      "kind": "This category is not installed from the store"
     },
     "tab": {
       "apps": "Apps",
@@ -449,11 +450,15 @@
     "uninstalledOk": "Uninstalled {name}",
     "state": {
       "installed": "Installed",
-      "available": "Available"
+      "available": "Available",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "profile": "Profile"
     },
     "version": "v{version}",
     "needsSudo": "Needs sudo",
-    "noDescription": "No description."
+    "noDescription": "No description.",
+    "detail": "DETAILS"
   },
   "updates": {
     "title": "Updates",
@@ -612,6 +617,10 @@
       "title": "Firewall",
       "note": "The state is read with systemctl (it does not need root). Reading the rules and changing them need root, so they open in a terminal.",
       "terminalHint": "Opens a terminal with the ufw command",
+      "boot": {
+        "yes": "Enabled at boot",
+        "no": "Disabled at boot"
+      },
       "state": {
         "active": "Active",
         "inactive": "Inactive",

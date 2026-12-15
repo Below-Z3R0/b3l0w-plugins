@@ -2154,12 +2154,38 @@ openUpdates = function(section: string?): ()
 	render()
 end
 
+-- La etiqueta visible de un item de la tienda (el id puede diferir del
+-- nombre: `b3l0w/anilist` vs `b3l0w AniList`).
+local function storeLabel(list: { any }, id: string): string
+	local item = storeMod.find(list, id)
+	if item ~= nil and type(item.name) == "string" and item.name ~= "" then return item.name end
+	return id
+end
+
+-- La lista que publica el service ya viene normalizada (con `id`), pero un
+-- payload viejo puede no traerlo: el id de un programa es su nombre.
+local function storeList(items: any): { any }
+	local out: { any } = {}
+	if type(items) ~= "table" then return out end
+	for _, item in ipairs(items) do
+		if type(item) == "table" then
+			if type(item.id) ~= "string" or item.id == "" then
+				local copy: any = {}
+				for key, value in pairs(item) do copy[key] = value end
+				copy.id = tostring(item.name or "")
+				item = copy
+			end
+			table.insert(out, item)
+		end
+	end
+	return out
+end
+
 local function storeContext(): any
 	local value = S.stData
 	local rawItems = {}
 	if type(value) == "table" and type(value.items) == "table" then rawItems = value.items end
-	local rawList = rawItems[S.st.tab]
-	if type(rawList) ~= "table" then rawList = {} end
+	local rawList = storeList(rawItems[S.st.tab])
 	S.st.hasData = type(value) == "table" and value.status == "ready"
 	if type(value) == "table" then
 		if type(value.error) == "string" and value.error ~= "" then S.st.error = value.error end
@@ -2167,7 +2193,7 @@ local function storeContext(): any
 		S.st.busy = type(value.busy) == "string" and value.busy ~= ""
 	end
 	local list = storeMod.filter(rawList, S.st.query)
-	if S.st.id == nil and #list > 0 then S.st.id = list[1].name end
+	if S.st.id == nil and #list > 0 then S.st.id = list[1].id end
 	local trailing: { any } = {}
 	local updatesBtn = ui.button({
 		key = "st:updates",
@@ -2217,8 +2243,8 @@ local function storeContext(): any
 			S.st.query = query
 			render()
 		end,
-		onSelect = function(name: string)
-			S.st.id = name
+		onSelect = function(id: string)
+			S.st.id = id
 			S.st.confirm = nil
 			render()
 		end,
@@ -2233,27 +2259,27 @@ local function storeContext(): any
 			publish("store", { category = S.st.tab })
 			render()
 		end,
-		onConfirm = function(kind: string, name: string)
-			S.st.confirm = { kind = kind, name = name }
+		onConfirm = function(kind: string, id: string)
+			S.st.confirm = { kind = kind, id = id }
 			render()
 		end,
 		onCancel = function()
 			S.st.confirm = nil
 			render()
 		end,
-		onConfirmAction = function(name: string, kind: string)
+		onConfirmAction = function(id: string, kind: string)
 			S.st.confirm = nil
 			S.st.busy = true
 			S.st.result = nil
 			S.st.error = nil
 			local action = if kind == "uninstall" then "store-uninstall" else "store-install"
-			publish(action, { name = name, category = S.st.tab })
+			publish(action, { id = id, name = storeLabel(rawList, id), kind = S.st.tab, category = S.st.tab })
 			render()
 		end,
-		onTerminal = function(name: string, kind: string)
+		onTerminal = function(id: string, kind: string)
 			S.st.result = nil
 			local action = if kind == "uninstall" then "store-uninstall" else "store-install"
-			publish(action, { name = name, category = S.st.tab, terminal = true })
+			publish(action, { id = id, name = storeLabel(rawList, id), kind = S.st.tab, category = S.st.tab, terminal = true })
 			render()
 		end,
 	}

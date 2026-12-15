@@ -27,6 +27,16 @@ check("categoria desconocida rechazada", not S.validCategory("juegos"))
 check("tabKey cae en apps", S.tabKey("juegos") == "store.tab.apps")
 
 check("nombre simple valido", S.validName("btop"))
+check("id de plugin valido", S.validName("b3l0w/anilist"))
+check("un nombre simple tambien es valido", S.validName("anilist"))
+check("un plugin sin autor no es valido", not S.validNameFor("plugins", "anilist"))
+check("un plugin con autor es valido", S.validNameFor("plugins", "b3l0w/anilist"))
+check("una app no lleva barra", not S.validNameFor("apps", "b3l0w/anilist"))
+check("un servicio no lleva barra", not S.validNameFor("services", "b3l0w/anilist"))
+check("id de plugin con doble barra rechazado", not S.validName("b3l0w/anilist/x"))
+check("id de plugin con barra inicial rechazado", not S.validName("/anilist"))
+check("id de plugin con barra final rechazado", not S.validName("b3l0w/"))
+check("puntos dobles rechazados", not S.validName("a..b"))
 check("nombre con guion y punto valido", S.validName("b3l0w-cli.extra"))
 check("nombre con espacio rechazado", not S.validName("bt op"))
 check("nombre con barra rechazado", not S.validName("../etc"))
@@ -59,6 +69,66 @@ check("stateKey disponible", S.stateKey(list[1]) == "store.state.available")
 check("items con ok:false da vacio", #S.items({ ok = false, items = { { name = "x" } } }) == 0)
 check("items sin payload da vacio", #S.items(nil) == 0)
 
+-- ── tienda: el catalogo real por categoria ──────────────────────────────────
+--
+-- El backend devuelve el JSON del CLI tal cual: `programs` para los
+-- programas, `plugins`, `services` y `profiles` (NO `items`).
+
+local appsPayload = { ok = true, programs = {
+	{ name = "boot-preview", version = "v0.2.3", path = "/usr/bin/boot-preview", installed = true },
+	{ name = "kitty", version = "0.40", description = "Terminal", installed = false },
+} }
+local pluginsPayload = { ok = true, plugins = {
+	{ id = "b3l0w/anilist", name = "b3l0w AniList", version = "1.0.0", plugin_api = 43,
+		repo = "x/anilist", installed = true, installed_version = "1.0.0", origin = "source",
+		enabled = true, update_available = false },
+	{ id = "b3l0w/audio", name = "b3l0w Audio", version = "2.0.0", installed = false },
+} }
+local servicesPayload = { ok = true, services = {
+	{ id = "argos", name = "Argos", repo = "x/argos", image = "x/argos:latest", state = "ready",
+		status = "disponible", installed = false, variants = { "cpu" }, available = { "cpu" },
+		gpu = true, ports = { 6333 } },
+} }
+local systemPayload = { ok = true, profiles = {
+	{ name = "desktop", packages = 282, aur = 10, flatpak = 3, own = 3, services = 15, groups = 10, files = 4 },
+} }
+
+local appsList = S.items(appsPayload, "apps")
+check("apps lee la clave programs", #appsList == 2, #appsList)
+check("apps ordena por nombre", appsList[1].name == "boot-preview" and appsList[2].name == "kitty")
+check("apps toma el id del nombre", appsList[1].id == "boot-preview", appsList[1].id)
+check("apps marca instalado", appsList[1].installed == true and appsList[1].state == "installed")
+
+local pluginsList = S.items(pluginsPayload, "plugins")
+check("plugins lee la clave plugins", #pluginsList == 2, #pluginsList)
+check("plugins usa el id con barra", pluginsList[1].id == "b3l0w/anilist", pluginsList[1].id)
+check("plugins conserva el nombre visible", pluginsList[1].name == "b3l0w AniList", pluginsList[1].name)
+check("plugins muestra la version instalada", pluginsList[1].version == "1.0.0", pluginsList[1].version)
+check("plugins habilitado queda enabled", pluginsList[1].state == "enabled", pluginsList[1].state)
+check("plugins sin instalar queda available", pluginsList[2].state == "available", pluginsList[2].state)
+check("plugins guarda el repo en el detalle", pluginsList[1].detail ~= nil and string.find(pluginsList[1].detail, "x/anilist", 1, true) ~= nil,
+	pluginsList[1].detail)
+check("plugins no pide sudo", pluginsList[1].needsSudo == false)
+
+local servicesList = S.items(servicesPayload, "services")
+check("services lee la clave services", #servicesList == 1, #servicesList)
+check("services usa el id", servicesList[1].id == "argos", servicesList[1].id)
+check("services guarda el estado como detalle", servicesList[1].detail == "ready", servicesList[1].detail)
+check("services no tiene enabled", servicesList[1].state == "available", servicesList[1].state)
+
+local systemList = S.items(systemPayload, "system")
+check("system lee la clave profiles", #systemList == 1, #systemList)
+check("system usa el nombre como id", systemList[1].id == "desktop", systemList[1].id)
+check("system no se puede instalar", not S.canInstall(systemList[1]) and not S.canUninstall(systemList[1]))
+check("system tiene su propio estado", S.stateKey(systemList[1]) == "store.state.profile", S.stateKey(systemList[1]))
+check("system muestra los conteos", string.find(systemList[1].detail, "packages 282", 1, true) ~= nil, systemList[1].detail)
+
+check("una categoria desconocida da vacio", #S.items(appsPayload, "inventado") == 0)
+check("el payload sin la clave da vacio", #S.items({ ok = true }, "plugins") == 0)
+check("stateKey enabled", S.stateKey(pluginsList[1]) == "store.state.enabled", S.stateKey(pluginsList[1]))
+check("stateKey disabled", S.stateKey(S.normalize({ id = "x/y", name = "X", installed = true }, "plugins")) == "store.state.disabled",
+	S.stateKey(S.normalize({ id = "x/y", name = "X", installed = true }, "plugins")))
+
 -- ── tienda: busqueda en memoria ────────────────────────────────────────────
 
 check("filter vacio devuelve todo", #S.filter(list, "") == 3)
@@ -66,7 +136,8 @@ check("filter por nombre", #S.filter(list, "KIT") == 1 and S.filter(list, "KIT")
 check("filter por descripcion", #S.filter(list, "monitor") == 1 and S.filter(list, "monitor")[1].name == "btop")
 check("filter por version", #S.filter(list, "1.12") == 1 and S.filter(list, "1.12")[1].name == "waybar")
 check("filter sin coincidencias da vacio", #S.filter(list, "zzz") == 0)
-check("find por nombre", S.find(list, "waybar") ~= nil and S.find(list, "nope") == nil)
+check("find por id", S.find(list, "waybar") ~= nil and S.find(list, "nope") == nil)
+check("find por nombre visible", S.find(pluginsList, "b3l0w AniList") ~= nil)
 check("count", S.count(list) == 3)
 check("canal valido", S.validChannel("stable") and S.validChannel("edge") and not S.validChannel("beta"))
 
