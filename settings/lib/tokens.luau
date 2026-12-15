@@ -66,6 +66,12 @@ M.umbriel = {
 	searchW = 220,
 	errorH = 26,
 	pagerH = 28,
+	-- P8b: encabezado de subgrupo dentro de la lista y picker de acciones.
+	groupH = 22,
+	pickRowH = 26,
+	pickSearchH = 30,
+	pickHeadH = 28,
+	pickHintH = 20,
 }
 
 -- Editor de estructuras (B3a): tres columnas (raices, items, formulario). El
