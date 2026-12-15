@@ -153,7 +153,7 @@ local function listRow(C: any, item: any): any
 	local tokens = C.tokens
 	local theme = C.theme
 	local T = tokens.store
-	local selected = C.state.id == item.name
+	local selected = C.state.id == item.id
 	local stateText = C.tr(C.store.stateKey(item))
 	local stateTone = if item.installed then "ok" else "muted"
 	local stateW = tokens.space.xxl * 3
@@ -179,7 +179,7 @@ local function listRow(C: any, item: any): any
 		chip(C, stateText, stateTone, stateW),
 	}
 	return ui.row({
-		key = "st:row:" .. item.name,
+		key = "st:row:" .. item.id,
 		width = T.listW,
 		height = T.rowH,
 		paddingH = T.padH,
@@ -189,7 +189,7 @@ local function listRow(C: any, item: any): any
 		radius = tokens.radius.sm,
 		border = if selected then theme.alpha(theme.warnRole(), 0.35) else nil,
 		borderWidth = if selected then 1 else nil,
-		onClick = function() C.onSelect(item.name) end,
+		onClick = function() C.onSelect(item.id) end,
 	}, children)
 end
 
@@ -235,7 +235,7 @@ local function confirmView(C: any, item: any): any?
 	local theme = C.theme
 	local T = tokens.store
 	local confirm = C.state.confirm
-	if type(confirm) ~= "table" or confirm.name ~= item.name then return nil end
+	if type(confirm) ~= "table" or confirm.id ~= item.id then return nil end
 	local width = C.layout.storeDetailW()
 	local key = if confirm.kind == "uninstall" then "store.uninstallAsk" else "store.installAsk"
 	local children: { any } = {
@@ -252,7 +252,7 @@ local function confirmView(C: any, item: any): any?
 			controlSize = "sm",
 			variant = "secondary",
 			enabled = C.state.busy ~= true,
-			onClick = function() C.onConfirmAction(item.name, tostring(confirm.kind or "install")) end,
+			onClick = function() C.onConfirmAction(item.id, tostring(confirm.kind or "install")) end,
 		}),
 		ui.button({
 			key = "st:cancel",
@@ -289,7 +289,7 @@ local function actionsView(C: any, item: any): any
 			controlSize = "sm",
 			variant = "secondary",
 			enabled = not busy,
-			onClick = function() C.onConfirm("install", item.name) end,
+			onClick = function() C.onConfirm("install", item.id) end,
 		}))
 	end
 	if C.store.canUninstall(item) then
@@ -299,7 +299,7 @@ local function actionsView(C: any, item: any): any
 			controlSize = "sm",
 			variant = "secondary",
 			enabled = not busy,
-			onClick = function() C.onConfirm("uninstall", item.name) end,
+			onClick = function() C.onConfirm("uninstall", item.id) end,
 		}))
 	end
 	if item.needsSudo then
@@ -312,7 +312,7 @@ local function actionsView(C: any, item: any): any
 			enabled = not busy,
 			onClick = function()
 				local kind = if item.installed then "uninstall" else "install"
-				C.onTerminal(item.name, kind)
+				C.onTerminal(item.id, kind)
 			end,
 		}))
 	end
@@ -335,6 +335,10 @@ local function metaView(C: any, item: any): any
 			maxLines = 1,
 		}),
 	}
+	-- El id es la identidad para instalar: si difiere del nombre se muestra.
+	if item.id ~= item.name then
+		table.insert(children, chip(C, item.id, "muted", T.pathW * 2))
+	end
 	if item.version ~= "" then
 		table.insert(children, chip(C, C.tr("store.version", { version = item.version }), "muted", T.pathW))
 	end
@@ -380,6 +384,32 @@ local function descriptionView(C: any, item: any): any
 	return C.kit.card(children, { key = "st:desc", width = width })
 end
 
+-- El detalle tecnico del item: repo, plugin_api, variantes, puertos o los
+-- conteos de un perfil de sistema.
+local function detailViewExtra(C: any, item: any): any?
+	if type(item.detail) ~= "string" or item.detail == "" then return nil end
+	local tokens = C.tokens
+	local theme = C.theme
+	local T = tokens.store
+	local width = C.layout.storeDetailW()
+	return C.kit.card({
+		ui.label({
+			text = C.tr("store.detail"),
+			fontSize = tokens.font.micro,
+			fontWeight = "bold",
+			color = theme.muted(),
+			maxLines = 1,
+		}),
+		ui.label({
+			text = item.detail,
+			fontSize = tokens.font.small,
+			color = theme.text(),
+			maxWidth = width - T.padH * 2,
+			maxLines = 4,
+		}),
+	}, { key = "st:detail", width = width })
+end
+
 local function detailView(C: any): any
 	local tokens = C.tokens
 	local theme = C.theme
@@ -405,6 +435,8 @@ local function detailView(C: any): any
 	table.insert(children, actionsView(C, item))
 	table.insert(children, metaView(C, item))
 	table.insert(children, descriptionView(C, item))
+	local extra = detailViewExtra(C, item)
+	if extra ~= nil then table.insert(children, extra) end
 	return ui.column({ key = "st:detail", width = width, height = C.layout.bodyH(), gap = T.gap, align = "start" }, children)
 end
 

@@ -70,6 +70,10 @@ local MATCH_TIMEOUT_MS = 10000
 -- Tienda y actualizaciones (016): catalogo/update con `b3l0w settings ...`,
 -- argv separado y 30 s. El upgrade real NO se ejecuta: se abre en terminal.
 local STORE_TIMEOUT_MS = 30000
+-- Las terminales quedan abiertas hasta que el usuario las cierra: un timeout
+-- corto mataria kitty a mitad de uso. Con `--hold` la ventana sobrevive al
+-- comando, asi que el timeout tiene que ser largo.
+local TERMINAL_TIMEOUT_MS = 600000
 
 -- Allowlist de la home. Un target que no esta aca se descarta en silencio con
 -- log: nada de lo que manda el panel llega a un comando armado dinamicamente.
@@ -1787,40 +1791,63 @@ loadStore = function(request: any): ()
 			publishStore("ready", { message = S.stError })
 			return
 		end
-		S.stItems[category] = store.items(decoded)
+		S.stItems[category] = store.items(decoded, category)
 		S.stError = nil
 		publishStore("ready")
 	end, STORE_TIMEOUT_MS)
 end
 
 -- Abre la terminal para lo que necesita sudo: el panel nunca ejecuta sudo.
--- `kitty -e b3l0w settings catalog <verbo> <name>` con argv separado.
-local function openStoreTerminal(verb: string, name: string): ()
+-- `kitty --hold -e b3l0w settings catalog <verbo> <tipo> <id> --yes` con argv
+-- separado. `--hold` deja la ventana abierta cuando el comando termina: sin
+-- eso kitty se cierra al instante y la salida no se lee.
+local function openStoreTerminal(verb: string, kind: string, id: string): ()
 	if not noctalia.commandExists("kitty") then
 		S.stError = T("store.error.backend")
 		publishStore("ready", { message = S.stError })
 		return
 	end
-	S.stResult = T("store.terminalOpened", { name = name })
+	S.stResult = T("store.terminalOpened", { name = id })
 	publishStore("ready")
-	noctalia.runAsync({ "kitty", "-e", BIN, "settings", "catalog", verb, name }, function(result: any)
+	noctalia.runAsync({ "kitty", "--hold", "-e", BIN, "settings", "catalog", verb, kind, id, "--yes" }, function(result: any)
 		local code = result and result.exitCode or -1
 		if code ~= 0 then
 			noctalia.log("settings: la terminal de la tienda salio con " .. tostring(code))
 		end
-	end, STORE_TIMEOUT_MS)
+		-- Al cerrar la terminal el catalogo puede haber cambiado: se relee.
+		loadStore({ category = kind })
+	end, TERMINAL_TIMEOUT_MS)
 end
 
 storeMutate = function(verb: string, request: any): ()
 	if verb ~= "install" and verb ~= "uninstall" then return end
-	local name = tostring(request.name or "")
-	if not store.validName(name) then
+	-- El id es la identidad para mutar (`b3l0w/anilist` en los plugins); el
+	-- nombre es la etiqueta visible. El tipo dice que comando del CLI va.
+	local id = tostring(request.id or request.name or "")
+	local label = tostring(request.name or id)
+	local kind = tostring(request.kind or request.category or "")
+	-- Sin tipo explicito: se busca el item en el catalogo ya leido.
+	if not store.installable(kind) then
+		for _, cat in ipairs(store.CATEGORIES) do
+			local list = S.stItems[cat]
+			if type(list) == "table" and store.find(list, id) ~= nil and store.installable(cat) then
+				kind = cat
+				break
+			end
+		end
+	end
+	if not store.installable(kind) then
+		S.stError = T("store.error.kind")
+		publishStore("ready", { message = S.stError })
+		return
+	end
+	if not store.validNameFor(kind, id) then
 		S.stError = T("store.error.name")
 		publishStore("ready", { message = S.stError })
 		return
 	end
 	if request.terminal == true then
-		openStoreTerminal(verb, name)
+		openStoreTerminal(verb, kind, id)
 		return
 	end
 	if S.paused then return end
@@ -1830,11 +1857,11 @@ storeMutate = function(verb: string, request: any): ()
 		publishStore("error", { message = S.stError })
 		return
 	end
-	S.stBusy = name
+	S.stBusy = id
 	S.stResult = nil
 	S.stError = nil
 	publishStore("ready")
-	noctalia.runAsync({ BIN, "settings", "catalog", verb, name }, function(result: any)
+	noctalia.runAsync({ BIN, "settings", "catalog", verb, kind, id, "--yes" }, function(result: any)
 		S.stBusy = nil
 		local code = result and result.exitCode or -1
 		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
@@ -1842,22 +1869,17 @@ storeMutate = function(verb: string, request: any): ()
 			local message = backendMessage(ok and decoded or nil, result, code)
 			if message == "" then message = T("store.error.list") end
 			S.stError = message
-			noctalia.log("settings: no pude " .. verb .. " " .. name .. ": " .. message)
+			noctalia.log("settings: no pude " .. verb .. " " .. id .. ": " .. message)
 			publishStore("ready", { message = message })
 			return
 		end
 		local resultKey = if verb == "install" then "store.installedOk" else "store.uninstalledOk"
-		S.stResult = T(resultKey, { name = name })
+		S.stResult = T(resultKey, { name = label })
 		S.stError = nil
 		publishStore("ready")
-		-- Refresca la categoria donde estaba el item (si no se sabe, la activa).
-		local category = S.stCategory
-		for _, cat in ipairs(store.CATEGORIES) do
-			local list = S.stItems[cat]
-			if type(list) == "table" and store.find(list, name) ~= nil then category = cat end
-		end
-		S.stCategory = category
-		loadStore({ category = category })
+		-- El catalogo de esa categoria cambio: se relee.
+		S.stCategory = kind
+		loadStore({ category = kind })
 	end, STORE_TIMEOUT_MS)
 end
 
@@ -1894,12 +1916,14 @@ local function openUpgradeTerminal(): ()
 	end
 	S.updError = nil
 	publishUpdates("ready")
-	noctalia.runAsync({ "kitty", "-e", BIN, "update" }, function(result: any)
+	noctalia.runAsync({ "kitty", "--hold", "-e", BIN, "update" }, function(result: any)
 		local code = result and result.exitCode or -1
 		if code ~= 0 then
 			noctalia.log("settings: la terminal de upgrade salio con " .. tostring(code))
 		end
-	end, STORE_TIMEOUT_MS)
+		-- Al cerrar la terminal puede haber cambios: se relee el check.
+		updateAction("check", {})
+	end, TERMINAL_TIMEOUT_MS)
 end
 
 updateAction = function(section: string, request: any): ()
@@ -2139,13 +2163,24 @@ local NET_ACTION_TIMEOUT_MS = 15000
 -- Archivo de la contrasena: vive en el data dir del plugin (0600) y se
 -- borra en cuanto `nmcli` termino.
 local NET_PASS_FILE = "wifi-passwd"
+-- El estado real del firewall: lo dice el archivo de configuracion de ufw
+-- (`ENABLED=yes|no`), que el usuario puede leer sin root.
+local UFW_CONF = "/etc/ufw/ufw.conf"
+
+-- Lee `ENABLED=yes|no` de /etc/ufw/ufw.conf. `nil` si el archivo no se puede
+-- leer o no trae la linea: en ese caso manda el estado de la unidad.
+local function readUfwEnabled(): boolean?
+	local okRead, text = pcall(noctalia.readFile, UFW_CONF)
+	if not okRead or type(text) ~= "string" then return nil end
+	return netModel.parseUfwConf(text)
+end
 
 -- Estado publicado de la pagina de Red.
 local netData: any = {
 	wifi = { list = {}, device = "", connected = "" },
 	bluetooth = { devices = {}, info = {} },
 	rfkill = { list = {}, blocked = nil },
-	firewall = { state = "unknown" },
+	firewall = { state = "unknown", enabledAtBoot = nil },
 }
 
 local function publishNet(status: string, extra: any?): ()
@@ -2247,7 +2282,9 @@ loadNetwork = function(): ()
 			netData.rfkill.blocked = netModel.rfkillBlocked(rf)
 		end
 		if type(fw) == "string" then
-			netData.firewall.state = netModel.firewallState(fw)
+			local enabled = readUfwEnabled()
+			netData.firewall.state = netModel.firewallStatus(fw, enabled)
+			netData.firewall.enabledAtBoot = enabled
 		end
 		publishNet("ready")
 	end)
@@ -2435,15 +2472,20 @@ btDevice = function(action: string, request: any): ()
 	end)
 end
 
--- Estado del firewall: `systemctl is-active ufw` (lectura, no pide root).
+-- Estado del firewall. `ufw.service` es `oneshot`: queda `active` con
+-- `SubState=exited`, asi que la unidad NO dice si las reglas estan cargadas.
+-- `/etc/ufw/ufw.conf` (`ENABLED=yes|no`) si lo dice. Sin ese archivo se cae
+-- al estado de la unidad.
 firewallStatus = function(): ()
 	if S.paused then return end
+	local enabled = readUfwEnabled()
 	netExec({ "systemctl", "is-active", "ufw" }, NET_STATUS_TIMEOUT_MS, function(result: any)
 		local code = result and result.exitCode or -1
 		local stdout = tostring(result and result.stdout or "")
 		if code == 0 or stdout ~= "" then
-			netData.firewall.state = netModel.firewallState(netModel.parseUnitState(stdout))
+			netData.firewall.state = netModel.firewallStatus(netModel.parseUnitState(stdout), enabled)
 		end
+		netData.firewall.enabledAtBoot = enabled
 		publishNet("ready")
 	end)
 end
@@ -2472,13 +2514,15 @@ firewallTerminal = function(request: any): ()
 	-- responde `Failed to start transient service unit: Access denied`.
 	local elevator = "sudo"
 	if not noctalia.commandExists("sudo") then elevator = "run0" end
-	local argv = { "kitty", "-e", elevator, "ufw", verb }
+	local argv = { "kitty", "--hold", "-e", elevator, "ufw", verb }
 	noctalia.runAsync(argv, function(result: any)
 		local code = result and result.exitCode or -1
 		if code ~= 0 then
 			noctalia.log("settings: la terminal del firewall salio con " .. tostring(code))
 		end
-	end, NET_STATUS_TIMEOUT_MS)
+		-- Al cerrar la terminal el firewall puede haber cambiado: se relee.
+		firewallStatus()
+	end, TERMINAL_TIMEOUT_MS)
 	publishNet("ready", { result = T("network.firewall.opened") })
 end
 
@@ -2969,11 +3013,13 @@ local function tailscaleAction(verb: string, request: any): ()
 			publishTailscale("ready", { error = T("tailscale.error.terminal") })
 			return
 		end
-		p7Exec(TS_BINS, "tailscale", { "kitty", "-e", "tailscale", verb }, P7_READ_TIMEOUT_MS, function(result: any)
+		p7Exec(TS_BINS, "tailscale", { "kitty", "--hold", "-e", "tailscale", verb }, TERMINAL_TIMEOUT_MS, function(result: any)
 			local code = result and result.exitCode or -1
 			if code ~= 0 then
 				noctalia.log("settings: la terminal de tailscale salio con " .. tostring(code))
 			end
+			-- Al cerrar la terminal el estado puede haber cambiado: se relee.
+			loadTailscale()
 		end)
 		publishTailscale("ready", { result = T("tailscale.opened") })
 		return
@@ -3089,11 +3135,13 @@ loadSunshine = function(request: any): ()
 				publishSunshine("ready", { error = T("sunshine.error.terminal") })
 				return
 			end
-			p7Exec(SUN_BINS, "sunshine", { "kitty", "-e", "systemctl", "--user", op, "sunshine" }, P7_READ_TIMEOUT_MS, function(result: any)
+			p7Exec(SUN_BINS, "sunshine", { "kitty", "--hold", "-e", "systemctl", "--user", op, "sunshine" }, TERMINAL_TIMEOUT_MS, function(result: any)
 				local code = result and result.exitCode or -1
 				if code ~= 0 then
 					noctalia.log("settings: la terminal de sunshine salio con " .. tostring(code))
 				end
+				-- Al cerrar la terminal el estado puede haber cambiado: se relee.
+				loadSunshine({})
 			end)
 			publishSunshine("ready", { result = T("sunshine.result.terminal") })
 			return

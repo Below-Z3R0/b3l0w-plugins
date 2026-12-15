@@ -171,6 +171,43 @@ nodeByKey("st:confirm-action").props.onClick()
 local installReq = lastRequest("store-install")
 check("confirmar publica store-install", installReq ~= nil and installReq.name == "linux-tool" and installReq.terminal == nil)
 
+-- Un plugin tiene id propio (`b3l0w/anilist`) y nombre visible: la lista y
+-- los pedidos usan el id, el detalle muestra los dos.
+fire(keys.store, {
+	status = "ready",
+	category = "plugins",
+	items = {
+		apps = {},
+		plugins = {
+			{ id = "b3l0w/anilist", name = "b3l0w AniList", version = "1.0.0", installed = true, enabled = true, kind = "plugins" },
+		},
+	},
+})
+nodeByKey("st:tab:plugins").props.onClick()
+fire(keys.store, {
+	status = "ready",
+	category = "plugins",
+	items = {
+		apps = {},
+		plugins = {
+			{ id = "b3l0w/anilist", name = "b3l0w AniList", version = "1.0.0", installed = true, enabled = true, kind = "plugins" },
+		},
+	},
+})
+check("el plugin se dibuja con su id", nodeByKey("st:row:b3l0w/anilist") ~= nil)
+check("el plugin muestra su nombre", hasText("b3l0w AniList"))
+check("el plugin habilitado muestra su estado", hasText("store.state.enabled"))
+nodeByKey("st:row:b3l0w/anilist").props.onClick()
+nodeByKey("st:uninstall").props.onClick()
+nodeByKey("st:confirm-action").props.onClick()
+local pluginReq = lastRequest("store-uninstall")
+check("el plugin se pide por su id", pluginReq ~= nil and pluginReq.id == "b3l0w/anilist",
+	pluginReq and pluginReq.id)
+check("el plugin lleva el nombre visible", pluginReq ~= nil and pluginReq.name == "b3l0w AniList",
+	pluginReq and pluginReq.name)
+check("el plugin lleva su tipo", pluginReq ~= nil and pluginReq.kind == "plugins",
+	pluginReq and pluginReq.kind)
+
 -- Pestanas: cambiar a plugins pide el catalogo de esa categoria.
 nodeByKey("st:tab:plugins").props.onClick()
 local pluginsReq = lastRequest("store")

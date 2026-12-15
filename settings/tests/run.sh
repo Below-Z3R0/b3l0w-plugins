@@ -238,6 +238,8 @@ claves_store = [
     "store.uninstallAsk", "store.confirm", "store.cancel", "store.terminal",
     "store.terminalHint", "store.terminalOpened", "store.running", "store.installedOk",
     "store.uninstalledOk", "store.state.installed", "store.state.available",
+    "store.state.enabled", "store.state.disabled", "store.state.profile",
+    "store.error.kind", "store.detail",
     "store.version", "store.needsSudo", "store.noDescription", "store.description",
     "store.list",
 ]
@@ -312,6 +314,12 @@ if en.get("audio.codecs.wpReadOnly") != "Read only. Changing it needs editing th
     sys.exit("i18n: en.json/audio no esta en ingles")
 if es.get("audio.codecs.wpReadOnly") != "Solo lectura. Cambiarla pide editar ese archivo y reiniciar WirePlumber: este panel nunca lo escribe.":
     sys.exit("i18n: es.json/audio no esta en espanol")
+
+# Red (P2): el firewall muestra si queda habilitado al arrancar, segun
+# `/etc/ufw/ufw.conf` (`ENABLED=yes|no`).
+for clave in ("network.firewall.boot.yes", "network.firewall.boot.no"):
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de red " + clave)
 
 # La pagina de audio no habla con el host ni ejecuta: el service es el unico
 # que llama a wpctl, pactl, pw-dump y easyeffects.

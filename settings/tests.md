@@ -9,11 +9,11 @@ cd /home/b3low-z3r0/Documents/Github/Plugins/branches/settings
 bash settings/tests/run.sh
 ```
 
-Salida esperada: un `TOTAL` por chunk (`101`, `105`, `98`, `45`, `142`, `902`,
-`76`, `82`, `70`, `172`, `66`, `55`, `37`, `29`, `16`, `44`, `52`, `66`, `210`,
-`82`, `50`, `78`, `57`, `485`), el resumen `SUITE: 3122 ok, 0 fallas` y exit 0.
+Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 4261 ok, 0 fallas`
+y exit 0.
 **P2**: tres chunks nuevos (`spec_network_model`, `spec_network_page`,
-`spec_service_network`) llevan la suite de **2484 ok** a **3122 ok, 0 fallas**.
+`spec_service_network`) llevaron la suite de **2484 ok** a **3122 ok, 0 fallas**.
+**P8a**: la suite queda en **4261 ok, 0 fallas**.
 **B4c**: `spec_actions` (55 checks) cubre el parseo del fixture real del help
 (8 acciones, 3 grupos, dos alineaciones, `Usage:`/prosa/pie descartados), el
 filtro por nombre/grupo/argumento/descripción, `step`/`at`/`count`/`label` y el
@@ -75,6 +75,26 @@ Por qué no se `require`an los módulos: el host de Noctalia exige
 `require("./x.luau")` con extensión y aísla las globales por VM; el arnés prueba
 render y lógica, no la resolución de `require` del host (esa se prueba con la
 captura real).
+
+## P8a — tienda real, terminales con `--hold` y firewall veraz
+
+- `spec_store` (`store_spec.luau`): el catálogo se lee por la clave real de
+  cada categoría (`programs`, `plugins`, `services`, `profiles`), el `id` de
+  un plugin es `autor/nombre`, la versión del plugin es la **instalada**, el
+  estado de los servicios es el detalle y los perfiles de sistema no se
+  instalan. También `validName` por tipo (`validNameFor`).
+- `spec_service_store` (`service_store_spec.luau`): la mutación manda **tipo**
+  e **id** con `--yes` (`catalog install <kind> <id> --yes`), un plugin se
+  muta por su id con barra, `system` no se instala, la terminal abre
+  `kitty --hold -e` y al cerrarse **se relee** el catálogo.
+- `spec_service_network` (`service_network_spec.luau`): el firewall lee
+  `/etc/ufw/ufw.conf` (`ENABLED=yes|no`) además de la unidad; con `ENABLED=no`
+  el estado es `inactive` aunque la unidad diga `active`; la terminal abre
+  `kitty --hold -e`.
+- `spec_service_tailscale` / `spec_service_sunshine`: la terminal usa
+  `kitty --hold -e` (con argv de 5 y 7 elementos).
+- `spec_store_page`: un plugin se selecciona y se pide por su **id**, con el
+  nombre visible aparte; `spec_network_page` muestra el chip de arranque.
 
 ## Cobertura
 
