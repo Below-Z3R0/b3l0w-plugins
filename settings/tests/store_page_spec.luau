@@ -257,7 +257,7 @@ fire(keys.updates, { status = "ready", section = "doctor", doctor = { ok = true,
 	{ name = "backend", ok = true, detail = "ok" },
 	{ name = "sudo", ok = false, detail = "sin tty" },
 } } })
-check("doctor dibuja checks ok y fail", nodeByKey("up:doctor:backend") ~= nil and nodeByKey("up:doctor:sudo") ~= nil)
+check("doctor dibuja checks ok y fail", nodeByKey("up:doctor:1:backend") ~= nil and nodeByKey("up:doctor:2:sudo") ~= nil)
 check("doctor muestra el resumen", hasText("updates.doctor.summary"))
 
 nodeByKey("up:tab:channel").props.onClick()
@@ -311,6 +311,154 @@ fire(keys.store, { status = "ready", category = "services", items = { services =
 check("nav store deja la pestana services", nodeByKey("st:tab:services") ~= nil)
 fire(keys.nav, { page = "updates", section = "doctor" })
 check("nav updates abre la ventana en la seccion pedida", hasText("updates.title") and lastRequest("update-doctor") ~= nil)
+
+-- ── 6b. P8f: updates reales (H-02/M), tienda M y error de tienda (H-03) ────
+
+local function keysWithPrefix(prefix)
+	return nodesWhere(function(node)
+		local key = node.props and node.props.key
+		return type(key) == "string" and string.sub(key, 1, #prefix) == prefix
+	end)
+end
+
+fire(keys.nav, { page = "updates", section = "status" })
+fire(keys.updates, {
+	status = "ready",
+	section = "status",
+	statusInfo = {
+		base = { updater = "/usr/sbin/cachy-update", available = true, repo = 7, aur = 0 },
+		ok = true,
+		plugins = { { id = "b3l0w/audio", update_available = true }, { id = "b3l0w/anilist", update_available = false } },
+	},
+})
+check("H-02 estado real: fila repo con cifra", nodeByKey("up:status:base.repo") ~= nil
+	and hasText("updates.status.repo") and hasTextContaining("7"))
+check("H-02 estado real: fila aur", nodeByKey("up:status:base.aur") ~= nil and hasText("updates.status.aur"))
+check("H-02 estado real: updater visible", nodeByKey("up:status:base.updater") ~= nil
+	and hasTextContaining("/usr/sbin/cachy-update"))
+check("H-02 estado real: available traducida", nodeByKey("up:status:base.available") ~= nil and hasText("updates.common.yes"))
+check("H-02 estado real: plugins resumidos", nodeByKey("up:status:plugins") ~= nil
+	and hasText("updates.status.pluginsValue"))
+check("H-02 estado real: ya no dice vacio", not hasText("updates.status.empty"))
+
+fire(keys.updates, { status = "ready", section = "check", check = { ok = true, available = {
+	{ kind = "system", name = "repo", count = 7 },
+	{ kind = "desktop", name = "umbriel-git", latest = "1:0.1.0.r1225.2339fc3-3" },
+} } })
+check("M-02 disponibles reales: count y kind", nodeByKey("up:row:repo") ~= nil
+	and hasTextContaining("updates.item.count") and hasText("system"))
+check("M-02 disponibles reales: sin ? en current", not hasTextContaining("?"))
+check("M-02 disponibles reales: latest visible", hasTextContaining("1:0.1.0.r1225.2339fc3-3"))
+check("Actualizar habilitado con novedades", nodeByKey("up:upgrade").props.enabled == true)
+fire(keys.updates, { status = "ready", section = "check", check = { ok = true, available = {} } })
+check("Actualizar deshabilitado sin novedades", nodeByKey("up:upgrade").props.enabled ~= true
+	and nodeByKey("up:upgrade").props.tooltip == "updates.upgradeNone")
+
+fire(keys.updates, { status = "ready", section = "doctor", doctor = { ok = true, checks = {
+	{ name = "backend", ok = true, detail = "ok" },
+	{ name = "terminal", ok = true, level = "warn", detail = "sin terminal: b3l0w update solo podra actualizar programas" },
+	{ name = "programas", ok = true, detail = "a" },
+	{ name = "programas", ok = true, detail = "b" },
+} } })
+check("M-03 doctor warn con glifo warning", nodeByKey("up:doctor:2:terminal") ~= nil
+	and #nodesWhere(function(node) return node.props and node.props.name == "alert-triangle" end) > 0)
+check("M-03 doctor keys con indice no se pisan", nodeByKey("up:doctor:3:programas") ~= nil
+	and nodeByKey("up:doctor:4:programas") ~= nil)
+
+local manyChecks = {}
+for i = 1, 40 do
+	manyChecks[i] = { name = "check" .. tostring(i), ok = true, detail = "d" .. tostring(i) }
+end
+fire(keys.updates, { status = "ready", section = "doctor", doctor = { ok = true, checks = manyChecks } })
+check("updates paginadas muestran paginador", nodeByKey("up:pager") ~= nil and nodeByKey("up:page:label") ~= nil)
+local seenDoctor = {}
+local visitedDoctor = 0
+local doctorFits = true
+local doctorGuard = 0
+while true do
+	doctorGuard += 1
+	if doctorGuard > 30 then break end
+	for _, node in ipairs(keysWithPrefix("up:doctor:")) do
+		local key = tostring(node.props.key)
+		if not seenDoctor[key] then seenDoctor[key] = true; visitedDoctor += 1 end
+	end
+	local listNode = nodeByKey("up:list")
+	if listNode ~= nil then
+		local used = 0
+		local children = listNode.children or {}
+		for index, child in ipairs(children) do
+			used += tonumber(child.props and child.props.height) or 0
+			if index > 1 then used += tonumber(tokens.space.xxs) end
+		end
+		if used > listNode.props.height then doctorFits = false end
+	end
+	local nextDoctor = nodeByKey("up:page:next")
+	if nextDoctor == nil or nextDoctor.props.enabled ~= true then break end
+	nextDoctor.props.onClick()
+end
+check("updates paginadas: los 40 checks son alcanzables", visitedDoctor == 40, visitedDoctor)
+check("updates paginadas: alto por pagina entra en el contenedor", doctorFits)
+
+-- Tienda M: chips de catalogo atrasado / actualizacion y versiones distintas.
+fire(keys.nav, { page = "store", tab = "plugins", query = "" })
+fire(keys.store, { status = "ready", category = "plugins", items = { apps = {}, plugins = {
+	{ id = "b3l0w/audio", name = "b3l0w Audio", version = "2.0.0", description = "", installed = true,
+		state = "enabled", detail = "x/audio", needsSudo = false, catalogVersion = "1.0.0",
+		installedVersion = "2.0.0", updateAvailable = false, catalogBehind = true },
+	{ id = "b3l0w/foo", name = "b3l0w Foo", version = "1.0.0", description = "", installed = true,
+		state = "enabled", detail = "x/foo", needsSudo = false, catalogVersion = "2.0.0",
+		installedVersion = "1.0.0", updateAvailable = true, catalogBehind = false },
+} } })
+check("tienda muestra chip catalogo atrasado", hasText("store.chip.catalogBehind"))
+check("tienda muestra chip actualizacion", hasText("store.chip.update"))
+check("tienda lista versiones cuando difieren", hasTextContaining("1.0.0 / 2.0.0"))
+nodeByKey("st:row:b3l0w/audio").props.onClick()
+check("detalle muestra chips de versiones y catalogo atrasado", hasText("store.versionCatalog")
+	and hasText("store.versionInstalled") and hasText("store.chip.catalogBehind"))
+
+-- H-03: payload viejo status=ready + error + lista vacia -> vista error.
+fire(keys.store, { status = "ready", category = "plugins", items = { apps = {}, plugins = {} },
+	message = "No se pudo leer el catalogo", error = "No se pudo leer el catalogo" })
+check("H-03 tienda error con lista vacia muestra Reintentar", hasText("store.error.title")
+	and nodeByKey("st:retry") ~= nil and not hasText("store.empty"))
+
+-- Tienda paginada: 30 apps, todas alcanzables y cada pagina entra en el alto.
+fire(keys.nav, { page = "store", tab = "apps", query = "" })
+local manyApps = {}
+for i = 1, 30 do
+	manyApps[i] = { name = string.format("app%02d", i), version = "1", description = "",
+		installed = false, needsSudo = false }
+end
+fire(keys.store, { status = "ready", category = "apps", items = { apps = manyApps } })
+check("tienda paginada muestra paginador", nodeByKey("st:pager") ~= nil and nodeByKey("st:page:label") ~= nil)
+check("tienda paginada no dibuja las 30 juntas", #keysWithPrefix("st:row:") > 0 and #keysWithPrefix("st:row:") < 30)
+local seenApps = {}
+local visitedApps = 0
+local storeFits = true
+local storeGuard = 0
+while true do
+	storeGuard += 1
+	if storeGuard > 30 then break end
+	for _, node in ipairs(keysWithPrefix("st:row:")) do
+		local key = tostring(node.props.key)
+		if not seenApps[key] then seenApps[key] = true; visitedApps += 1 end
+	end
+	local stList = nodeByKey("st:list")
+	if stList ~= nil then
+		local used = 0
+		local children = stList.children or {}
+		for index, child in ipairs(children) do
+			used += tonumber(child.props and child.props.height) or 0
+			if index > 1 then used += tonumber(tokens.space.xxs) end
+		end
+		if used > stList.props.height then storeFits = false end
+	end
+	local nextStore = nodeByKey("st:page:next")
+	if nextStore == nil or nextStore.props.enabled ~= true then break end
+	nextStore.props.onClick()
+end
+check("tienda paginada: las 30 apps son alcanzables", visitedApps == 30, visitedApps)
+check("tienda paginada: alto por pagina entra en el contenedor", storeFits)
 
 -- ── 7. compuerta de panel cerrado: los watchers no repintan ────────────────
 

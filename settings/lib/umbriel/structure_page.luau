@@ -9,6 +9,8 @@
 
 local M = {}
 
+local pager = require("./pager.luau")
+
 local function label(C: any, key: string, fallback: string): string
 	local text = C.tr(key)
 	if text == nil or text == "" or text == key then return fallback end
@@ -330,6 +332,26 @@ local function scratchpadSelect(C: any, field: any, row: any, value: any): any
 	})
 end
 
+-- Etiqueta descriptiva de un campo del schema (H-01): `labels.label` ya
+-- cubre el ultimo segmento en es/en; si el diccionario no lo trae, se
+-- humaniza el segmento (`snake_case` -> palabras) y nunca se usa el path crudo
+-- como texto principal.
+local function fieldLabelText(C: any, path: string): string
+	local lang = tostring(C.lang or "en")
+	local labelsMod = C.labels
+	if type(labelsMod) == "table" and type(labelsMod.label) == "function" then
+		local text = labelsMod.label(path, lang)
+		if type(text) == "string" and text ~= "" and text ~= path then return text end
+	end
+	local segment = string.match(path, "([^%.]+)$") or path
+	segment = string.gsub(segment, "^<(.+)>$", "%1")
+	segment = string.gsub(segment, "%[%]$", "")
+	local words = string.gsub(segment, "_", " ")
+	words = string.match(words, "^%s*(.-)%s*$") or words
+	if words == "" then return path end
+	return string.upper(string.sub(words, 1, 1)) .. string.sub(words, 2)
+end
+
 local function fieldRow(C: any, field: any, draft: any): any
 	local tokens = C.tokens
 	local theme = C.theme
@@ -400,13 +422,24 @@ local function fieldRow(C: any, field: any, draft: any): any
 		gap = S.gap,
 		align = "center",
 	}, {
-		ui.column({ width = C.layout.structureFieldLabelW(), align = "start" }, {
+		ui.column({ width = C.layout.structureFieldLabelW(), align = "start", tooltip = field.path }, {
 			ui.label({
-				text = field.path,
+				key = "st:field-label:" .. field.key,
+				text = fieldLabelText(C, tostring(field.path or "")),
 				fontSize = tokens.font.small,
 				color = theme.text(),
 				maxWidth = C.layout.structureFieldLabelW(),
 				maxLines = 1,
+				tooltip = field.path,
+			}),
+			ui.label({
+				key = "st:field-path:" .. field.key,
+				text = field.path,
+				fontSize = tokens.font.micro,
+				color = theme.dim(),
+				maxWidth = C.layout.structureFieldLabelW(),
+				maxLines = 1,
+				tooltip = field.path,
 			}),
 		}),
 		ui.row({ width = S.controlW, justify = "end", align = "center" }, { control }),
@@ -506,9 +539,11 @@ local function pickerView(C: any): any
 	if inner < 0 then inner = 0 end
 	local isMap = C.rootInfo ~= nil and C.rootInfo.kind == "map"
 	local height = C.layout.structureFormH(isMap)
-	-- Alto de la lista: lo que queda despues del encabezado, el buscador y el
-	-- pie. El picker ocupa la columna del formulario, no se dibuja encima.
-	local listH = height - S.pickHeadH - S.pickSearchH - S.pickGroupH - tokens.space.xs * 3
+	-- Alto de la lista: lo que queda despues del encabezado, el buscador, el
+	-- aviso, el paginador y el pie. El picker ocupa la columna del formulario,
+	-- no se dibuja encima.
+	local pagerH = tokens.umbriel.pagerH
+	local listH = height - S.pickHeadH - S.pickSearchH - S.pickGroupH - pagerH - S.gap * 4
 	if listH < 0 then listH = 0 end
 	local status = picker.status
 	-- Las acciones van en el encabezado: si el host no recorta el scroll, los
@@ -591,6 +626,7 @@ local function pickerView(C: any): any
 		}),
 	}
 	local bodyRows: { any } = {}
+	local pagerRow: any = nil
 	if status == "loading" then
 		table.insert(bodyRows, ui.row({ width = inner, height = S.pickRowH * 2, align = "center" }, {
 			ui.label({ text = C.tr("umbriel.match.loading"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = inner, maxLines = 2 }),
@@ -601,22 +637,64 @@ local function pickerView(C: any): any
 			ui.label({ text = tostring(picker.message or ""), fontSize = tokens.font.micro, color = theme.muted(), maxWidth = inner - S.padH * 2, maxLines = 3 }),
 		}))
 	else
+		-- Picker paginado (H-04): se aplanan grupos + filas y se reparten por
+		-- alto; la pagina visible sigue al resaltado. El host no recorta scroll.
+		local entries: { any } = {}
 		local counter = 0
 		for _, group in ipairs(picker.groups or {}) do
 			local name = tostring(group.name or "")
 			local groupKey = "umbriel.match.group." .. name
 			local groupText = C.tr(groupKey)
 			if groupText == nil or groupText == "" then groupText = name end
-			table.insert(bodyRows, pickGroupHead(C, groupText, inner))
+			table.insert(entries, { kind = "group", name = name, text = groupText })
 			for _, entry in ipairs(group.entries or {}) do
 				counter += 1
-				table.insert(bodyRows, pickRowView(C, entry, counter == picker.index, inner))
+				table.insert(entries, { kind = "row", entry = entry, counter = counter, groupName = name, groupText = groupText })
 			end
 		end
-		if #bodyRows == 0 then
+		if #entries == 0 then
 			table.insert(bodyRows, ui.row({ width = inner, height = S.pickRowH * 2, align = "center" }, {
 				ui.label({ text = C.tr("umbriel.match.empty"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = inner, maxLines = 2 }),
 			}))
+		else
+			local pages = pager.paginateRows(entries, listH, S.pickGroupH, S.pickRowH, tokens.space.xxs)
+			local selectedPage = 1
+			for pageIndex, page in ipairs(pages) do
+				for _, item in ipairs(page) do
+					if item.kind == "row" and item.counter == picker.index then selectedPage = pageIndex end
+				end
+			end
+			for _, item in ipairs(pages[selectedPage] or {}) do
+				if item.kind == "group" then
+					table.insert(bodyRows, pickGroupHead(C, item.text, inner))
+				else
+					table.insert(bodyRows, pickRowView(C, item.entry, item.counter == picker.index, inner))
+				end
+			end
+			local function firstRowIndex(pageNumber: number): number?
+				for _, item in ipairs(pages[pageNumber] or {}) do
+					if item.kind == "row" then return item.counter end
+				end
+				return nil
+			end
+			pagerRow = pager.row({
+				tokens = tokens,
+				theme = theme,
+				tr = C.tr,
+				width = width,
+				height = pagerH,
+				page = selectedPage,
+				pages = #pages,
+				keyPrefix = "st:pick",
+				prevKey = "st:pick:page:prev",
+				nextKey = "st:pick:page:next",
+				labelNodeKey = "st:pick:page:label",
+				pagerKey = "st:pick:pager",
+				onPage = function(pageNumber: number)
+					local target = firstRowIndex(pageNumber)
+					if target ~= nil then C.onPickStep(target - picker.index) end
+				end,
+			})
 		end
 	end
 	table.insert(children, ui.row({ key = "st:pick:hint", width = width, height = S.pickGroupH, paddingH = S.padH, align = "center" }, {
@@ -629,6 +707,7 @@ local function pickerView(C: any): any
 		}),
 	}))
 	table.insert(children, ui.scroll({ key = "st:pick:list", width = width, height = listH, gap = tokens.space.xxs }, bodyRows))
+	if pagerRow ~= nil then table.insert(children, pagerRow) end
 	return ui.column({ key = "st:pick", width = width, height = height, gap = S.gap, align = "start" }, children)
 end
 
@@ -683,7 +762,8 @@ local function appsPickerView(C: any): any
 	if inner < 0 then inner = 0 end
 	local isMap = C.rootInfo ~= nil and C.rootInfo.kind == "map"
 	local height = C.layout.structureFormH(isMap)
-	local listH = height - S.pickHeadH - S.pickSearchH - S.pickGroupH - tokens.space.xs * 3
+	local pagerH = tokens.umbriel.pagerH
+	local listH = height - S.pickHeadH - S.pickSearchH - S.pickGroupH - pagerH - S.gap * 4
 	if listH < 0 then listH = 0 end
 	local status = picker.status
 	local head: { any } = {
@@ -755,6 +835,7 @@ local function appsPickerView(C: any): any
 		}),
 	}
 	local bodyRows: { any } = {}
+	local pagerRow: any = nil
 	if status == "loading" then
 		table.insert(bodyRows, ui.row({ width = inner, height = S.pickRowH * 2, align = "center" }, {
 			ui.label({ text = C.tr("umbriel.apps.loading"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = inner, maxLines = 2 }),
@@ -765,15 +846,50 @@ local function appsPickerView(C: any): any
 			ui.label({ text = tostring(picker.message or ""), fontSize = tokens.font.micro, color = theme.muted(), maxWidth = inner - S.padH * 2, maxLines = 3 }),
 		}))
 	else
-		local counter = 0
-		for _, entry in ipairs(picker.entries or {}) do
-			counter += 1
-			table.insert(bodyRows, appRowView(C, entry, counter == picker.index, inner))
+		-- Picker de apps paginado (H-04): misma medicion que el de `match`.
+		local entries: { any } = {}
+		for index, entry in ipairs(picker.entries or {}) do
+			table.insert(entries, { kind = "row", entry = entry, index = index })
 		end
-		if #bodyRows == 0 then
+		if #entries == 0 then
 			table.insert(bodyRows, ui.row({ width = inner, height = S.pickRowH * 2, align = "center" }, {
 				ui.label({ text = C.tr("umbriel.apps.empty"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = inner, maxLines = 2 }),
 			}))
+		else
+			local pages = pager.paginateRows(entries, listH, S.pickRowH, S.pickRowH, tokens.space.xxs)
+			local selectedPage = 1
+			for pageIndex, page in ipairs(pages) do
+				for _, item in ipairs(page) do
+					if item.index == picker.index then selectedPage = pageIndex end
+				end
+			end
+			for _, item in ipairs(pages[selectedPage] or {}) do
+				table.insert(bodyRows, appRowView(C, item.entry, item.index == picker.index, inner))
+			end
+			local function firstRowIndex(pageNumber: number): number?
+				for _, item in ipairs(pages[pageNumber] or {}) do
+					if item.index ~= nil then return item.index end
+				end
+				return nil
+			end
+			pagerRow = pager.row({
+				tokens = tokens,
+				theme = theme,
+				tr = C.tr,
+				width = width,
+				height = pagerH,
+				page = selectedPage,
+				pages = #pages,
+				keyPrefix = "st:apps",
+				prevKey = "st:apps:page:prev",
+				nextKey = "st:apps:page:next",
+				labelNodeKey = "st:apps:page:label",
+				pagerKey = "st:apps:pager",
+				onPage = function(pageNumber: number)
+					local target = firstRowIndex(pageNumber)
+					if target ~= nil then C.onAppsStep(target - picker.index) end
+				end,
+			})
 		end
 	end
 	table.insert(children, ui.row({ key = "st:apps:hint", width = width, height = S.pickGroupH, paddingH = S.padH, align = "center" }, {
@@ -786,6 +902,7 @@ local function appsPickerView(C: any): any
 		}),
 	}))
 	table.insert(children, ui.scroll({ key = "st:apps:list", width = width, height = listH, gap = tokens.space.xxs }, bodyRows))
+	if pagerRow ~= nil then table.insert(children, pagerRow) end
 	return ui.column({ key = "st:apps", width = width, height = height, gap = S.gap, align = "start" }, children)
 end
 

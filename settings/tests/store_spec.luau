@@ -185,6 +185,58 @@ for _, entry in ipairs(rows) do
 end
 check("statusRows ordena escalares sin ok ni anidados", table.concat(labels, ",") == "channel=stable,flag=true,version=2", table.concat(labels, ","))
 
+-- ── P8f: actualizaciones con JSON real y tienda M ─────────────────────────
+
+local realCheck = U.check({ available = {
+	{ kind = "system", name = "repo", count = 7 },
+	{ kind = "desktop", name = "umbriel-git", latest = "1:0.1.0.r1225.2339fc3-3" },
+} })
+check("check real lee count y kind", realCheck.count == 2
+	and realCheck.items[1].name == "repo" and realCheck.items[1].count == 7 and realCheck.items[1].kind == "system"
+	and realCheck.items[2].kind == "desktop" and realCheck.items[2].target == "1:0.1.0.r1225.2339fc3-3",
+	tostring(realCheck.items[1].count) .. "/" .. tostring(realCheck.items[1].kind))
+check("check real no inventa current", realCheck.items[2].current == "")
+
+local realStatus = U.statusRows({
+	base = { updater = "/usr/sbin/cachy-update", available = true, repo = 7, aur = 0 },
+	ok = true,
+	plugins = { { id = "b3l0w/audio", update_available = true }, { id = "b3l0w/anilist", update_available = false } },
+})
+local statusByKey = {}
+for _, row in ipairs(realStatus) do statusByKey[tostring(row.key)] = row end
+check("status real aplana base", statusByKey["base.repo"] ~= nil and statusByKey["base.repo"].value == "7"
+	and statusByKey["base.aur"] ~= nil and statusByKey["base.aur"].value == "0"
+	and statusByKey["base.updater"] ~= nil and statusByKey["base.updater"].value == "/usr/sbin/cachy-update"
+	and statusByKey["base.available"] ~= nil and statusByKey["base.available"].valueKey == "updates.common.yes")
+check("status real resume plugins", statusByKey["plugins"] ~= nil and statusByKey["plugins"].value == "1/2"
+	and statusByKey["plugins"].valueKey == "updates.status.pluginsValue"
+	and statusByKey["plugins"].args.updates == "1" and statusByKey["plugins"].args.total == "2")
+check("status real usa claves i18n", statusByKey["base.repo"].label == "updates.status.repo")
+
+local warnDoctor = U.doctor({ ok = true, checks = {
+	{ name = "terminal", ok = true, level = "warn", detail = "sin terminal: b3l0w update solo podra actualizar programas" },
+	{ name = "programas", ok = true, detail = "a" },
+	{ name = "programas", ok = true, detail = "b" },
+} })
+check("doctor real conserva level warn", warnDoctor.warnCount == 1 and warnDoctor.checks[1].warn == true
+	and warnDoctor.checks[1].level == "warn" and warnDoctor.allOk == false)
+check("doctor conserva checks repetidos", #warnDoctor.checks == 3
+	and warnDoctor.checks[2].name == "programas" and warnDoctor.checks[3].name == "programas")
+
+local audioPlugin = S.normalize({
+	id = "b3l0w/audio", name = "b3l0w Audio", version = "1.0.0", installed = true,
+	installed_version = "2.0.0", enabled = true, catalog_behind = true, update_available = false,
+}, "plugins")
+check("store normaliza version de catalogo vs instalada", audioPlugin.catalogVersion == "1.0.0"
+	and audioPlugin.installedVersion == "2.0.0" and audioPlugin.version == "2.0.0")
+check("store conserva catalog_behind", audioPlugin.catalogBehind == true and audioPlugin.updateAvailable == false)
+local updPlugin = S.normalize({
+	id = "b3l0w/foo", name = "Foo", version = "2.0.0", installed = true,
+	installed_version = "1.0.0", update_available = true,
+}, "plugins")
+check("store conserva update_available", updPlugin.updateAvailable == true and updPlugin.catalogBehind == false
+	and updPlugin.catalogVersion == "2.0.0" and updPlugin.installedVersion == "1.0.0")
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))

@@ -247,7 +247,8 @@ claves_store = [
     "store.state.enabled", "store.state.disabled", "store.state.profile",
     "store.error.kind", "store.detail",
     "store.version", "store.needsSudo", "store.noDescription", "store.description",
-    "store.list",
+    "store.list", "store.chip.update", "store.chip.catalogBehind",
+    "store.versionCatalog", "store.versionInstalled",
 ]
 for clave in claves_store:
     if clave not in en or clave not in es:
@@ -264,7 +265,11 @@ claves_updates = [
     "updates.channelStable", "updates.channelEdge", "updates.channelAsk",
     "updates.channelConfirm", "updates.upgrade", "updates.upgradeHint",
     "updates.hint", "updates.running", "updates.error.title", "updates.error.action",
-    "updates.error.channel", "updates.error.upgrade",
+    "updates.error.channel", "updates.error.upgrade", "updates.item.count",
+    "updates.kind.system", "updates.kind.desktop", "updates.common.yes",
+    "updates.common.no", "updates.status.repo", "updates.status.aur",
+    "updates.status.updater", "updates.status.available", "updates.status.plugins",
+    "updates.status.pluginsValue", "updates.upgradeNone",
 ]
 for clave in claves_updates:
     if clave not in en or clave not in es:
@@ -509,6 +514,30 @@ for archivo in sorted((raiz / "lib/umbriel").glob("*.luau")):
         if aguja in texto:
             sys.exit(f"{archivo.name}: clave de Umbriel hardcodeada ({aguja})")
 
+# ── gate de glyphs (P8f): todo `glyph = "..."` existe en la fuente del host ──
+# Medido en /usr/share/noctalia/assets/fonts/tabler.json (5958 glyphs). Si la
+# fuente no existe (otro host), el gate se saltea con aviso, no falla.
+tabler_path = pathlib.Path("/usr/share/noctalia/assets/fonts/tabler.json")
+if tabler_path.exists():
+    glyphs = set(json.loads(tabler_path.read_text(encoding="utf-8")).keys())
+    patrones = (
+        re.compile(r'(?<![A-Za-z0-9_])glyph\s*=\s*"([^"]+)"'),
+        re.compile(r'ui\.glyph\(\{\s*name\s*=\s*"([^"]+)"'),
+    )
+    faltantes = []
+    for archivo in sorted(raiz.rglob("*.luau")):
+        if "types" in archivo.parts:
+            continue
+        for numero, linea in enumerate(archivo.read_text(encoding="utf-8").splitlines(), 1):
+            for patron in patrones:
+                for glyph in patron.findall(linea):
+                    if glyph not in glyphs:
+                        faltantes.append(f"{archivo.relative_to(raiz)}:{numero}: {glyph}")
+    if faltantes:
+        sys.exit("glyph inexistente en tabler.json: " + ", ".join(faltantes[:8]))
+else:
+    print("AVISO: sin /usr/share/noctalia/assets/fonts/tabler.json; gate de glyphs salteado")
+
 # ── los chunks: host stub + modulos inlineados + spec ─────────────────────
 stub = (raiz / "tests/host_stub.luau").read_text(encoding="utf-8")
 REQUIRE = re.compile(r'^local \w+ = require\("\./[a-z_/]+\.luau"\)\n', re.M)
@@ -528,7 +557,7 @@ def inline_entry(nombre):
 
 BASE = [("keys", "keys"), ("tokens", "tokens"), ("theme", "theme"), ("layout", "layout"),
         ("ui", "kit"), ("prefs", "prefs"), ("home", "home")]
-UMBRIEL = [("umbriel/labels", "umbLabels"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
+UMBRIEL = [("umbriel/pager", "pager"), ("umbriel/labels", "umbLabels"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
            ("umbriel/controls", "umbControls"), ("umbriel/page", "umbPage"),
            ("umbriel/structure_page", "structPage"), ("umbriel/keybinds", "umbKeybinds"),
            ("umbriel/chord", "chordMod"), ("umbriel/actions", "umbActions"),
@@ -609,6 +638,7 @@ chunk("spec_trial_banner.luau", BASE + UMBRIEL + [("screen", "screen")],
       extra='structures = umbStructures\nactionList = umbActions\nkeybinds = umbKeybinds\nkeybindsPage = kbPage\npresets = umbPresets\npresetsPage = prPage\nbackups = umbBackups\nbackupsPage = bkPage\nmatches = umbMatches\n')
 # P8b: labels descriptivos, schema enriquecido, controles por tipo y pagina.
 chunk("spec_labels.luau", [("umbriel/labels", "umbLabels")], "labels_spec.luau")
+chunk("spec_pager.luau", [("tokens", "tokens"), ("theme", "theme"), ("umbriel/pager", "pager")], "pager_spec.luau", extra=FIXTURE)
 chunk("spec_schema.luau", [("umbriel/labels", "umbLabels"), ("umbriel/schema", "umbSchema")],
       "schema_spec.luau", extra=FIXTURE)
 chunk("spec_controls.luau",
@@ -688,7 +718,7 @@ PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_schema spec_controls spec_page; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_pager spec_schema spec_controls spec_page; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"
