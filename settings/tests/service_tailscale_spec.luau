@@ -101,7 +101,7 @@ check("publica las IPs", ts ~= nil and #ts.data.ips == 2, ts and ts.data and #ts
 check("publica el self", ts ~= nil and ts.data.self.name == "parallel-cachyos", ts and ts.data.self and ts.data.self.name)
 check("publica los peers", ts ~= nil and #ts.data.peers == 1, ts and ts.data.peers and #ts.data.peers)
 check("rootRequired arranca false", ts ~= nil and ts.rootRequired == false)
-check("la lectura no pide terminal", #cmdsWith("kitty", "-e", "tailscale") == 0)
+check("la lectura no pide terminal", #cmdsWith("kitty", "--hold", "-e", "tailscale") == 0)
 
 -- Un JSON invalido (decode vacio) publica error, no un estado inventado.
 reset_replies()
@@ -124,7 +124,7 @@ check("up lanza el comando y relee", #commands == antes + 2, #commands - antes)
 local ups = cmdsWith("tailscale", "up")
 check("corre tailscale up", #ups == 1, #ups)
 check("up usa un timeout de 15 s", ups[1] ~= nil and ups[1].timeout == 15000, ups[1] and ups[1].timeout)
-check("up no abre terminal", #cmdsWith("kitty", "-e", "tailscale", "up") == 0)
+check("up no abre terminal", #cmdsWith("kitty", "--hold", "-e", "tailscale", "up") == 0)
 check("up directo queda listo", lastTs() ~= nil and lastTs().status == "ready", lastTs() and lastTs().status)
 
 -- ── 4. up pide root: publica rootRequired y la pagina ofrece terminal ──────
@@ -136,22 +136,25 @@ local root = lastTs()
 check("rootRequired se publica", root ~= nil and root.rootRequired == true, root and root.rootRequired)
 check("el error de root se publica", root ~= nil and root.error ~= nil)
 check("el error de root menciona terminal", root ~= nil and string.find(tostring(root.error), "tailscale.error.root", 1, true) ~= nil)
-check("con root no se abrio kitty solo", #cmdsWith("kitty", "-e", "tailscale", "up") == 0)
+check("con root no se abrio kitty solo", #cmdsWith("kitty", "--hold", "-e", "tailscale", "up") == 0)
 
--- ── 5. terminal: kitty -e tailscale up/down con argv separado ──────────────
+-- ── 5. terminal: kitty --hold -e tailscale up/down con argv separado ──────
+--
+-- `--hold` deja la ventana abierta cuando el comando termina: sin eso kitty
+-- se cierra al instante y no se lee la salida.
 
 reset_replies()
 reply_run({ exitCode = 0 })
 request({ action = "tailscale-up", terminal = true, nonce = "t5" })
-local termUps = cmdsWith("kitty", "-e", "tailscale", "up")
-check("terminal up abre kitty -e tailscale up", #termUps == 1, #termUps)
-check("terminal up usa argv separado", termUps[1] ~= nil and #termUps[1].argv == 4, termUps[1] and #termUps[1].argv)
+local termUps = cmdsWith("kitty", "--hold", "-e", "tailscale", "up")
+check("terminal up abre kitty --hold -e tailscale up", #termUps == 1, #termUps)
+check("terminal up usa argv separado", termUps[1] ~= nil and #termUps[1].argv == 5, termUps[1] and #termUps[1].argv)
 check("terminal up publica resultado", lastTs() ~= nil and lastTs().result ~= nil)
 
 reset_replies()
 reply_run({ exitCode = 0 })
 request({ action = "tailscale-down", terminal = true, nonce = "t6" })
-check("terminal down abre kitty -e tailscale down", #cmdsWith("kitty", "-e", "tailscale", "down") == 1)
+check("terminal down abre kitty --hold -e tailscale down", #cmdsWith("kitty", "--hold", "-e", "tailscale", "down") == 1)
 
 -- ── 6. down directo ────────────────────────────────────────────────────────
 

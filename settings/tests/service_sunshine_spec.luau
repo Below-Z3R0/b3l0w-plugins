@@ -153,15 +153,17 @@ request({ action = "sunshine", op = "restart", nonce = "s5" })
 check("op invalida no lanza procesos", #commands == antes, #commands - antes)
 check("op invalida publica error", lastSun() ~= nil and lastSun().error ~= nil)
 
--- ── 5. terminal: kitty -e systemctl --user start sunshine ──────────────────
+-- ── 5. terminal: kitty --hold -e systemctl --user start sunshine ──────────
+--
+-- `--hold` deja la ventana abierta cuando el comando termina.
 
 reset_replies()
 reply_run({ exitCode = 0 })
 antes = #commands
 request({ action = "sunshine", terminal = true, op = "start", nonce = "s6" })
-local term = cmdsWith("kitty", "-e", "systemctl", "--user", "start", "sunshine")
+local term = cmdsWith("kitty", "--hold", "-e", "systemctl", "--user", "start", "sunshine")
 check("terminal abre kitty con systemctl de usuario", #term == 1, #term)
-check("terminal usa argv separado", term[1] ~= nil and #term[1].argv == 6, term[1] and #term[1].argv)
+check("terminal usa argv separado", term[1] ~= nil and #term[1].argv == 7, term[1] and #term[1].argv)
 check("terminal publica resultado", lastSun() ~= nil and lastSun().result ~= nil)
 
 -- Terminal con op invalida no abre nada.

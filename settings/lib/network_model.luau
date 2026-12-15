@@ -250,6 +250,36 @@ function M.firewallState(unit: string): string
 	return "unknown"
 end
 
+-- `/etc/ufw/ufw.conf`: `ENABLED=yes|no`. El archivo es del sistema pero lo lee
+-- el usuario sin root. Se ignoran comentarios y lineas vacias. `nil` si el
+-- texto no trae la clave.
+function M.parseUfwConf(text: any): boolean?
+	if type(text) ~= "string" then return nil end
+	for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
+		local trimmed = string.match(line, "^%s*(.-)%s*$")
+		if trimmed ~= "" and string.sub(trimmed, 1, 1) ~= "#" then
+			local key, value = string.match(trimmed, "^([%w_]+)%s*=%s*(%S+)%s*$")
+			if key ~= nil and string.lower(key) == "enabled" then
+				local flag = string.lower(value)
+				if flag == "yes" then return true end
+				if flag == "no" then return false end
+			end
+		end
+	end
+	return nil
+end
+
+-- El estado REAL del firewall. `ufw.service` es `oneshot`: queda `active` con
+-- `SubState=exited` mientras las reglas esten cargadas, asi que la unidad no
+-- alcanza. `/etc/ufw/ufw.conf` (`ENABLED=yes|no`) si dice la verdad: `yes`
+-- deja el firewall habilitado, `no` lo deja apagado. Sin el archivo (nil) se
+-- cae al estado de la unidad.
+function M.firewallStatus(unit: string, enabledAtBoot: boolean?): string
+	if enabledAtBoot == true then return "active" end
+	if enabledAtBoot == false then return "inactive" end
+	return M.firewallState(unit)
+end
+
 -- El tipo de cifrado de una red, para el `key-mgmt` del perfil. "" es una red
 -- abierta: no hay contrasena que pedir.
 function M.keyMgmt(security: string): string

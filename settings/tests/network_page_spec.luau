@@ -88,7 +88,7 @@ local NET_STATE = {
 		info = {},
 	},
 	rfkill = { list = {}, blocked = nil },
-	firewall = { state = "active" },
+	firewall = { state = "active", enabledAtBoot = true },
 	updatedAt = 0,
 }
 
@@ -136,6 +136,8 @@ if fwTab ~= nil then
 	check("la seccion firewall se ve", hasText("network.firewall.title"))
 	check("el firewall activo se ve", hasText("network.firewall.state.active"))
 	check("el aviso de root se ve", hasText("network.firewall.note"))
+	-- `/etc/ufw/ufw.conf` dice si queda habilitado al arrancar.
+	check("el estado de arranque se ve", hasText("network.firewall.boot.yes"))
 end
 
 -- ── 3. el firewall NO se ejecuta: solo pide terminal ────────────────────────
