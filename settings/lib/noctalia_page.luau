@@ -125,7 +125,7 @@ local function revertButton(C: any, key: string): any
 	if C.previous[key] == nil then return nil end
 	return ui.button({
 		key = "nc:revert:" .. key,
-		glyph = "undo-2",
+		glyph = "arrow-back-up",
 		controlSize = "sm",
 		variant = "ghost",
 		tooltip = C.tr("noctalia.revert"),

@@ -1888,7 +1888,9 @@ loadStore = function(request: any): ()
 			S.stError = backendMessage(ok and decoded or nil, result, code)
 			if S.stError == "" then S.stError = T("store.error.list") end
 			noctalia.log("settings: no pude leer el catalogo " .. category .. ": " .. S.stError)
-			publishStore("ready", { message = S.stError })
+			-- H-03: una falla de lectura publica `error` (la vista con
+			-- Reintentar existe); antes quedaba `ready` con lista vacia.
+			publishStore("error", { message = S.stError })
 			return
 		end
 		S.stItems[category] = store.items(decoded, category)

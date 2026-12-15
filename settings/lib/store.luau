@@ -125,14 +125,18 @@ function M.normalize(raw: any, category: any): any?
 	end
 	if id == "" then return nil end
 	if name == "" then name = id end
-	local version = textOf(raw.version)
+	local catalogVersion = textOf(raw.version)
+	local installedVersion = textOf(raw.installed_version)
+	local version = catalogVersion
+	local updateAvailable = raw.update_available == true
+	local catalogBehind = raw.catalog_behind == true
 	local installed = raw.installed == true
 	local needsSudo = false
 	local source = textOf(raw.source)
 	local state = "available"
 	local detail = ""
 	if cat == "plugins" then
-		if textOf(raw.installed_version) ~= "" then version = textOf(raw.installed_version) end
+		if installedVersion ~= "" then version = installedVersion end
 		if installed then
 			if raw.enabled == true then state = "enabled" else state = "disabled" end
 		end
@@ -161,6 +165,10 @@ function M.normalize(raw: any, category: any): any?
 		id = id,
 		name = name,
 		version = version,
+		catalogVersion = catalogVersion,
+		installedVersion = installedVersion,
+		updateAvailable = updateAvailable,
+		catalogBehind = catalogBehind,
 		description = description,
 		installed = installed,
 		needsSudo = needsSudo,
@@ -208,7 +216,8 @@ function M.filter(list: { any }, query: any): { any }
 	local needle = string.lower(trim(query))
 	local out: { any } = {}
 	for _, item in ipairs(list) do
-		local haystack = string.lower(item.name .. " " .. item.description .. " " .. item.version)
+		local haystack = string.lower(item.name .. " " .. item.description .. " " .. item.version
+			.. " " .. tostring(item.catalogVersion or "") .. " " .. tostring(item.installedVersion or ""))
 		if string.find(haystack, needle, 1, true) ~= nil then
 			table.insert(out, item)
 		end

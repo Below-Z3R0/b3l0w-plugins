@@ -481,7 +481,13 @@
     "version": "v{version}",
     "needsSudo": "Needs sudo",
     "noDescription": "No description.",
-    "detail": "DETAILS"
+    "detail": "DETAILS",
+    "chip": {
+      "update": "Update available",
+      "catalogBehind": "Catalog behind"
+    },
+    "versionCatalog": "catalog v{version}",
+    "versionInstalled": "installed v{version}"
   },
   "updates": {
     "title": "Updates",
@@ -504,7 +510,13 @@
       "none": "Everything is up to date."
     },
     "status": {
-      "empty": "The backend did not report a status."
+      "empty": "The backend did not report a status.",
+      "repo": "Repo packages",
+      "aur": "AUR packages",
+      "updater": "Updater",
+      "available": "Updates available",
+      "plugins": "Plugins",
+      "pluginsValue": "{updates} of {total} with update"
     },
     "doctor": {
       "empty": "The backend did not report any check.",
@@ -527,7 +539,19 @@
       "action": "The update command failed",
       "channel": "Invalid channel",
       "upgrade": "Could not open the terminal"
-    }
+    },
+    "item": {
+      "count": "{count} packages"
+    },
+    "kind": {
+      "system": "system",
+      "desktop": "desktop"
+    },
+    "common": {
+      "yes": "Yes",
+      "no": "No"
+    },
+    "upgradeNone": "No updates available"
   },
   "noctalia": {
     "open": "Noctalia advanced",

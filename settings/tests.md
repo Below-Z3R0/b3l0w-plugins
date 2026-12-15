@@ -9,7 +9,7 @@ cd /home/b3low-z3r0/Documents/Github/Plugins/branches/settings
 bash settings/tests/run.sh
 ```
 
-Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 4566 ok, 0 fallas`
+Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 5315 ok, 0 fallas`
 y exit 0.
 **P8c**: la suite queda en **4566 ok, 0 fallas** (38 chunks): `spec_apps`
 (132 checks de parseo `.desktop` y filtro), `spec_structure_page` (select de
@@ -1024,3 +1024,21 @@ Key expiry, tarjeta operator completa (comando copiable + Open terminal) y
 toggles de preferencias; Sunshine muestra servicio activo, Stop/Restart y los
 controles editables con los valores reales `wlr`/`vaapi` y defaults `lan`/`ipv4`.
 Limitación de click real en headless en `bugs.md`.
+
+## P8f — fixes de la revisión y glyphs (2026-12-15)
+
+Suite **5315 ok / 0 fallas** (39 chunks; se agrega `spec_pager`). Gates:
+`check_spacing` (`OK: spacing`), `check_i18n` (736 claves, paridad es/en),
+`check_readme_table` (todas las filas coinciden), `luau-compile` y
+`noctalia plugins lint` (0 errores/0 warnings).
+
+| Spec | Qué suma P8f |
+|---|---|
+| `tests/pager_spec.luau` | `paginateRows` por alto sin encabezados huérfanos, `pagesOf`/`pageOfRange`, `clamp` y fila `< n / m >` con botones habilitados/deshabilitados |
+| `tests/store_spec.luau` | JSON real de `update check` (`kind`, `count`, `latest`, sin `current`), `status` real (`base` + resumen de `plugins`), `doctor` con `level:"warn"` y checks repetidos, `store.normalize` con `catalogVersion`/`installedVersion`/`catalogBehind`/`updateAvailable` |
+| `tests/store_page_spec.luau` | Estado real de Actualizaciones, Disponibles con `count`/`kind` y sin `?`, botón Actualizar deshabilitado sin novedades, doctor warn con `alert-triangle` y keys indexadas, paginación de 40 checks, chips y versiones de tienda, error con `status="ready"` + lista vacía y Reintentar, paginación de 30 apps |
+| `tests/service_store_spec.luau` | error de `catalog` publica `status="error"` (H-03) |
+| `tests/structure_page_spec.luau` | H-01: `match.app_id` y `default_floating_size` con label descriptivo (no path crudo), path como micro texto, labels es/en; H-04: picker `match` (40+1 con borrador) y apps (40) paginados, todas las filas alcanzables y alto por página dentro del scroll |
+| `tests/keybinds_page_spec.luau` | picker de acciones con 194 acciones: paginado, 194 filas alcanzables sin repetir y alto por página |
+| `tests/page_spec.luau` | picker de acciones de Umbriel con 194 acciones: paginado, 194 filas alcanzables y alto por página |
+| `tests/run.sh` | gate de glyphs contra `/usr/share/noctalia/assets/fonts/tabler.json` (saltea con aviso si no existe), claves i18n nuevas, `pager` en los chunks y `spec_pager` en la lista |
