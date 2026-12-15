@@ -505,7 +505,7 @@ UMBRIEL = [("umbriel/labels", "umbLabels"), ("umbriel/schema", "umbSchema"), ("u
            ("umbriel/chord", "chordMod"), ("umbriel/actions", "umbActions"),
            ("umbriel/keybinds_page", "kbPage"), ("umbriel/presets", "umbPresets"),
            ("presets_page", "prPage"), ("umbriel/backups", "umbBackups"),
-           ("backups_page", "bkPage"), ("umbriel/matches", "umbMatches"),
+           ("backups_page", "bkPage"), ("umbriel/matches", "umbMatches"), ("umbriel/apps", "appsModel"),
            ("store", "storeMod"), ("updates", "updatesMod"),
            ("store_page", "storePage"), ("updates_page", "updPage"),
            ("noctalia/model", "noctaliaModel"), ("noctalia_page", "noctaliaPage"),
@@ -545,7 +545,7 @@ chunk("spec_service.luau",
        ("umbriel/labels", "umbLabels"), ("umbriel/schema", "umbSchema"),
        ("umbriel/structures", "umbStructures"),
        ("umbriel/presets", "presets"), ("umbriel/backups", "backups"),
-       ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"),
+       ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"), ("umbriel/apps", "appsModel"),
        ("noctalia/model", "noctaliaModel"), ("network_model", "netModel"),
        ("audio_model", "audioModel")],
       "service_spec.luau",
@@ -555,6 +555,8 @@ chunk("spec_actions.luau", [("umbriel/actions", "umbActions")], "actions_spec.lu
       extra='actionList = umbActions\n')
 chunk("spec_matches.luau", [("umbriel/matches", "umbMatches")], "matches_spec.luau",
       extra='umbMatches = umbMatches\n')
+chunk("spec_apps.luau", [("umbriel/apps", "umbApps")], "apps_spec.luau",
+      extra='appsModel = umbApps\n')
 chunk("spec_presets.luau", [("umbriel/presets", "umbPresets")], "presets_spec.luau",
       extra='presets = umbPresets\n')
 chunk("spec_presets_page.luau",
@@ -657,7 +659,7 @@ PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_schema spec_controls spec_page; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_schema spec_controls spec_page; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"

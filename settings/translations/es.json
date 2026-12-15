@@ -307,6 +307,24 @@
         "parse": "Umbriel respondió, pero no se pudo leer ninguna acción del help"
       }
     },
+    "apps": {
+      "open": "Elegir…",
+      "title": "Apps — {field}",
+      "search": "Buscar app o comando",
+      "count": "{count} apps",
+      "countOne": "1 app",
+      "empty": "No hay apps disponibles.",
+      "loading": "Leyendo apps instaladas…",
+      "hint": "Enter en el buscador elige la app resaltada; el campo sigue editable.",
+      "up": "Arriba",
+      "down": "Abajo",
+      "back": "Volver",
+      "retry": "Reintentar",
+      "error": {
+        "title": "No pude leer las apps instaladas",
+        "backend": "No hay directorios de aplicaciones legibles."
+      }
+    },
     "lang": "es",
     "control": {
       "choose": "Elegir…",
