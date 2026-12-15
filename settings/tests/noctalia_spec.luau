@@ -167,6 +167,16 @@ check("displayValue de nil", M.displayValue({ kind = "bool" }, nil) == "—")
 
 check("fixedKeys trae las ocho claves", #M.fixedKeys() == 8, #M.fixedKeys())
 
+-- P8g: `bar.order` se valida contra el inventario de barras.
+local okBar, badBar = M.validateBarOrder({ "bar", "top", "bottom" })
+check("validateBarOrder acepta barras conocidas", okBar == true and badBar == nil)
+local okBad, badName = M.validateBarOrder({ "bar", "izquierda" })
+check("validateBarOrder rechaza una barra desconocida", okBad == false and badName == "izquierda", badName)
+local okDup, dupName = M.validateBarOrder({ "top", "top" })
+check("validateBarOrder rechaza duplicados", okDup == false and dupName == "top")
+local okEmpty = M.validateBarOrder({})
+check("validateBarOrder rechaza una lista vacia", okEmpty == false)
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))

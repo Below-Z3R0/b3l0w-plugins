@@ -17,7 +17,32 @@
 --   * una red ABIERTA se conecta de un clic; una red con clave pide la
 --     contrasena primero (el service la pasa por un archivo 0600).
 
+local pager = require("./umbriel/pager.luau")
+
 local M = {}
+
+-- Pagina una lista de filas de alto uniforme (`rowH` + `rowGap`). Devuelve
+-- las filas visibles y los datos del paginador.
+local function slicePage(C: any, rows: { any }, listH: number, pageValue: any): (any, number, number)
+	local tokens = C.tokens
+	local T = tokens.network
+	local pagerH = tokens.umbriel.pagerH
+	local contentH = listH - pagerH - tokens.gap.section
+	if contentH < T.rowH then contentH = T.rowH end
+	local perPage = math.floor((contentH + tokens.space.hairline) / (T.rowH + tokens.space.hairline))
+	if perPage < 1 then perPage = 1 end
+	local total = #rows
+	local pages = math.max(1, math.ceil(total / perPage))
+	local pageNumber = pager.clamp(pageValue or 1, pages)
+	local first = (pageNumber - 1) * perPage + 1
+	local last = math.min(total, first + perPage - 1)
+	local slice: { any } = {}
+	for index = first, last do
+		local row = rows[index]
+		if row ~= nil then table.insert(slice, row) end
+	end
+	return slice, pageNumber, pages
+end
 
 local function chip(C: any, text: string, tone: string?, width: number?): any
 	local tokens = C.tokens
@@ -208,7 +233,11 @@ local function wifiRow(C: any, net: any): any
 		align = "center",
 		fill = if selected then theme.alpha("surface_container_high", 0.7) else theme.alpha("surface_container", 0.25),
 		radius = tokens.radius.sm,
-		onClick = function() C.onSelect(net.ssid) end,
+		-- La red activa ya esta conectada: tocar la fila no abre la tarjeta.
+		onClick = function()
+			if net.active then return end
+			C.onSelect(net.ssid)
+		end,
 	}, children)
 end
 
@@ -245,7 +274,20 @@ local function passwordView(C: any): any
 				value = "",
 				placeholder = C.tr("network.wifi.passwordPlaceholder"),
 				submitOnEnter = true,
+				onChange = function(text: any)
+					if type(C.onPasswordDraft) == "function" then C.onPasswordDraft(tostring(text or "")) end
+				end,
 				onSubmit = function(text: any) C.onPassword(tostring(text or "")) end,
+			}),
+			ui.button({
+				key = "net:wifi:connect",
+				text = C.tr("network.wifi.connect"),
+				controlSize = "sm",
+				variant = "secondary",
+				onClick = function()
+					local draft = C.state.passwordDraft
+					C.onPassword(if type(draft) == "string" then draft else "")
+				end,
 			}),
 			ui.button({
 				key = "net:wifi:cancel",
@@ -293,12 +335,15 @@ local function wifiView(C: any): any
 		}))
 	end
 	local selected = C.model.findNetwork(C.wifi.list, C.state.ssid)
-	local needsPassword = C.state.ssid ~= nil and (selected == nil or not C.model.isOpen(selected.security))
+	local activeSelected = selected ~= nil and selected.active == true
+	local needsPassword = C.state.ssid ~= nil and not activeSelected
+		and (selected == nil or not C.model.isOpen(selected.security))
 	if needsPassword then
 		table.insert(children, passwordView(C))
 	end
 	local rows: { any } = {}
 	for _, net in ipairs(C.wifi.list) do table.insert(rows, wifiRow(C, net)) end
+	local listH = C.layout.networkListH(needsPassword)
 	if #rows == 0 then
 		table.insert(rows, ui.label({
 			text = C.tr("network.wifi.empty"),
@@ -307,14 +352,34 @@ local function wifiView(C: any): any
 			maxWidth = C.layout.innerW(),
 			maxLines = 2,
 		}))
+		table.insert(children, ui.scroll({
+			key = "net:wifi:list",
+			width = C.layout.innerW(),
+			height = listH,
+			gap = tokens.space.hairline,
+			align = "start",
+		}, rows))
+		return C.kit.section(C.tr("network.wifi.title"), children, { width = C.layout.innerW() })
 	end
+	local pageRows, pageNumber, pages = slicePage(C, rows, listH, C.state.wifiPage)
 	table.insert(children, ui.scroll({
 		key = "net:wifi:list",
 		width = C.layout.innerW(),
-		height = C.layout.networkListH(needsPassword),
+		height = listH - tokens.umbriel.pagerH - tokens.gap.section,
 		gap = tokens.space.hairline,
 		align = "start",
-	}, rows))
+	}, pageRows))
+	table.insert(children, pager.row({
+		tokens = tokens,
+		theme = theme,
+		tr = C.tr,
+		width = C.layout.innerW(),
+		height = tokens.umbriel.pagerH,
+		page = pageNumber,
+		pages = pages,
+		keyPrefix = "net:wifi",
+		onPage = C.onWifiPage,
+	}))
 	return C.kit.section(C.tr("network.wifi.title"), children, { width = C.layout.innerW() })
 end
 
@@ -343,35 +408,50 @@ local function btRow(C: any, device: any): any
 			}),
 		}),
 	}
+	local info = nil
+	if type(C.bt.info) == "table" then info = C.bt.info[device.address] end
+	local known = type(info) == "table"
+	local connected = known and C.model.infoFlag(info, "Connected") == true
+	local paired = known and C.model.infoFlag(info, "Paired") == true
+	if connected then
+		table.insert(children, chip(C, C.tr("network.bt.connected"), "ok", tokens.network.securityW))
+	end
 	table.insert(children, ui.spacer({ flexGrow = 1 }))
-	table.insert(children, ui.button({
-		key = "net:bt:connect:" .. device.address,
-		text = C.tr("network.bt.connect"),
-		controlSize = "sm",
-		variant = "secondary",
-		onClick = function() C.onBtConnect(device.address) end,
-	}))
-	table.insert(children, ui.button({
-		key = "net:bt:disconnect:" .. device.address,
-		text = C.tr("network.bt.disconnect"),
-		controlSize = "sm",
-		variant = "ghost",
-		onClick = function() C.onBtDisconnect(device.address) end,
-	}))
-	table.insert(children, ui.button({
-		key = "net:bt:pair:" .. device.address,
-		text = C.tr("network.bt.pair"),
-		controlSize = "sm",
-		variant = "ghost",
-		onClick = function() C.onBtPair(device.address) end,
-	}))
-	table.insert(children, ui.button({
-		key = "net:bt:forget:" .. device.address,
-		text = C.tr("network.bt.forget"),
-		controlSize = "sm",
-		variant = "ghost",
-		onClick = function() C.onBtForget(device.address) end,
-	}))
+	if connected then
+		table.insert(children, ui.button({
+			key = "net:bt:disconnect:" .. device.address,
+			text = C.tr("network.bt.disconnect"),
+			controlSize = "sm",
+			variant = "secondary",
+			onClick = function() C.onBtDisconnect(device.address) end,
+		}))
+	else
+		table.insert(children, ui.button({
+			key = "net:bt:connect:" .. device.address,
+			text = C.tr("network.bt.connect"),
+			controlSize = "sm",
+			variant = "secondary",
+			onClick = function() C.onBtConnect(device.address) end,
+		}))
+	end
+	if not connected and not (known and paired) then
+		table.insert(children, ui.button({
+			key = "net:bt:pair:" .. device.address,
+			text = C.tr("network.bt.pair"),
+			controlSize = "sm",
+			variant = "ghost",
+			onClick = function() C.onBtPair(device.address) end,
+		}))
+	end
+	if not known or paired then
+		table.insert(children, ui.button({
+			key = "net:bt:forget:" .. device.address,
+			text = C.tr("network.bt.forget"),
+			controlSize = "sm",
+			variant = "ghost",
+			onClick = function() C.onBtForget(device.address) end,
+		}))
+	end
 	return ui.row({
 		key = "net:bt:row:" .. device.address,
 		width = C.layout.innerW(),
@@ -421,6 +501,7 @@ local function bluetoothView(C: any): any
 	end
 	local rows: { any } = {}
 	for _, device in ipairs(C.bt.devices) do table.insert(rows, btRow(C, device)) end
+	local listH = C.layout.networkListH(false)
 	if #rows == 0 then
 		table.insert(rows, ui.label({
 			text = C.tr("network.bt.empty"),
@@ -429,14 +510,34 @@ local function bluetoothView(C: any): any
 			maxWidth = C.layout.innerW(),
 			maxLines = 2,
 		}))
+		table.insert(children, ui.scroll({
+			key = "net:bt:list",
+			width = C.layout.innerW(),
+			height = listH,
+			gap = tokens.space.hairline,
+			align = "start",
+		}, rows))
+		return C.kit.section(C.tr("network.bt.title"), children, { width = C.layout.innerW() })
 	end
+	local pageRows, pageNumber, pages = slicePage(C, rows, listH, C.state.btPage)
 	table.insert(children, ui.scroll({
 		key = "net:bt:list",
 		width = C.layout.innerW(),
-		height = C.layout.networkListH(false),
+		height = listH - tokens.umbriel.pagerH - tokens.gap.section,
 		gap = tokens.space.hairline,
 		align = "start",
-	}, rows))
+	}, pageRows))
+	table.insert(children, pager.row({
+		tokens = tokens,
+		theme = theme,
+		tr = C.tr,
+		width = C.layout.innerW(),
+		height = tokens.umbriel.pagerH,
+		page = pageNumber,
+		pages = pages,
+		keyPrefix = "net:bt",
+		onPage = C.onBtPage,
+	}))
 	return C.kit.section(C.tr("network.bt.title"), children, { width = C.layout.innerW() })
 end
 
@@ -478,7 +579,8 @@ local function firewallView(C: any): any
 	-- `ENABLED=yes|no` de /etc/ufw/ufw.conf: si el firewall queda al
 	-- arrancar. Sin el archivo no se dice nada (nil).
 	if C.firewall.enabledAtBoot ~= nil then
-		table.insert(children, chip(C, C.tr("network.firewall.boot." .. (if C.firewall.enabledAtBoot then "yes" else "no")), tone, T.securityW))
+		local bootTone = if C.firewall.enabledAtBoot then "ok" else "warn"
+		table.insert(children, chip(C, C.tr("network.firewall.boot." .. (if C.firewall.enabledAtBoot then "yes" else "no")), bootTone, T.securityW))
 	end
 	local actions: { any } = {}
 	for _, verb in ipairs(C.model.FIREWALL_VERBS) do

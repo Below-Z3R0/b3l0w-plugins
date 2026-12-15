@@ -76,6 +76,58 @@ function M.pagesOf(rows: { any }, available: number, rowStride: number, headStri
 	return ranges
 end
 
+-- Alto aproximado de un nodo (secciones con filas) para paginar cuerpos.
+function M.nodeHeight(node: any, tokens: any): number
+	if type(node) ~= "table" then return 0 end
+	local props = node.props or {}
+	if type(props.height) == "number" then return props.height end
+	local name = node.__name
+	if name == "label" then return (props.fontSize or tokens.font.small) + tokens.space.xs end
+	local children = node.children or {}
+	if name == "column" or name == "row" then
+		local gap = props.gap or tokens.gap.section
+		local total = 0
+		local maxChild = 0
+		for index, child in ipairs(children) do
+			local h = M.nodeHeight(child, tokens)
+			if name == "column" then
+				if index > 1 then total += gap end
+				total += h
+			elseif h > maxChild then
+				maxChild = h
+			end
+		end
+		local height = if name == "column" then total else maxChild
+		if props.padding ~= nil then height += props.padding * 2 end
+		if height < tokens.font.small then height = tokens.font.small end
+		return height
+	end
+	return tokens.audio.rowH
+end
+
+-- Reparte nodos de primer nivel en paginas por alto disponible.
+function M.splitBlocks(children: { any }, available: number, gap: number, heightOf: (any) -> number): { any }
+	local pages: { any } = {}
+	local current: { any } = {}
+	local used = 0
+	for _, child in ipairs(children) do
+		local h = heightOf(child)
+		local need = h + (if #current > 0 then gap else 0)
+		if #current > 0 and used + need > available then
+			table.insert(pages, current)
+			current = {}
+			used = 0
+			need = h
+		end
+		if #current > 0 then used += gap end
+		used += h
+		table.insert(current, child)
+	end
+	if #current > 0 then table.insert(pages, current) end
+	if #pages == 0 then table.insert(pages, {}) end
+	return pages
+end
+
 -- Numero de pagina (1-based) que contiene la fila `index` de la lista original.
 function M.pageOfRange(ranges: { any }, index: number): number
 	for page, range in ipairs(ranges) do

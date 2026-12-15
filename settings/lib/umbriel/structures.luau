@@ -209,6 +209,23 @@ function M.setPath(item: any, path: string, value: any): ()
 	node[segments[#segments]] = value
 end
 
+-- Borra la clave de un item (y deja el padre sin la clave, no borra el resto).
+-- Se usa para "(ninguno)": limpiar un campo opcional no escribe un espacio.
+function M.clearPath(item: any, path: string): ()
+	if type(item) ~= "table" or type(path) ~= "string" or path == "" then return end
+	local segments: { string } = {}
+	for segment in string.gmatch(path, "[^%.]+") do table.insert(segments, segment) end
+	if #segments == 0 then return end
+	local node = item
+	for index = 1, #segments - 1 do
+		local segment = segments[index]
+		local child = node[segment]
+		if type(child) ~= "table" then return end
+		node = child
+	end
+	node[segments[#segments]] = nil
+end
+
 -- Valor que muestra el formulario: el del item o, si falta, el default del
 -- schema (los campos que el item no trae se ven con su default).
 function M.effective(item: any, field: any): any

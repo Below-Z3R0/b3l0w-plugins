@@ -168,6 +168,7 @@ render(resultC)
 check("el resultado se ve", hasText("backups.restored"))
 check("el resultado nombra el backup previo", hasText("backups.preBackup"))
 check("el resultado ofrece el hint para deshacer", hasText("backups.undoHint"))
+check("la lista de backups tiene paginador", nodeByKey("bk:list:pager") ~= nil)
 
 -- ── 6. sin resultado no hay hint ───────────────────────────────────────────
 
@@ -210,6 +211,14 @@ if tokensSrc ~= "" then
 	end
 	check("la pagina no fija spacing numerico", #numeros == 0, table.concat(numeros, ", "))
 end
+
+-- P8g: sin `pre_backup` no se promete deshacer; la lista tiene paginador.
+calls = {}
+local sinPre = fixture({
+	result = { id = "bk-1", restored = { "settings.toml" } },
+})
+render(sinPre)
+check("sin pre_backup no hay undoHint", not hasText("backups.undoHint"))
 
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then

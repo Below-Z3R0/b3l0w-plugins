@@ -8,6 +8,8 @@
 -- `C.onSet` (escritura), `C.onAsk` (confirmacion), `C.onRevert` (volver al
 -- valor anterior) o `C.onNative` (abrir el Settings nativo).
 
+local pager = require("./umbriel/pager.luau")
+
 local M = {}
 
 local function chip(C: any, text: string, tone: string?, width: number?): any
@@ -168,6 +170,25 @@ local function controlFor(C: any, descriptor: any, value: any): any
 				maxWidth = width,
 				maxLines = 1,
 				textAlign = "end",
+			})
+		end
+		if descriptor.key == "bar.order" then
+			return ui.input({
+				key = "nc:input:" .. descriptor.key,
+				width = width,
+				controlSize = "sm",
+				fontSize = tokens.font.small,
+				value = C.model.displayValue(descriptor, value),
+				placeholder = C.tr("noctalia.listHint"),
+				submitOnEnter = true,
+				onSubmit = function(text: any)
+					local list = C.model.splitList(tostring(text or ""))
+					if type(C.onBarOrder) == "function" then
+						C.onBarOrder(list)
+					else
+						C.onAsk(descriptor.key, list)
+					end
+				end,
 			})
 		end
 		return ui.input({
@@ -436,13 +457,35 @@ function M.body(C: any): any
 	else
 		table.insert(children, simpleView(C, C.section))
 	end
-	return ui.scroll({
-		key = "nc:body",
-		width = C.layout.innerW(),
-		height = C.layout.bodyH(),
-		gap = tokens.gap.section,
-		align = "start",
-	}, children)
+	local pagerH = tokens.umbriel.pagerH
+	local listH = C.layout.bodyH()
+	local contentH = listH - pagerH - tokens.gap.section
+	if contentH < tokens.noctalia.rowH then contentH = tokens.noctalia.rowH end
+	local pages = pager.splitBlocks(children, contentH, tokens.gap.section, function(node: any)
+		return pager.nodeHeight(node, tokens)
+	end)
+	local pageNumber = pager.clamp(C.state.page or 1, #pages)
+	local nodes: { any } = pages[pageNumber] or {}
+	return ui.column({ key = "nc:body-col", width = C.layout.innerW(), height = listH, gap = tokens.gap.section, align = "start" }, {
+		ui.scroll({
+			key = "nc:body",
+			width = C.layout.innerW(),
+			height = contentH,
+			gap = tokens.gap.section,
+			align = "start",
+		}, nodes),
+		pager.row({
+			tokens = tokens,
+			theme = C.theme,
+			tr = C.tr,
+			width = C.layout.innerW(),
+			height = pagerH,
+			page = pageNumber,
+			pages = #pages,
+			keyPrefix = "nc",
+			onPage = C.onPage,
+		}),
+	})
 end
 
 return M

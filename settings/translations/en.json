@@ -266,7 +266,8 @@
       },
       "capture": "Capture",
       "captureCancel": "Cancel",
-      "capturing": "Press the combination… (Escape cancels)"
+      "capturing": "Press the combination… (Escape cancels)",
+      "releaseNone": "(none)"
     },
     "domain": {
       "animation": "Animation",
@@ -329,7 +330,8 @@
     "control": {
       "choose": "Choose…",
       "none": "(none)"
-    }
+    },
+    "noResults": "No item matches the search."
   },
   "presets": {
     "title": "Presets",
@@ -427,7 +429,8 @@
     "targets": "{count} targets",
     "targetsOne": "{count} target",
     "title": "Backups",
-    "undoHint": "Go back to Backups to undo this restore."
+    "undoHint": "Go back to Backups to undo this restore.",
+    "filesMore": "+{count} more files or targets"
   },
   "store": {
     "title": "b3l0w Store",
@@ -621,7 +624,8 @@
       "read": "The backend could not read the config",
       "key": "That key is not part of this page",
       "confirm": "This key needs an explicit confirmation",
-      "encode": "The value could not be encoded"
+      "encode": "The value could not be encoded",
+      "barOrder": "Unknown bar: \"{name}\". Use bar, top, bottom, left or right."
     }
   },
   "network": {
@@ -646,7 +650,7 @@
       "device": "Device: {device}",
       "empty": "No network visible. Press Scan to look again.",
       "passwordLabel": "Password",
-      "passwordHint": "The password is masked and sent once; it never reaches the log or the command line.",
+      "passwordHint": "The password is masked and sent once; it never reaches the log or the command line. Press Enter or the Connect button.",
       "passwordPlaceholder": "Network password",
       "cancel": "Cancel"
     },
@@ -658,7 +662,8 @@
       "forget": "Forget",
       "scan": "Scan",
       "empty": "No device visible. Press Scan to look again.",
-      "blocked": "The radio is blocked by rfkill ({id}). Unblock it from the system."
+      "blocked": "The radio is blocked by rfkill ({id}). Unblock it from the system.",
+      "connected": "Connected"
     },
     "firewall": {
       "title": "Firewall",
@@ -691,7 +696,8 @@
       "address": "That bluetooth address is not valid",
       "bt": "The bluetooth action failed",
       "verb": "That firewall action is not allowed",
-      "terminal": "No terminal was found on this system"
+      "terminal": "No terminal was found on this system",
+      "passwordEmpty": "Enter the password to connect."
     }
   },
   "audio": {
@@ -750,7 +756,8 @@
       "input": "Input presets",
       "load": "Load",
       "applied": "EasyEffects updated",
-      "bypassLabel": "Global bypass"
+      "bypassLabel": "Global bypass",
+      "disabledHint": "Turn on EasyEffects"
     },
     "applied": "Applied",
     "error": {
@@ -762,6 +769,15 @@
       "preset": "That preset could not be loaded",
       "bypass": "The bypass could not be changed",
       "inactive": "EasyEffects is not running: open it first"
+    },
+    "codec": {
+      "state": {
+        "running": "In use",
+        "idle": "Idle",
+        "suspended": "Suspended",
+        "unknown": "No state",
+        "other": "Other"
+      }
     }
   },
   "tailscale": {

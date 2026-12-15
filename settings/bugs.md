@@ -911,3 +911,31 @@ después).
   de error si recibe un payload viejo con `status="ready"`, mensaje de error y
   lista vacía. Un error de mutación sigue mostrando el chip de error en la
   cabecera con la lista existente (no se convierte en vista de error).
+
+
+## P8g — fixes MEDIO de la revisión (2026-12-15)
+
+- **Sin captura en `wayland-1` en este bloque.** La sesión aislada quedó fuera
+  del presupuesto (se priorizó cerrar los 10 frentes con tests y gates); los
+  cambios visuales (tarjeta de contraseña con Conectar, chips de submapa `+N`,
+  pagers de red/audio/tailscale/sunshine) se verifican por árbol renderizado en
+  los specs. Queda pendiente capturar red/audio cuando la sesión esté libre.
+- **`release` con argumentos.** El flag `release` ahora es un `ui.select` con
+  las acciones del inventario (`umbriel msg --help` + fallback del picker). Las
+  acciones que necesitan argumentos (p. ej. `spawn notify-send ...`) no tienen
+  input de argumentos en ese select: se escriben por TOML o se cambia el campo
+  Acción y se guarda el mapa. Es el mismo límite del picker cuando se elige
+  `spawn` sin completar el argumento.
+- **Inventario de `bar.order` acotado.** El modelo valida contra
+  `bar|top|bottom|left|right` (las barras que use la config real más
+  `bar`/posiciones estándar). Si una versión futura de Noctalia agrega otra
+  barra, hay que ampliar `noctalia/model.luau: BAR_ORDER_INVENTORY`.
+- **Paginación de cuerpos por alto estimado.** Audio/Noctalia usan
+  `pager.nodeHeight` con alturas explícitas o suma de tipografía; es una
+  estimación conservadora (no un layout real del host) y puede dejar una
+  sección sola al pie en casos extremos, pero nunca corta un nodo por la mitad
+  en la aritmética del pager. Los nodos de Tailscale/Sunshine se paginan con
+  stride fijo (`rowH` + gap).
+- **`backups.filesMore` acota a 6 filas.** Archivos y destinos comparten el
+  mismo tope; el resto se resume en una fila `+N` sin tooltip individual (los
+  nombres completos siguen en el backend/TOML).
