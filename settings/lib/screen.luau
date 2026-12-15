@@ -69,7 +69,23 @@ local S = {
 	open = false,
 	data = nil :: any,
 	umbData = nil :: any,
-	umb = { query = "", filter = "all", domain = nil :: any, page = 1, error = nil :: any },
+	umb = {
+		query = "",
+		filter = "all",
+		domain = nil :: any,
+		page = 1,
+		error = nil :: any,
+		-- Picker de acciones (P8b): campo `format = action` de la pagina de
+		-- Umbriel. Mismo patron que B4c: la lista la publica el service.
+		picker = {
+			open = false,
+			key = nil :: any,
+			query = "",
+			index = 1,
+			manual = false,
+			requested = false,
+		},
+	},
 	-- editor de estructuras (B3a): raiz activa, item seleccionado, borrador
 	-- local y su estado. `dirty` es la unica fuente del aviso sin guardar.
 	structData = nil :: any,
@@ -305,6 +321,11 @@ end
 local function openUmbriel(): ()
 	S.page = "umbriel"
 	S.umb.error = nil
+	S.umb.picker.open = false
+	S.umb.picker.key = nil
+	S.umb.picker.query = ""
+	S.umb.picker.index = 1
+	S.umb.picker.manual = false
 	-- El service cachea: si ya tiene el snapshot responde al toque.
 	publish("schema")
 	render()
@@ -597,6 +618,9 @@ local function structureContext(): any
 		kit = kit,
 		structures = structures,
 		matches = matches,
+		-- El editor de estructuras conserva sus inputs hasta su bloque de UX;
+		-- los selects/colorPicker de P8b son de la pagina de Umbriel.
+		schemaControls = false,
 		format = structures.format,
 		data = S.structData,
 		value = S.struct.value,
@@ -762,6 +786,52 @@ local function structureContext(): any
 	return ctx
 end
 
+-- Idioma de los labels descriptivos (P8b): la traduccion de `umbriel.lang`
+-- vale "es" o "en" en cada archivo de i18n.
+local function currentLang(): string
+	local code = T("umbriel.lang")
+	if code == "es" then return "es" end
+	return "en"
+end
+
+-- Lista filtrada del picker de acciones de la pagina de Umbriel. Lee S.actData
+-- directo: `pickerSource`/`pickerStatus` se declaran mas abajo (B4c).
+local function umbPickerSource(): { any }
+	local data = S.actData
+	if type(data) ~= "table" or type(data.actions) ~= "table" then return {} end
+	return data.actions
+end
+
+local function umbActionFiltered(): { any }
+	return actionList.filter(umbPickerSource(), S.umb.picker.query)
+end
+
+local function umbPickerStatus(): string
+	local data = S.actData
+	if type(data) ~= "table" then return "loading" end
+	return tostring(data.status or "loading")
+end
+
+local function closeUmbPicker(): ()
+	local picker = S.umb.picker
+	picker.open = false
+	picker.key = nil
+	picker.query = ""
+	picker.index = 1
+	picker.manual = false
+end
+
+local function chooseUmbAction(action: any): ()
+	local key = S.umb.picker.key
+	if type(key) ~= "string" then return end
+	local name = actionList.label(action)
+	if name == "" then return end
+	closeUmbPicker()
+	S.umb.error = nil
+	publish("set", { key = key, value = name })
+	render()
+end
+
 -- Contexto de la pagina: modulos, estado de vista y callbacks. `page.luau` y
 -- `controls.luau` no requieren nada, asi que el arnes los inlina tal cual.
 local function umbrielContext(): any
@@ -808,6 +878,20 @@ local function umbrielContext(): any
 		format = umbSchema.format,
 		modes = umbSchema.modes(),
 		labelKey = umbSchema.domainLabelKey,
+		groupKey = umbSchema.groupOf,
+		lang = currentLang(),
+		schemaControls = true,
+		picker = {
+			open = S.umb.picker.open,
+			key = S.umb.picker.key,
+			query = S.umb.picker.query,
+			index = S.umb.picker.index,
+			manual = S.umb.picker.manual,
+			status = umbPickerStatus(),
+			message = if type(S.actData) == "table" then tostring(S.actData.error or "") else "",
+			actions = umbActionFiltered(),
+			total = #umbActionFiltered(),
+		},
 		data = S.umbData,
 		index = index,
 		view = view,
@@ -817,6 +901,11 @@ local function umbrielContext(): any
 		onBack = function()
 			S.page = "home"
 			S.umb.error = nil
+			S.umb.picker.open = false
+			S.umb.picker.key = nil
+			S.umb.picker.query = ""
+			S.umb.picker.index = 1
+			S.umb.picker.manual = false
 			render()
 		end,
 		onSearch = function(query: string, submit: boolean?)
@@ -863,6 +952,65 @@ local function umbrielContext(): any
 		-- editor de su raiz. El panel traduce la clave a raiz y nada mas.
 		onStructure = function(key: string)
 			openStructure(structures.rootOfKey(key))
+		end,
+		-- Picker de acciones (P8b): abre sobre la lista, filtra y elige el nombre
+		-- de la accion; "Escribir a mano" deja el input para acciones con args.
+		onPickOpen = function(row: any)
+			local picker = S.umb.picker
+			picker.open = true
+			picker.key = row.key
+			picker.query = ""
+			picker.index = 1
+			picker.manual = false
+			S.umb.error = nil
+			if not picker.requested then
+				picker.requested = true
+				if type(S.actData) ~= "table" or S.actData.status ~= "ready" then publish("actions") end
+			end
+			render()
+		end,
+		onPickClose = function()
+			closeUmbPicker()
+			render()
+		end,
+		onPickQuery = function(text: string)
+			S.umb.picker.query = text
+			S.umb.picker.index = 1
+			render()
+		end,
+		onPickStep = function(delta: number)
+			S.umb.picker.index = actionList.step(S.umb.picker.index, #umbActionFiltered(), delta)
+			render()
+		end,
+		onPickChoose = function(action: any) chooseUmbAction(action) end,
+		onPickConfirm = function()
+			chooseUmbAction(actionList.at(umbActionFiltered(), S.umb.picker.index))
+		end,
+		onPickManual = function()
+			S.umb.picker.manual = not S.umb.picker.manual
+			S.umb.picker.query = ""
+			S.umb.picker.index = 1
+			render()
+		end,
+		onPickManualSet = function(text: string)
+			local key = S.umb.picker.key
+			if type(key) ~= "string" then return end
+			local value = string.match(text, "^%s*(.-)%s*$") or ""
+			if value == "" then
+				S.umb.error = T("umbriel.error.invalid", { key = key })
+				render()
+				return
+			end
+			closeUmbPicker()
+			S.umb.error = nil
+			publish("set", { key = key, value = value })
+			render()
+		end,
+		onPickRetry = function()
+			S.actData = nil
+			S.umb.picker.requested = true
+			publish("actions")
+			render()
 		end,
 	}
 	-- El control se arma con el mismo contexto: recibe tokens/theme y los
