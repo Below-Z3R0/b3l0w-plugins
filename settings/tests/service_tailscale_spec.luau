@@ -169,15 +169,172 @@ check("corre tailscale down", #downs == 1, #downs)
 check("down usa un timeout de 15 s", downs[1] ~= nil and downs[1].timeout == 15000, downs[1] and downs[1].timeout)
 check("down relee el estado", #commands == antes + 2, #commands - antes)
 
+-- ── 6b. P8d-1: prefs, set, netcheck, ping, allowlist negativa, operator ────
+
+for _, name in ipairs({ "tailscale-prefs", "tailscale-set", "tailscale-netcheck", "tailscale-ping", "tailscale-operator-terminal" }) do
+	local found = false
+	for _, action in ipairs(keys.actions) do if action == name then found = true end end
+	check("keys.actions declara " .. name, found)
+	check("el service implementa " .. name, ACTIONS[name] ~= nil)
+end
+
+-- Allowlist de subcomandos: negadas.
+local NEGADAS = {
+	{ "tailscale", "logout" },
+	{ "tailscale", "login" },
+	{ "tailscale", "switch" },
+	{ "tailscale", "update" },
+	{ "tailscale", "debug", "prefs" },
+	{ "tailscale", "serve", "reset" },
+	{ "tailscale", "funnel", "reset" },
+	{ "tailscale", "set", "--webclient=true" },
+	{ "tailscale", "set", "--advertise-routes=10.0.0.0/8" },
+	{ "tailscale", "set", "--accept-risk=all" },
+	{ "tailscale", "status", "--peers=false" },
+	{ "tailscale", "ping", "100.1.1.1" },
+	{ "tailscale", "get", "--json" },
+}
+for _, argv in ipairs(NEGADAS) do
+	check("allowlist rechaza " .. table.concat(argv, " "), validTailscaleArgv(argv) == false)
+end
+check("allowlist acepta status --json", validTailscaleArgv({ "tailscale", "status", "--json" }) == true)
+check("allowlist acepta get", validTailscaleArgv({ "tailscale", "get" }) == true)
+check("allowlist acepta version", validTailscaleArgv({ "tailscale", "version" }) == true)
+check("allowlist acepta netcheck json", validTailscaleArgv({ "tailscale", "netcheck", "--format", "json" }) == true)
+check("allowlist acepta ping", validTailscaleArgv({ "tailscale", "ping", "--c", "1", "--timeout", "2s", "100.101.43.56" }) == true)
+check("allowlist acepta set acept-dns", validTailscaleArgv({ "tailscale", "set", "--accept-dns=false" }) == true)
+check("allowlist acepta set exit-node", validTailscaleArgv({ "tailscale", "set", "--exit-node=100.1.2.3" }) == true)
+check("allowlist acepta set hostname", validTailscaleArgv({ "tailscale", "set", "--hostname=mi-nodo" }) == true)
+check("allowlist rechaza set sin flag", validTailscaleArgv({ "tailscale", "set", "accept-dns" }) == false)
+check("allowlist rechaza up extra", validTailscaleArgv({ "tailscale", "up", "--force-reauth" }) == false)
+
+-- Lectura de prefs (`tailscale get`): 5 s.
+local GET_TEXT = "NAME                           VALUE\naccept-dns                     true\naccept-routes                  true\nexit-node                      \nhostname                       \noperator                       \nupdate-check                   true\n"
+reset_replies()
+reply_run({ exitCode = 0, stdout = GET_TEXT })
+request({ action = "tailscale-prefs", nonce = "tp1" })
+local gets = cmdsWith("tailscale", "get")
+check("tailscale-prefs corre tailscale get", #gets >= 1)
+local lastGet = gets[#gets]
+check("tailscale get usa 5 s", lastGet ~= nil and lastGet.timeout == 5000, lastGet and lastGet.timeout)
+local tsPrefs = lastTs()
+check("publica prefs", tsPrefs ~= nil and tsPrefs.data ~= nil and tsPrefs.data.prefs ~= nil)
+check("prefs operator vacio", tsPrefs ~= nil and tsPrefs.data.prefs.operator == "")
+check("prefs accept-dns true", tsPrefs ~= nil and tsPrefs.data.prefs["accept-dns"] == "true")
+check("prefs update-check true", tsPrefs ~= nil and tsPrefs.data.prefs["update-check"] == "true")
+
+-- tailscale-set booleana: argv exacto, 15 s, relee get + status.
+reset_replies()
+reply_run({ exitCode = 0 })
+reply_run({ exitCode = 0, stdout = string.gsub(GET_TEXT, "accept%-dns                     true", "accept-dns                     false") })
+reply_run({ exitCode = 0, stdout = "{}" })
+reply_decode(STATUS)
+antes = #commands
+request({ action = "tailscale-set", key = "accept-dns", value = false, nonce = "ts1" })
+local sets = cmdsWith("tailscale", "set", "--accept-dns=false")
+check("set booleana arma el argv exacto", #sets == 1, #sets)
+check("set usa 15 s", sets[1] ~= nil and sets[1].timeout == 15000, sets[1] and sets[1].timeout)
+check("set corre 3 comandos (set+get+status)", #commands == antes + 3, #commands - antes)
+check("set relee y publica prefs nuevas", lastTs() ~= nil and lastTs().data.prefs["accept-dns"] == "false", lastTs() and lastTs().data and lastTs().data.prefs and lastTs().data.prefs["accept-dns"])
+check("set no deja rootRequired", lastTs() ~= nil and lastTs().rootRequired == false)
+
+-- set exit-node / hostname llegan como un solo argumento.
+reset_replies()
+reply_run({ exitCode = 0 })
+reply_run({ exitCode = 0, stdout = GET_TEXT })
+reply_run({ exitCode = 0, stdout = "{}" })
+reply_decode(STATUS)
+request({ action = "tailscale-set", key = "exit-node", value = "100.101.43.56", nonce = "ts2" })
+check("set exit-node arma argv", #cmdsWith("tailscale", "set", "--exit-node=100.101.43.56") == 1)
+reset_replies()
+reply_run({ exitCode = 0 })
+reply_run({ exitCode = 0, stdout = GET_TEXT })
+reply_run({ exitCode = 0, stdout = "{}" })
+reply_decode(STATUS)
+request({ action = "tailscale-set", key = "hostname", value = "mi-nodo", nonce = "ts3" })
+check("set hostname arma argv", #cmdsWith("tailscale", "set", "--hostname=mi-nodo") == 1)
+
+-- Clave fuera de whitelist: no lanza nada y publica error.
+reset_replies()
+antes = #commands
+request({ action = "tailscale-set", key = "webclient", value = true, nonce = "ts4" })
+check("set con clave prohibida no lanza", #commands == antes, #commands - antes)
+check("set con clave prohibida publica error", lastTs() ~= nil and lastTs().error ~= nil)
+reset_replies()
+antes = #commands
+request({ action = "tailscale-set", key = "hostname", value = "mal nodo", nonce = "ts5" })
+check("set con hostname invalido no lanza", #commands == antes, #commands - antes)
+
+-- set pide root: publica rootRequired sin insistir.
+reset_replies()
+reply_run({ exitCode = 1, stdout = "", stderr = "access denied: tailscale set requires root or operator" })
+antes = #commands
+request({ action = "tailscale-set", key = "ssh", value = true, nonce = "ts6" })
+check("set sin operator lanza solo el set", #commands == antes + 1, #commands - antes)
+local tsRoot = lastTs()
+check("set publica rootRequired", tsRoot ~= nil and tsRoot.rootRequired == true)
+check("set root publica error", tsRoot ~= nil and tsRoot.error ~= nil)
+
+-- Netcheck: JSON + salida humana, 10 s, derp con nombre.
+local NC_JSON = { UDP = true, IPv4 = true, IPv6 = true, MappingVariesByDestIP = false, UPnP = true, PreferredDERP = 16 }
+reset_replies()
+reply_run({ exitCode = 0, stdout = "{}" })
+reply_decode(NC_JSON)
+reply_run({ exitCode = 0, stdout = "\tUDP: true\n\tNearest DERP: Miami (mia 70.7ms)\n" })
+antes = #commands
+request({ action = "tailscale-netcheck", nonce = "tn1" })
+local ncJson = cmdsWith("tailscale", "netcheck", "--format", "json")
+local ncHuman = cmdsWith("tailscale", "netcheck")
+check("netcheck corre json y humano", #ncJson >= 1 and #ncHuman >= 1)
+check("netcheck json usa 10 s", ncJson[#ncJson] ~= nil and ncJson[#ncJson].timeout == 10000, ncJson[#ncJson] and ncJson[#ncJson].timeout)
+check("netcheck publica resultado", lastTs() ~= nil and lastTs().data.netcheck ~= nil)
+check("netcheck publica UDP", lastTs() ~= nil and lastTs().data.netcheck.udp == true)
+check("netcheck publica DERP del humano", lastTs() ~= nil and lastTs().data.netcheck.derp == "Miami (mia 70.7ms)", lastTs() and lastTs().data.netcheck and lastTs().data.netcheck.derp)
+
+-- Ping: target 100.x valido, 5 s, resultado parseado.
+reset_replies()
+reply_run({ exitCode = 0, stdout = "pong from redmi (100.101.43.56) via 192.168.0.40:40373 in 340ms\n" })
+antes = #commands
+request({ action = "tailscale-ping", target = "100.101.43.56", nonce = "tpi1" })
+local pings = cmdsWith("tailscale", "ping", "--c", "1", "--timeout", "2s", "100.101.43.56")
+check("ping arma argv exacto", #pings == 1, #pings)
+check("ping usa 5 s", pings[1] ~= nil and pings[1].timeout == 5000, pings[1] and pings[1].timeout)
+check("ping publica resultado", lastTs() ~= nil and lastTs().data.ping ~= nil)
+check("ping publica ok", lastTs() ~= nil and lastTs().data.ping.ok == true)
+check("ping publica pong", lastTs() ~= nil and string.find(tostring(lastTs().data.ping.text), "pong from redmi", 1, true) ~= nil)
+
+-- Ping invalido: no lanza.
+reset_replies()
+antes = #commands
+request({ action = "tailscale-ping", target = "192.168.0.1; rm -rf", nonce = "tpi2" })
+check("ping invalido no lanza", #commands == antes, #commands - antes)
+check("ping invalido publica error", lastTs() ~= nil and lastTs().error ~= nil)
+
+-- Desbloqueo operator: kitty --hold -e sudo tailscale set --operator=<user>.
+reset_replies()
+env.USER = "tester"
+reply_run({ exitCode = 0 })
+reply_run({ exitCode = 0, stdout = GET_TEXT })
+reply_run({ exitCode = 0, stdout = "{}" })
+reply_decode(STATUS)
+antes = #commands
+request({ action = "tailscale-operator-terminal", nonce = "top1" })
+local opCmds = cmdsWith("kitty", "--hold", "-e", "sudo", "tailscale", "set", "--operator=tester")
+check("operator abre kitty con sudo y --operator", #opCmds == 1, #opCmds)
+check("operator usa argv separado", opCmds[1] ~= nil and #opCmds[1].argv == 7, opCmds[1] and #opCmds[1].argv)
+check("operator relee prefs y estado", #commands >= antes + 3, #commands - antes)
+check("operator publica resultado", lastTs() ~= nil and lastTs().result ~= nil)
+
 -- ── 7. ningun comando usa shell, sudo ni binarios fuera de la allowlist ────
 
 for _, cmd in ipairs(commands) do
 	local bin = tostring(cmd.argv[1])
 	check("binario de Tailscale en allowlist: " .. bin, bin == "tailscale" or bin == "kitty" or bin == "b3l0w")
 	check("ningun comando de Tailscale usa shell", bin ~= "sh" and bin ~= "bash")
-	for _, arg in ipairs(cmd.argv) do
+	for index, arg in ipairs(cmd.argv) do
 		local text = tostring(arg)
-		check("ningun argumento de Tailscale trae sudo", text ~= "sudo")
+		local isElevator = bin == "kitty" and index == 4 and (text == "sudo" or text == "run0")
+		check("sudo solo como elevator de kitty operator", text ~= "sudo" or isElevator, text)
 		check("ningun argumento de Tailscale trae sh -c", text ~= "-c")
 		check("ningun argumento de Tailscale trae separador", string.find(text, ";", 1, true) == nil, text)
 	end

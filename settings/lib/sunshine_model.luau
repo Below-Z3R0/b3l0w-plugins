@@ -1,11 +1,13 @@
 --!strict
--- Modelo puro de la pagina de Sunshine (P7).
+-- Modelo puro de la pagina de Sunshine (P7 + P8d-1).
 --
 -- Modulo sin host: no lee archivos ni lanza procesos. El service lee
 -- `~/.config/sunshine/sunshine.conf` y `~/.config/sunshine/apps.json`, y este
--- modulo normaliza lo que se muestra. **Las credenciales de Sunshine NO se
--- leen nunca**: el service solo abre esos dos archivos, y la pagina ni
--- siquiera conoce la ruta del archivo de credenciales.
+-- modulo normaliza lo que se muestra, valida los cambios y edita el conf
+-- linea a linea (preservando comentarios, orden y claves desconocidas).
+-- **Las credenciales de Sunshine NO se leen nunca**: el service solo abre
+-- esos dos archivos, y la pagina ni siquiera conoce la ruta del archivo de
+-- credenciales.
 --
 -- Formato medido (wayland-1, 2026-12-14):
 --
@@ -37,7 +39,7 @@ local function trim(value: string): string
 	return (string.gsub(value, "^%s*(.-)%s*$", "%1"))
 end
 
--- Las claves de `sunshine.conf` que muestra la pagina (solo lectura).
+-- Las claves de `sunshine.conf` que muestra la pagina en la fila resumen.
 M.CONF_KEYS = {
 	{ id = "capture", titleKey = "sunshine.config.capture" },
 	{ id = "encoder", titleKey = "sunshine.config.encoder" },
@@ -47,6 +49,48 @@ M.CONF_KEYS = {
 
 M.CONF_KEY_SET = {}
 for _, item in ipairs(M.CONF_KEYS) do M.CONF_KEY_SET[item.id] = true end
+
+-- Claves que NUNCA se exponen ni se editan desde el panel (rutas internas,
+-- certificados y estado con credenciales).
+M.PROHIBITED = {
+	credentials_file = true,
+	pkey = true,
+	cert = true,
+	file_state = true,
+	log_path = true,
+}
+
+-- Esquema editable de `sunshine.conf` (P8d-1). Fuente de valores: doc oficial
+-- de configuracion de LizardByte (medida en la investigacion P8d, §2 y §6.1).
+M.CONF_SCHEMA = {
+	{ key = "capture", kind = "select", titleKey = "sunshine.config.capture", choices = { "wlr", "kwin", "kms", "x11", "nvfbc" }, hintKey = "sunshine.config.hintCapture" },
+	{ key = "encoder", kind = "select", titleKey = "sunshine.config.encoder", choices = { "vaapi", "nvenc", "quicksync", "amdvce", "vulkan", "software" } },
+	{ key = "output_name", kind = "text", titleKey = "sunshine.config.outputName", pattern = "^[A-Za-z0-9._-]+$", hintKey = "sunshine.config.hintOutputName" },
+	{ key = "sunshine_name", kind = "text", titleKey = "sunshine.config.sunshineName", minLen = 1, maxLen = 63 },
+	{ key = "port", kind = "int", titleKey = "sunshine.config.port", min = 1029, max = 65514, hintKey = "sunshine.config.hintPort" },
+	{ key = "origin_web_ui_allowed", kind = "select", titleKey = "sunshine.config.originWebUi", choices = { "pc", "lan", "wan" }, default = "lan", hintKey = "sunshine.config.hintOrigin" },
+	{ key = "address_family", kind = "select", titleKey = "sunshine.config.addressFamily", choices = { "ipv4", "both" }, default = "ipv4" },
+	{ key = "min_log_level", kind = "select", titleKey = "sunshine.config.minLogLevel", choices = { "verbose", "debug", "info", "warning", "error", "fatal", "none" }, default = "info" },
+	{ key = "locale", kind = "text", titleKey = "sunshine.config.locale", pattern = "^[A-Za-z][A-Za-z0-9_%-]*$", optional = true },
+	{ key = "stream_audio", kind = "toggle", titleKey = "sunshine.config.streamAudio", choices = { "enabled", "disabled" } },
+	{ key = "controller", kind = "toggle", titleKey = "sunshine.config.controller", choices = { "enabled", "disabled" } },
+	{ key = "keyboard", kind = "toggle", titleKey = "sunshine.config.keyboard", choices = { "enabled", "disabled" } },
+	{ key = "mouse", kind = "toggle", titleKey = "sunshine.config.mouse", choices = { "enabled", "disabled" } },
+	{ key = "upnp", kind = "toggle", titleKey = "sunshine.config.upnp", choices = { "enabled", "disabled" }, hintKey = "sunshine.config.hintUpnp" },
+	{ key = "system_tray", kind = "toggle", titleKey = "sunshine.config.systemTray", choices = { "enabled", "disabled" } },
+}
+
+M.CONF_SCHEMA_MAP = {}
+for _, item in ipairs(M.CONF_SCHEMA) do M.CONF_SCHEMA_MAP[item.key] = item end
+
+function M.confSchema(key: any): any?
+	if type(key) ~= "string" then return nil end
+	return M.CONF_SCHEMA_MAP[key]
+end
+
+function M.isProhibited(key: any): boolean
+	return type(key) == "string" and M.PROHIBITED[key] == true
+end
 
 -- `clave = valor` por linea; ignora comentarios (# o ;) y lineas vacias.
 -- El valor puede venir entre comillas: se quitan las que envuelven todo.
@@ -75,13 +119,104 @@ function M.confValue(conf: any, key: string): string
 	return str(conf[key])
 end
 
--- La config tiene algo para mostrar (al menos una de las cuatro claves).
+-- La config tiene algo para mostrar (al menos una de las claves).
 function M.hasConf(conf: any): boolean
 	if type(conf) ~= "table" then return false end
 	for _, item in ipairs(M.CONF_KEYS) do
 		if str(conf[item.id]) ~= "" then return true end
 	end
+	for _, item in ipairs(M.CONF_SCHEMA) do
+		if str(conf[item.key]) ~= "" then return true end
+	end
 	return false
+end
+
+-- Valida `key`/`value` contra CONF_SCHEMA. Devuelve `(ok, errKey, normalized)`.
+-- Rechaza claves prohibidas, fuera del schema y valores fuera de rango/enum.
+function M.validateConf(key: any, value: any): (boolean, string?, string?)
+	if type(key) ~= "string" or key == "" then return false, "key" end
+	if M.PROHIBITED[key] then return false, "prohibited" end
+	local schema = M.CONF_SCHEMA_MAP[key]
+	if schema == nil then return false, "key" end
+	if type(value) == "number" then value = tostring(value) end
+	if type(value) ~= "string" then return false, "value" end
+	if string.find(value, "\n", 1, true) ~= nil or string.find(value, "\r", 1, true) ~= nil then return false, "value" end
+	local clean = trim(value)
+	if clean ~= value then return false, "value" end
+	if schema.optional == true and clean == "" then return true, nil, "" end
+	if schema.kind == "select" or schema.kind == "toggle" then
+		for _, choice in ipairs(schema.choices or {}) do
+			if clean == choice then return true, nil, clean end
+		end
+		return false, "choice"
+	end
+	if schema.kind == "int" then
+		local number = tonumber(clean)
+		if number == nil then return false, "int" end
+		if number ~= math.floor(number) then return false, "int" end
+		if schema.min ~= nil and number < schema.min then return false, "range" end
+		if schema.max ~= nil and number > schema.max then return false, "range" end
+		return true, nil, tostring(math.floor(number))
+	end
+	-- text
+	if clean == "" and schema.optional ~= true then return false, "empty" end
+	if schema.minLen ~= nil and #clean < schema.minLen then return false, "length" end
+	if schema.maxLen ~= nil and #clean > schema.maxLen then return false, "length" end
+	if schema.pattern ~= nil and string.match(clean, schema.pattern) == nil then return false, "pattern" end
+	return true, nil, clean
+end
+
+-- Formato de un valor para el conf: sin espacios/riesgos va desnudo; si
+-- tiene espacios o caracteres que confundirian el parser, va entre comillas.
+function M.formatConfValue(value: any): string
+	local text = str(value)
+	if text ~= "" and string.match(text, "^[%w%._%-:/@+,%%]+$") ~= nil then return text end
+	return '"' .. (string.gsub(text, '"', '\\"')) .. '"'
+end
+
+-- Edicion linea a linea de `sunshine.conf` (puro):
+--   * reemplaza la linea `key = ...` si existe (preserva indentacion y el
+--     resto de la linea como comentario final);
+--   * agrega `key = value` al final si no existe (con salto de linea previo);
+--   * preserva comentarios, lineas vacias, orden y claves desconocidas;
+--   * nunca toca lineas de claves prohibidas ni claves fuera del schema.
+-- Devuelve el texto nuevo (si la clave no es editable, el original intacto).
+function M.editConf(text: any, key: any, value: any): string
+	local source = if type(text) == "string" then text else ""
+	if type(key) ~= "string" or key == "" then return source end
+	if M.PROHIBITED[key] or M.CONF_SCHEMA_MAP[key] == nil then return source end
+	local ok, _err, normalized = M.validateConf(key, value)
+	if not ok then return source end
+	local rendered = key .. " = " .. M.formatConfValue(normalized)
+	if source == "" then return rendered .. "\n" end
+	local out: { string } = {}
+	local replaced = false
+	local hadTrailingNewline = string.sub(source, -1) == "\n"
+	for line in string.gmatch(source .. "\n", "([^\n]*)\n") do
+		local clean = trim(line)
+		local indent = string.match(line, "^(%s*)") or ""
+		local matchedKey = nil
+		if clean ~= "" and string.sub(clean, 1, 1) ~= "#" and string.sub(clean, 1, 1) ~= ";" then
+			local rawKey, rest = string.match(clean, "^([^=]+)=(.*)$")
+			if rawKey ~= nil and trim(rawKey) == key then
+				matchedKey = key
+				-- Conserva un comentario al final de la linea si lo hay.
+				local trailing = string.match(rest or "", "%s+#(.*)$")
+				local replacement = indent .. rendered
+				if trailing ~= nil then replacement = replacement .. " #" .. trailing end
+				table.insert(out, replacement)
+				replaced = true
+			end
+		end
+		if matchedKey == nil then table.insert(out, line) end
+	end
+	-- El gmatch con "\n" final agrega una ultima linea vacia: se descarta
+	-- para no duplicar el salto al unir.
+	if #out > 0 and out[#out] == "" and hadTrailingNewline then table.remove(out) end
+	if not replaced then table.insert(out, rendered) end
+	local joined = table.concat(out, "\n")
+	if joined ~= "" and (not hadTrailingNewline or not replaced) then joined = joined .. "\n" end
+	return joined
 end
 
 -- El comando visible de una app de `apps.json`: `cmd` (string), `detached`
@@ -173,13 +308,19 @@ function M.serviceTone(state: any): string
 	return "muted"
 end
 
--- El servicio expone start/stop de la unidad de USUARIO (`systemctl --user`):
--- no piden root y son reversibles. El service valida que el argv sea
--- exactamente `systemctl --user <verbo> sunshine` con verbo fijo.
-M.UNIT_OPS = { start = true, stop = true }
+-- El servicio expone start/stop/restart de la unidad de USUARIO
+-- (`systemctl --user`): no piden root y son reversibles. El service valida
+-- que el argv sea exactamente `systemctl --user <verbo> sunshine`.
+M.UNIT_OPS = { start = true, stop = true, restart = true }
 
 function M.validUnitOp(op: any): boolean
 	return type(op) == "string" and M.UNIT_OPS[op] == true
+end
+
+-- Comando `systemctl --user <op> sunshine` (solo para mostrar/copiar).
+function M.systemctlCommand(op: any): string
+	if not M.validUnitOp(op) then return "" end
+	return "systemctl --user " .. tostring(op) .. " sunshine"
 end
 
 return M

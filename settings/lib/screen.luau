@@ -244,6 +244,7 @@ local S = {
 		result = nil :: any,
 		rootRequired = false,
 		hasData = false,
+		confirmDown = false,
 	},
 	-- Sunshine (P7): estado del servicio, version, config y apps en solo
 	-- lectura (el service nunca publica credenciales).
@@ -252,6 +253,7 @@ local S = {
 		error = nil :: any,
 		result = nil :: any,
 		hasData = false,
+		confirmOp = nil :: any,
 	},
 	upd = {
 		open = false,
@@ -2149,7 +2151,9 @@ local function openTailscale(): ()
 	S.page = "tailscale"
 	S.ts.error = nil
 	S.ts.result = nil
+	S.ts.confirmDown = false
 	publish("tailscale")
+	publish("tailscale-prefs")
 	render()
 end
 
@@ -2172,6 +2176,13 @@ local function tailscaleContext(): any
 	local trailing: { any } = {}
 	local close = kit.closeAction(T("panel.close"))
 	if close ~= nil then table.insert(trailing, close) end
+	local function refreshAll()
+		S.ts.error = nil
+		S.ts.result = nil
+		publish("tailscale")
+		publish("tailscale-prefs")
+		render()
+	end
 	return {
 		tr = T,
 		theme = theme,
@@ -2181,6 +2192,8 @@ local function tailscaleContext(): any
 		model = tailscaleModel,
 		data = value,
 		state = S.ts,
+		user = noctalia.getenv("USER") or "",
+		nowMs = noctalia.nowMs(),
 		trailing = trailing,
 		onBack = function()
 			S.page = "home"
@@ -2188,17 +2201,11 @@ local function tailscaleContext(): any
 			S.ts.result = nil
 			render()
 		end,
-		onRefresh = function()
-			S.ts.error = nil
-			S.ts.result = nil
-			publish("tailscale")
-			render()
-		end,
+		onRefresh = refreshAll,
 		onRetry = function()
 			S.ts.error = nil
 			S.tsData = nil
-			publish("tailscale")
-			render()
+			refreshAll()
 		end,
 		onUp = function()
 			S.ts.error = nil
@@ -2207,9 +2214,50 @@ local function tailscaleContext(): any
 			render()
 		end,
 		onDown = function()
+			S.ts.confirmDown = false
 			S.ts.error = nil
 			S.ts.result = nil
 			publish("tailscale-down")
+			render()
+		end,
+		onAskDown = function()
+			S.ts.confirmDown = true
+			S.ts.error = nil
+			S.ts.result = nil
+			render()
+		end,
+		onCancelDown = function()
+			S.ts.confirmDown = false
+			render()
+		end,
+		onPrefSet = function(key: string, wanted: any)
+			S.ts.error = nil
+			S.ts.result = nil
+			publish("tailscale-set", { key = key, value = wanted })
+			render()
+		end,
+		onNetcheck = function()
+			S.ts.error = nil
+			S.ts.result = nil
+			publish("tailscale-netcheck")
+			render()
+		end,
+		onPing = function(target: string)
+			S.ts.error = nil
+			S.ts.result = nil
+			publish("tailscale-ping", { target = target })
+			render()
+		end,
+		onOperatorTerminal = function()
+			S.ts.error = nil
+			S.ts.result = nil
+			publish("tailscale-operator-terminal")
+			render()
+		end,
+		onCopy = function(text: string)
+			if type(text) ~= "string" or text == "" then return end
+			pcall(noctalia.copyToClipboard, text, "text/plain")
+			S.ts.result = T("tailscale.copied")
 			render()
 		end,
 		-- Lo que pide root o login se abre en terminal: el service arma
@@ -2217,6 +2265,7 @@ local function tailscaleContext(): any
 		onTerminal = function(verb: string)
 			S.ts.error = nil
 			S.ts.result = nil
+			S.ts.confirmDown = false
 			local action = if verb == "down" then "tailscale-down" else "tailscale-up"
 			publish(action, { terminal = true })
 			render()
@@ -2275,9 +2324,39 @@ local function sunshineContext(): any
 			render()
 		end,
 		onStop = function()
+			S.sun.confirmOp = nil
 			S.sun.error = nil
 			S.sun.result = nil
 			publish("sunshine", { op = "stop" })
+			render()
+		end,
+		onRestart = function()
+			S.sun.confirmOp = nil
+			S.sun.error = nil
+			S.sun.result = nil
+			publish("sunshine", { op = "restart" })
+			render()
+		end,
+		onAskStop = function()
+			S.sun.confirmOp = "stop"
+			S.sun.error = nil
+			S.sun.result = nil
+			render()
+		end,
+		onAskRestart = function()
+			S.sun.confirmOp = "restart"
+			S.sun.error = nil
+			S.sun.result = nil
+			render()
+		end,
+		onCancelConfirm = function()
+			S.sun.confirmOp = nil
+			render()
+		end,
+		onConfSet = function(key: string, wanted: any)
+			S.sun.error = nil
+			S.sun.result = nil
+			publish("sunshine-conf-set", { key = key, value = wanted })
 			render()
 		end,
 		onTerminal = function()

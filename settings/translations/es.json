@@ -760,7 +760,14 @@
       "version": "Versión",
       "hostname": "Hostname",
       "ip": "IPs de Tailscale",
-      "tailnet": "Tailnet"
+      "tailnet": "Tailnet",
+      "dnsName": "Nombre DNS",
+      "magicDns": "MagicDNS",
+      "keyExpiry": "Vencimiento de la clave",
+      "keyExpirySoon": "Vence en {days} días",
+      "keyExpired": "La clave del nodo ya venció",
+      "health": "Salud",
+      "copyIp": "Copiar IP"
     },
     "action": {
       "connect": "Conectar",
@@ -768,7 +775,12 @@
       "terminal": "Abrir en terminal",
       "terminalHint": "Ejecuta tailscale up/down en una terminal (hace falta cuando el comando pide root)",
       "login": "Iniciar sesión en terminal",
-      "loginHint": "Abre tailscale up en una terminal para completar el login con la AuthURL"
+      "loginHint": "Abre tailscale up en una terminal para completar el login con la AuthURL",
+      "netcheck": "Analizar red",
+      "netcheckHint": "Ejecuta tailscale netcheck (UDP, IPv4/IPv6, DERP)",
+      "confirm": "Confirmar",
+      "cancel": "Cancelar",
+      "downConfirm": "Esto corta el acceso remoto y SSH. ¿Desconectar igual?"
     },
     "authPending": "Login pendiente: abrí una terminal para completarlo con la AuthURL.",
     "rootNote": "Conectar/desconectar pide root en este equipo: usá «Abrir en terminal».",
@@ -778,7 +790,10 @@
       "online": "En línea",
       "offline": "Sin conexión",
       "lastSeen": "Visto {time}",
-      "count": "{online} en línea · {total} en total"
+      "count": "{online} en línea · {total} en total",
+      "copyIp": "Copiar IP",
+      "copyDns": "Copiar DNSName",
+      "route": "Ruta"
     },
     "opened": "Terminal abierta",
     "error": {
@@ -787,7 +802,59 @@
       "read": "tailscale status --json no devolvió JSON válido.",
       "action": "La acción de Tailscale falló.",
       "root": "Tailscale pide root; usá «Abrir en terminal».",
-      "terminal": "kitty no está instalado: no se puede abrir una terminal."
+      "terminal": "kitty no está instalado: no se puede abrir una terminal.",
+      "prefs": "tailscale get no devolvió preferencias.",
+      "pref": "Esa preferencia de Tailscale no está permitida.",
+      "target": "Destino de ping inválido.",
+      "netcheck": "tailscale netcheck no devolvió datos.",
+      "ping": "El ping de Tailscale falló."
+    },
+    "copied": "Copiado",
+    "yes": "Sí",
+    "no": "No",
+    "prefs": {
+      "title": "Preferencias de este nodo",
+      "empty": "Sin preferencias: tailscale get no devolvió datos.",
+      "acceptDns": "Aceptar DNS",
+      "acceptRoutes": "Aceptar rutas",
+      "advertiseExitNode": "Anunciarse como exit node",
+      "ssh": "Servidor SSH",
+      "shieldsUp": "Escudos arriba",
+      "autoUpdate": "Actualización automática",
+      "updateCheck": "Buscar actualizaciones",
+      "exitNodeAllowLanAccess": "Permitir acceso LAN con exit node",
+      "exitNode": "Exit node",
+      "exitNodeNone": "Ninguno",
+      "noExitNodes": "Sin exit nodes disponibles",
+      "hostname": "Hostname",
+      "hostnameHint": "Vacío = default del OS",
+      "hostnameNote": "Letras, números y guiones; se aplica al confirmar con Enter.",
+      "operator": "Operator",
+      "operatorNone": "Sin operador (pide root)",
+      "operatorEnabled": "Habilitado",
+      "operatorOther": "Otro usuario: {user}"
+    },
+    "operator": {
+      "title": "Desbloquear Tailscale (operator)",
+      "desc": "Las escrituras piden root hasta que tu usuario sea el operador. Copiá el comando o abrí una terminal y corrélo ahí; el panel nunca lo ejecuta.",
+      "copy": "Copiar comando",
+      "terminal": "Abrir terminal",
+      "terminalHint": "Abre kitty con el comando de operator (pide tu contraseña)"
+    },
+    "netcheck": {
+      "title": "Análisis de red",
+      "udp": "UDP",
+      "ipv4": "IPv4",
+      "ipv6": "IPv6",
+      "upnp": "UPnP",
+      "mapping": "El mapeo varía por destino",
+      "derp": "DERP más cercano"
+    },
+    "ping": {
+      "ping": "Ping",
+      "button": "Ping a {target}",
+      "ok": "Ping OK",
+      "failed": "Ping falló"
     }
   },
   "sunshine": {
@@ -807,7 +874,10 @@
       "stop": "Detener",
       "startHint": "Inicia el servicio de usuario: systemctl --user start sunshine",
       "stopHint": "Detiene el servicio de usuario: systemctl --user stop sunshine",
-      "note": "Iniciar/detener usan el servicio de usuario (sin root)."
+      "note": "Iniciar/detener usan el servicio de usuario (sin root).",
+      "restart": "Reiniciar",
+      "restartHint": "Reinicia el servicio de usuario: systemctl --user restart sunshine",
+      "failedHint": "Si la unidad quedó en failed, revisá los logs de arranque en una terminal."
     },
     "config": {
       "title": "Configuración",
@@ -816,7 +886,26 @@
       "encoder": "Encoder",
       "outputName": "Salida",
       "sunshineName": "Nombre del equipo",
-      "empty": "No se encontró sunshine.conf para este usuario."
+      "empty": "No se encontró sunshine.conf para este usuario.",
+      "editable": "Edita sunshine.conf línea a línea, preservando comentarios, orden y claves desconocidas. Guarda un backup y reinicia el servicio.",
+      "restartNote": "Cada cambio reinicia el servicio de usuario; si falla, se restaura el archivo anterior.",
+      "backup": "Último backup: {path}",
+      "port": "Puerto",
+      "originWebUi": "Origen de la web UI",
+      "addressFamily": "Familia de direcciones",
+      "minLogLevel": "Nivel mínimo de log",
+      "locale": "Idioma (locale)",
+      "streamAudio": "Transmitir audio",
+      "controller": "Entrada de control",
+      "keyboard": "Entrada de teclado",
+      "mouse": "Entrada de mouse",
+      "upnp": "UPnP",
+      "systemTray": "Bandeja del sistema",
+      "hintCapture": "kms exige cap_sys_admin; wlr es el modo medido en Wayland/Niri",
+      "hintOutputName": "Letras, números, puntos, guiones bajos y guiones",
+      "hintPort": "1029-65514; cambiarlo mueve el puerto del manager web y exige reiniciar",
+      "hintOrigin": "wan expone el manager web a internet",
+      "hintUpnp": "enabled le pide al router abrir puertos"
     },
     "apps": {
       "title": "Apps",
@@ -825,8 +914,8 @@
     },
     "manager": {
       "open": "Abrir manager web",
-      "openHint": "Abre http://localhost:47990 en el navegador",
-      "url": "http://localhost:47990"
+      "openHint": "Abre https://localhost:47990 en el navegador (aceptá el certificado self-signed)",
+      "url": "https://localhost:47990"
     },
     "action": {
       "terminal": "Abrir en terminal",
@@ -836,12 +925,30 @@
       "opened": "Navegador abierto",
       "started": "Servicio iniciado",
       "stopped": "Servicio detenido",
-      "terminal": "Terminal abierta"
+      "terminal": "Terminal abierta",
+      "restart": "Servicio reiniciado",
+      "restarted": "Servicio reiniciado",
+      "confSet": "Configuración guardada y servicio reiniciado"
     },
     "error": {
       "title": "No se pudo leer Sunshine",
       "action": "La acción de Sunshine falló.",
-      "terminal": "kitty no está instalado: no se puede abrir una terminal."
+      "terminal": "kitty no está instalado: no se puede abrir una terminal.",
+      "value": "Ese valor no es válido para esta opción de Sunshine.",
+      "restart": "El servicio no volvió: se restauró el sunshine.conf anterior.",
+      "write": "No se pudo escribir sunshine.conf; no quedó nada a medias.",
+      "conf": "No se pudo leer sunshine.conf."
+    },
+    "confirm": {
+      "stop": "¿Detener el servicio Sunshine? Se cortan los streams activos.",
+      "restart": "¿Reiniciar el servicio Sunshine? Se cortan los streams activos.",
+      "yes": "Confirmar",
+      "no": "Cancelar"
+    },
+    "access": {
+      "title": "Acceso",
+      "selfSigned": "El manager web usa un certificado self-signed en https://localhost:47990: aceptá el aviso del navegador.",
+      "pairing": "Los clientes Moonlight (PIN) se aprueban desde el manager web; el pairing y las credenciales nunca pasan por este panel."
     }
   }
 }

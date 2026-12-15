@@ -1,36 +1,52 @@
 --!strict
--- Modelo puro de la pagina de Tailscale (P7).
+-- Modelo puro de la pagina de Tailscale (P7 + P8d-1).
 --
 -- Modulo sin host: no llama al sistema ni publica nada. El service decodifica
--- el JSON de `tailscale status --json` y este modulo lo normaliza para la
--- vista y valida lo que se publica.
+-- el JSON de `tailscale status --json`, el texto de `tailscale get` y el JSON
+-- de `tailscale netcheck --format json`; este modulo los normaliza y valida
+-- lo que se publica.
 --
--- Formato medido (tailscale 1.106.5, wayland-1, 2026-12-14):
+-- Formato medido (tailscale 1.106.5, wayland-1, 2026-12-15):
 --
 --   BackendState: "Running" | "Stopped" | "NeedsLogin" | "Starting" | "NoState"
 --   Version: "1.106.5"
 --   TailscaleIPs: ["100.120.59.1", "fd7a:..."]
---   Self: { HostName, DNSName, OS, Online, TailscaleIPs, Relay }
+--   Self: { HostName, DNSName, OS, Online, TailscaleIPs, Relay, KeyExpiry }
 --   Peer: { "<nodekey>": { HostName, DNSName, OS, Online, LastSeen,
---                          TailscaleIPs, Relay, ExitNode } }
+--                          TailscaleIPs, Relay, ExitNode, ExitNodeOption,
+--                          CurAddr, KeyExpiry, Tags } }
 --   CurrentTailnet: { Name, MagicDNSSuffix, MagicDNSEnabled }
 --   AuthURL: "" (cuando hay login pendiente trae la URL)
 --   Health: []
 --
+-- `tailscale get` imprime una tabla humana de 2 columnas:
+--
+--   NAME                           VALUE
+--   accept-dns                     true
+--   operator                       (vacio)
+--
+-- `tailscale netcheck --format json` trae UDP/IPv4/IPv6/UPnP y
+-- MappingVariesByDestIP; el nombre del DERP mas cercano sale en la salida
+-- humana (`Nearest DERP: Miami (mia 70.7ms)`), por eso parseNetcheck acepta
+-- tambien esa salida como respaldo.
+--
 -- `Peer` es un MAPA por nodekey, no una lista: el modelo lo aplana y lo ordena
 -- (online primero, despues por nombre) para que la vista sea determinista.
 --
--- `tailscale up`/`tailscale down` escriben en la API local: como usuario sin
--- `OperatorUser` (medido: `tailscale debug prefs` no lo trae) tailscaled los
--- rechaza pidiendo root. El service detecta ese error con `rootRequired` y la
--- pagina ofrece "Abrir en terminal"; esta funcion vive aca para probarla sin
--- tocar la red real.
+-- `tailscale up/down/set` escriben en la API local: como usuario sin
+-- `OperatorUser` tailscaled los rechaza pidiendo root. El service detecta ese
+-- error con `rootRequired` y la pagina ofrece la tarjeta de desbloqueo
+-- (`sudo tailscale set --operator=$USER` copiable + terminal visible).
 
 local M = {}
 
 local function str(value: any): string
 	if type(value) == "string" then return value end
 	return ""
+end
+
+local function trim(value: string): string
+	return (string.gsub(value, "^%s*(.-)%s*$", "%1"))
 end
 
 local function stripDot(value: string): string
@@ -71,6 +87,15 @@ local function ipList(value: any): { string }
 	return out
 end
 
+local function stringList(value: any): { string }
+	local out: { string } = {}
+	if type(value) ~= "table" then return out end
+	for _, item in ipairs(value) do
+		if type(item) == "string" and item ~= "" then table.insert(out, item) end
+	end
+	return out
+end
+
 -- Normaliza el JSON ya decodificado de `tailscale status --json`.
 -- Devuelve nil si no es una tabla: el service publica error en ese caso.
 function M.parseStatus(data: any): any?
@@ -98,7 +123,11 @@ function M.parseStatus(data: any): any?
 				ips = peerIps,
 				ip = peerIps[1] or "",
 				relay = str(peer.Relay),
+				curAddr = str(peer.CurAddr),
 				exitNode = peer.ExitNode == true,
+				exitNodeOption = peer.ExitNodeOption == true,
+				keyExpiry = str(peer.KeyExpiry),
+				tags = stringList(peer.Tags),
 			})
 		end
 	end
@@ -113,12 +142,7 @@ function M.parseStatus(data: any): any?
 	for _, peer in ipairs(peers) do
 		if peer.online then online += 1 end
 	end
-	local health: { string } = {}
-	if type(data.Health) == "table" then
-		for _, item in ipairs(data.Health) do
-			if type(item) == "string" and item ~= "" then table.insert(health, item) end
-		end
-	end
+	local health = stringList(data.Health)
 	local tailnet = if type(data.CurrentTailnet) == "table" then data.CurrentTailnet else {}
 	local magic = str(data.MagicDNSSuffix or tailnet.MagicDNSSuffix)
 	return {
@@ -127,6 +151,7 @@ function M.parseStatus(data: any): any?
 		authUrl = str(data.AuthURL),
 		tailnet = str(tailnet.Name),
 		magicDns = magic,
+		magicDnsEnabled = tailnet.MagicDNSEnabled == true,
 		ips = ips,
 		self = {
 			name = str(own.HostName),
@@ -137,6 +162,7 @@ function M.parseStatus(data: any): any?
 			ip = selfIps[1] or ips[1] or "",
 			relay = str(own.Relay),
 			exitNode = own.ExitNode == true,
+			keyExpiry = str(own.KeyExpiry),
 		},
 		peers = peers,
 		peerCount = #peers,
@@ -166,6 +192,39 @@ function M.formatLastSeen(value: any): string
 	return year .. "-" .. month .. "-" .. day .. " " .. hour .. ":" .. minute
 end
 
+-- Fecha (YYYY-MM-DD) para KeyExpiry.
+function M.formatDate(value: any): string
+	if type(value) ~= "string" or value == "" then return "" end
+	local year, month, day = string.match(value, "^(%d%d%d%d)%-(%d%d)%-(%d%d)")
+	if year == nil then return "" end
+	if year == "0001" then return "" end
+	return year .. "-" .. month .. "-" .. day
+end
+
+-- Dias desde 1970-01-01 para una fecha civil (algoritmo de Howard Hinnant).
+local function daysFromCivil(year: number, month: number, day: number): number
+	local y = year
+	if month <= 2 then y -= 1 end
+	local era = math.floor(y / 400)
+	local yoe = y - era * 400
+	local mp = if month > 2 then month - 3 else month + 9
+	local doy = math.floor((153 * mp + 2) / 5) + day - 1
+	local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+	return era * 146097 + doe - 719468
+end
+
+-- Dias hasta que vence la node key (`KeyExpiry` ISO-8601). nil si no hay
+-- fecha valida. `nowMs` es el reloj del host (ms); 0 si no se pasa.
+function M.expiryDays(value: any, nowMs: any): number?
+	if type(value) ~= "string" or value == "" then return nil end
+	local year, month, day = string.match(value, "^(%d%d%d%d)%-(%d%d)%-(%d%d)")
+	if year == nil then return nil end
+	local expiry = daysFromCivil(tonumber(year) or 0, tonumber(month) or 0, tonumber(day) or 0)
+	local now = tonumber(nowMs) or 0
+	local today = math.floor(now / 86400000)
+	return expiry - today
+end
+
 -- El primer nombre DNS sin el punto final, listo para mostrar.
 function M.shortName(value: any): string
 	return stripDot(str(value))
@@ -183,9 +242,8 @@ function M.connected(model: any): boolean
 	return model.backendState == "Running" and not M.authPending(model)
 end
 
--- Un fallo de `tailscale up/down` pide root cuando el mensaje lo dice. Medido
--- en el fuente de tailscale: la API local exige root u `OperatorUser` para
--- las escrituras; el socket es root:root y este usuario no es operador.
+-- Un fallo de `tailscale up/down/set` pide root cuando el mensaje lo dice.
+-- Medido: la API local exige root u `OperatorUser` para las escrituras.
 function M.rootRequired(_code: any, stdout: any, stderr: any): boolean
 	local text = string.lower(str(stdout) .. "\n" .. str(stderr))
 	if text == "" then return false end
@@ -204,11 +262,222 @@ function M.rootRequired(_code: any, stdout: any, stderr: any): boolean
 	return false
 end
 
+-- Alias pedido por P8d-1: mismo criterio sobre el texto del error.
+function M.permissionDenied(err: any): boolean
+	return M.rootRequired(1, "", err)
+end
+
 -- Las acciones de escritura que la pagina puede pedir (siempre en allowlist).
 M.VERBS = { up = true, down = true }
 
 function M.validVerb(verb: any): boolean
 	return type(verb) == "string" and M.VERBS[verb] == true
+end
+
+-- ── Preferencias (`tailscale get` / `tailscale set`) ───────────────────────
+
+-- Parseo de la tabla humana de `tailscale get`:
+--   NAME                           VALUE
+--   accept-dns                     true
+--   exit-node                      (vacio)
+-- Devuelve clave -> valor ("" cuando esta vacio).
+function M.parsePrefs(text: any): { [string]: string }
+	local out: { [string]: string } = {}
+	if type(text) ~= "string" then return out end
+	for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
+		if trim(line) ~= "" then
+			local name, value = string.match(line, "^%s*([^%s]+)%s*(.*)$")
+			if name ~= nil and name ~= "NAME" then
+				out[name] = trim(value or "")
+			end
+		end
+	end
+	return out
+end
+
+-- Flags editables desde el panel (P8d-1). El service solo acepta estas
+-- claves al armar `tailscale set --<flag>=<valor>`.
+M.PREF_KINDS = {
+	["accept-dns"] = "bool",
+	["accept-routes"] = "bool",
+	["advertise-exit-node"] = "bool",
+	["ssh"] = "bool",
+	["shields-up"] = "bool",
+	["auto-update"] = "bool",
+	["update-check"] = "bool",
+	["exit-node-allow-lan-access"] = "bool",
+	["exit-node"] = "value",
+	["hostname"] = "value",
+}
+
+-- Orden estable para la pagina (toggles primero, despues valores).
+M.PREF_BOOLS = {
+	"accept-dns",
+	"accept-routes",
+	"advertise-exit-node",
+	"ssh",
+	"shields-up",
+	"auto-update",
+	"update-check",
+}
+
+M.PREF_VALUE_KEYS = { "exit-node", "hostname" }
+
+function M.isPrefKey(key: any): boolean
+	return type(key) == "string" and M.PREF_KINDS[key] ~= nil
+end
+
+-- Mapa clave -> flag (nombre largo de `tailscale set`).
+function M.prefFlags(): { [string]: string }
+	local out: { [string]: string } = {}
+	for key in pairs(M.PREF_KINDS) do out[key] = "--" .. key end
+	return out
+end
+
+-- `^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$` (RFC-ish, sin guion inicial/final).
+function M.validHostname(value: any): boolean
+	if type(value) ~= "string" then return false end
+	if string.match(value, "^[a-zA-Z0-9][a-zA-Z0-9-]*$") == nil then return false end
+	return #value <= 63
+end
+
+function M.validHostnameOrEmpty(value: any): boolean
+	if type(value) ~= "string" then return false end
+	if value == "" then return true end
+	return M.validHostname(value)
+end
+
+-- IP de Tailscale (100.x.y.z) para exit-node/ping.
+function M.isTailscaleIP(value: any): boolean
+	if type(value) ~= "string" then return false end
+	return string.match(value, "^100%.%d+%.%d+%.%d+$") ~= nil
+end
+
+function M.validExitNode(value: any): boolean
+	if type(value) ~= "string" then return false end
+	if value == "" then return true end
+	if M.isTailscaleIP(value) then return true end
+	if value == "auto:any" then return true end
+	return M.validHostname(value)
+end
+
+-- Argumento de `tailscale set` para una clave permitida (nil si no aplica).
+-- Una bandera por llamada: el service arma `{ "tailscale", "set", arg }`.
+function M.setArg(key: any, value: any): string?
+	if type(key) ~= "string" then return nil end
+	local kind = M.PREF_KINDS[key]
+	if kind == nil then return nil end
+	if kind == "bool" then
+		local flag: boolean
+		if value == true or value == "true" then
+			flag = true
+		elseif value == false or value == "false" then
+			flag = false
+		else
+			return nil
+		end
+		return "--" .. key .. "=" .. (if flag then "true" else "false")
+	end
+	if type(value) ~= "string" then return nil end
+	if string.find(value, "\n", 1, true) ~= nil or string.find(value, "\r", 1, true) ~= nil then return nil end
+	if key == "hostname" then
+		if not M.validHostnameOrEmpty(value) then return nil end
+	elseif key == "exit-node" then
+		if not M.validExitNode(value) then return nil end
+	end
+	return "--" .. key .. "=" .. value
+end
+
+-- Peers que ofrecen ser exit node (`ExitNodeOption == true`).
+function M.exitNodes(peers: any): { any }
+	local out: { any } = {}
+	if type(peers) ~= "table" then return out end
+	for _, peer in ipairs(peers) do
+		if type(peer) == "table" and peer.exitNodeOption == true then table.insert(out, peer) end
+	end
+	return out
+end
+
+-- El operador esta habilitado cuando `operator` coincide con el usuario.
+function M.isOperator(prefs: any, user: any): boolean
+	if type(prefs) ~= "table" then return false end
+	local operator = str(prefs.operator)
+	local who = str(user)
+	if operator == "" or who == "" then return false end
+	return operator == who
+end
+
+-- Comando de desbloqueo que se muestra para copiar (el panel no corre sudo).
+function M.operatorCommand(user: any): string
+	local who = str(user)
+	if who == "" then who = "$USER" end
+	return "sudo tailscale set --operator=" .. who
+end
+
+-- Target de `tailscale ping`: IP 100.x o IP/DNSName de un peer conocido.
+function M.validTarget(target: any, peers: any): boolean
+	if type(target) ~= "string" or target == "" then return false end
+	if string.find(target, "\n", 1, true) ~= nil or string.find(target, "\r", 1, true) ~= nil then return false end
+	if M.isTailscaleIP(target) then return true end
+	if type(peers) == "table" then
+		for _, peer in ipairs(peers) do
+			if type(peer) == "table" then
+				if str(peer.ip) == target then return true end
+				if str(peer.dnsName) ~= "" and str(peer.dnsName) == target then return true end
+			end
+		end
+	end
+	return false
+end
+
+-- Ultima linea util de `tailscale ping --c 1 --timeout 2s <target>`.
+function M.pingResult(text: any): string
+	if type(text) ~= "string" then return "" end
+	local last = ""
+	for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
+		local clean = trim(line)
+		if clean ~= "" then last = clean end
+	end
+	return last
+end
+
+-- `tailscale netcheck --format json` (decodificado) + salida humana opcional
+-- para el nombre del DERP mas cercano (`Nearest DERP: Miami (mia 70.7ms)`).
+-- Devuelve nil si no hay datos.
+function M.parseNetcheck(data: any, human: any): any?
+	local tableData = type(data) == "table" and data or nil
+	local text = if type(human) == "string" then human else ""
+	if tableData == nil and text == "" then return nil end
+	local derp = ""
+	if text ~= "" then
+		local line = string.match(text, "Nearest DERP:%s*([^\n]+)")
+		if line ~= nil then derp = trim(line) end
+	end
+	if derp == "" and tableData ~= nil and type(tableData.PreferredDERP) == "number" then
+		derp = "DERP " .. tostring(tableData.PreferredDERP)
+	end
+	local udp, ipv4, ipv6, upnp, mapping
+	if tableData ~= nil then
+		udp = tableData.UDP == true
+		ipv4 = tableData.IPv4 == true
+		ipv6 = tableData.IPv6 == true
+		upnp = tableData.UPnP == true
+		mapping = tableData.MappingVariesByDestIP == true
+	else
+		udp = string.find(text, "UDP: true", 1, true) ~= nil
+		ipv4 = string.find(text, "IPv4: yes", 1, true) ~= nil
+		ipv6 = string.find(text, "IPv6: yes", 1, true) ~= nil
+		upnp = string.find(text, "PortMapping: UPnP", 1, true) ~= nil
+		mapping = string.find(text, "MappingVariesByDestIP: true", 1, true) ~= nil
+	end
+	return {
+		udp = udp == true,
+		ipv4 = ipv4 == true,
+		ipv6 = ipv6 == true,
+		upnp = upnp == true,
+		mappingVaries = mapping == true,
+		derp = derp,
+	}
 end
 
 -- Texto corto de las IPs para la fila propia ("100.120.59.1 · fd7a:…").

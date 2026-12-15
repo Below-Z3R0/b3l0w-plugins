@@ -78,7 +78,9 @@ check("systemctl --user is-active sunshine valido", validSystemctlUser({ "system
 check("systemctl --user start sunshine valido", validSystemctlUser({ "systemctl", "--user", "start", "sunshine" }) == true)
 check("systemctl --user stop tailscaled valido", validSystemctlUser({ "systemctl", "--user", "stop", "tailscaled" }) == true)
 check("systemctl sin --user invalido", validSystemctlUser({ "systemctl", "is-active", "sunshine" }) == false)
-check("systemctl verbo restart invalido", validSystemctlUser({ "systemctl", "--user", "restart", "sunshine" }) == false)
+check("systemctl --user restart sunshine valido", validSystemctlUser({ "systemctl", "--user", "restart", "sunshine" }) == true)
+check("systemctl --user restart tailscaled invalido", validSystemctlUser({ "systemctl", "--user", "restart", "tailscaled" }) == false)
+check("systemctl verbo enable invalido", validSystemctlUser({ "systemctl", "--user", "enable", "sunshine" }) == false)
 check("systemctl unidad ajena invalida", validSystemctlUser({ "systemctl", "--user", "start", "nginx" }) == false)
 check("systemctl con argumento extra invalido", validSystemctlUser({ "systemctl", "--user", "start", "sunshine", "--now" }) == false)
 check("systemctl argv corto invalido", validSystemctlUser({ "systemctl", "--user", "start" }) == false)
@@ -146,10 +148,22 @@ local stops = cmdsWith("systemctl", "--user", "stop", "sunshine")
 check("detener corre systemctl --user stop sunshine", #stops == 1, #stops)
 check("detener usa un timeout de 15 s", stops[1] ~= nil and stops[1].timeout == 15000, stops[1] and stops[1].timeout)
 
+-- Reiniciar (P8d-1): systemctl --user restart sunshine, 15 s.
+reset_replies()
+reply_run({ exitCode = 0 })
+reply_run({ exitCode = 0, stdout = "active\n" })
+reply_run({ exitCode = 0, stdout = VERSION_LINE })
+reply_decode(APPS)
+request({ action = "sunshine", op = "restart", nonce = "s5r" })
+local restarts = cmdsWith("systemctl", "--user", "restart", "sunshine")
+check("reiniciar corre systemctl --user restart sunshine", #restarts == 1, #restarts)
+check("reiniciar usa un timeout de 15 s", restarts[1] ~= nil and restarts[1].timeout == 15000, restarts[1] and restarts[1].timeout)
+check("reiniciar publica resultado", lastSun() ~= nil and lastSun().result ~= nil)
+
 -- Una op fuera de la allowlist no lanza nada.
 reset_replies()
 antes = #commands
-request({ action = "sunshine", op = "restart", nonce = "s5" })
+request({ action = "sunshine", op = "reload", nonce = "s5" })
 check("op invalida no lanza procesos", #commands == antes, #commands - antes)
 check("op invalida publica error", lastSun() ~= nil and lastSun().error ~= nil)
 
@@ -172,16 +186,97 @@ antes = #commands
 request({ action = "sunshine", terminal = true, op = "reload", nonce = "s7" })
 check("terminal con op invalida no abre kitty", #commands == antes, #commands - antes)
 
--- ── 6. manager web: xdg-open http://localhost:47990 ────────────────────────
+-- ── 6. manager web: xdg-open https://localhost:47990 ───────────────────────
 
 reset_replies()
 reply_run({ exitCode = 0 })
 antes = #commands
 request({ action = "sunshine-open", nonce = "s8" })
-local opens = cmdsWith("xdg-open", "http://localhost:47990")
-check("abre el manager web con xdg-open", #opens == 1, #opens)
+local opens = cmdsWith("xdg-open", "https://localhost:47990")
+check("abre el manager web https con xdg-open", #opens == 1, #opens)
 check("xdg-open usa un timeout de 5 s", opens[1] ~= nil and opens[1].timeout == 5000, opens[1] and opens[1].timeout)
 check("el manager publica resultado", lastSun() ~= nil and lastSun().result ~= nil)
+
+-- ── 6b. P8d-1: editar sunshine.conf con backup, restart y rollback ─────────
+
+check("keys.actions declara sunshine-conf-set", (function()
+	for _, action in ipairs(keys.actions) do if action == "sunshine-conf-set" then return true end end
+	return false
+end)())
+check("el service implementa sunshine-conf-set", ACTIONS["sunshine-conf-set"] ~= nil)
+
+-- Se siembra un conf con comentarios y claves desconocidas.
+local CONF_PATH = "/home/tester/.config/sunshine/sunshine.conf"
+local CONF_ORIGINAL = "# cabecera\ncapture = wlr\nencoder = vaapi\ncustom_key = keep-me\noutput_name = eDP-1\nsunshine_name = parrallel-cachyos\n"
+files[CONF_PATH] = CONF_ORIGINAL
+
+-- Clave prohibida / invalida: no escribe ni lanza.
+reset_replies()
+antes = #commands
+local writesAntes = #writes
+request({ action = "sunshine-conf-set", key = "credentials_file", value = "x", nonce = "c1" })
+check("conf-set rechaza credentials_file", #commands == antes and #writes == writesAntes, #commands - antes)
+check("conf-set rechaza credentials_file con error", lastSun() ~= nil and lastSun().error ~= nil)
+reset_replies()
+antes = #commands
+request({ action = "sunshine-conf-set", key = "capture", value = "magic", nonce = "c2" })
+check("conf-set rechaza valor invalido", #commands == antes and #writes == writesAntes)
+reset_replies()
+antes = #commands
+request({ action = "sunshine-conf-set", key = "port", value = "99999", nonce = "c3" })
+check("conf-set rechaza puerto fuera de rango", #commands == antes and #writes == writesAntes)
+
+-- Cambio valido: backup + escritura atomica + restart + relectura.
+reset_replies()
+reply_run({ exitCode = 0 })
+reply_run({ exitCode = 0, stdout = "active\n" })
+reply_run({ exitCode = 0, stdout = VERSION_LINE })
+reply_decode(APPS)
+writesAntes = #writes
+request({ action = "sunshine-conf-set", key = "encoder", value = "software", nonce = "c4" })
+local backupWrites = {}
+for _, write in ipairs(writes) do
+	if string.find(write.path, "/.local/state/b3l0w/settings/backups/sunshine.conf.", 1, true) ~= nil then
+		table.insert(backupWrites, write)
+	end
+end
+check("conf-set guarda backup con timestamp", #backupWrites >= 1, #backupWrites)
+check("el backup tiene el contenido original", backupWrites[1] ~= nil and backupWrites[1].text == CONF_ORIGINAL)
+check("conf-set escribe tmp y renombra", files[CONF_PATH .. ".tmp"] == nil)
+local afterText = files[CONF_PATH]
+check("conf-set actualiza encoder", string.find(tostring(afterText), "encoder = software", 1, true) ~= nil, afterText)
+check("conf-set preserva comentario", string.find(tostring(afterText), "# cabecera", 1, true) ~= nil)
+check("conf-set preserva clave desconocida", string.find(tostring(afterText), "custom_key = keep-me", 1, true) ~= nil)
+check("conf-set preserva capture", string.find(tostring(afterText), "capture = wlr", 1, true) ~= nil)
+check("conf-set reinicia sunshine", #cmdsWith("systemctl", "--user", "restart", "sunshine") >= 1)
+check("conf-set relee estado y conf", #cmdsWith("systemctl", "--user", "is-active", "sunshine") >= 1)
+check("conf-set publica resultado", lastSun() ~= nil and lastSun().result ~= nil)
+check("conf-set publica lastBackup", lastSun() ~= nil and lastSun().data.lastBackup ~= nil and string.find(tostring(lastSun().data.lastBackup), "sunshine.conf.", 1, true) ~= nil)
+check("conf-set refleja el valor nuevo", lastSun() ~= nil and lastSun().data.conf.encoder == "software", lastSun() and lastSun().data.conf.encoder)
+
+-- Rollback: si el restart falla, vuelve el contenido previo y reporta.
+local CONF_BEFORE = files[CONF_PATH]
+reset_replies()
+reply_run({ exitCode = 1, stdout = "", stderr = "failed" })
+reply_run({ exitCode = 0 })
+reply_run({ exitCode = 0, stdout = "active\n" })
+reply_run({ exitCode = 0, stdout = VERSION_LINE })
+reply_decode(APPS)
+request({ action = "sunshine-conf-set", key = "encoder", value = "nvenc", nonce = "c5" })
+check("rollback vuelve al contenido previo", files[CONF_PATH] == CONF_BEFORE, files[CONF_PATH])
+check("rollback publica error de restart", lastSun() ~= nil and lastSun().error ~= nil and string.find(tostring(lastSun().error), "sunshine.error.restart", 1, true) ~= nil, lastSun() and lastSun().error)
+check("rollback reintenta restart", #cmdsWith("systemctl", "--user", "restart", "sunshine") >= 2)
+
+-- Escritura fallida: no reinicia y no deja basura.
+local CONF_SAME = files[CONF_PATH]
+failWrites[CONF_PATH .. ".tmp"] = true
+reset_replies()
+antes = #commands
+request({ action = "sunshine-conf-set", key = "capture", value = "x11", nonce = "c6" })
+failWrites[CONF_PATH .. ".tmp"] = nil
+check("write fallido no reinicia", #commands == antes, #commands - antes)
+check("write fallido no cambia el conf", files[CONF_PATH] == CONF_SAME)
+check("write fallido publica error", lastSun() ~= nil and lastSun().error ~= nil)
 
 -- ── 7. ningun comando fuera de la allowlist ni con shell/sudo ──────────────
 
