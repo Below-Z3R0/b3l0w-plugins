@@ -1,18 +1,21 @@
 --!strict
--- Pagina de Sunshine (P7): estado del servicio, version, config y apps en
--- SOLO LECTURA, y acceso al manager web.
+-- Pagina de Sunshine (P7 + P8d-1): servicio con iniciar/detener/reiniciar
+-- (unidad de usuario), edicion de `sunshine.conf` con controles validados,
+-- acceso al manager web https, y apps en solo lectura.
 --
 -- Modulo sin host: `ui`, `theme`, `tokens`, `layout`, el traductor y el
 -- modelo puro llegan en `C`. NO habla con el host ni lanza procesos: publica
--- `sunshine` (leer/iniciar/detener) y `sunshine-open` (manager web); el
--- service es el unico que llama a `systemctl --user`, `sunshine`, `xdg-open`.
+-- `sunshine` (leer/iniciar/detener/reiniciar), `sunshine-conf-set` (editar
+-- una clave del conf) y `sunshine-open` (manager web); el service es el unico
+-- que llama a `systemctl --user`, `sunshine`, `xdg-open` y escribe archivos.
 --
 -- Reglas de la pagina:
---   * `sunshine.conf` y `apps.json` se muestran, nunca se editan;
+--   * `sunshine.conf` se edita linea a linea en el service con backup +
+--     restart + rollback; la pagina solo publica el nuevo valor de una clave;
 --   * las credenciales de Sunshine NO se leen ni se muestran (la pagina ni
 --     conoce su ruta);
---   * iniciar/detener usan la unidad de USUARIO (`systemctl --user`), que no
---     pide root; si el servicio no se puede tocar, queda "Abrir en terminal".
+--   * las claves prohibidas (`credentials_file`, `pkey`, `cert`, `file_state`,
+--     `log_path`) no estan en CONF_SCHEMA: no se dibujan.
 
 local M = {}
 
@@ -119,6 +122,7 @@ local function serviceSection(C: any): any
 	local payload = C.payload
 	local state = tostring(payload.serviceState or "unknown")
 	local active = state == "active"
+	local confirmOp = C.state.confirmOp
 	local children: { any } = {
 		ui.row({ width = C.layout.innerW(), height = T.actionH, gap = tokens.gap.row, align = "center" }, {
 			ui.spacer({ flexGrow = 1 }),
@@ -145,7 +149,15 @@ local function serviceSection(C: any): any
 			controlSize = "sm",
 			variant = "ghost",
 			tooltip = C.tr("sunshine.service.stopHint"),
-			onClick = function() C.onStop() end,
+			onClick = function() C.onAskStop() end,
+		}))
+		table.insert(actions, ui.button({
+			key = "sun:restart",
+			text = C.tr("sunshine.service.restart"),
+			controlSize = "sm",
+			variant = "ghost",
+			tooltip = C.tr("sunshine.service.restartHint"),
+			onClick = function() C.onAskRestart() end,
 		}))
 	else
 		table.insert(actions, ui.button({
@@ -165,27 +177,57 @@ local function serviceSection(C: any): any
 		tooltip = C.tr("sunshine.action.terminalHint"),
 		onClick = function() C.onTerminal() end,
 	}))
-	table.insert(actions, ui.button({
-		key = "sun:open",
-		text = C.tr("sunshine.manager.open"),
-		controlSize = "sm",
-		variant = "secondary",
-		tooltip = C.tr("sunshine.manager.openHint"),
-		onClick = function() C.onOpen() end,
-	}))
 	table.insert(children, ui.row({
 		width = C.layout.innerW(),
 		height = T.actionH,
 		gap = tokens.gap.row,
 		align = "center",
 	}, actions))
-	table.insert(children, ui.label({
-		text = C.tr("sunshine.manager.url"),
-		fontSize = tokens.font.micro,
-		color = theme.dim(),
-		maxWidth = C.layout.innerW(),
-		maxLines = 1,
-	}))
+	if confirmOp == "stop" or confirmOp == "restart" then
+		local text = if confirmOp == "stop" then C.tr("sunshine.confirm.stop") else C.tr("sunshine.confirm.restart")
+		table.insert(children, ui.row({
+			key = "sun:confirm-row",
+			width = C.layout.innerW(),
+			height = T.actionH,
+			paddingH = T.padH,
+			gap = tokens.gap.row,
+			align = "center",
+		}, {
+			ui.label({
+				text = text,
+				fontSize = tokens.font.micro,
+				color = theme.warn(),
+				maxWidth = T.valueW,
+				maxLines = 2,
+			}),
+			ui.spacer({ flexGrow = 1 }),
+			ui.button({
+				key = "sun:confirm-yes",
+				text = C.tr("sunshine.confirm.yes"),
+				controlSize = "sm",
+				variant = "secondary",
+				onClick = function()
+					if confirmOp == "stop" then C.onStop() else C.onRestart() end
+				end,
+			}),
+			ui.button({
+				key = "sun:confirm-no",
+				text = C.tr("sunshine.confirm.no"),
+				controlSize = "sm",
+				variant = "ghost",
+				onClick = function() C.onCancelConfirm() end,
+			}),
+		}))
+	end
+	if state == "inactive" or state == "unknown" then
+		table.insert(children, ui.label({
+			text = C.tr("sunshine.service.failedHint"),
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 2,
+		}))
+	end
 	table.insert(children, ui.label({
 		text = C.tr("sunshine.service.note"),
 		fontSize = tokens.font.micro,
@@ -196,7 +238,65 @@ local function serviceSection(C: any): any
 	return C.kit.section(C.tr("sunshine.service.title"), children, { width = C.layout.innerW() })
 end
 
--- ── config (solo lectura) ──────────────────────────────────────────────────
+-- ── config editable ────────────────────────────────────────────────────────
+
+local function controlFor(C: any, descriptor: any, current: string): any
+	local tokens = C.tokens
+	local T = tokens.sunshine
+	if descriptor.kind == "select" then
+		local options: { string } = {}
+		local selectedIndex = 1
+		local selected = if current ~= "" then current else tostring(descriptor.default or "")
+		for _, choice in ipairs(descriptor.choices or {}) do table.insert(options, choice) end
+		for index, choice in ipairs(options) do
+			if choice == selected then selectedIndex = index end
+		end
+		if selected ~= "" and options[selectedIndex] ~= selected then
+			table.insert(options, selected)
+			selectedIndex = #options
+		end
+		return ui.select({
+			key = "sun:conf-select:" .. descriptor.key,
+			width = T.valueW,
+			controlSize = "sm",
+			options = options,
+			selectedIndex = selectedIndex - 1,
+			onChange = function(index: any, text: any)
+				local wanted = tostring(text or "")
+				if wanted == "" then
+					local position = tonumber(index)
+					if position ~= nil then wanted = options[position + 1] or "" end
+				end
+				if wanted ~= "" then C.onConfSet(descriptor.key, wanted) end
+			end,
+		})
+	end
+	if descriptor.kind == "toggle" then
+		return ui.toggle({
+			key = "sun:conf-toggle:" .. descriptor.key,
+			checked = current == "enabled",
+			onChange = function(raw: any)
+				local on = raw == true or raw == "true"
+				C.onConfSet(descriptor.key, if on then "enabled" else "disabled")
+			end,
+		})
+	end
+	return ui.input({
+		key = "sun:conf-input:" .. descriptor.key,
+		width = T.valueW,
+		controlSize = "sm",
+		fontSize = tokens.font.small,
+		value = current,
+		placeholder = descriptor.hintKey and C.tr(descriptor.hintKey) or descriptor.key,
+		submitOnEnter = true,
+		onSubmit = function(text: any)
+			local wanted = tostring(text or "")
+			local ok = C.model.validateConf(descriptor.key, wanted)
+			if not ok then return end
+			C.onConfSet(descriptor.key, wanted)
+		end,
+	})
+end
 
 local function configSection(C: any): any
 	local tokens = C.tokens
@@ -205,51 +305,116 @@ local function configSection(C: any): any
 	local conf = if type(C.payload.conf) == "table" then C.payload.conf else {}
 	local children: { any } = {
 		ui.label({
-			text = C.tr("sunshine.config.readOnly"),
+			text = C.tr("sunshine.config.editable"),
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 2,
+		}),
+		ui.label({
+			text = C.tr("sunshine.config.restartNote"),
 			fontSize = tokens.font.micro,
 			color = theme.dim(),
 			maxWidth = C.layout.innerW(),
 			maxLines = 2,
 		}),
 	}
-	if not C.model.hasConf(conf) then
+	if type(C.payload.lastBackup) == "string" and C.payload.lastBackup ~= "" then
 		table.insert(children, ui.label({
-			text = C.tr("sunshine.config.empty"),
-			fontSize = tokens.font.small,
+			key = "sun:conf-backup",
+			text = C.tr("sunshine.config.backup", { path = C.payload.lastBackup }),
+			fontSize = tokens.font.micro,
 			color = theme.muted(),
 			maxWidth = C.layout.innerW(),
-			maxLines = 2,
+			maxLines = 1,
+			tooltip = C.payload.lastBackup,
 		}))
-		return C.kit.section(C.tr("sunshine.config.title"), children, { width = C.layout.innerW() })
 	end
-	for _, item in ipairs(C.model.CONF_KEYS) do
-		local value = C.model.confValue(conf, item.id)
+	for _, descriptor in ipairs(C.model.CONF_SCHEMA) do
+		local current = C.model.confValue(conf, descriptor.key)
+		local hint = if descriptor.hintKey ~= nil then C.tr(descriptor.hintKey) else nil
+		local labelChildren: { any } = {
+			ui.label({
+				text = C.tr(descriptor.titleKey),
+				fontSize = tokens.font.small,
+				color = theme.muted(),
+				maxWidth = T.labelW,
+				maxLines = 1,
+				tooltip = hint,
+			}),
+		}
+		local row: { any } = {
+			ui.column({
+				width = T.labelW,
+				gap = tokens.gap.row,
+				align = "start",
+			}, labelChildren),
+			ui.spacer({ flexGrow = 1 }),
+			controlFor(C, descriptor, current),
+		}
 		table.insert(children, ui.row({
-			key = "sun:conf:" .. item.id,
+			key = "sun:conf:" .. descriptor.key,
 			width = C.layout.innerW(),
 			height = T.rowH,
 			paddingH = T.padH,
 			gap = tokens.gap.row,
 			align = "center",
-		}, {
-			ui.label({
-				text = C.tr(item.titleKey),
-				fontSize = tokens.font.small,
-				color = theme.muted(),
-				maxWidth = T.keyW,
+		}, row))
+		if hint ~= nil then
+			table.insert(children, ui.label({
+				text = hint,
+				fontSize = tokens.font.micro,
+				color = theme.dim(),
+				maxWidth = C.layout.innerW(),
 				maxLines = 1,
-			}),
-			ui.label({
-				text = if value ~= "" then value else "—",
-				fontSize = tokens.font.small,
-				color = theme.text(),
-				maxWidth = T.valueW,
-				maxLines = 1,
-				tooltip = value,
-			}),
-		}))
+			}))
+		end
 	end
 	return C.kit.section(C.tr("sunshine.config.title"), children, { width = C.layout.innerW() })
+end
+
+-- ── acceso y pairing ───────────────────────────────────────────────────────
+
+local function accessSection(C: any): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local T = tokens.sunshine
+	local children: { any } = {
+		ui.row({ width = C.layout.innerW(), height = T.actionH, gap = tokens.gap.row, align = "center" }, {
+			ui.button({
+				key = "sun:open",
+				text = C.tr("sunshine.manager.open"),
+				controlSize = "sm",
+				variant = "secondary",
+				tooltip = C.tr("sunshine.manager.openHint"),
+				onClick = function() C.onOpen() end,
+			}),
+			ui.label({
+				text = C.tr("sunshine.manager.url"),
+				fontSize = tokens.font.micro,
+				color = theme.dim(),
+				maxWidth = T.valueW,
+				maxLines = 1,
+			}),
+		}),
+		ui.label({
+			key = "sun:self-signed",
+			text = C.tr("sunshine.access.selfSigned"),
+			fontSize = tokens.font.micro,
+			color = theme.muted(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 2,
+		}),
+		ui.label({
+			key = "sun:pairing",
+			text = C.tr("sunshine.access.pairing"),
+			fontSize = tokens.font.micro,
+			color = theme.muted(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 3,
+		}),
+	}
+	return C.kit.section(C.tr("sunshine.access.title"), children, { width = C.layout.innerW() })
 end
 
 -- ── apps (solo lectura) ────────────────────────────────────────────────────
@@ -322,6 +487,7 @@ function M.body(C: any): any
 	local children: { any } = {
 		serviceSection(ctx),
 		configSection(ctx),
+		accessSection(ctx),
 		appsSection(ctx),
 	}
 	return ui.scroll({

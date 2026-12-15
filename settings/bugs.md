@@ -818,3 +818,67 @@ después).
   reemplazó `branches/settings-p3` por `branches/settings-p7` en el state de
   la sesión aislada y quedó registrado
   `loaded plugin 'b3l0w/settings' ... from .../branches/settings-p7/settings`.
+
+## P8d-1 — Tailscale y Sunshine (2026-12-15)
+
+- **`tailscale set` pide root sin operator (medido en P7/P8d).** `tailscale get`
+  trae `operator` vacío y `tailscale set --help` confirma la sintaxis
+  `--flag=valor`; el service arma una bandera por llamada, valida contra la
+  whitelist pura y, si el error es de permisos, publica `rootRequired = true` sin
+  reintentar. El panel **no ejecuta sudo**: la tarjeta operator muestra el
+  comando copiable `sudo tailscale set --operator=$USER` y el botón de terminal
+  corre `kitty --hold -e {sudo|run0} tailscale set --operator=<usuario>` (mismo
+  patrón y mismo límite que `firewallTerminal` de P2: el usuario escribe su
+  contraseña en la terminal). No se ejecutó el desbloqueo real durante el
+  bloque; los tests cubren el argv y el camino `rootRequired`.
+- **`tailscale get` es una tabla humana de 2 columnas.** El parser corta por el
+  primer espacio en bloque (nombre `%S+`, valor resto con trim) y salta la
+  cabecera `NAME`; `advertise-routes` y demás vacíos quedan en `""`. Si una
+  versión futura cambia el formato, `parsePrefs` es el único punto a tocar.
+- **`netcheck --format json` no trae `NearestDERP` (medido).** Trae
+  `PreferredDERP` numérico y latencias por región; el nombre legible
+  (`Nearest DERP: Miami (mia 70.7ms)`) sólo está en la salida humana. El service
+  corre ambas variantes (10 s cada una) y `parseNetcheck` usa el humano como
+  respaldo; si falta, cae a `DERP <n>`. `netcheck` tarda ~5 s: el botón no
+  bloquea el panel porque el service publica `loading` hasta terminar.
+- **`editConf` normaliza comillas.** Un valor con espacios (`sunshine_name`)
+  se escribe entre comillas dobles; los simples (`wlr`, `eDP-1`, `47989`) van
+  desnudos. Un comentario al final de la línea original se conserva. Las claves
+  prohibidas (`credentials_file`, `pkey`, `cert`, `file_state`, `log_path`) no
+  están en `CONF_SCHEMA` y `editConf` devuelve el texto intacto si se intentan.
+- **`noctalia.writeFile` no es atómico.** Para `sunshine.conf` se escribe
+  `sunshine.conf.tmp` y se renombra con `noctalia.renameFile` (API 56); el
+  backup previo va a `~/.local/state/b3l0w/settings/backups/sunshine.conf.<ts>`
+  (con `mkdirAll`). Si el restart falla, se reescribe el contenido original con
+  el mismo mecanismo y se reintenta el restart. Los tests usan el `host_stub`
+  (que ahora implementa `mkdirAll`/`renameFile` y `failWrites`) y no tocaron el
+  `sunshine.conf` real.
+- **`sunshine.conf` y `apps.json` siguen separados de las credenciales.** El
+  service no nombra `credentials/` ni `sunshine_state.json`; el gate de
+  `tests/run.sh` sigue prohibiendo la palabra `credentials` en `service.luau`.
+- **URL del manager corregida a `https://localhost:47990`.** Medido en P8d:
+  `curl -sk https://localhost:47990/` devuelve 401 (TLS self-signed). La página
+  avisa del certificado y de que el pairing se hace en el manager, no en el
+  panel.
+- **`ui.select` del host es 0-based (medido en captura).** Con
+  `selectedIndex = 1` (1-based, como lo asume `umbriel/controls.luau`) el host
+  pintaba la **segunda** opción: `capture` mostraba `kwin` y `encoder` `nvenc`
+  con el conf real en `wlr`/`vaapi`. Las páginas de P8d-1 pasan
+  `selectedIndex = indice - 1` y resuelven el `onChange` por el `text` (label)
+  antes que por el índice; capturas nuevas muestran `wlr`/`vaapi`. Si se toca
+  `controls.luau` de Umbriel, revisar el mismo off-by-one.
+- **Claves ausentes del conf muestran su default documentado.** Para selects
+  (`origin_web_ui_allowed` → `lan`, `address_family` → `ipv4`,
+  `min_log_level` → `info`) `CONF_SCHEMA.default` fija lo que se ve cuando el
+  archivo no trae la clave; antes el select caía en la primera opción (`pc`,
+  que es más restrictiva que el default real `lan`).
+- **Click real en headless sigue sin verificarse** (mismo límite que P7). Las
+  capturas de `wayland-1` se hicieron por IPC (`nav`) con el plugin cargado
+  desde `branches/settings-p8d1`: `/tmp/p8d1-tailscale.png` y
+  `/tmp/p8d1-sunshine.png` (1280x720). Se revisaron con visión: Tailscale con
+  estado real (`Connected`, `1.106.5`, DNSName/MagicDNS, IPs con copiar,
+  `Key expiry 2027-03-15`, tarjeta operator con comando y botón completo,
+  toggles `Accept DNS`/`Accept routes`/`Advertise as exit node`), Sunshine
+  (`Active`, versión, Stop/Restart, selects `wlr`/`vaapi`/`lan`/`ipv4`,
+  inputs `eDP-1`/`parrallel-cachyos`). El click real sobre toggles/botones lo
+  cubren los specs del árbol.

@@ -996,3 +996,31 @@ de Tailscale (`Connected`, `1.106.5`, `100.120.59.1`, `below-z3r0.github`, dos
 nodos offline con `Last seen`), Sunshine (`Active`, `2026.1127.15710`, `wlr`,
 `vaapi`, `eDP-1`, `parallel-cachyos`, `Desktop` y `Steam Big Picture`), botones
 visibles y footer sin solaparse; sin clipping.
+
+## P8d-1 — Tailscale y Sunshine con administración real
+
+Se extienden los seis specs de P7 (mismos chunks). Suite: **5240 ok / 0 fallas**.
+Gates: `check_spacing`, `check_i18n` (720 claves, paridad en/es), `luau-compile`
+y `noctalia plugins lint`.
+
+| Spec | Checks | Qué cubre |
+|---|---|---|
+| `tests/tailscale_model_spec.luau` | 136 | P8d-1: `parsePrefs` con la salida real de `tailscale get` (incluye `operator` vacío), `prefFlags`, `setArg` (booleanas, exit-node, hostname, claves prohibidas/newline), `validHostname`, `permissionDenied`, `exitNodes` (`ExitNodeOption`), peers con `curAddr`/`KeyExpiry`/`ExitNodeOption`, `expiryDays`/`formatDate`/`KeyExpiry`, `validTarget`, `pingResult`, `parseNetcheck` JSON + humano (DERP), `operatorCommand`/`isOperator` |
+| `tests/tailscale_page_spec.luau` | 131 | P8d-1: al abrir publica `tailscale` + `tailscale-prefs`; aviso de KeyExpiry <15 días, `Health[]`, DNSName/MagicDNS, netcheck con DERP y ping; confirmación al desconectar; toggles → `tailscale-set` booleana; select exit node con peers/`Ninguno` y deshabilitado sin exit nodes; hostname válido/inválido; fila y tarjeta operator (copiar comando + terminal); botones copiar IP/DNSName, toggles y textos; netcheck/ping publican su pedido; sin exit nodes muestra aviso |
+| `tests/service_tailscale_spec.luau` | 450 | P8d-1: allowlist negativa (`logout`, `login`, `switch`, `update`, `debug`, `serve reset`, `funnel reset`, `--webclient`, `--advertise-routes`, `--accept-risk`, args extra) y positiva; `tailscale-prefs` (`get`, 5 s, publica `prefs`); `tailscale-set` argv exacto de una bandera, 15 s, relee `get`+`status`, `rootRequired` sin reintentar, clave/valor inválidos sin lanzar; `tailscale-netcheck` JSON+humano 10 s con DERP; `tailscale-ping` argv exacto 5 s, target inválido rechazado; `tailscale-operator-terminal` arma `kitty --hold -e sudo tailscale set --operator=<user>` (argv separado, relee prefs+estado) |
+| `tests/sunshine_model_spec.luau` | 113 | P8d-1: `CONF_SCHEMA` (15 claves, prohibits fuera: `credentials_file`/`pkey`/`cert`/`file_state`/`log_path`), `validateConf` (selects, toggles, port 1029..65514, longitudes/patrones, locale opcional, prohibidas/desconocidas), `editConf` (reemplazo, alta al final, texto vacío, comillas para espacios, comentario final, preserva comentarios/orden/claves desconocidas, no toca prohibidas ni valores inválidos) |
+| `tests/sunshine_page_spec.luau` | 91 | P8d-1: config editable (select capture/encoder, inputs output_name/sunshine_name/port, toggle upnp, sin claves prohibidas), confirmación en Detener y Reiniciar, cambiar select/toggle/input publica `sunshine-conf-set` (valor inválido no publica), aviso de backup y de self-signed/pairing, manager https |
+| `tests/service_sunshine_spec.luau` | 397 | P8d-1: `systemctl --user restart sunshine` válido (restart tailscaled rechazado), `op = restart` 15 s y relectura; `sunshine-open` usa `https://localhost:47990`; `sunshine-conf-set` rechaza prohibidas/valores inválidos sin escribir ni lanzar procesos; cambio válido guarda backup con timestamp y contenido original, escribe tmp+rename preservando comentario/clave desconocida, reinicia y relee; rollback si el restart falla; fallo de escritura no reinicia ni cambia el conf |
+
+### Capturas de P8d-1 (sesión `wayland-1` por IPC)
+
+Sesión `wayland-1` activa; se apuntó el state/config temporal
+(`/tmp/noc-test/{state,config}`) a `branches/settings-p8d1`, `config-reload`
+registró `loaded plugin 'b3l0w/settings' ... from .../branches/settings-p8d1/settings`
+y se navegó con `noctalia msg plugin b3l0w/settings:service all nav`. Capturas
+`/tmp/p8d1-tailscale.png` y `/tmp/p8d1-sunshine.png` (1280x720, `grim`),
+revisadas con visión: sin clipping del panel; Tailscale muestra estado real,
+Key expiry, tarjeta operator completa (comando copiable + Open terminal) y
+toggles de preferencias; Sunshine muestra servicio activo, Stop/Restart y los
+controles editables con los valores reales `wlr`/`vaapi` y defaults `lan`/`ipv4`.
+Limitación de click real en headless en `bugs.md`.

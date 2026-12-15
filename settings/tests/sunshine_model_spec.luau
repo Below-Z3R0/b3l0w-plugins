@@ -100,7 +100,7 @@ check("tono unknown muted", M.serviceTone("unknown") == "muted")
 
 check("validUnitOp start", M.validUnitOp("start") == true)
 check("validUnitOp stop", M.validUnitOp("stop") == true)
-check("validUnitOp restart invalido", M.validUnitOp("restart") == false)
+check("validUnitOp restart", M.validUnitOp("restart") == true)
 check("validUnitOp is-active invalido para op", M.validUnitOp("is-active") == false)
 check("validUnitOp nil", M.validUnitOp(nil) == false)
 
@@ -109,6 +109,92 @@ check("validUnitOp nil", M.validUnitOp(nil) == false)
 -- El modelo no conoce el archivo de credenciales: es solo config + apps.
 check("parseApps no inventa campo de credenciales", M.parseApps(APPS).credentials == nil)
 check("parseConf no inventa campo de credenciales", M.parseConf(CONF).credentials == nil)
+
+-- ── P8d-1: schema editable, validacion y edicion linea a linea ─────────────
+
+check("schema tiene capture", M.confSchema("capture") ~= nil)
+check("schema tiene 15 claves", #M.CONF_SCHEMA >= 15, #M.CONF_SCHEMA)
+check("schema captura select", M.confSchema("capture").kind == "select")
+check("schema encoder choices", #M.confSchema("encoder").choices == 6)
+check("schema port int", M.confSchema("port").kind == "int")
+check("schema stream_audio toggle", M.confSchema("stream_audio").kind == "toggle")
+check("schema locale opcional", M.confSchema("locale").optional == true)
+check("schema no expone credentials_file", M.confSchema("credentials_file") == nil)
+check("schema no expone pkey", M.confSchema("pkey") == nil)
+check("schema no expone cert", M.confSchema("cert") == nil)
+check("schema no expone file_state", M.confSchema("file_state") == nil)
+check("schema no expone log_path", M.confSchema("log_path") == nil)
+check("isProhibited credentials_file", M.isProhibited("credentials_file") == true)
+check("isProhibited capture falso", M.isProhibited("capture") == false)
+
+check("validate capture wlr", M.validateConf("capture", "wlr") == true)
+check("validate capture invalido", M.validateConf("capture", "magic") == false)
+check("validate encoder software", M.validateConf("encoder", "software") == true)
+check("validate encoder invalido", M.validateConf("encoder", "cpu") == false)
+check("validate sunshine_name ok", M.validateConf("sunshine_name", "Mi PC") == true)
+check("validate sunshine_name vacio falso", M.validateConf("sunshine_name", "") == false)
+check("validate sunshine_name 64 falso", M.validateConf("sunshine_name", string.rep("a", 64)) == false)
+check("validate output_name ok", M.validateConf("output_name", "eDP-1") == true)
+check("validate output_name espacio falso", M.validateConf("output_name", "eDP 1") == false)
+check("validate port ok", M.validateConf("port", "47989") == true)
+check("validate port minimo", M.validateConf("port", "1029") == true)
+check("validate port bajo falso", M.validateConf("port", "1028") == false)
+check("validate port alto falso", M.validateConf("port", "65515") == false)
+check("validate port texto falso", M.validateConf("port", "abc") == false)
+check("validate port decimal falso", M.validateConf("port", "47989.5") == false)
+check("validate origin lan", M.validateConf("origin_web_ui_allowed", "lan") == true)
+check("validate origin wan", M.validateConf("origin_web_ui_allowed", "wan") == true)
+check("validate origin otra falso", M.validateConf("origin_web_ui_allowed", "all") == false)
+check("validate address_family both", M.validateConf("address_family", "both") == true)
+check("validate min_log_level warning", M.validateConf("min_log_level", "warning") == true)
+check("validate min_log_level otra falso", M.validateConf("min_log_level", "trace") == false)
+check("validate upnp enabled", M.validateConf("upnp", "enabled") == true)
+check("validate upnp on falso", M.validateConf("upnp", "on") == false)
+check("validate locale vacio opcional", M.validateConf("locale", "") == true)
+check("validate locale es-AR", M.validateConf("locale", "es-AR") == true)
+check("validate locale basura falso", M.validateConf("locale", "es AR") == false)
+check("validate prohibida falso", M.validateConf("credentials_file", "x") == false)
+check("validate desconocida falso", M.validateConf("inventada", "x") == false)
+check("validate numero se normaliza", select(3, M.validateConf("port", 47990)) == "47990")
+
+-- editConf: reemplazo preservando comentarios/orden/claves desconocidas.
+local CONF_EDIT = "# comentario arriba\ncapture = wlr\n\n; otro comentario\nencoder = vaapi\noutput_name = eDP-1\ncustom_key = keep-me\nsunshine_name = parrallel-cachyos\n"
+local edited = M.editConf(CONF_EDIT, "capture", "kwin")
+check("editConf reemplaza capture", M.parseConf(edited).capture == "kwin", M.parseConf(edited).capture)
+check("editConf conserva comentario arriba", string.find(edited, "# comentario arriba", 1, true) ~= nil)
+check("editConf conserva comentario ;", string.find(edited, "; otro comentario", 1, true) ~= nil)
+check("editConf conserva clave desconocida", string.find(edited, "custom_key = keep-me", 1, true) ~= nil)
+check("editConf conserva orden", string.find(edited, "capture = kwin") < string.find(edited, "encoder = vaapi"))
+check("editConf no duplica capture", select(2, string.gsub(edited, "capture =", "")) == 1)
+check("editConf conserva encoder", M.parseConf(edited).encoder == "vaapi")
+
+-- Agregar clave ausente al final.
+local added = M.editConf(CONF, "port", "47990")
+check("editConf agrega port", M.parseConf(added).port == "47990", M.parseConf(added).port)
+check("editConf agrega al final con newline", string.sub(added, -1) == "\n")
+check("editConf agrega conserva capture", M.parseConf(added).capture == "wlr")
+check("editConf agrega a texto vacio", M.editConf("", "port", "47989") == "port = 47989\n", M.editConf("", "port", "47989"))
+
+-- Comillas: valor con espacios se escribe entre comillas y se re-parsea.
+local quoted = M.editConf(CONF, "sunshine_name", "Mi PC")
+check("editConf comillas para espacios", string.find(quoted, 'sunshine_name = "Mi PC"', 1, true) ~= nil, quoted)
+check("editConf reparsea comillas", M.parseConf(quoted).sunshine_name == "Mi PC", M.parseConf(quoted).sunshine_name)
+local unquoted = M.editConf('sunshine_name = "Mi PC"\n', "sunshine_name", "cachyos")
+check("editConf quita comillas al reemplazar", string.find(unquoted, "sunshine_name = cachyos", 1, true) ~= nil, unquoted)
+
+-- Linea existente con comentario final: se conserva el comentario.
+local commented = M.editConf("capture = wlr # el modo actual\n", "capture", "x11")
+check("editConf conserva comentario final", string.find(commented, "capture = x11 # el modo actual", 1, true) ~= nil, commented)
+
+-- Prohibidas / desconocidas / invalidas: no toca nada.
+local untouched = M.editConf(CONF_EDIT, "credentials_file", "otra")
+check("editConf no toca credentials_file", untouched == CONF_EDIT)
+local untouched2 = M.editConf(CONF_EDIT, "pkey", "x")
+check("editConf no toca pkey", untouched2 == CONF_EDIT)
+local untouched3 = M.editConf(CONF_EDIT, "capture", "invalido")
+check("editConf no escribe valor invalido", untouched3 == CONF_EDIT)
+local untouched4 = M.editConf(CONF_EDIT, "inventada", "x")
+check("editConf no agrega clave desconocida", untouched4 == CONF_EDIT)
 
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then

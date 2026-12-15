@@ -63,15 +63,23 @@ local RUNNING = {
 		authUrl = "",
 		tailnet = "below-z3r0.github",
 		magicDns = "tail19b928.ts.net",
+		magicDnsEnabled = true,
 		ips = { "100.120.59.1", "fd7a:115c:a1e0::9301:3bd7" },
-		self = { name = "parallel-cachyos", dnsName = "parallel-cachyos.tail19b928.ts.net", os = "linux", ip = "100.120.59.1" },
+		self = { name = "parallel-cachyos", dnsName = "parallel-cachyos.tail19b928.ts.net", os = "linux", ip = "100.120.59.1", keyExpiry = "2027-03-15T07:34:23Z" },
 		peers = {
-			{ id = "nHDph", name = "A17 de Aleeza", dnsName = "a17-de-aleeza.tail19b928.ts.net", os = "android", online = false, lastSeen = "2026-11-12T07:02:52.1Z", ip = "100.79.103.57" },
-			{ id = "nsQe", name = "Redmi Note 13 Pro 5G", dnsName = "redmi-note-13-pro-5g.tail19b928.ts.net", os = "android", online = true, lastSeen = "2026-12-14T12:51:52.1Z", ip = "100.101.43.56" },
+			{ id = "nHDph", name = "A17 de Aleeza", dnsName = "a17-de-aleeza.tail19b928.ts.net", os = "android", online = false, lastSeen = "2026-11-12T07:02:52.1Z", ip = "100.79.103.57", relay = "mia" },
+			{ id = "nsQe", name = "Redmi Note 13 Pro 5G", dnsName = "redmi-note-13-pro-5g.tail19b928.ts.net", os = "android", online = true, lastSeen = "2026-12-14T12:51:52.1Z", ip = "100.101.43.56", curAddr = "192.168.0.40:40373", relay = "mia" },
 		},
 		onlineCount = 1,
 		peerCount = 2,
 		health = {},
+		prefs = {
+			["accept-dns"] = "true", ["accept-routes"] = "true",
+			["advertise-exit-node"] = "false", ["ssh"] = "false",
+			["shields-up"] = "false", ["auto-update"] = "false",
+			["update-check"] = "true", ["exit-node-allow-lan-access"] = "false",
+			["exit-node"] = "", hostname = "", operator = "tester",
+		},
 	},
 	updatedAt = 0,
 }
@@ -90,9 +98,16 @@ local antes = #sent
 if card ~= nil then
 	card.props.onClick()
 	check("la tarjeta abre la pagina", hasText("tailscale.title"))
-	check("abrir Tailscale pide el estado al service", #sent == antes + 1, #sent - antes)
+	check("abrir Tailscale pide estado y preferencias", #sent == antes + 2, #sent - antes)
+	local sawState, sawPrefs = false, false
+	for _, item in ipairs(sent) do
+		if item.key == keys.request and item.value.action == "tailscale" then sawState = true end
+		if item.key == keys.request and item.value.action == "tailscale-prefs" then sawPrefs = true end
+	end
+	check("pide tailscale status", sawState)
+	check("pide tailscale get", sawPrefs)
 	local pedido = lastRequest()
-	check("el pedido es tailscale", pedido ~= nil and pedido.action == "tailscale", pedido and pedido.action)
+	check("el ultimo pedido es tailscale-prefs", pedido ~= nil and pedido.action == "tailscale-prefs", pedido and pedido.action)
 	check("el pedido no lleva target", pedido ~= nil and pedido.target == nil)
 end
 
@@ -116,9 +131,16 @@ check("conectado ofrece desconectar", down ~= nil)
 if down ~= nil then
 	antes = #sent
 	down.props.onClick()
-	local pedido = lastRequest()
-	check("desconectar publica tailscale-down", pedido ~= nil and pedido.action == "tailscale-down", pedido and pedido.action)
-	check("desconectar no pide terminal", pedido ~= nil and pedido.terminal == nil)
+	check("desconectar pide confirmacion", #sent == antes, #sent - antes)
+	check("aparece el aviso de desconectar", hasText("tailscale.action.downConfirm"))
+	local confirmBtn = nodeByKey("ts:down-confirm")
+	check("hay boton de confirmar desconexion", confirmBtn ~= nil)
+	if confirmBtn ~= nil then
+		confirmBtn.props.onClick()
+		local pedido = lastRequest()
+		check("confirmar publica tailscale-down", pedido ~= nil and pedido.action == "tailscale-down", pedido and pedido.action)
+		check("desconectar no pide terminal", pedido ~= nil and pedido.terminal == nil)
+	end
 end
 local terminal = nodeByKey("ts:terminal")
 check("hay boton de terminal", terminal ~= nil)
@@ -161,6 +183,8 @@ local ROOT = {
 fire(keys.tailscale, ROOT)
 check("el aviso de root se ve", hasText("tailscale.rootNote"))
 check("el error de root se ve en la cabecera", hasText("tailscale.error.root"))
+check("con root aparece la tarjeta operator", hasText("tailscale.operator.title"))
+check("el comando operator es copiable", hasTextContaining("tailscale set --operator="))
 local rootTerm = nodeByKey("ts:terminal")
 check("con root hay boton de terminal", rootTerm ~= nil)
 if rootTerm ~= nil then
@@ -188,6 +212,134 @@ if login ~= nil then
 	local pedido = lastRequest()
 	check("login publica tailscale-up terminal", pedido ~= nil and pedido.action == "tailscale-up" and pedido.terminal == true, pedido and pedido.action)
 end
+
+-- ── 4b. P8d-1: prefs, operator, netcheck, ping, copiar, KeyExpiry, health ──
+
+local FULL = {
+	status = "ready",
+	rootRequired = false,
+	data = {
+		backendState = "Running", version = "1.106.5", authUrl = "",
+		tailnet = "below-z3r0.github", magicDns = "tail19b928.ts.net", magicDnsEnabled = true,
+		ips = { "100.120.59.1", "fd7a::1" },
+		self = { name = "parallel-cachyos", dnsName = "parallel-cachyos.tail19b928.ts.net", os = "linux", ip = "100.120.59.1", keyExpiry = "1970-01-02T00:00:00Z" },
+		peers = {
+			{ id = "n1", name = "Salida", dnsName = "exit.tail.ts.net", os = "linux", online = true, ip = "100.101.43.56", exitNodeOption = true, curAddr = "192.168.0.40:1", relay = "mia" },
+			{ id = "n2", name = "A17", dnsName = "a17.tail.ts.net", os = "android", online = false, ip = "100.79.103.57", relay = "mia" },
+		},
+		onlineCount = 1, peerCount = 2, health = { "warning: key expiring" },
+		prefs = {
+			["accept-dns"] = "true", ["accept-routes"] = "false",
+			["advertise-exit-node"] = "false", ["ssh"] = "true",
+			["shields-up"] = "false", ["auto-update"] = "false",
+			["update-check"] = "true", ["exit-node-allow-lan-access"] = "false",
+			["exit-node"] = "100.101.43.56", hostname = "parallel-cachyos", operator = "",
+		},
+		netcheck = { udp = true, ipv4 = true, ipv6 = false, upnp = true, mappingVaries = false, derp = "Miami (mia 70.7ms)" },
+		ping = { target = "100.101.43.56", ok = true, text = "pong from Salida via 192.168.0.40 in 12ms" },
+	},
+	updatedAt = 9,
+}
+fire(keys.tailscale, FULL)
+check("se ve la seccion de preferencias", hasText("tailscale.prefs.title"))
+check("se ve DNSName", hasText("parallel-cachyos.tail19b928.ts.net"))
+check("se ve KeyExpiry", hasText("1970-01-02"))
+check("avisa KeyExpiry < 15 dias", nodeByKey("ts:key-expiry-warning") ~= nil)
+check("banner Health visible", hasText("warning: key expiring"))
+check("se ve UDP del netcheck", hasText("tailscale.netcheck.udp"))
+check("se ve DERP del netcheck", hasText("Miami (mia 70.7ms)"))
+check("se ve ruta directa del peer", hasText("192.168.0.40:1"))
+local pingLabel = nodeByKey("ts:ping-result")
+check("se ve el resultado del ping", pingLabel ~= nil and string.find(tostring(pingLabel.props.text), "pong from Salida", 1, true) ~= nil)
+
+local sshToggle = nodeByKey("ts:pref:ssh")
+check("toggle ssh existe y esta checked", sshToggle ~= nil and sshToggle.props.checked == true)
+if sshToggle ~= nil then
+	antes = #sent
+	sshToggle.props.onChange(false)
+	local pedido = lastRequest()
+	check("toggle publica tailscale-set ssh", pedido ~= nil and pedido.action == "tailscale-set" and pedido.key == "ssh" and pedido.value == false, pedido and pedido.action)
+	check("toggle agrego un pedido", #sent == antes + 1)
+end
+
+local exitSelect = nodeByKey("ts:pref:exit-node")
+check("select de exit node existe", exitSelect ~= nil)
+if exitSelect ~= nil then
+	local options = exitSelect.props.options or {}
+	check("select tiene Ninguno + peer", #options == 2, #options)
+	check("select marca el exit actual", exitSelect.props.selectedIndex == 1, exitSelect.props.selectedIndex)
+	exitSelect.props.onChange(0, "Ninguno")
+	local pedido = lastRequest()
+	check("elegir Ninguno limpia exit-node", pedido ~= nil and pedido.action == "tailscale-set" and pedido.key == "exit-node" and pedido.value == "", pedido and pedido.value)
+	exitSelect.props.onChange(1, "Salida (100.101.43.56)")
+	pedido = lastRequest()
+	check("elegir peer manda su IP", pedido ~= nil and pedido.key == "exit-node" and pedido.value == "100.101.43.56", pedido and pedido.value)
+end
+
+local hostInput = nodeByKey("ts:pref-hostname")
+check("input de hostname existe", hostInput ~= nil)
+if hostInput ~= nil then
+	antes = #sent
+	hostInput.props.onSubmit("mal nodo")
+	check("hostname invalido no publica", #sent == antes, #sent - antes)
+	hostInput.props.onSubmit("nuevo-nodo")
+	local pedido = lastRequest()
+	check("hostname valido publica tailscale-set", pedido ~= nil and pedido.action == "tailscale-set" and pedido.key == "hostname" and pedido.value == "nuevo-nodo", pedido and pedido.key)
+end
+
+check("la fila operator dice sin operador", hasText("tailscale.prefs.operatorNone"))
+local opTerm = nodeByKey("ts:operator-terminal")
+check("hay boton de terminal de operator", opTerm ~= nil)
+if opTerm ~= nil then
+	opTerm.props.onClick()
+	local pedido = lastRequest()
+	check("operator terminal publica su accion", pedido ~= nil and pedido.action == "tailscale-operator-terminal", pedido and pedido.action)
+end
+local opCopy = nodeByKey("ts:operator-copy")
+check("hay boton de copiar comando operator", opCopy ~= nil)
+if opCopy ~= nil then
+	opCopy.props.onClick()
+	check("copiar comando deja resultado", hasText("tailscale.copied"))
+end
+
+local netcheckBtn = nodeByKey("ts:netcheck")
+check("hay boton de analizar red", netcheckBtn ~= nil)
+if netcheckBtn ~= nil then
+	netcheckBtn.props.onClick()
+	local pedido = lastRequest()
+	check("analizar red publica tailscale-netcheck", pedido ~= nil and pedido.action == "tailscale-netcheck", pedido and pedido.action)
+end
+
+local pingBtn = nodeByKey("ts:ping:n1")
+check("hay boton de ping por peer", pingBtn ~= nil)
+if pingBtn ~= nil then
+	pingBtn.props.onClick()
+	local pedido = lastRequest()
+	check("ping publica target del peer", pedido ~= nil and pedido.action == "tailscale-ping" and pedido.target == "100.101.43.56", pedido and pedido.target)
+end
+local copyIpBtn = nodeByKey("ts:copy-ip:n1")
+check("hay boton de copiar IP del peer", copyIpBtn ~= nil)
+if copyIpBtn ~= nil then
+	copyIpBtn.props.onClick()
+	check("copiar IP deja resultado", hasText("tailscale.copied"))
+end
+check("hay boton de copiar DNSName del peer", nodeByKey("ts:copy-dns:n1") ~= nil)
+
+-- Sin exit nodes: select deshabilitado y aviso.
+local NOEXIT = {
+	status = "ready", rootRequired = false,
+	data = {
+		backendState = "Running", version = "1.106.5", authUrl = "", tailnet = "t", magicDns = "m", ips = { "100.120.59.1" },
+		self = { name = "parallel-cachyos", dnsName = "x.tail.ts.net", ip = "100.120.59.1" },
+		peers = {}, onlineCount = 0, peerCount = 0, health = {},
+		prefs = { ["accept-dns"] = "true", ["exit-node"] = "", operator = "tester" },
+	},
+	updatedAt = 10,
+}
+fire(keys.tailscale, NOEXIT)
+check("sin exit nodes se avisa", hasText("tailscale.prefs.noExitNodes"))
+local noExitSelect = nodeByKey("ts:pref:exit-node")
+check("sin exit nodes el select queda deshabilitado", noExitSelect ~= nil and noExitSelect.props.enabled == false)
 
 -- ── 5. navegacion: Escape vuelve a la home ─────────────────────────────────
 
