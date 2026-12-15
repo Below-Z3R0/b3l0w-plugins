@@ -219,52 +219,127 @@ local function groupHead(C: any, text: string): any
 	})
 end
 
-local function keybindRows(C: any): { any }
-	local rows: { any } = {}
+-- Filas aplanadas de la lista (encabezado de grupo + fila) para paginar por
+-- alto. Cada entrada lleva su alto: el host no reparte altos dentro del scroll
+-- y una pagina con las filas justas no se sale del cuerpo.
+local function keybindEntries(C: any): { any }
+	local entries: { any } = {}
 	for _, group in ipairs(C.groups) do
-		local name = group.name
-		local text = name
-		if C.keybinds.isDefaultSubmap(name) then text = C.tr("umbriel.keybinds.submapDefault") end
-		table.insert(rows, groupHead(C, text))
+		local text = group.name
+		if C.keybinds.isDefaultSubmap(group.name) then text = C.tr("umbriel.keybinds.submapDefault") end
+		table.insert(entries, { kind = "group", key = "kb:group:" .. text, text = text })
 		for _, entry in ipairs(group.entries) do
-			table.insert(rows, listRow(C, "kb:row:" .. entry.chord, entry.chord, entry.action, C.state.selected == entry.chord))
+			table.insert(entries, {
+				kind = "row",
+				key = "kb:row:" .. entry.chord,
+				title = entry.chord,
+				detail = entry.action,
+				selected = C.state.selected == entry.chord,
+			})
 		end
 	end
-	return rows
+	return entries
 end
 
-local function globalRows(C: any): { any }
-	local rows: { any } = {}
+local function globalEntries(C: any): { any }
+	local entries: { any } = {}
 	for _, group in ipairs(C.globalGroups) do
-		table.insert(rows, groupHead(C, group.app))
+		table.insert(entries, { kind = "group", key = "kb:group:" .. group.app, text = group.app })
 		for _, entry in ipairs(group.entries) do
 			local key = entry.app .. "." .. entry.id
-			table.insert(rows, listRow(C, "kb:grow:" .. key, key, entry.chord, C.state.globalKey == key))
+			table.insert(entries, {
+				kind = "row",
+				key = "kb:grow:" .. key,
+				title = key,
+				detail = entry.chord,
+				selected = C.state.globalKey == key,
+			})
 		end
 	end
-	return rows
+	return entries
+end
+
+local function paginateRows(entries: { any }, available: number, groupH: number, rowH: number, gap: number): { any }
+	local pages: { any } = {}
+	local current: { any } = {}
+	local used = 0
+	local index = 1
+	local function heightOf(entry: any): number
+		if entry.kind == "group" then return groupH end
+		return rowH
+	end
+	while index <= #entries do
+		local entry = entries[index]
+		local height = heightOf(entry)
+		local need = height + (if #current > 0 then gap else 0)
+		-- Un encabezado de grupo no queda solo al pie de la pagina: se exige
+		-- lugar para el encabezado y la primera fila que lo sigue.
+		if entry.kind == "group" and index < #entries then
+			need += heightOf(entries[index + 1]) + gap
+		end
+		if #current > 0 and used + need > available then
+			table.insert(pages, current)
+			current = {}
+			used = 0
+		else
+			if #current > 0 then used += gap end
+			used += height
+			table.insert(current, entry)
+			index += 1
+		end
+	end
+	if #current > 0 then table.insert(pages, current) end
+	if #pages == 0 then table.insert(pages, {}) end
+	return pages
 end
 
 local function listView(C: any): any
 	local tokens = C.tokens
 	local K = tokens.keybinds
-	local rows = keybindRows(C)
-	if C.mode == "global" then rows = globalRows(C) end
+	local entries = keybindEntries(C)
+	if C.mode == "global" then entries = globalEntries(C) end
 	local confirm = C.state.confirm == true
 	local deleteText = C.tr("umbriel.keybinds.delete")
 	if confirm then deleteText = C.tr("umbriel.keybinds.deleteConfirm") end
-	local empty: any = nil
-	if #rows == 0 then
-		empty = ui.label({
+	-- La lista se pagina: el host no recorta el alto de `ui.scroll` ni dibuja
+	-- barra, asi que una lista larga (~400 atajos) se salia del panel. Cada
+	-- pagina entra completa en `keybindsListH` menos el paginador.
+	local available = C.layout.keybindsListH() - K.pagerH - K.gap
+	if available < K.rowH then available = K.rowH end
+	local pages = paginateRows(entries, available, K.groupH, K.rowH, tokens.space.xxs)
+	local selectedPage = 1
+	for pageIndex, page in ipairs(pages) do
+		for _, entry in ipairs(page) do
+			if entry.kind == "row" and entry.selected then selectedPage = pageIndex end
+		end
+	end
+	local pageNumber = tonumber(C.state.listPage)
+	if pageNumber == nil then pageNumber = selectedPage end
+	if pageNumber < 1 then pageNumber = 1 end
+	if pageNumber > #pages then pageNumber = #pages end
+	local pageRows: { any } = {}
+	for _, entry in ipairs(pages[pageNumber] or {}) do
+		if entry.kind == "group" then
+			table.insert(pageRows, groupHead(C, entry.text))
+		else
+			table.insert(pageRows, listRow(C, entry.key, entry.title, entry.detail, entry.selected))
+		end
+	end
+	if #entries == 0 then
+		pageRows = { ui.label({
 			text = C.tr("umbriel.keybinds.empty"),
 			fontSize = tokens.font.small,
 			color = C.theme.muted(),
 			maxWidth = K.listW - K.padH * 2,
 			maxLines = 3,
-		})
+		}) }
 	end
-	local scrollChildren = rows
-	if empty ~= nil then scrollChildren = { empty } end
+	local revealKey: string? = nil
+	if C.mode == "global" then
+		if C.state.globalKey ~= nil then revealKey = "kb:grow:" .. tostring(C.state.globalKey) end
+	elseif C.state.selected ~= nil then
+		revealKey = "kb:row:" .. tostring(C.state.selected)
+	end
 	return ui.column({ width = K.listW, height = C.layout.bodyH() - K.tabsH - K.gap, gap = K.gap, align = "start" }, {
 		ui.label({
 			text = C.tr("umbriel.keybinds.list"),
@@ -274,7 +349,38 @@ local function listView(C: any): any
 			height = K.headH,
 			maxLines = 1,
 		}),
-		ui.scroll({ key = "kb:list", width = K.listW, height = C.layout.keybindsListH(), gap = tokens.space.xxs }, scrollChildren),
+		ui.scroll({ key = "kb:list", width = K.listW, height = available, gap = tokens.space.xxs, revealKey = revealKey }, pageRows),
+		ui.row({ key = "kb:pager", width = K.listW, height = K.pagerH, align = "center", justify = "space_between" }, {
+			ui.button({
+				key = "kb:page:prev",
+				glyph = "chevron-left",
+				controlSize = "sm",
+				variant = "ghost",
+				enabled = pageNumber > 1,
+				tooltip = C.tr("umbriel.page.prev"),
+				onClick = function()
+					if C.onListPage ~= nil then C.onListPage(pageNumber - 1) end
+				end,
+			}),
+			ui.label({
+				key = "kb:page:label",
+				text = C.tr("umbriel.page.label", { page = tostring(pageNumber), pages = tostring(#pages) }),
+				fontSize = tokens.font.micro,
+				color = C.theme.muted(),
+				maxLines = 1,
+			}),
+			ui.button({
+				key = "kb:page:next",
+				glyph = "chevron-right",
+				controlSize = "sm",
+				variant = "ghost",
+				enabled = pageNumber < #pages,
+				tooltip = C.tr("umbriel.page.next"),
+				onClick = function()
+					if C.onListPage ~= nil then C.onListPage(pageNumber + 1) end
+				end,
+			}),
+		}),
 		ui.button({
 			key = "kb:add",
 			text = C.tr("umbriel.keybinds.add"),

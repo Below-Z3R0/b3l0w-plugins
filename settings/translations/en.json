@@ -307,6 +307,24 @@
         "parse": "Umbriel answered, but no action could be read from the help"
       }
     },
+    "apps": {
+      "open": "Choose…",
+      "title": "Apps — {field}",
+      "search": "Search app or command",
+      "count": "{count} apps",
+      "countOne": "1 app",
+      "empty": "No apps found.",
+      "loading": "Reading installed apps…",
+      "hint": "Enter in the search picks the highlighted app; the field remains editable.",
+      "up": "Up",
+      "down": "Down",
+      "back": "Back",
+      "retry": "Retry",
+      "error": {
+        "title": "Could not read installed apps",
+        "backend": "No application directories are readable."
+      }
+    },
     "lang": "en",
     "control": {
       "choose": "Choose…",

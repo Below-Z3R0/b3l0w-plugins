@@ -111,7 +111,9 @@ M.keybinds = {
 	rowH = 26,
 	groupH = 22,
 	headH = 20,
-	formRowH = 30,
+	-- P8c: la fila del formulario tiene el alto real del control (el input del
+	-- host mide ~44); con 30 las cajas se solapaban entre filas.
+	formRowH = 44,
 	labelW = 190,
 	controlW = 300,
 	padH = 10,
@@ -128,6 +130,9 @@ M.keybinds = {
 	pickW = 96,
 	pickRowH = 26,
 	pickSearchH = 30,
+	-- Paginador de la lista de atajos (P8c): reemplaza el scroll que el host
+	-- no recorta/dibuja barra; la pagina muestra filas que caben en el alto.
+	pagerH = 22,
 }
 
 -- Pagina de presets (B5): lista a la izquierda, detalle y diff a la derecha.

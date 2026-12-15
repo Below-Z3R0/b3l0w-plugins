@@ -259,9 +259,12 @@ end
 arm(OK, { ok = true, value = valuesGet, type = "array_of_tables" })
 antes = #commands
 request({ action = "structure", root = "window_rule", nonce = "e1" })
-check("structure lanza un get de la raiz", #commands == antes + 1, #commands - antes)
-local getCmd = cmdsWith("b3l0w", "settings", "umbriel", "get")[#cmdsWith("b3l0w", "settings", "umbriel", "get")]
-check("el get lleva la raiz como argumento", getCmd ~= nil and getCmd.argv[5] == "window_rule", getCmd and getCmd.argv[5])
+check("structure lanza get de la raiz y de scratchpad", #commands == antes + 2, #commands - antes)
+local rootGet = nil
+for _, cmd in ipairs(cmdsWith("b3l0w", "settings", "umbriel", "get")) do
+	if cmd.argv[5] == "window_rule" then rootGet = cmd end
+end
+check("el get lleva la raiz como argumento", rootGet ~= nil, rootGet and rootGet.argv[5])
 local structureState = lastState(STRUCT)
 check("publica la raiz lista", structureState ~= nil and structureState.status == "ready", structureState and structureState.status)
 check("publica el valor completo", structureState ~= nil and structureState.value[1].match.app_id == "kitty")
@@ -289,7 +292,7 @@ check("una raiz desconocida no lanza procesos", #commands == antes, #commands - 
 arm(OK, { ok = true }, OK, { ok = true, value = valuesGet })
 antes = #commands
 request({ action = "save-structure", root = "window_rule", value = valuesGet, nonce = "e4" })
-check("guardar lanza set y despues get", #commands == antes + 2, #commands - antes)
+check("guardar lanza set y despues get (+ scratchpad)", #commands == antes + 3, #commands - antes)
 local setCmd = cmdsWith("b3l0w", "settings", "umbriel", "set")[#cmdsWith("b3l0w", "settings", "umbriel", "set")]
 check("el set lleva la raiz como argumento", setCmd ~= nil and setCmd.argv[5] == "window_rule", setCmd and setCmd.argv[5])
 check("el set lleva el JSON como argumento separado", setCmd ~= nil and type(setCmd.argv[6]) == "string" and setCmd.argv[6] ~= "", setCmd and setCmd.argv[6])
@@ -300,7 +303,7 @@ check("tras guardar publica el valor releido", structureState ~= nil and structu
 arm(OK, { ok = true }, OK, { ok = true, value = { valuesGet[1] } })
 antes = #commands
 request({ action = "delete-item", root = "window_rule", key = "2", value = { valuesGet[1] }, nonce = "e5" })
-check("delete-item escribe el bloque sin el item", #commands == antes + 2, #commands - antes)
+check("delete-item escribe el bloque sin el item", #commands == antes + 3, #commands - antes)
 
 -- un set rechazado no re-lee y publica el error conservando el valor
 arm({ exitCode = 2, stdout = '{"ok":false,"error":"bad block"}' }, { ok = false, error = "bad block" })
@@ -994,6 +997,39 @@ check("un id invalido no lanza el proceso",
 	#cmdsWith("b3l0w", "settings", "backup", "restore") - restoresAntes)
 check("un id invalido publica el error", lastState(keys.backups).error ~= nil,
 	lastState(keys.backups).error)
+
+-- ── P8c: scratchpadNames en la estructura y picker de apps ─────────────────
+
+reset_replies()
+arm(OK, { ok = true, value = valuesGet, type = "array_of_tables" },
+	OK, { ok = true, value = { { name = "term" }, { name = "notes" }, { name = "" } } })
+request({ action = "structure", root = "window_rule", nonce = "p8c-struct" })
+local p8cStruct = lastState(STRUCT)
+check("P8c: la estructura publica scratchpadNames", p8cStruct ~= nil and type(p8cStruct.scratchpadNames) == "table", p8cStruct and type(p8cStruct.scratchpadNames))
+check("P8c: scratchpadNames trae los nombres reales", p8cStruct ~= nil and #p8cStruct.scratchpadNames == 2 and p8cStruct.scratchpadNames[1] == "term" and p8cStruct.scratchpadNames[2] == "notes", p8cStruct and #p8cStruct.scratchpadNames)
+local scratchGet = nil
+for _, cmd in ipairs(cmdsWith("b3l0w", "settings", "umbriel", "get")) do
+	if cmd.argv[5] == "scratchpad" then scratchGet = cmd end
+end
+check("P8c: el service lee la raiz scratchpad", scratchGet ~= nil)
+
+reset_replies()
+env["HOME"] = "/home/tester"
+files["/usr/share/applications/foo.desktop"] = "[Desktop Entry]\nName=Zeta Foo\nExec=foo --x %u\nType=Application\n"
+files["/usr/share/applications/skip.desktop"] = "[Desktop Entry]\nName=Oculto\nExec=hidden\nType=Application\nNoDisplay=true\n"
+files["/home/tester/.local/share/applications/bar.desktop"] = "[Desktop Entry]\nName=Alfa Bar\nExec=bar %F\nType=Application\n"
+request({ action = "apps", nonce = "p8c-apps" })
+local p8cApps = lastState(keys.appPicker)
+check("P8c: apps publica ready", p8cApps ~= nil and p8cApps.status == "ready", p8cApps and p8cApps.status)
+check("P8c: apps junta sistema y usuario y ordena por nombre", p8cApps ~= nil and #p8cApps.entries == 2 and p8cApps.entries[1].name == "Alfa Bar" and p8cApps.entries[2].name == "Zeta Foo", p8cApps and #p8cApps.entries)
+check("P8c: apps quita codigos de campo del Exec", p8cApps ~= nil and p8cApps.entries[2] ~= nil and p8cApps.entries[2].command == "foo --x", p8cApps and p8cApps.entries[2] and p8cApps.entries[2].command)
+check("P8c: apps excluye NoDisplay", (function()
+	if p8cApps == nil then return false end
+	for _, entry in ipairs(p8cApps.entries or {}) do
+		if entry.command == "hidden" then return false end
+	end
+	return true
+end)())
 
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then

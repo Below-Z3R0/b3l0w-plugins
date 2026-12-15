@@ -114,6 +114,41 @@
   de chord de P8b y se corrigio (ahora un chord valido con modificador + tecla
   pasa). El arnes no tenia tests previos de esa funcion.
 
+
+## P8c — keybinds, scratchpads y picker de apps
+
+- **Causa medida del solapamiento y la falta de scroll en Keybinds**: el host
+  no recorta los hijos de `ui.scroll` al alto declarado ni dibuja barra
+  (`settings/types/noctalia.d.luau:866-887` no tiene prop de scrollbar; solo
+  `onScroll` y `revealKey`). En `wayland-1` con la config real (126 atajos del
+  mapa `keybinds`; el reporte hablaba de ~418 chords) la lista de
+  `settings/lib/umbriel/keybinds_page.luau` se dibujaba completa más allá del
+  viewport: las filas seguían de largo sobre el pie y fuera del panel
+  (`/tmp/p8c-kb-before.png`) y los botones Agregar/Borrar quedaban debajo del
+  borde inalcanzables. No era un `Height` chico del scroll sino que el host no
+  lo recorta. Además las filas del formulario tenían `formRowH = 30`
+  (`settings/lib/tokens.luau:114`) mientras el input del host mide ~44: las
+  cajas de Chord/Acción se solapaban entre filas.
+  Fix: paginación por alto medido (filas 26 + gap 2, encabezados 22) con
+  `‹ Página X de Y ›` y `revealKey` en la fila seleccionada
+  (`settings/lib/umbriel/keybinds_page.luau`), `formRowH = 44` y `listPage` en
+  `screen.luau` que sigue a la selección. Captura posterior:
+  `/tmp/p8c-kb-after2.png` (paginador 1/9, Agregar/Borrar visibles, sin
+  solapamiento).
+- **El picker de apps no tiene captura abierta en headless**: no hay click real
+  inyectable en `wayland-1` (límite ya anotado). La página de scratchpad sí se
+  capturó (`/tmp/p8c-scratch-after.png`): `spawn_when_empty` con input + botón
+  y enums como select; el picker abierto lo cubren los checks de
+  `spec_structure_page` disparando callbacks del árbol.
+- **El service lee `scratchpad` después de `window_rule`**: si esa segunda
+  lectura falla, `scratchpadNames` queda vacío y la página sigue con
+  `(ninguno)`/`default` (no bloquea el formulario). Los nombres se deduplican y
+  se ignoran vacíos (`structures.luau:395-412`).
+- **`apps` limita a 400 entradas y 64 KiB por archivo** (`apps.luau:15-17`);
+  si un `.desktop` no es `Application`, está `Hidden`/`NoDisplay` o no tiene
+  `Exec`, se excluye. `Name[xx]` no reemplaza a `Name`. El comando guardado es
+  el `Exec` sin códigos de campo, no la ruta del lanzador.
+
 ## P2 — Red (wifi, bluetooth, firewall)
 
 - **La contraseña no puede ir por stdin: la API de procesos del host no

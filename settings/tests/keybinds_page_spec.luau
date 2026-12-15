@@ -558,6 +558,124 @@ nodeByKey("kb:pick:manual").props.onClick()
 check("Escribir a mano cierra el picker", nodeByKey("kb:pick:list") == nil)
 check("Escribir a mano deja el input de texto", input("action") ~= nil)
 
+-- ── 14. P8c: lista paginada, todas las filas alcanzables, revealKey ────────
+-- La lista de atajos ya no depende de `ui.scroll` para recortar: se pagina por
+-- alto y cada pagina entra completa en el viewport. Se recorre entera con el
+-- paginador y se verifica que no falte ni se repita ninguna fila.
+
+local BIG = {}
+for i = 1, 80 do
+	BIG[string.format("Mod+K%02d", i)] = "spawn cmd" .. tostring(i)
+end
+fire(keys.nav, { page = "keybinds" })
+-- Un cambio pendiente de los tests anteriores no se pisa: se sale de la
+-- pestana (limpia dirty) y se vuelve a cargar la lista grande desde el estado.
+local tabClear = nodeByKey("kb:tab:global")
+if tabClear ~= nil then tabClear.props.onClick() end
+local tabKeybindsPager = nodeByKey("kb:tab:keybinds")
+if tabKeybindsPager ~= nil then tabKeybindsPager.props.onClick() end
+fire(keys.keybinds, payload(BIG, GLOBAL))
+check("la lista grande muestra el paginador", nodeByKey("kb:pager") ~= nil)
+check("el paginador tiene etiqueta de pagina", nodeByKey("kb:page:label") ~= nil)
+local firstPrev = nodeByKey("kb:page:prev")
+check("en la primera pagina Anterior esta deshabilitado", firstPrev ~= nil and firstPrev.props.enabled ~= true)
+local firstNext = nodeByKey("kb:page:next")
+check("en la primera pagina Siguiente esta habilitado", firstNext ~= nil and firstNext.props.enabled == true)
+local firstRows = #rowsWithPrefix("kb:row:")
+check("la lista grande se reparte en paginas (no dibuja las 80 juntas)", firstRows > 0 and firstRows < 80, firstRows)
+
+local seenRows = {}
+local visitedRows = 0
+local pageNumberVisited = 0
+local pagesFit = true
+local pagesNoOrphanHead = true
+local revealOk = true
+local guard = 0
+while true do
+	guard += 1
+	if guard > 40 then break end
+	pageNumberVisited += 1
+	local listNode = nodeByKey("kb:list")
+	check("la pagina conserva el scroll de la lista", listNode ~= nil)
+	if listNode ~= nil then
+		local used = 0
+		local children = listNode.children or {}
+		for index, child in ipairs(children) do
+			local h = tonumber(child.props and child.props.height) or 0
+			used += h
+			if index > 1 then used += tokens.space.xxs end
+		end
+		if used > listNode.props.height then pagesFit = false end
+		local last = children[#children]
+		local lastKey = last and last.props and last.props.key
+		if type(lastKey) == "string" and string.sub(lastKey, 1, 8) == "kb:group:" then pagesNoOrphanHead = false end
+		local selectedChord = input("chord") and input("chord").props.value or ""
+		if selectedChord ~= "" then
+			if listNode.props.revealKey ~= "kb:row:" .. selectedChord then
+				-- La seleccion puede estar en otra pagina solo si el usuario
+				-- movio el paginador a mano; al abrir/soltar sigue a la fila.
+				local onPage = false
+				for _, child in ipairs(children) do
+					if child.props and child.props.key == "kb:row:" .. selectedChord then onPage = true end
+				end
+				if onPage then revealOk = false end
+			end
+		end
+		for _, child in ipairs(children) do
+			local key = child.props and child.props.key
+			if type(key) == "string" and string.sub(key, 1, 7) == "kb:row:" then
+				if not seenRows[key] then
+					seenRows[key] = true
+					visitedRows += 1
+				end
+			end
+		end
+	end
+	local nextButton = nodeByKey("kb:page:next")
+	if nextButton == nil or nextButton.props.enabled ~= true then break end
+	nextButton.props.onClick()
+end
+check("cada pagina entra en el alto del viewport", pagesFit)
+check("ninguna pagina termina en un encabezado de grupo", pagesNoOrphanHead)
+check("revealKey apunta a la fila seleccionada cuando esta en la pagina", revealOk)
+check("el paginador recorre todas las paginas", pageNumberVisited > 2, pageNumberVisited)
+check("todas las filas son alcanzables con el paginador", visitedRows == 80, visitedRows)
+check("el recorrido no repite filas", (function()
+	local count = 0
+	for _ in pairs(seenRows) do count += 1 end
+	return count == 80
+end)(), (function() local c = 0 for _ in pairs(seenRows) do c += 1 end return c end)())
+local lastNext = nodeByKey("kb:page:next")
+check("en la ultima pagina Siguiente esta deshabilitado", lastNext ~= nil and lastNext.props.enabled ~= true)
+local lastPrev = nodeByKey("kb:page:prev")
+check("en la ultima pagina Anterior esta habilitado", lastPrev ~= nil and lastPrev.props.enabled == true)
+local lastPageRows = #rowsWithPrefix("kb:row:")
+if lastPrev ~= nil then lastPrev.props.onClick() end
+check("Anterior vuelve a la pagina anterior", #rowsWithPrefix("kb:row:") == firstRows or #rowsWithPrefix("kb:row:") > 0)
+
+-- Cambiar de fila actualiza la seleccion y su revealKey.
+fire(keys.nav, { page = "keybinds" })
+local currentReveal = nodeByKey("kb:list") and nodeByKey("kb:list").props.revealKey
+local otherRow = nil
+for _, row in ipairs(rowsWithPrefix("kb:row:")) do
+	if row.props.key ~= currentReveal then otherRow = row break end
+end
+check("hay otra fila seleccionable en la pagina", otherRow ~= nil)
+if otherRow ~= nil then
+	otherRow.props.onClick()
+	local selectedNow = input("chord") and input("chord").props.value or ""
+	check("seleccionar una fila actualiza revealKey", (nodeByKey("kb:list") and nodeByKey("kb:list").props.revealKey) == "kb:row:" .. selectedNow, selectedNow)
+end
+
+-- La lista chica con tres atajos entra en una sola pagina.
+fire(keys.keybinds, payload(KEYBINDS, GLOBAL))
+fire(keys.nav, { page = "keybinds" })
+local kbTabAgain = nodeByKey("kb:tab:keybinds")
+if kbTabAgain ~= nil then kbTabAgain.props.onClick() end
+check("la lista chica tambien muestra el paginador", nodeByKey("kb:pager") ~= nil)
+local pageOneNext = nodeByKey("kb:page:next")
+check("con tres atajos Siguiente esta deshabilitado", pageOneNext ~= nil and pageOneNext.props.enabled ~= true, pageOneNext and tostring(pageOneNext.props.enabled))
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))

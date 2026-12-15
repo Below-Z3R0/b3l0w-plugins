@@ -257,6 +257,13 @@ function M.build(C: any, row: any): any
 			}),
 		})
 	end
+	-- Un campo `enum` con `values` siempre es select (tambien en estructuras):
+	-- el schema ya dice las opciones y un input libre permite valores invalidos.
+	-- Las curvas/presets de efecto siguen gateados por `schemaControls`.
+	local model = selectModel(C, row)
+	if model ~= nil and (C.schemaControls ~= false or (row.format ~= "curve" and row.format ~= "effect")) then
+		return selectControl(C, row, model)
+	end
 	-- Controles nuevos del schema (P8b): solo en la pagina de Umbriel; el
 	-- formulario de estructuras sigue con sus inputs hasta su bloque propio.
 	if C.schemaControls ~= false then
@@ -283,8 +290,6 @@ function M.build(C: any, row: any): any
 			if seed ~= nil then props.value = seed end
 			return ui.colorPicker(props)
 		end
-		local model = selectModel(C, row)
-		if model ~= nil then return selectControl(C, row, model) end
 		if row.format == "action" and type(C.onPickOpen) == "function" then
 			return actionControl(C, row)
 		end
