@@ -150,6 +150,151 @@ check("validVerb down", M.validVerb("down") == true)
 check("validVerb invalido", M.validVerb("login") == false)
 check("validVerb no string", M.validVerb(nil) == false)
 
+-- ── P8d-1: preferencias, operator, netcheck, hostname, expiry, ping ───────
+
+local GET_REAL = table.concat({
+	"NAME                           VALUE",
+	"accept-dns                     true",
+	"accept-routes                  true",
+	"advertise-connector            false",
+	"advertise-exit-node            false",
+	"advertise-routes               ",
+	"auto-update                    false",
+	"exit-node                      ",
+	"exit-node-allow-lan-access     false",
+	"hostname                       ",
+	"netfilter-mode                 on",
+	"nickname                       ",
+	"operator                       ",
+	"relay-server-port              ",
+	"report-posture                 false",
+	"shields-up                     false",
+	"snat-subnet-routes             true",
+	"ssh                            false",
+	"stateful-filtering             false",
+	"update-check                   true",
+	"webclient                      false",
+}, "\n") .. "\n"
+local prefs = M.parsePrefs(GET_REAL)
+check("parsePrefs acept-dns", prefs["accept-dns"] == "true", prefs["accept-dns"])
+check("parsePrefs accept-routes", prefs["accept-routes"] == "true")
+check("parsePrefs advertise-exit-node false", prefs["advertise-exit-node"] == "false")
+check("parsePrefs exit-node vacio", prefs["exit-node"] == "", "[" .. tostring(prefs["exit-node"]) .. "]")
+check("parsePrefs operator vacio", prefs["operator"] == "")
+check("parsePrefs update-check true", prefs["update-check"] == "true")
+check("parsePrefs netfilter-mode on", prefs["netfilter-mode"] == "on")
+check("parsePrefs no mete NAME", prefs["NAME"] == nil)
+check("parsePrefs nil => vacio", next(M.parsePrefs(nil)) == nil)
+local prefs2 = M.parsePrefs("operator  tester\nhostname  mi-nodo\naccept-dns  false\n")
+check("parsePrefs operator con valor", prefs2["operator"] == "tester", prefs2["operator"])
+check("isOperator coincide", M.isOperator(prefs2, "tester") == true)
+check("isOperator distinto", M.isOperator(prefs2, "otro") == false)
+check("isOperator vacio", M.isOperator(prefs, "tester") == false)
+check("isOperator nil", M.isOperator(nil, "tester") == false)
+check("operatorCommand", M.operatorCommand("tester") == "sudo tailscale set --operator=tester", M.operatorCommand("tester"))
+check("operatorCommand vacio usa $USER", M.operatorCommand("") == "sudo tailscale set --operator=$USER")
+
+-- Flags permitidas y argv de set.
+check("isPrefKey accept-dns", M.isPrefKey("accept-dns") == true)
+check("isPrefKey hostname", M.isPrefKey("hostname") == true)
+check("isPrefKey logout falso", M.isPrefKey("logout") == false)
+check("isPrefKey webclient falso", M.isPrefKey("webclient") == false)
+check("prefFlags accept-dns", M.prefFlags()["accept-dns"] == "--accept-dns")
+check("setArg bool false", M.setArg("accept-dns", false) == "--accept-dns=false")
+check("setArg bool true string", M.setArg("ssh", "true") == "--ssh=true")
+check("setArg bool valor raro nil", M.setArg("ssh", "quizas") == nil)
+check("setArg exit-node ip", M.setArg("exit-node", "100.101.43.56") == "--exit-node=100.101.43.56")
+check("setArg exit-node vacio", M.setArg("exit-node", "") == "--exit-node=")
+check("setArg exit-node invalido", M.setArg("exit-node", "mal;rm") == nil)
+check("setArg hostname valido", M.setArg("hostname", "mi-nodo") == "--hostname=mi-nodo")
+check("setArg hostname vacio", M.setArg("hostname", "") == "--hostname=")
+check("setArg hostname con espacio nil", M.setArg("hostname", "mal nodo") == nil)
+check("setArg clave prohibida nil", M.setArg("webclient", true) == nil)
+check("setArg clave desconocida nil", M.setArg("relay-server-port", "1") == nil)
+check("setArg valor con newline nil", M.setArg("exit-node", "100.1.1.1\nrm") == nil)
+
+-- Hostname.
+check("validHostname simple", M.validHostname("parallel-cachyos") == true)
+check("validHostname 1 char", M.validHostname("a") == true)
+check("validHostname guion inicial falso", M.validHostname("-mal") == false)
+check("validHostname espacio falso", M.validHostname("mal nodo") == false)
+check("validHostname 64 chars falso", M.validHostname(string.rep("a", 64)) == false)
+check("validHostname 63 chars", M.validHostname(string.rep("a", 63)) == true)
+check("validHostnameOrEmpty vacio", M.validHostnameOrEmpty("") == true)
+check("validHostnameOrEmpty valido", M.validHostnameOrEmpty("nodo-1") == true)
+check("validHostnameOrEmpty invalido", M.validHostnameOrEmpty("nodo_1") == false)
+
+-- permissionDenied / rootRequired.
+check("permissionDenied root", M.permissionDenied("access denied: requires root or operator") == true)
+check("permissionDenied falso", M.permissionDenied("timeout") == false)
+
+-- Peers con ExitNodeOption y campos nuevos.
+local PEERS = {
+	{ id = "a", name = "A", ip = "100.1.1.1", online = true, exitNodeOption = true, dnsName = "a.tail.ts.net", curAddr = "192.168.0.2:1", relay = "mia" },
+	{ id = "b", name = "B", ip = "100.1.1.2", online = false, exitNodeOption = false, dnsName = "b.tail.ts.net", relay = "mia" },
+}
+local exits = M.exitNodes(PEERS)
+check("exitNodes solo ExitNodeOption", #exits == 1 and exits[1].id == "a", #exits)
+check("exitNodes nil => vacio", #M.exitNodes(nil) == 0)
+local statusPeers = M.parseStatus({
+	BackendState = "Running",
+	Self = { HostName = "x", DNSName = "x.tail.ts.net.", KeyExpiry = "2027-03-15T07:34:23Z", TailscaleIPs = { "100.120.59.1" } },
+	CurrentTailnet = { Name = "t", MagicDNSSuffix = "tail.ts.net", MagicDNSEnabled = true },
+	Health = { "warning: something" },
+	Peer = {
+		["nodekey:x"] = {
+			ID = "nX", HostName = "ExitNode", DNSName = "exit.tail.ts.net.",
+			TailscaleIPs = { "100.9.9.9" }, Online = true, ExitNodeOption = true,
+			CurAddr = "192.168.0.9:1234", Relay = "mia", KeyExpiry = "2026-01-01T00:00:00Z",
+		},
+	},
+})
+check("parseStatus self keyExpiry", statusPeers.self.keyExpiry == "2027-03-15T07:34:23Z", statusPeers.self.keyExpiry)
+check("parseStatus magicDnsEnabled", statusPeers.magicDnsEnabled == true)
+check("parseStatus health string", #statusPeers.health == 1 and statusPeers.health[1] == "warning: something")
+check("parseStatus peer exitNodeOption", statusPeers.peers[1].exitNodeOption == true)
+check("parseStatus peer curAddr", statusPeers.peers[1].curAddr == "192.168.0.9:1234", statusPeers.peers[1].curAddr)
+check("parseStatus peer keyExpiry", statusPeers.peers[1].keyExpiry == "2026-01-01T00:00:00Z")
+check("exitNodes del status", #M.exitNodes(statusPeers.peers) == 1)
+check("formatDate keyExpiry", M.formatDate("2027-03-15T07:34:23Z") == "2027-03-15", M.formatDate("2027-03-15T07:34:23Z"))
+check("formatDate fecha cero", M.formatDate("0001-01-01T00:00:00Z") == "")
+-- nowMs = 0 (1970-01-01): "1970-01-11" vence en 10 dias, "1969-12-27" vencio hace 5.
+local nowMs = 0
+check("expiryDays futuro", M.expiryDays("1970-01-11T00:00:00Z", nowMs) == 10, M.expiryDays("1970-01-11T00:00:00Z", nowMs))
+check("expiryDays vencido", M.expiryDays("1969-12-27T00:00:00Z", nowMs) == -5, M.expiryDays("1969-12-27T00:00:00Z", nowMs))
+check("expiryDays invalida nil", M.expiryDays("", nowMs) == nil)
+check("expiryDays basura nil", M.expiryDays("ayer", nowMs) == nil)
+
+-- Target de ping.
+check("validTarget 100.x", M.validTarget("100.101.43.56", {}) == true)
+check("validTarget peer ip", M.validTarget("100.79.103.57", PEERS) == true)
+check("validTarget peer dns", M.validTarget("a.tail.ts.net", PEERS) == true)
+check("validTarget ajeno falso", M.validTarget("192.168.0.1", PEERS) == false)
+check("validTarget vacio falso", M.validTarget("", PEERS) == false)
+check("validTarget con shell falso", M.validTarget("100.1.1.1;rm", PEERS) == false)
+check("pingResult ultima linea", M.pingResult("pong from x (100.1.1.1) via 1.2.3.4 in 340ms\n") == "pong from x (100.1.1.1) via 1.2.3.4 in 340ms", M.pingResult("pong from x (100.1.1.1) via 1.2.3.4 in 340ms\n"))
+check("pingResult vacio", M.pingResult("") == "")
+
+-- Netcheck: JSON real medido (sin NearestDERP) + salida humana para el nombre.
+local NC = {
+	UDP = true, IPv4 = true, IPv6 = true, IPv6CanSend = true, IPv4CanSend = true,
+	MappingVariesByDestIP = false, UPnP = true, PMP = false, PCP = false, PreferredDERP = 16,
+}
+local HUMAN = "Report:\n\tUDP: true\n\tIPv4: yes, IPv6: yes\n\tNearest DERP: Miami (mia 70.7ms)\n"
+local nc = M.parseNetcheck(NC, HUMAN)
+check("netcheck parsea", nc ~= nil)
+check("netcheck udp", nc.udp == true)
+check("netcheck ipv4", nc.ipv4 == true)
+check("netcheck ipv6", nc.ipv6 == true)
+check("netcheck upnp", nc.upnp == true)
+check("netcheck mapping false", nc.mappingVaries == false)
+check("netcheck derp humano", nc.derp == "Miami (mia 70.7ms)", nc.derp)
+local ncSinHumano = M.parseNetcheck(NC, "")
+check("netcheck derp fallback PreferredDERP", ncSinHumano.derp == "DERP 16", ncSinHumano.derp)
+local ncHumano = M.parseNetcheck(nil, "\tUDP: true; IPv4: yes; IPv6: yes; PortMapping: UPnP; CaptivePortal: false; Nearest DERP: Miami (mia 70.7ms)\n")
+check("netcheck solo humano", ncHumano ~= nil and ncHumano.udp == true and ncHumano.derp == "Miami (mia 70.7ms)")
+check("netcheck nil => nil", M.parseNetcheck(nil, "") == nil)
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))

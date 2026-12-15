@@ -1,20 +1,38 @@
 --!strict
--- Pagina de Tailscale (P7): estado del backend, IPs propias y lista de nodos.
+-- Pagina de Tailscale (P7 + P8d-1): estado del backend, preferencias
+-- editables (`tailscale get`/`set`), tarjeta de desbloqueo operator,
+-- netcheck, ping por peer, copiar IP/DNS y lista de dispositivos.
 --
 -- Modulo sin host: `ui`, `theme`, `tokens`, `layout`, el traductor y el
 -- modelo puro llegan en `C`. NO habla con el host ni lanza procesos: cada
--- control publica un pedido (`tailscale`, `tailscale-up`, `tailscale-down`) y
--- el service es el unico que llama a `tailscale`.
+-- control publica un pedido (`tailscale`, `tailscale-prefs`,
+-- `tailscale-up`, `tailscale-down`, `tailscale-set`, `tailscale-netcheck`,
+-- `tailscale-ping`, `tailscale-operator-terminal`) y el service es el unico
+-- que llama a `tailscale`/`kitty`.
 --
 -- Reglas de la pagina:
---   * el estado y los nodos salen de `tailscale status --json` (lectura que
---     funciona como usuario);
---   * conectar/desconectar publica `tailscale-up`/`tailscale-down`; si el
---     service informa que pide root (`rootRequired`) o hay login pendiente
---     (`AuthURL`), la accion segura es "Abrir en terminal" con el comando;
---   * el panel NUNCA corre `sudo` ni un shell.
+--   * el estado y los nodos salen de `tailscale status --json` y las
+--     preferencias de `tailscale get` (lecturas que funcionan como usuario);
+--   * conectar/desconectar/set publican su pedido; si el service informa que
+--     pide root (`rootRequired`), se muestra la tarjeta de desbloqueo con el
+--     comando copiable y el boton de terminal;
+--   * el panel NUNCA corre `sudo` ni un shell: `sudo` solo aparece en el texto
+--     copiable; la terminal la abre el service.
 
 local M = {}
+
+local PREF_LABEL_KEYS = {
+	["accept-dns"] = "tailscale.prefs.acceptDns",
+	["accept-routes"] = "tailscale.prefs.acceptRoutes",
+	["advertise-exit-node"] = "tailscale.prefs.advertiseExitNode",
+	["ssh"] = "tailscale.prefs.ssh",
+	["shields-up"] = "tailscale.prefs.shieldsUp",
+	["auto-update"] = "tailscale.prefs.autoUpdate",
+	["update-check"] = "tailscale.prefs.updateCheck",
+	["exit-node-allow-lan-access"] = "tailscale.prefs.exitNodeAllowLanAccess",
+	["exit-node"] = "tailscale.prefs.exitNode",
+	["hostname"] = "tailscale.prefs.hostname",
+}
 
 local function chip(C: any, text: string, tone: string?, width: number?): any
 	local tokens = C.tokens
@@ -34,6 +52,17 @@ local function chip(C: any, text: string, tone: string?, width: number?): any
 		tooltip = text,
 	}, {
 		ui.label({ text = text, fontSize = tokens.font.micro, color = color, maxWidth = maxWidth, maxLines = 1 }),
+	})
+end
+
+local function copyButton(C: any, key: string, text: string, tooltip: string): any
+	return ui.button({
+		key = key,
+		glyph = "copy",
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = tooltip,
+		onClick = function() C.onCopy(text) end,
 	})
 end
 
@@ -143,6 +172,59 @@ local function infoRow(C: any, label: string, value: string, extra: any?): any
 	}, children)
 end
 
+-- ── tarjeta de desbloqueo operator ─────────────────────────────────────────
+
+local function operatorCard(C: any): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local command = C.model.operatorCommand(C.user or "")
+	local children: { any } = {
+		ui.label({
+			text = C.tr("tailscale.operator.title"),
+			fontSize = tokens.font.small,
+			fontWeight = "bold",
+			color = theme.text(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 1,
+		}),
+		ui.label({
+			text = C.tr("tailscale.operator.desc"),
+			fontSize = tokens.font.micro,
+			color = theme.muted(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 3,
+		}),
+		ui.row({ width = C.layout.innerW() - 2 * tokens.tailscale.padH, height = tokens.tailscale.actionH, gap = tokens.gap.row, align = "center" }, {
+			ui.label({
+				text = command,
+				fontSize = tokens.font.micro,
+				color = theme.text(),
+				maxWidth = tokens.tailscale.valueW,
+				maxLines = 1,
+				tooltip = command,
+			}),
+			ui.spacer({ flexGrow = 1 }),
+			copyButton(C, "ts:operator-copy", command, C.tr("tailscale.operator.copy")),
+			ui.button({
+				key = "ts:operator-terminal",
+				text = C.tr("tailscale.operator.terminal"),
+				controlSize = "sm",
+				variant = "secondary",
+				tooltip = C.tr("tailscale.operator.terminalHint"),
+				onClick = function() C.onOperatorTerminal() end,
+			}),
+		}),
+	}
+	return ui.column({
+		key = "ts:operator-card",
+		width = C.layout.innerW(),
+		gap = tokens.gap.row,
+		paddingH = tokens.tailscale.padH,
+		fill = theme.alpha("surface_container_high", 0.45),
+		radius = tokens.radius.sm,
+	}, children)
+end
+
 -- ── estado propio ──────────────────────────────────────────────────────────
 
 local function stateSection(C: any): any
@@ -155,6 +237,9 @@ local function stateSection(C: any): any
 	local connected = model.connected(data)
 	local authPending = model.authPending(data)
 	local rootRequired = C.state.rootRequired == true or data.rootRequired == true
+	local own = if type(data.self) == "table" then data.self else {}
+	local prefs = if type(data.prefs) == "table" then data.prefs else {}
+	local prefsLoaded = next(prefs) ~= nil
 	local children: { any } = {
 		ui.row({ width = C.layout.innerW(), height = T.actionH, gap = tokens.gap.row, align = "center" }, {
 			ui.label({
@@ -171,16 +256,45 @@ local function stateSection(C: any): any
 	if type(data.version) == "string" and data.version ~= "" then
 		table.insert(children, infoRow(C, C.tr("tailscale.state.version"), data.version))
 	end
-	local own = if type(data.self) == "table" then data.self else {}
 	if type(own.name) == "string" and own.name ~= "" then
 		table.insert(children, infoRow(C, C.tr("tailscale.state.hostname"), own.name))
 	end
+	if type(own.dnsName) == "string" and own.dnsName ~= "" then
+		table.insert(children, infoRow(C, C.tr("tailscale.state.dnsName"), own.dnsName))
+	end
+	if type(data.magicDns) == "string" and data.magicDns ~= "" then
+		table.insert(children, infoRow(C, C.tr("tailscale.state.magicDns"), data.magicDns))
+	end
 	local ips = model.ipSummary(data.ips)
 	if ips ~= "" then
-		table.insert(children, infoRow(C, C.tr("tailscale.state.ip"), ips))
+		local extra = nil
+		if type(own.ip) == "string" and own.ip ~= "" then
+			extra = copyButton(C, "ts:copy-ip", own.ip, C.tr("tailscale.state.copyIp"))
+		end
+		table.insert(children, infoRow(C, C.tr("tailscale.state.ip"), ips, extra))
 	end
 	if type(data.tailnet) == "string" and data.tailnet ~= "" then
 		table.insert(children, infoRow(C, C.tr("tailscale.state.tailnet"), data.tailnet))
+	end
+	if type(own.keyExpiry) == "string" and own.keyExpiry ~= "" then
+		local formatted = model.formatDate(own.keyExpiry)
+		if formatted ~= "" then
+			table.insert(children, infoRow(C, C.tr("tailscale.state.keyExpiry"), formatted))
+			local days = model.expiryDays(own.keyExpiry, C.nowMs)
+			if days ~= nil and days < 15 then
+				local text = if days < 0
+					then C.tr("tailscale.state.keyExpired")
+					else C.tr("tailscale.state.keyExpirySoon", { days = tostring(days) })
+				table.insert(children, ui.label({
+					key = "ts:key-expiry-warning",
+					text = text,
+					fontSize = tokens.font.micro,
+					color = theme.warn(),
+					maxWidth = C.layout.innerW(),
+					maxLines = 2,
+				}))
+			end
+		end
 	end
 	if authPending then
 		table.insert(children, ui.label({
@@ -200,6 +314,9 @@ local function stateSection(C: any): any
 			maxLines = 2,
 		}))
 	end
+	if rootRequired or (prefsLoaded and not model.isOperator(prefs, C.user or "")) then
+		table.insert(children, operatorCard(C))
+	end
 	local actions: { any } = {}
 	if authPending then
 		table.insert(actions, ui.button({
@@ -211,13 +328,30 @@ local function stateSection(C: any): any
 			onClick = function() C.onTerminal("up") end,
 		}))
 	elseif connected then
-		table.insert(actions, ui.button({
-			key = "ts:down",
-			text = C.tr("tailscale.action.disconnect"),
-			controlSize = "sm",
-			variant = "secondary",
-			onClick = function() C.onDown() end,
-		}))
+		if C.state.confirmDown == true then
+			table.insert(actions, ui.button({
+				key = "ts:down-confirm",
+				text = C.tr("tailscale.action.confirm"),
+				controlSize = "sm",
+				variant = "secondary",
+				onClick = function() C.onDown() end,
+			}))
+			table.insert(actions, ui.button({
+				key = "ts:down-cancel",
+				text = C.tr("tailscale.action.cancel"),
+				controlSize = "sm",
+				variant = "ghost",
+				onClick = function() C.onCancelDown() end,
+			}))
+		else
+			table.insert(actions, ui.button({
+				key = "ts:down",
+				text = C.tr("tailscale.action.disconnect"),
+				controlSize = "sm",
+				variant = "secondary",
+				onClick = function() C.onAskDown() end,
+			}))
+		end
 	else
 		table.insert(actions, ui.button({
 			key = "ts:up",
@@ -227,6 +361,14 @@ local function stateSection(C: any): any
 			onClick = function() C.onUp() end,
 		}))
 	end
+	table.insert(actions, ui.button({
+		key = "ts:netcheck",
+		text = C.tr("tailscale.action.netcheck"),
+		controlSize = "sm",
+		variant = "secondary",
+		tooltip = C.tr("tailscale.action.netcheckHint"),
+		onClick = function() C.onNetcheck() end,
+	}))
 	table.insert(actions, ui.button({
 		key = "ts:terminal",
 		text = C.tr("tailscale.action.terminal"),
@@ -243,9 +385,54 @@ local function stateSection(C: any): any
 		gap = tokens.gap.row,
 		align = "center",
 	}, actions))
+	if C.state.confirmDown == true and connected then
+		table.insert(children, ui.label({
+			text = C.tr("tailscale.action.downConfirm"),
+			fontSize = tokens.font.micro,
+			color = theme.warn(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 2,
+		}))
+	end
+	if type(data.ping) == "table" then
+		local ping = data.ping
+		local text = tostring(ping.text or "")
+		if text == "" then text = C.tr(if ping.ok == true then "tailscale.ping.ok" else "tailscale.ping.failed") end
+		table.insert(children, ui.label({
+			key = "ts:ping-result",
+			text = text,
+			fontSize = tokens.font.micro,
+			color = if ping.ok == true then theme.ok() else theme.warn(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 2,
+			tooltip = tostring(ping.target or ""),
+		}))
+	end
+	if type(data.netcheck) == "table" then
+		local nc = data.netcheck
+		local yes = C.tr("tailscale.yes")
+		local no = C.tr("tailscale.no")
+		table.insert(children, infoRow(C, C.tr("tailscale.netcheck.udp"), if nc.udp == true then yes else no))
+		table.insert(children, infoRow(C, C.tr("tailscale.netcheck.ipv4"), if nc.ipv4 == true then yes else no))
+		table.insert(children, infoRow(C, C.tr("tailscale.netcheck.ipv6"), if nc.ipv6 == true then yes else no))
+		table.insert(children, infoRow(C, C.tr("tailscale.netcheck.upnp"), if nc.upnp == true then yes else no))
+		table.insert(children, infoRow(C, C.tr("tailscale.netcheck.mapping"), if nc.mappingVaries == true then yes else no))
+		if type(nc.derp) == "string" and nc.derp ~= "" then
+			table.insert(children, infoRow(C, C.tr("tailscale.netcheck.derp"), nc.derp))
+		end
+	end
 	if #(data.health or {}) > 0 then
+		table.insert(children, ui.label({
+			text = C.tr("tailscale.state.health"),
+			fontSize = tokens.font.small,
+			fontWeight = "bold",
+			color = theme.warn(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 1,
+		}))
 		for _, line in ipairs(data.health) do
 			table.insert(children, ui.label({
+				key = "ts:health:" .. tostring(line),
 				text = tostring(line),
 				fontSize = tokens.font.micro,
 				color = theme.warn(),
@@ -257,6 +444,211 @@ local function stateSection(C: any): any
 	return C.kit.section(C.tr("tailscale.state.title"), children, { width = C.layout.innerW() })
 end
 
+-- ── preferencias de este nodo ──────────────────────────────────────────────
+
+local function prefToggleRow(C: any, prefs: any, key: string): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local T = tokens.tailscale
+	local checked = tostring(prefs[key] or "") == "true"
+	return ui.row({
+		key = "ts:pref-row:" .. key,
+		width = C.layout.innerW(),
+		height = T.rowH,
+		paddingH = T.padH,
+		gap = tokens.gap.row,
+		align = "center",
+	}, {
+		ui.label({
+			text = C.tr(PREF_LABEL_KEYS[key] or "tailscale.prefs.title"),
+			fontSize = tokens.font.small,
+			color = theme.muted(),
+			maxWidth = T.labelW,
+			maxLines = 1,
+		}),
+		ui.spacer({ flexGrow = 1 }),
+		ui.toggle({
+			key = "ts:pref:" .. key,
+			checked = checked,
+			onChange = function(raw: any)
+				local on = raw == true or raw == "true"
+				C.onPrefSet(key, on)
+			end,
+		}),
+	})
+end
+
+local function prefsSection(C: any): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local T = tokens.tailscale
+	local data = C.data
+	local model = C.model
+	local prefs = if type(data.prefs) == "table" then data.prefs else {}
+	local children: { any } = {}
+	if next(prefs) == nil then
+		table.insert(children, ui.label({
+			text = C.tr("tailscale.prefs.empty"),
+			fontSize = tokens.font.small,
+			color = theme.muted(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 2,
+		}))
+	else
+		for _, key in ipairs(model.PREF_BOOLS) do
+			table.insert(children, prefToggleRow(C, prefs, key))
+		end
+		-- Exit node: select "Ninguno" + peers con ExitNodeOption == true.
+		local exitNodes = model.exitNodes(data.peers or {})
+		local currentExit = tostring(prefs["exit-node"] or "")
+		local noneLabel = C.tr("tailscale.prefs.exitNodeNone")
+		local options: { string } = { noneLabel }
+		local selectedIndex = 1
+		for index, node in ipairs(exitNodes) do
+			local label = tostring(node.name or node.ip or "")
+			if tostring(node.ip or "") ~= "" then label = label .. " (" .. tostring(node.ip) .. ")" end
+			table.insert(options, label)
+			if currentExit ~= "" and (currentExit == tostring(node.ip or "") or currentExit == tostring(node.name or "") or currentExit == tostring(node.dnsName or "")) then
+				selectedIndex = index + 1
+			end
+		end
+		if currentExit ~= "" and selectedIndex == 1 then
+			table.insert(options, currentExit)
+			selectedIndex = #options
+		end
+		local exitRow: { any } = {
+			ui.label({
+				text = C.tr("tailscale.prefs.exitNode"),
+				fontSize = tokens.font.small,
+				color = theme.muted(),
+				maxWidth = T.labelW,
+				maxLines = 1,
+			}),
+			ui.spacer({ flexGrow = 1 }),
+			ui.select({
+				key = "ts:pref:exit-node",
+				width = T.valueW,
+				controlSize = "sm",
+				options = options,
+				selectedIndex = selectedIndex - 1,
+				enabled = #exitNodes > 0 or currentExit ~= "",
+				placeholder = C.tr("tailscale.prefs.noExitNodes"),
+				onChange = function(index: any, text: any)
+					local position = tonumber(index)
+					local chosen = tostring(text or "")
+					if chosen == "" and position ~= nil then chosen = options[position + 1] or "" end
+					if position == 0 or chosen == "" or chosen == noneLabel then
+						C.onPrefSet("exit-node", "")
+						return
+					end
+					for position, node in ipairs(exitNodes) do
+						local label = options[position + 1]
+						if label == chosen then
+							C.onPrefSet("exit-node", tostring(node.ip or node.name or ""))
+							return
+						end
+					end
+					if chosen ~= noneLabel then C.onPrefSet("exit-node", chosen) end
+				end,
+			}),
+		}
+		table.insert(children, ui.row({
+			key = "ts:pref-row:exit-node",
+			width = C.layout.innerW(),
+			height = T.rowH,
+			paddingH = T.padH,
+			gap = tokens.gap.row,
+			align = "center",
+		}, exitRow))
+		if #exitNodes == 0 and currentExit == "" then
+			table.insert(children, ui.label({
+				text = C.tr("tailscale.prefs.noExitNodes"),
+				fontSize = tokens.font.micro,
+				color = theme.dim(),
+				maxWidth = C.layout.innerW(),
+				maxLines = 1,
+			}))
+		end
+		table.insert(children, prefToggleRow(C, prefs, "exit-node-allow-lan-access"))
+		-- Hostname: input con validacion al confirmar (Enter).
+		local hostname = tostring(prefs.hostname or "")
+		table.insert(children, ui.row({
+			key = "ts:pref-row:hostname",
+			width = C.layout.innerW(),
+			height = T.rowH,
+			paddingH = T.padH,
+			gap = tokens.gap.row,
+			align = "center",
+		}, {
+			ui.label({
+				text = C.tr("tailscale.prefs.hostname"),
+				fontSize = tokens.font.small,
+				color = theme.muted(),
+				maxWidth = T.labelW,
+				maxLines = 1,
+			}),
+			ui.spacer({ flexGrow = 1 }),
+			ui.input({
+				key = "ts:pref-hostname",
+				width = T.valueW,
+				controlSize = "sm",
+				fontSize = tokens.font.small,
+				value = hostname,
+				placeholder = C.tr("tailscale.prefs.hostnameHint"),
+				submitOnEnter = true,
+				onSubmit = function(text: any)
+					local wanted = tostring(text or "")
+					if not model.validHostnameOrEmpty(wanted) then return end
+					C.onPrefSet("hostname", wanted)
+				end,
+			}),
+		}))
+		table.insert(children, ui.label({
+			text = C.tr("tailscale.prefs.hostnameNote"),
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 1,
+		}))
+		-- Fila Operator.
+		local operator = tostring(prefs.operator or "")
+		local operatorText = C.tr("tailscale.prefs.operatorNone")
+		if operator ~= "" then
+			if model.isOperator(prefs, C.user or "") then
+				operatorText = C.tr("tailscale.prefs.operatorEnabled")
+			else
+				operatorText = C.tr("tailscale.prefs.operatorOther", { user = operator })
+			end
+		end
+		table.insert(children, ui.row({
+			key = "ts:pref-row:operator",
+			width = C.layout.innerW(),
+			height = T.rowH,
+			paddingH = T.padH,
+			gap = tokens.gap.row,
+			align = "center",
+		}, {
+			ui.label({
+				text = C.tr("tailscale.prefs.operator"),
+				fontSize = tokens.font.small,
+				color = theme.muted(),
+				maxWidth = T.labelW,
+				maxLines = 1,
+			}),
+			ui.label({
+				key = "ts:operator-state",
+				text = operatorText,
+				fontSize = tokens.font.small,
+				color = if operator == "" then theme.warn() else theme.text(),
+				maxWidth = T.valueW,
+				maxLines = 1,
+				tooltip = operatorText,
+			}),
+		}))
+	end
+	return C.kit.section(C.tr("tailscale.prefs.title"), children, { width = C.layout.innerW() })
+end
+
 -- ── nodos ──────────────────────────────────────────────────────────────────
 
 local function nodeRow(C: any, peer: any): any
@@ -265,6 +657,8 @@ local function nodeRow(C: any, peer: any): any
 	local T = tokens.tailscale
 	local online = peer.online == true
 	local lastSeen = C.model.formatLastSeen(peer.lastSeen)
+	local route = tostring(peer.curAddr or "")
+	if route == "" then route = tostring(peer.relay or "") end
 	local children: { any } = {
 		ui.label({
 			text = tostring(peer.name or ""),
@@ -287,6 +681,16 @@ local function nodeRow(C: any, peer: any): any
 		table.insert(children, chip(C, peer.os, "muted", T.osW))
 	end
 	table.insert(children, chip(C, C.tr(if online then "tailscale.nodes.online" else "tailscale.nodes.offline"), if online then "ok" else "muted"))
+	if route ~= "" then
+		table.insert(children, ui.label({
+			text = route,
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = T.seenW,
+			maxLines = 1,
+			tooltip = C.tr("tailscale.nodes.route") .. ": " .. route,
+		}))
+	end
 	table.insert(children, ui.spacer({ flexGrow = 1 }))
 	if lastSeen ~= "" then
 		table.insert(children, ui.label({
@@ -298,8 +702,23 @@ local function nodeRow(C: any, peer: any): any
 			textAlign = "end",
 		}))
 	end
+	local id = tostring(peer.id or peer.name or "")
+	if type(peer.ip) == "string" and peer.ip ~= "" then
+		table.insert(children, copyButton(C, "ts:copy-ip:" .. id, peer.ip, C.tr("tailscale.nodes.copyIp")))
+		table.insert(children, ui.button({
+			key = "ts:ping:" .. id,
+			text = C.tr("tailscale.ping.ping"),
+			controlSize = "sm",
+			variant = "ghost",
+			tooltip = C.tr("tailscale.ping.button", { target = peer.ip }),
+			onClick = function() C.onPing(peer.ip) end,
+		}))
+	end
+	if type(peer.dnsName) == "string" and peer.dnsName ~= "" then
+		table.insert(children, copyButton(C, "ts:copy-dns:" .. id, peer.dnsName, C.tr("tailscale.nodes.copyDns")))
+	end
 	return ui.row({
-		key = "ts:node:" .. tostring(peer.id or peer.name or ""),
+		key = "ts:node:" .. id,
 		width = C.layout.innerW(),
 		height = T.rowH,
 		paddingH = T.padH,
@@ -364,6 +783,7 @@ function M.body(C: any): any
 	ctx.payload = payload
 	local children: { any } = {
 		stateSection(ctx),
+		prefsSection(ctx),
 		nodesSection(ctx),
 	}
 	return ui.scroll({

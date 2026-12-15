@@ -102,12 +102,34 @@ end
 check("el servicio activo se ve", hasText("sunshine.service.active"))
 check("la version se ve", hasText("2026.1127.15710"))
 
--- Config en solo lectura.
-check("el aviso de solo lectura se ve", hasText("sunshine.config.readOnly"))
-check("capture se ve", hasText("wlr"))
-check("encoder se ve", hasText("vaapi"))
-check("output_name se ve", hasText("eDP-1"))
-check("sunshine_name se ve", hasText("parrallel-cachyos"))
+-- Config editable (P8d-1): selects/toggles/inputs por CONF_SCHEMA.
+check("el aviso de edicion se ve", hasText("sunshine.config.editable"))
+local captureSel = nodeByKey("sun:conf-select:capture")
+check("capture es un select con wlr", captureSel ~= nil and captureSel.props.options ~= nil)
+if captureSel ~= nil then
+	local found = false
+	for _, option in ipairs(captureSel.props.options or {}) do if option == "wlr" then found = true end end
+	check("capture ofrece wlr", found)
+	check("capture marca el valor actual", captureSel.props.selectedIndex == 0, captureSel.props.selectedIndex)
+end
+local encoderSel = nodeByKey("sun:conf-select:encoder")
+check("encoder es un select con vaapi", encoderSel ~= nil)
+if encoderSel ~= nil then
+	local found = false
+	for _, option in ipairs(encoderSel.props.options or {}) do if option == "vaapi" then found = true end end
+	check("encoder ofrece vaapi", found)
+end
+local outputInput = nodeByKey("sun:conf-input:output_name")
+check("output_name es input con eDP-1", outputInput ~= nil and outputInput.props.value == "eDP-1", outputInput and outputInput.props.value)
+local nameInput = nodeByKey("sun:conf-input:sunshine_name")
+check("sunshine_name es input con el valor", nameInput ~= nil and nameInput.props.value == "parrallel-cachyos", nameInput and nameInput.props.value)
+check("muestra el toggle de upnp", nodeByKey("sun:conf-toggle:upnp") ~= nil)
+check("muestra el input de port", nodeByKey("sun:conf-input:port") ~= nil)
+check("no expone credentials_file", nodeByKey("sun:conf:credentials_file") == nil and nodeByKey("sun:conf-input:credentials_file") == nil)
+check("no expone pkey", nodeByKey("sun:conf:pkey") == nil)
+check("no expone cert", nodeByKey("sun:conf:cert") == nil)
+check("no expone file_state", nodeByKey("sun:conf:file_state") == nil)
+check("no expone log_path", nodeByKey("sun:conf:log_path") == nil)
 
 -- Apps.
 check("la app Desktop se ve", hasText("Desktop"))
@@ -133,9 +155,39 @@ check("la URL del manager se muestra", hasText("sunshine.manager.url"))
 local stopBtn = nodeByKey("sun:stop")
 check("activo ofrece detener", stopBtn ~= nil)
 if stopBtn ~= nil then
+	antes = #sent
 	stopBtn.props.onClick()
-	local pedido = lastRequest()
-	check("detener publica sunshine op=stop", pedido ~= nil and pedido.action == "sunshine" and pedido.op == "stop", pedido and pedido.op)
+	check("detener pide confirmacion", #sent == antes, #sent - antes)
+	check("aparece la confirmacion de detener", nodeByKey("sun:confirm-yes") ~= nil)
+	local yes = nodeByKey("sun:confirm-yes")
+	if yes ~= nil then
+		yes.props.onClick()
+		local pedido = lastRequest()
+		check("confirmar detener publica sunshine op=stop", pedido ~= nil and pedido.action == "sunshine" and pedido.op == "stop", pedido and pedido.op)
+	end
+end
+local restartBtn = nodeByKey("sun:restart")
+check("activo ofrece reiniciar", restartBtn ~= nil)
+if restartBtn ~= nil then
+	antes = #sent
+	restartBtn.props.onClick()
+	check("reiniciar pide confirmacion", #sent == antes, #sent - antes)
+	check("aparece la confirmacion de reiniciar", hasText("sunshine.confirm.restart"))
+	local cancelBtn = nodeByKey("sun:confirm-no")
+	if cancelBtn ~= nil then
+		cancelBtn.props.onClick()
+		check("cancelar cierra la confirmacion", nodeByKey("sun:confirm-yes") == nil)
+	end
+	restartBtn = nodeByKey("sun:restart")
+	if restartBtn ~= nil then
+		restartBtn.props.onClick()
+		local yes = nodeByKey("sun:confirm-yes")
+		if yes ~= nil then
+			yes.props.onClick()
+			local pedido = lastRequest()
+			check("confirmar reiniciar publica sunshine op=restart", pedido ~= nil and pedido.action == "sunshine" and pedido.op == "restart", pedido and pedido.op)
+		end
+	end
 end
 local termBtn = nodeByKey("sun:terminal")
 check("hay boton de terminal", termBtn ~= nil)
@@ -167,6 +219,52 @@ if startBtn ~= nil then
 	check("iniciar publica sunshine op=start", pedido ~= nil and pedido.action == "sunshine" and pedido.op == "start", pedido and pedido.op)
 end
 check("inactivo ya no ofrece detener", nodeByKey("sun:stop") == nil)
+
+-- ── 3b. P8d-1: editar conf, backup visible, acceso https ───────────────────
+
+local WITH_BACKUP = {
+	status = "ready",
+	data = {
+		serviceState = "active",
+		version = "2026.1127.15710",
+		conf = {
+			capture = "wlr", encoder = "vaapi", output_name = "eDP-1",
+			sunshine_name = "parrallel-cachyos", port = "47989", upnp = "enabled",
+		},
+		apps = ACTIVE.data.apps,
+		lastBackup = "/home/tester/.local/state/b3l0w/settings/backups/sunshine.conf.123",
+	},
+	updatedAt = 5,
+}
+fire(keys.sunshine, WITH_BACKUP)
+local bkLabel = nodeByKey("sun:conf-backup")
+check("muestra el ultimo backup", bkLabel ~= nil and string.find(tostring(bkLabel.props.tooltip), "sunshine.conf.123", 1, true) ~= nil, bkLabel and bkLabel.props.tooltip)
+check("el label de backup usa su clave i18n", hasText("sunshine.config.backup"))
+local sel = nodeByKey("sun:conf-select:encoder")
+if sel ~= nil then
+	sel.props.onChange(6, "software")
+	local pedido = lastRequest()
+	check("cambiar encoder publica sunshine-conf-set", pedido ~= nil and pedido.action == "sunshine-conf-set" and pedido.key == "encoder" and pedido.value == "software", pedido and pedido.action)
+end
+local upnpToggle = nodeByKey("sun:conf-toggle:upnp")
+check("toggle upnp marcado por enabled", upnpToggle ~= nil and upnpToggle.props.checked == true)
+if upnpToggle ~= nil then
+	upnpToggle.props.onChange("false")
+	local pedido = lastRequest()
+	check("toggle upnp apagado manda disabled", pedido ~= nil and pedido.action == "sunshine-conf-set" and pedido.key == "upnp" and pedido.value == "disabled", pedido and pedido.value)
+end
+local portInput = nodeByKey("sun:conf-input:port")
+check("input port existe con su valor", portInput ~= nil and portInput.props.value == "47989", portInput and portInput.props.value)
+if portInput ~= nil then
+	antes = #sent
+	portInput.props.onSubmit("abc")
+	check("port invalido no publica", #sent == antes, #sent - antes)
+	portInput.props.onSubmit("47990")
+	local pedido = lastRequest()
+	check("port valido publica sunshine-conf-set", pedido ~= nil and pedido.action == "sunshine-conf-set" and pedido.key == "port" and pedido.value == "47990", pedido and pedido.value)
+end
+check("hay aviso de certificado self-signed", hasText("sunshine.access.selfSigned"))
+check("hay aviso de pairing", hasText("sunshine.access.pairing"))
 
 -- ── 4. navegacion: Escape vuelve a la home ─────────────────────────────────
 

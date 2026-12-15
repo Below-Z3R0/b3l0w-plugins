@@ -35,6 +35,7 @@ local encodedValues = {}
 -- sin sembrar devuelve nil, como el host real.
 local files = {}
 local writes = {}
+local failWrites = {}
 -- Variables de entorno del host simulado (P7: el service lee HOME para
 -- `~/.config/sunshine/`). Solo devuelve lo sembrado; si no, nil.
 local env = {}
@@ -126,7 +127,15 @@ noctalia = setmetatable({
 	end,
 	writeFile = function(path, text)
 		table.insert(writes, { path = path, text = text })
+		if failWrites[path] == true then return false, "write failed" end
 		files[path] = text
+		return true
+	end,
+	mkdirAll = function(_path) return true end,
+	renameFile = function(from, to)
+		if files[from] == nil then return false, "missing source" end
+		files[to] = files[from]
+		files[from] = nil
 		return true
 	end,
 	removeFile = function(path)
