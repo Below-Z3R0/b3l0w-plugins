@@ -306,6 +306,11 @@
         "backend": "Umbriel no respondió al pedir las acciones",
         "parse": "Umbriel respondió, pero no se pudo leer ninguna acción del help"
       }
+    },
+    "lang": "es",
+    "control": {
+      "choose": "Elegir…",
+      "none": "(ninguno)"
     }
   },
   "presets": {

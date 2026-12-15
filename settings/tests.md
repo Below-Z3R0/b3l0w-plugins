@@ -9,8 +9,11 @@ cd /home/b3low-z3r0/Documents/Github/Plugins/branches/settings
 bash settings/tests/run.sh
 ```
 
-Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 4261 ok, 0 fallas`
+Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 4430 ok, 0 fallas`
 y exit 0.
+**P8b**: la suite queda en **4430 ok, 0 fallas** (37 chunks) con
+`spec_labels`, `spec_schema`, `spec_controls` y `spec_page` nuevos; todos usan
+`tests/umbriel_fixture.luau` (entradas reales de `umbriel 1.0.0`).
 **P2**: tres chunks nuevos (`spec_network_model`, `spec_network_page`,
 `spec_service_network`) llevaron la suite de **2484 ok** a **3122 ok, 0 fallas**.
 **P8a**: la suite queda en **4261 ok, 0 fallas**.
@@ -95,6 +98,27 @@ captura real).
   `kitty --hold -e` (con argv de 5 y 7 elementos).
 - `spec_store_page`: un plugin se selecciona y se pide por su **id**, con el
   nombre visible aparte; `spec_network_page` muestra el chip de arranque.
+
+## P8b — UX de la pagina de Umbriel
+
+- `spec_labels` (29): label/group/full es/en con el diccionario, fallback
+  humanizado, `[]` limpiado, `domainKey`, descripciones y que ninguna etiqueta
+  principal tenga puntos.
+- `spec_schema` (34): sobre el fixture REAL, `M.build` copia
+  `format/values/default/type/group`, `animation.groups` preserva orden,
+  `groupOf` y busqueda por etiqueta es/en, grupo, descripcion y clave.
+- `spec_controls` (59): un check por control — select enum/`accel_profile`,
+  colorPicker con `alpha`/`inputs=full`/normalizacion `#RGB/#RGBA/#RRGGBB(AA)`,
+  curve select sin duplicados + actual, effect select con `(ninguno)` +
+  actual, slider, input numerico/texto/regex/path/pci/output_mode, toggle,
+  action (`Elegir…` + picker) y chord (normalizacion + rechazo), y que
+  `schemaControls = false` conserve el input de estructuras.
+- `spec_page` (47): render completo con el fixture real —labels, clave como
+  detalle, encabezados de grupo, breadcrumb, selects/colorPicker/slider/toggle,
+  busqueda por etiqueta en/es/grupo, picker de acciones (filtrar, elegir,
+  escribir a mano) y volver a la home.
+- `spec_umbriel` actualizado: color ahora dibuja `colorPicker` (normaliza al
+  soltar) en vez del input de texto.
 
 ## Cobertura
 

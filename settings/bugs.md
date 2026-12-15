@@ -68,6 +68,52 @@
   la unidad sola no dice si las reglas están cargadas: sin el archivo el
   estado cae al de la unidad.
 
+## P8b — UX de la pagina de Umbriel
+
+- **El backend no expone los presets de efecto ni los beziers/springs custom**
+  (medido 2026-12-14 con `b3l0w` del harness: `b3l0w settings umbriel get
+  effects.preset` y `get animation.beziers` responden
+  `{"error":"clave desconocida o sin valor: effects.preset","ok":false}` y
+  `umbriel config get` no tiene socket fuera de la sesion). El select de
+  `format: effect` queda con `(ninguno)` (`""`) + el valor actual, y el de
+  `format: curve` con las curvas built-in + el valor actual. No se inventan
+  nombres; cuando el backend publique los mapas se suman via `C.effectPresets`
+  o la lista del schema.
+- **La lista de curvas del encargo no coincide con su conteo**: el encargo
+  decia "70 nombres" pero la lista transcripta tiene 52 tokens con
+  `easeoutquint` repetido = **51 unicas**; no hay fuente local de Umbriel para
+  medir 70 (`/usr/sbin/umbriel` se movio con `strings` sin tablas legibles). Se
+  usan las 51 unicas de la lista del encargo, sin duplicados, y los tests
+  verifican que no hay repetidas. Si aparece la lista completa se cambia solo
+  `M.CURVES` en `controls.luau`.
+- **`colorPicker` manda 6 u 8 digitos segun el picker**: medido contra el
+  backend en un sandbox temporal (`B3L0W_SETTINGS_UMBRIEL_DIR`): `set
+  colors.background '"#112233"'` y `'"#11223344"'` responden `ok` y el `get`
+  devuelve el mismo formato. El control normaliza `#RGB`/`#RGBA` a
+  `#RRGGBB`/`#RRGGBBAA` en mayuscula (el snapshot usa mayuscula en `value` y
+  minuscula en `default`; Umbriel acepta las dos) y avisa `onInvalid` si no es
+  hex.
+- **El colorPicker inline ocupa el alto de la fila**: la API 56 no tiene un
+  modo compacto; se usa `inputs = "full"` como pide el encargo dentro de
+  `tokens.umbriel.controlW`. En la captura headless puede verse mas alto que
+  un toggle; no se recorta ningun dato.
+- **Picker de acciones de la pagina**: reusa la accion `actions` del service
+  (la misma lista de B4c, cacheada en la VM) y el modulo `actions.luau`; la
+  busqueda y el modo manual son locales. No ejecuta nada: elegir publica
+  `set { key, value = <accion> }`. Las acciones con argumentos se completan en
+  el modo manual (`Escribir a mano`), igual que en atajos.
+- **Agrupacion y paginacion**: los encabezados de subgrupo consumen alto de la
+  pagina (`tokens.umbriel.groupH`), asi que la pagina muestra menos filas que
+  las 13 de B2 cuando hay grupos. El breadcrumb muestra el subgrupo de la
+  primera fila visible, no una lista de todos.
+- **Click real en headless no verificado** (mismo limite de B1-P7): la
+  interaccion nueva (selects, colorPicker, picker) la cubren `controls_spec` y
+  `page_spec` disparando los callbacks del arbol renderizado.
+- **`isModifierOnly` de `chord.luau` estaba mal**: trataba `Ctrl+t` como
+  "solo modificadores" porque no revisaba el ultimo token. Lo detecto el spec
+  de chord de P8b y se corrigio (ahora un chord valido con modificador + tecla
+  pasa). El arnes no tenia tests previos de esa funcion.
+
 ## P2 — Red (wifi, bluetooth, firewall)
 
 - **La contraseña no puede ir por stdin: la API de procesos del host no

@@ -144,6 +144,12 @@ claves_acciones = [
 for clave in claves_acciones:
     if clave not in en or clave not in es:
         sys.exit("i18n: falta la clave del picker " + clave)
+# P8b: idioma para los labels descriptivos y textos de control.
+for clave in ("umbriel.lang", "umbriel.control.choose", "umbriel.control.none"):
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de P8b " + clave)
+if en.get("umbriel.control.none") != "(none)" or es.get("umbriel.control.none") != "(ninguno)":
+    sys.exit("i18n: umbriel.control.none no esta en su idioma")
 # La paridad no prueba el idioma: una copia cruzada pasaria el chequeo simetrico.
 if en.get("umbriel.actions.manual") != "Type it myself" or es.get("umbriel.actions.manual") != "Escribir a mano":
     sys.exit("i18n: el bloque actions no esta en su idioma")
@@ -493,7 +499,7 @@ def inline_entry(nombre):
 
 BASE = [("keys", "keys"), ("tokens", "tokens"), ("theme", "theme"), ("layout", "layout"),
         ("ui", "kit"), ("prefs", "prefs"), ("home", "home")]
-UMBRIEL = [("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
+UMBRIEL = [("umbriel/labels", "umbLabels"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
            ("umbriel/controls", "umbControls"), ("umbriel/page", "umbPage"),
            ("umbriel/structure_page", "structPage"), ("umbriel/keybinds", "umbKeybinds"),
            ("umbriel/chord", "chordMod"), ("umbriel/actions", "umbActions"),
@@ -508,10 +514,18 @@ UMBRIEL = [("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructure
            ("tailscale_model", "tailscaleModel"), ("tailscale_page", "tailscalePage"),
            ("sunshine_model", "sunshineModel"), ("sunshine_page", "sunshinePage")]
 
+FIXTURE = (raiz / "tests/umbriel_fixture.luau").read_text(encoding="utf-8")
+if 'umbFixture =' not in FIXTURE:
+    sys.exit("umbriel_fixture.luau no define umbFixture")
+
 def chunk(destino, modulos, spec, extra=""):
     partes = [stub]
     for archivo, global_ in modulos:
         partes.append(inline_lib(archivo, global_))
+    # `schema`, `controls` y `page` hacen `require("./labels.luau")`; el arnes
+    # le quita el require y expone el modulo como global `labels`.
+    if any(archivo == "umbriel/labels" for archivo, _ in modulos):
+        extra = "labels = umbLabels\n" + extra
     if extra:
         partes.append(extra)
     partes.append((raiz / "tests" / spec).read_text(encoding="utf-8"))
@@ -528,7 +542,8 @@ chunk("spec_structure_page.luau", BASE + UMBRIEL + [("screen", "screen")], "stru
       extra='structures = umbStructures\nactionList = umbActions\nmatches = umbMatches\n')
 chunk("spec_service.luau",
       [("keys", "keys"), ("store", "store"), ("updates", "updates"),
-       ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
+       ("umbriel/labels", "umbLabels"), ("umbriel/schema", "umbSchema"),
+       ("umbriel/structures", "umbStructures"),
        ("umbriel/presets", "presets"), ("umbriel/backups", "backups"),
        ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"),
        ("noctalia/model", "noctaliaModel"), ("network_model", "netModel"),
@@ -561,6 +576,17 @@ chunk("spec_backups_page.luau",
 chunk("spec_trial_banner.luau", BASE + UMBRIEL + [("screen", "screen")],
       "trial_banner_spec.luau",
       extra='structures = umbStructures\nactionList = umbActions\nkeybinds = umbKeybinds\nkeybindsPage = kbPage\npresets = umbPresets\npresetsPage = prPage\nbackups = umbBackups\nbackupsPage = bkPage\nmatches = umbMatches\n')
+# P8b: labels descriptivos, schema enriquecido, controles por tipo y pagina.
+chunk("spec_labels.luau", [("umbriel/labels", "umbLabels")], "labels_spec.luau")
+chunk("spec_schema.luau", [("umbriel/labels", "umbLabels"), ("umbriel/schema", "umbSchema")],
+      "schema_spec.luau", extra=FIXTURE)
+chunk("spec_controls.luau",
+      [("tokens", "tokens"), ("theme", "theme"), ("umbriel/labels", "umbLabels"),
+       ("umbriel/chord", "chordMod"), ("umbriel/schema", "umbSchema"),
+       ("umbriel/controls", "umbControls")],
+      "controls_spec.luau", extra=FIXTURE)
+chunk("spec_page.luau", BASE + UMBRIEL + [("screen", "screen")], "page_spec.luau",
+      extra=FIXTURE + '\nstructures = umbStructures\nactionList = umbActions\nmatches = umbMatches\n')
 # design system de espaciado: tokens.gap + primitivas de lib/ui.luau
 chunk("spec_spacing.luau", [("tokens", "tokens"), ("theme", "theme"), ("ui", "kit")],
       "spacing_spec.luau")
@@ -631,7 +657,7 @@ PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine; do
+for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_schema spec_controls spec_page; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"
