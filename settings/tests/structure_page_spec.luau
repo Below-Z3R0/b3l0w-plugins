@@ -67,6 +67,7 @@ local schema = {
 		{ path = "window_rule[].opacity", type = "float", min = 0.0, max = 1.0 },
 		{ path = "window_rule[].border_width", type = "int", min = 0, max = 100 },
 		{ path = "window_rule[].default_scrolling_column_order", type = "int" },
+		{ path = "window_rule[].default_floating_size", type = "enum", values = { "small", "normal" }, default = "normal" },
 		{ path = "window_rule[].default_scratchpad", type = "string" },
 		{ path = "window_rule[].title_bar_buttons", type = "string_array" },
 		{ path = "window_rule[].default_position.anchor", type = "enum", values = { "center", "top_left" }, default = "center" },
@@ -707,6 +708,117 @@ check("Enter elige la app resaltada", (function()
 	local node = nodeByKey("st:field-input:scratchpad[].spawn_when_empty")
 	return node ~= nil and node.props.value == "firefox"
 end)(), nodeByKey("st:field-input:scratchpad[].spawn_when_empty") and nodeByKey("st:field-input:scratchpad[].spawn_when_empty").props.value)
+
+-- ── 17. P8f: labels descriptivos (H-01) y pickers paginados (H-04) ─────────
+
+screen.open({}, "float")
+fire(keys.nav, { page = "structure", root = "window_rule" })
+fire(keys.structures, payload("window_rule", "array", windowFields, windowValue))
+local appLabel = nodeByKey("st:field-label:window_rule[].match.app_id")
+local appPath = nodeByKey("st:field-path:window_rule[].match.app_id")
+check("H-01 match.app_id tiene label descriptivo, no el path", appLabel ~= nil
+	and appLabel.props.text ~= "window_rule[].match.app_id" and appLabel.props.text ~= ""
+	and string.find(tostring(appLabel.props.text), "match.app_id", 1, true) == nil, appLabel and appLabel.props.text)
+check("H-01 el path queda como micro texto", appPath ~= nil and appPath.props.text == "match.app_id", appPath and appPath.props.text)
+local sizeLabel = nodeByKey("st:field-label:window_rule[].default_floating_size")
+check("H-01 default_floating_size se humaniza si el diccionario no trae EN", sizeLabel ~= nil
+	and sizeLabel.props.text ~= "window_rule[].default_floating_size"
+	and sizeLabel.props.text == "Default floating size", sizeLabel and sizeLabel.props.text)
+check("H-01 labels es/en cubren ambos campos", labels.label("window_rule[].match.app_id", "es") == "ID de aplicación"
+	and labels.label("window_rule[].match.app_id", "en") == "App ID"
+	and labels.label("window_rule[].default_floating_size", "es") == "Tamaño flotante por defecto")
+
+-- Picker de match paginado con 40 coincidencias en dos grupos.
+local openMatchLong = nodeByKey("st:pick:window_rule[].match.app_id")
+if openMatchLong ~= nil then openMatchLong.props.onClick() end
+local longMatches = {}
+for i = 1, 40 do
+	longMatches[i] = {
+		id = "config:app_id:app" .. tostring(i), value = "app" .. tostring(i), field = "app_id",
+		source = if i % 2 == 0 then "live" else "config", detail = "d" .. tostring(i),
+	}
+end
+fire(keys.matchPicker, { status = "ready", entries = longMatches, error = nil })
+check("H-04 match paginado muestra paginador", nodeByKey("st:pick:pager") ~= nil and nodeByKey("st:pick:page:label") ~= nil)
+check("H-04 match paginado no dibuja las 40 juntas", #rowsWithPrefix("st:pick-row:") > 0
+	and #rowsWithPrefix("st:pick-row:") < 40, #rowsWithPrefix("st:pick-row:"))
+local seenMatch = {}
+local visitedMatch = 0
+local matchFits = true
+local matchFitDetail = ""
+local matchGuard = 0
+while true do
+	matchGuard += 1
+	if matchGuard > 30 then break end
+	for _, row in ipairs(rowsWithPrefix("st:pick-row:")) do
+		local key = tostring(row.props.key)
+		if not seenMatch[key] then seenMatch[key] = true; visitedMatch += 1 end
+	end
+	local listNode = nodeByKey("st:pick:list")
+	if listNode ~= nil then
+		local used = 0
+		local children = listNode.children or {}
+		for index, child in ipairs(children) do
+			used += tonumber(child.props and child.props.height) or 0
+			if index > 1 then used += tonumber(tokens.space.xxs) end
+		end
+		if used > listNode.props.height then
+			matchFits = false
+			matchFitDetail = tostring(used) .. ">" .. tostring(listNode.props.height)
+		end
+	end
+	local nextMatch = nodeByKey("st:pick:page:next")
+	if nextMatch == nil or nextMatch.props.enabled ~= true then break end
+	nextMatch.props.onClick()
+end
+-- Las 40 coincidencias del fixture + la entrada del borrador (`draft:...`).
+check("H-04 match paginado: las 40 filas son alcanzables", visitedMatch == 41, visitedMatch)
+check("H-04 match paginado: alto por pagina entra en el contenedor", matchFits, matchFitDetail)
+local closeMatch = nodeByKey("st:pick:close")
+if closeMatch ~= nil then closeMatch.props.onClick() end
+
+-- Picker de apps paginado con 40 `.desktop`.
+local scratchRoot2 = umbStructures.rootById(roots, "scratchpad")
+local scratchFields2 = umbStructures.fields(schema, scratchRoot2)
+fire(keys.nav, { page = "structure", root = "scratchpad" })
+fire(keys.structures, payload("scratchpad", "array", scratchFields2, scratchValue))
+local openAppsLong = nodeByKey("st:pick:scratchpad[].spawn_when_empty")
+if openAppsLong ~= nil then openAppsLong.props.onClick() end
+local longApps = {}
+for i = 1, 40 do
+	longApps[i] = { id = "app" .. tostring(i) .. ".desktop", name = "App " .. tostring(i), command = "app" .. tostring(i) }
+end
+fire(keys.appPicker, { status = "ready", entries = longApps, error = nil })
+check("H-04 apps paginado muestra paginador", nodeByKey("st:apps:pager") ~= nil and nodeByKey("st:apps:page:label") ~= nil)
+check("H-04 apps paginado no dibuja las 40 juntas", #rowsWithPrefix("st:app-row:") > 0
+	and #rowsWithPrefix("st:app-row:") < 40, #rowsWithPrefix("st:app-row:"))
+local seenAppPick = {}
+local visitedAppPick = 0
+local appsFits = true
+local appsGuard = 0
+while true do
+	appsGuard += 1
+	if appsGuard > 30 then break end
+	for _, row in ipairs(rowsWithPrefix("st:app-row:")) do
+		local key = tostring(row.props.key)
+		if not seenAppPick[key] then seenAppPick[key] = true; visitedAppPick += 1 end
+	end
+	local listNode = nodeByKey("st:apps:list")
+	if listNode ~= nil then
+		local used = 0
+		local children = listNode.children or {}
+		for index, child in ipairs(children) do
+			used += tonumber(child.props and child.props.height) or 0
+			if index > 1 then used += tonumber(tokens.space.xxs) end
+		end
+		if used > listNode.props.height then appsFits = false end
+	end
+	local nextApps = nodeByKey("st:apps:page:next")
+	if nextApps == nil or nextApps.props.enabled ~= true then break end
+	nextApps.props.onClick()
+end
+check("H-04 apps paginado: las 40 filas son alcanzables", visitedAppPick == 40, visitedAppPick)
+check("H-04 apps paginado: alto por pagina entra en el contenedor", appsFits)
 
 screen.close()
 local rendersBefore = renders.n

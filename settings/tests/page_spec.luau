@@ -191,6 +191,59 @@ local back = nodeByKey("umb:back")
 if back ~= nil then back.props.onClick() end
 check("volver repinta la home", hasText("home.card.kitty.title"))
 
+-- ── P8f: picker de acciones de Umbriel paginado (H-04, 194 acciones) ───────
+
+local MANY_UMB = {}
+for i = 1, 194 do
+	MANY_UMB[i] = { name = string.format("uact%03d", i), group = "General", args = "", desc = "U " .. tostring(i) }
+end
+fire(keys.actionPicker, { status = "ready", actions = MANY_UMB, updatedAt = 0 })
+local umbCardMany = nodeByKey("card:umbriel")
+if umbCardMany ~= nil then umbCardMany.props.onClick() end
+local hotMany = nodeByKey("umb:domain:hot_corners")
+if hotMany ~= nil then hotMany.props.onClick() end
+local actionMany = nodeByKey("umb:action:hot_corners.bottom_left.action")
+if actionMany ~= nil then actionMany.props.onClick() end
+check("H-04 umbriel: picker paginado visible", nodeByKey("umb:pick:pager") ~= nil and nodeByKey("umb:pick:page") ~= nil)
+check("H-04 umbriel: la primera pagina no dibuja las 194", (function()
+	local count = 0
+	for _, node in ipairs(nodesWhere(function(n)
+		local key = n.props and n.props.key
+		return type(key) == "string" and string.sub(key, 1, 13) == "umb:pick:row:"
+	end)) do count += 1 end
+	return count > 0 and count < 194
+end)())
+local seenUmb = {}
+local visitedUmb = 0
+local umbFits = true
+local umbGuard = 0
+while true do
+	umbGuard += 1
+	if umbGuard > 40 then break end
+	for _, node in ipairs(nodesWhere(function(n)
+		local key = n.props and n.props.key
+		return type(key) == "string" and string.sub(key, 1, 13) == "umb:pick:row:"
+	end)) do
+		local key = tostring(node.props.key)
+		if not seenUmb[key] then seenUmb[key] = true; visitedUmb += 1 end
+	end
+	local listNode = nodeByKey("umb:pick:list")
+	if listNode ~= nil then
+		local used = 0
+		local children = listNode.children or {}
+		for index, child in ipairs(children) do
+			used += tonumber(child.props and child.props.height) or 0
+			if index > 1 then used += tonumber(tokens.space.xxs) end
+		end
+		if used > listNode.props.height then umbFits = false end
+	end
+	local nextUmb = nodeByKey("umb:pick:next")
+	if nextUmb == nil or nextUmb.props.enabled ~= true then break end
+	nextUmb.props.onClick()
+end
+check("H-04 umbriel: las 194 acciones son alcanzables", visitedUmb == 194, visitedUmb)
+check("H-04 umbriel: alto por pagina entra en el contenedor", umbFits)
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))

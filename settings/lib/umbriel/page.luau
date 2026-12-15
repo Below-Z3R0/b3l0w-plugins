@@ -10,6 +10,7 @@
 -- pedido al service.
 
 local labels = require("./labels.luau")
+local pager = require("./pager.luau")
 
 local M = {}
 
@@ -375,7 +376,8 @@ local function pickerView(C: any, errorH: number): any
 	local searchH = U.pickSearchH
 	local headH = U.pickHeadH
 	local hintH = U.pickHintH
-	local scrollH = listH - headH - searchH - hintH - tokens.space.sm * 3
+	local pagerH = U.pagerH
+	local scrollH = listH - headH - searchH - hintH - pagerH - tokens.space.sm * 4
 	if scrollH < U.pickRowH then scrollH = U.pickRowH end
 	local head: { any } = {
 		ui.button({
@@ -472,6 +474,7 @@ local function pickerView(C: any, errorH: number): any
 	local status = tostring(picker.status or "loading")
 	local message = tostring(picker.message or "")
 	local listChildren: { any } = {}
+	local pagerRow: any = nil
 	if status == "loading" then
 		table.insert(listChildren, ui.label({
 			text = C.tr("umbriel.actions.loading"),
@@ -504,11 +507,49 @@ local function pickerView(C: any, errorH: number): any
 			maxLines = 2,
 		}))
 	else
+		-- Picker paginado (H-04): la lista de acciones (194 en Umbriel real)
+		-- se reparte por alto; la pagina visible sigue al resaltado.
+		local entries: { any } = {}
 		for index, action in ipairs(picker.actions) do
-			table.insert(listChildren, pickRow(C, action, index, width))
+			table.insert(entries, { kind = "row", action = action, index = index })
 		end
+		local pages = pager.paginateRows(entries, scrollH, U.pickRowH, U.pickRowH, tokens.space.xxs)
+		local selectedPage = 1
+		for pageIndex, page in ipairs(pages) do
+			for _, item in ipairs(page) do
+				if item.index == picker.index then selectedPage = pageIndex end
+			end
+		end
+		for _, item in ipairs(pages[selectedPage] or {}) do
+			table.insert(listChildren, pickRow(C, item.action, item.index, width))
+		end
+		local function firstRowIndex(pageNumber: number): number?
+			for _, item in ipairs(pages[pageNumber] or {}) do
+				if item.index ~= nil then return item.index end
+			end
+			return nil
+		end
+		pagerRow = pager.row({
+			tokens = tokens,
+			theme = theme,
+			tr = C.tr,
+			width = width,
+			height = pagerH,
+			page = selectedPage,
+			pages = #pages,
+			keyPrefix = "umb:pick",
+			prevKey = "umb:pick:prev",
+			nextKey = "umb:pick:next",
+			labelNodeKey = "umb:pick:page",
+			pagerKey = "umb:pick:pager",
+			onPage = function(pageNumber: number)
+				local target = firstRowIndex(pageNumber)
+				if target ~= nil then C.onPickStep(target - picker.index) end
+			end,
+		})
 	end
 	table.insert(body, ui.scroll({ key = "umb:pick:list", width = width, height = scrollH, gap = tokens.space.xxs }, listChildren))
+	if pagerRow ~= nil then table.insert(body, pagerRow) end
 	table.insert(body, ui.row({ key = "umb:pick:hint", width = width, height = hintH, paddingH = U.rowPadH, align = "center" }, {
 		ui.label({
 			text = C.tr("umbriel.actions.hint"),

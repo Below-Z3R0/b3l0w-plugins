@@ -481,7 +481,13 @@
     "version": "v{version}",
     "needsSudo": "Necesita sudo",
     "noDescription": "Sin descripcion.",
-    "detail": "DETALLES"
+    "detail": "DETALLES",
+    "chip": {
+      "update": "Actualización disponible",
+      "catalogBehind": "Catálogo atrasado"
+    },
+    "versionCatalog": "catálogo v{version}",
+    "versionInstalled": "instalado v{version}"
   },
   "updates": {
     "title": "Actualizaciones",
@@ -504,7 +510,13 @@
       "none": "Todo esta al dia."
     },
     "status": {
-      "empty": "El backend no informo estado."
+      "empty": "El backend no informo estado.",
+      "repo": "Paquetes de repo",
+      "aur": "Paquetes de AUR",
+      "updater": "Actualizador",
+      "available": "Actualizaciones disponibles",
+      "plugins": "Plugins",
+      "pluginsValue": "{updates} de {total} con actualización"
     },
     "doctor": {
       "empty": "El backend no informo ningun check.",
@@ -527,7 +539,19 @@
       "action": "Fallo el comando de update",
       "channel": "Canal invalido",
       "upgrade": "No se pudo abrir la terminal"
-    }
+    },
+    "item": {
+      "count": "{count} paquetes"
+    },
+    "kind": {
+      "system": "sistema",
+      "desktop": "escritorio"
+    },
+    "common": {
+      "yes": "Sí",
+      "no": "No"
+    },
+    "upgradeNone": "No hay actualizaciones disponibles"
   },
   "noctalia": {
     "open": "Noctalia avanzado",

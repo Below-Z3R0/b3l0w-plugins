@@ -18,6 +18,8 @@
 
 local M = {}
 
+local pager = require("./pager.luau")
+
 local function label(C: any, key: string, fallback: string): string
 	local text = C.tr(key)
 	if text == nil or text == "" or text == key then return fallback end
@@ -579,8 +581,9 @@ local function pickerView(C: any): any
 	if inner < 0 then inner = 0 end
 	local height = C.layout.keybindsFormH(C.conflict ~= nil)
 	-- Alto de la lista: lo que queda del formulario despues del encabezado, el
-	-- buscador, el aviso de teclas y el pie.
-	local listH = height - K.buttonH - K.pickSearchH - K.headH - K.gap * 3
+	-- buscador, el aviso de teclas, el paginador y el pie.
+	local pagerH = K.pagerH
+	local listH = height - K.buttonH - K.pickSearchH - K.headH - pagerH - K.gap * 4
 	if listH < 0 then listH = 0 end
 	local status = C.picker.status
 	-- Las acciones del picker van en la CABECERA: si el host no recorta el
@@ -663,6 +666,7 @@ local function pickerView(C: any): any
 		}),
 	}
 	local bodyRows: { any } = {}
+	local pagerRow: any = nil
 	if status == "loading" then
 		table.insert(bodyRows, ui.row({ width = inner, height = K.rowH * 2, align = "center" }, {
 			ui.label({ text = C.tr("umbriel.actions.loading"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = inner, maxLines = 2 }),
@@ -673,18 +677,62 @@ local function pickerView(C: any): any
 			ui.label({ text = tostring(C.picker.message or ""), fontSize = tokens.font.micro, color = theme.muted(), maxWidth = inner - K.padH * 2, maxLines = 3 }),
 		}))
 	else
+		-- Picker paginado (H-04): hasta 194 acciones no pueden ir en un scroll
+		-- que el host no recorta. Se aplana grupo + filas y se reparte por
+		-- alto; la pagina visible sigue al resaltado.
+		local entries: { any } = {}
 		local counter = 0
 		for _, group in ipairs(C.picker.groups) do
-			table.insert(bodyRows, pickGroupHead(C, tostring(group.name), inner))
+			local name = tostring(group.name)
+			table.insert(entries, { kind = "group", name = name, text = name })
 			for _, action in ipairs(group.entries) do
 				counter += 1
-				table.insert(bodyRows, pickRow(C, action, counter, counter == C.picker.index, inner))
+				table.insert(entries, { kind = "row", action = action, counter = counter, groupName = name })
 			end
 		end
-		if #bodyRows == 0 then
+		if #entries == 0 then
 			table.insert(bodyRows, ui.row({ width = inner, height = K.rowH * 2, align = "center" }, {
 				ui.label({ text = C.tr("umbriel.actions.empty"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = inner, maxLines = 2 }),
 			}))
+		else
+			local pages = pager.paginateRows(entries, listH, K.groupH, K.pickRowH, tokens.space.xxs)
+			local selectedPage = 1
+			for pageIndex, page in ipairs(pages) do
+				for _, item in ipairs(page) do
+					if item.kind == "row" and item.counter == C.picker.index then selectedPage = pageIndex end
+				end
+			end
+			for _, item in ipairs(pages[selectedPage] or {}) do
+				if item.kind == "group" then
+					table.insert(bodyRows, pickGroupHead(C, item.text, inner))
+				else
+					table.insert(bodyRows, pickRow(C, item.action, item.counter, item.counter == C.picker.index, inner))
+				end
+			end
+			local function firstRowIndex(pageNumber: number): number?
+				for _, item in ipairs(pages[pageNumber] or {}) do
+					if item.kind == "row" then return item.counter end
+				end
+				return nil
+			end
+			pagerRow = pager.row({
+				tokens = tokens,
+				theme = theme,
+				tr = C.tr,
+				width = width,
+				height = pagerH,
+				page = selectedPage,
+				pages = #pages,
+				keyPrefix = "kb:pick",
+				prevKey = "kb:pick:prev",
+				nextKey = "kb:pick:next",
+				labelNodeKey = "kb:pick:page",
+				pagerKey = "kb:pick:pager",
+				onPage = function(pageNumber: number)
+					local target = firstRowIndex(pageNumber)
+					if target ~= nil then C.onPickStep(target - C.picker.index) end
+				end,
+			})
 		end
 	end
 	table.insert(children, ui.row({ key = "kb:pick:hint", width = width, height = K.headH, paddingH = K.padH, align = "center" }, {
@@ -697,6 +745,7 @@ local function pickerView(C: any): any
 		}),
 	}))
 	table.insert(children, ui.scroll({ key = "kb:pick:list", width = width, height = listH, gap = tokens.space.xxs }, bodyRows))
+	if pagerRow ~= nil then table.insert(children, pagerRow) end
 	return ui.column({ key = "kb:pick", width = width, height = height, gap = K.gap, align = "start" }, children)
 end
 

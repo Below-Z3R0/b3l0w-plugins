@@ -40,9 +40,9 @@ function M.availableItem(raw: any): any?
 		-- "btop 1.4": nombre y version destino separados por el ultimo espacio.
 		local name, target = string.match(raw, "^(.-)%s+(%S+)$")
 		if name ~= nil and name ~= "" then
-			return { name = name, current = "", target = target }
+			return { name = name, current = "", target = target, kind = "", count = nil }
 		end
-		return { name = raw, current = "", target = "" }
+		return { name = raw, current = "", target = "", kind = "", count = nil }
 	end
 	if type(raw) ~= "table" then return nil end
 	local name = textOf(raw.name)
@@ -52,10 +52,15 @@ function M.availableItem(raw: any): any?
 	local target = textOf(raw.available)
 	if target == "" then target = textOf(raw.version) end
 	if target == "" then target = textOf(raw.latest) end
+	local count = nil
+	if type(raw.count) == "number" then count = raw.count
+	elseif type(raw.count) == "string" and tonumber(raw.count) ~= nil then count = tonumber(raw.count) end
 	return {
 		name = name,
 		current = textOf(raw.current),
 		target = target,
+		kind = textOf(raw.kind),
+		count = count,
 	}
 end
 
@@ -87,7 +92,7 @@ end
 
 -- `doctor` devuelve `checks`; un check sin `ok` explicito cuenta como falla.
 function M.doctor(payload: any): any
-	local out: any = { checks = {}, okCount = 0, failCount = 0, allOk = true }
+	local out: any = { checks = {}, okCount = 0, failCount = 0, warnCount = 0, allOk = true }
 	if type(payload) ~= "table" then
 		out.allOk = false
 		return out
@@ -104,12 +109,21 @@ function M.doctor(payload: any): any
 			if name == "" then name = textOf(entry.check) end
 			if name ~= "" then
 				local passed = entry.ok == true or entry.pass == true
-				table.insert(out.checks, { name = name, ok = passed, detail = textOf(entry.detail) })
+				local level = textOf(entry.level)
+				local warn = level == "warn" or level == "warning"
+				table.insert(out.checks, {
+					name = name,
+					ok = passed,
+					level = level,
+					warn = warn,
+					detail = textOf(entry.detail),
+				})
+				if warn then out.warnCount += 1 end
 				if passed then out.okCount += 1 else out.failCount += 1 end
 			end
 		end
 	end
-	if #out.checks == 0 or out.failCount > 0 then out.allOk = false end
+	if #out.checks == 0 or out.failCount > 0 or out.warnCount > 0 then out.allOk = false end
 	return out
 end
 
@@ -123,20 +137,59 @@ function M.channelOf(payload: any): string
 	return ""
 end
 
--- Filas clave/valor para `status`: se muestran los campos escalares que
--- publique el backend, en orden estable y sin volcar tablas anidadas.
+-- Filas clave/valor para `status`. El JSON real es
+-- `{"base":{"updater":…,"available":true,"repo":7,"aur":0},"ok":true,"plugins":[…]}`
+-- (medido con backend dev `81639ae`): se aplanan `base` y el resumen de
+-- `plugins` a filas i18n, y los escalares top-level viejos se conservan en
+-- orden estable. `label` es clave i18n (la vista la traduce con fallback);
+-- `valueKey`/`args` permiten valores traducidos.
 function M.statusRows(payload: any): { any }
 	local out: { any } = {}
 	if type(payload) ~= "table" then return out end
+	local base = payload.base
+	if type(base) == "table" then
+		if base.repo ~= nil then
+			table.insert(out, { key = "base.repo", label = "updates.status.repo", value = textOf(base.repo) })
+		end
+		if base.aur ~= nil then
+			table.insert(out, { key = "base.aur", label = "updates.status.aur", value = textOf(base.aur) })
+		end
+		if base.updater ~= nil and textOf(base.updater) ~= "" then
+			table.insert(out, { key = "base.updater", label = "updates.status.updater", value = textOf(base.updater) })
+		end
+		if type(base.available) == "boolean" then
+			table.insert(out, {
+				key = "base.available",
+				label = "updates.status.available",
+				value = if base.available then "true" else "false",
+				valueKey = if base.available then "updates.common.yes" else "updates.common.no",
+			})
+		end
+	end
+	if type(payload.plugins) == "table" then
+		local total = #payload.plugins
+		local updating = 0
+		for _, plugin in ipairs(payload.plugins) do
+			if type(plugin) == "table" and plugin.update_available == true then updating += 1 end
+		end
+		table.insert(out, {
+			key = "plugins",
+			label = "updates.status.plugins",
+			value = tostring(updating) .. "/" .. tostring(total),
+			valueKey = "updates.status.pluginsValue",
+			args = { updates = tostring(updating), total = tostring(total) },
+		})
+	end
 	local keys: { string } = {}
 	for key, value in pairs(payload) do
-		if key ~= "ok" and (type(value) == "string" or type(value) == "number" or type(value) == "boolean") then
+		if key ~= "ok" and key ~= "base" and key ~= "plugins"
+			and (type(value) == "string" or type(value) == "number" or type(value) == "boolean") then
 			table.insert(keys, key)
 		end
 	end
 	table.sort(keys)
 	for _, key in ipairs(keys) do
-		table.insert(out, { label = key, value = tostring(payload[key]) })
+		table.insert(out, { key = key, label = key, value = tostring(payload[key]) })
 	end
 	return out
 end

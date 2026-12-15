@@ -11,6 +11,8 @@
 
 local M = {}
 
+local pager = require("./umbriel/pager.luau")
+
 local function chip(C: any, text: string, tone: string?, maxWidth: number?): any
 	local tokens = C.tokens
 	local theme = C.theme
@@ -37,7 +39,7 @@ local function stateView(C: any, title: string, desc: string?, retry: boolean?):
 	local theme = C.theme
 	local width = C.layout.innerW()
 	local children: { any } = {
-		ui.glyph({ name = "store", size = tokens.layout.iconSize, color = theme.muted() }),
+		ui.glyph({ name = "apps", size = tokens.layout.iconSize, color = theme.muted() }),
 		ui.label({ text = title, fontSize = tokens.font.label, fontWeight = "bold", color = theme.text(), maxWidth = width, maxLines = 2, textAlign = "center" }),
 	}
 	if desc ~= nil and desc ~= "" then
@@ -158,8 +160,17 @@ local function listRow(C: any, item: any): any
 	local stateTone = if item.installed then "ok" else "muted"
 	local stateW = tokens.space.xxl * 3
 	local versionW = tokens.space.xxl * 2
-	local nameW = T.listW - T.padH * 2 - stateW - versionW - tokens.space.sm * 2
+	local showUpdate = item.updateAvailable == true
+	local showBehind = item.catalogBehind == true
+	local hasFlag = showUpdate or showBehind
+	local flagW = if hasFlag then tokens.space.xxl * 4 + tokens.space.sm else 0
+	local nameW = T.listW - T.padH * 2 - stateW - versionW - flagW - tokens.space.sm * 2
 	if nameW < 60 then nameW = 60 end
+	local versionText = if item.version ~= "" then item.version else "—"
+	if item.catalogVersion ~= "" and item.installedVersion ~= ""
+		and item.catalogVersion ~= item.installedVersion then
+		versionText = item.catalogVersion .. " / " .. item.installedVersion
+	end
 	local children: { any } = {
 		ui.label({
 			text = item.name,
@@ -169,15 +180,20 @@ local function listRow(C: any, item: any): any
 			maxLines = 1,
 		}),
 		ui.label({
-			text = if item.version ~= "" then item.version else "—",
+			text = versionText,
 			fontSize = tokens.font.micro,
 			color = theme.dim(),
 			maxWidth = versionW,
 			maxLines = 1,
 			textAlign = "end",
 		}),
-		chip(C, stateText, stateTone, stateW),
 	}
+	if showUpdate then
+		table.insert(children, chip(C, C.tr("store.chip.update"), "accent", flagW))
+	elseif showBehind then
+		table.insert(children, chip(C, C.tr("store.chip.catalogBehind"), "warn", flagW))
+	end
+	table.insert(children, chip(C, stateText, stateTone, stateW))
 	return ui.row({
 		key = "st:row:" .. item.id,
 		width = T.listW,
@@ -197,10 +213,24 @@ local function listView(C: any): any
 	local tokens = C.tokens
 	local theme = C.theme
 	local T = tokens.store
+	local listH = C.layout.storeListH()
+	local pagerH = tokens.umbriel.pagerH
+	local contentH = listH - pagerH - T.gap
+	if contentH < T.rowH then contentH = T.rowH end
+	local perPage = math.floor((contentH + T.rowGap) / (T.rowH + T.rowGap))
+	if perPage < 1 then perPage = 1 end
+	local total = #C.list
+	local pages = math.max(1, math.ceil(total / perPage))
+	local pageNumber = pager.clamp(C.state.page or 1, pages)
+	local first = (pageNumber - 1) * perPage + 1
+	local last = math.min(total, first + perPage - 1)
 	local rows: { any } = {}
-	for _, item in ipairs(C.list) do table.insert(rows, listRow(C, item)) end
+	for index = first, last do
+		local item = C.list[index]
+		if item ~= nil then table.insert(rows, listRow(C, item)) end
+	end
 	local children: { any } = rows
-	if #rows == 0 then
+	if total == 0 then
 		local text = C.tr("store.empty")
 		if type(C.state.query) == "string" and C.state.query ~= "" then text = C.tr("store.noResults") end
 		children = {
@@ -224,7 +254,18 @@ local function listView(C: any): any
 			height = T.headH,
 			maxLines = 1,
 		}),
-		ui.scroll({ key = "st:list", width = T.listW, height = C.layout.storeListH(), gap = T.rowGap }, children),
+		ui.scroll({ key = "st:list", width = T.listW, height = contentH, gap = T.rowGap }, children),
+		pager.row({
+			tokens = tokens,
+			theme = theme,
+			tr = C.tr,
+			width = T.listW,
+			height = pagerH,
+			page = pageNumber,
+			pages = pages,
+			keyPrefix = "st",
+			onPage = C.onListPage,
+		}),
 	})
 end
 
@@ -339,8 +380,19 @@ local function metaView(C: any, item: any): any
 	if item.id ~= item.name then
 		table.insert(children, chip(C, item.id, "muted", T.pathW * 2))
 	end
-	if item.version ~= "" then
+	local versionDiffers = item.catalogVersion ~= "" and item.installedVersion ~= ""
+		and item.catalogVersion ~= item.installedVersion
+	if versionDiffers then
+		table.insert(children, chip(C, C.tr("store.versionCatalog", { version = item.catalogVersion }), "muted", T.pathW))
+		table.insert(children, chip(C, C.tr("store.versionInstalled", { version = item.installedVersion }), "muted", T.pathW))
+	elseif item.version ~= "" then
 		table.insert(children, chip(C, C.tr("store.version", { version = item.version }), "muted", T.pathW))
+	end
+	if item.updateAvailable == true then
+		table.insert(children, chip(C, C.tr("store.chip.update"), "accent", T.pathW))
+	end
+	if item.catalogBehind == true then
+		table.insert(children, chip(C, C.tr("store.chip.catalogBehind"), "warn", T.pathW))
 	end
 	table.insert(children, chip(C, C.tr(C.store.stateKey(item)), if item.installed then "ok" else "muted"))
 	if item.needsSudo then
@@ -418,7 +470,7 @@ local function detailView(C: any): any
 	local item = C.item
 	if item == nil then
 		return ui.column({ width = width, height = C.layout.bodyH(), gap = tokens.space.sm, align = "center", justify = "center" }, {
-			ui.glyph({ name = "store", size = tokens.layout.iconSize, color = theme.dim() }),
+			ui.glyph({ name = "apps", size = tokens.layout.iconSize, color = theme.dim() }),
 			ui.label({
 				text = C.tr("store.pick"),
 				fontSize = tokens.font.small,
@@ -448,8 +500,17 @@ function M.body(C: any): any
 	if type(data) ~= "table" or (data.status == "loading" and C.state.hasData ~= true) then
 		return stateView(C, C.tr("store.loading"), C.tr("store.loadingDesc"))
 	end
+	-- H-03: la vista de error tambien se alcanza si un payload viejo publica
+	-- `status="ready"` con mensaje de error y la lista vacia (caso real que
+	-- ocultaba el fallo como "no hay nada").
+	local errorMessage = tostring(data.message or data.error or "")
 	if data.status == "error" then
-		return stateView(C, C.tr("store.error.title"), tostring(data.message or C.state.error or ""), true)
+		local text = errorMessage
+		if text == "" then text = tostring(C.state.error or "") end
+		return stateView(C, C.tr("store.error.title"), text, true)
+	end
+	if #(C.list or {}) == 0 and errorMessage ~= "" then
+		return stateView(C, C.tr("store.error.title"), errorMessage, true)
 	end
 	return ui.row({ key = "st:body", width = C.layout.innerW(), height = C.layout.bodyH(), gap = tokens.store.gap, align = "start", justify = "start" }, {
 		listView(C),
