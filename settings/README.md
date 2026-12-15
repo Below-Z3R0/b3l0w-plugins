@@ -103,11 +103,17 @@ y **Sunshine** (P7).
 - No toca otros plugins ni `catalog.toml` de otros entries.
 - No ejecuta `ufw` ni `sudo` desde el panel: el firewall que necesita root se
   **abre en una terminal** (el service arma el argv de kitty; el `sudo` corre
-  dentro de la terminal del usuario, si hace falta).
+  dentro de la terminal del usuario, si hace falta). El estado se lee de
+  `/etc/ufw/ufw.conf` (`ENABLED=yes|no`, legible sin root) además de la unidad:
+  `ufw.service` es `oneshot` y queda `active` con `SubState=exited`, así que la
+  unidad sola no dice si las reglas están cargadas.
+- Todas las terminales usan `kitty --hold -e`: sin `--hold` kitty se cierra
+  al instante y la salida no se lee. Al cerrarse, el service relee el estado
+  que corresponde (catálogo, check de updates, firewall, Tailscale, Sunshine).
 - No toca la red real desde el panel salvo que el usuario apriete Conectar o
   Desconectar: el resto son lecturas.
 - No ejecuta `sudo` desde el panel: Tailscale (`tailscale up/down` o login) que
-  pide root o AuthURL se **abre en una terminal** con `kitty -e tailscale <verbo>`.
+  pide root o AuthURL se **abre en una terminal** con `kitty --hold -e tailscale <verbo>`.
 - No edita `sunshine.conf` ni `apps.json` (solo lectura) y **nunca** lee ni
   muestra las credenciales de Sunshine.
 - Iniciar/detener Sunshine usa la unidad de **usuario**
@@ -146,7 +152,7 @@ descarta con log; el panel nunca arma un comando con datos propios.
 | conectar (con clave) | `{ action = "wifi-connect", ssid, password }` | escribe `802-11-wireless-security.psk:<clave>` en un archivo **0600** del data dir y corre `nmcli connection up <perfil> passwd-file <archivo>`; borra el archivo al terminar |
 | desconectar | `{ action = "wifi-disconnect", ssid }` | `nmcli device disconnect <ifname>` (el device sale de la última lectura) |
 | bluetooth | `{ action = "bt-scan"\|"bt-connect"\|"bt-disconnect"\|"bt-pair"\|"bt-forget", address }` | `bluetoothctl --timeout 8 scan on` + `scan off`, o `bluetoothctl --timeout 10 <verbo> <MAC>` con la MAC validada |
-| firewall (leer) | `{ action = "firewall-status" }` | `systemctl is-active ufw` (sin root) |
+| firewall (leer) | `{ action = "firewall-status" }` | `systemctl is-active ufw` + `/etc/ufw/ufw.conf` (`ENABLED=yes\|no`, sin root) |
 | firewall (cambiar) | `{ action = "firewall-terminal", verb }` | **abre kitty** con el comando de `ufw`; el panel no ejecuta `ufw` ni `sudo` |
 
 - El **service** es el único que lanza procesos: el panel publica pedidos y
@@ -481,12 +487,12 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 3257 |
+| `service.luau` | 3305 |
 | `lib/home.luau` | 49 |
 | `lib/keys.luau` | 87 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 3028 |
+| `lib/screen.luau` | 3054 |
 | `lib/theme.luau` | 32 |
 | `lib/tokens.luau` | 296 |
 | `lib/ui.luau` | 157 |
@@ -508,9 +514,9 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 448 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 173 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 815 |
-| `translations/es.json` | 815 |
-| `tests/run.sh` | 648 |
+| `translations/en.json` | 824 |
+| `translations/es.json` | 824 |
+| `tests/run.sh` | 656 |
 | `tests/host_stub.luau` | 173 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1000 |
@@ -527,11 +533,11 @@ app → id → chord).
 | `tests/trial_banner_spec.luau` | 159 |
 | `tests/b3_edge_spec.luau` | 198 |
 | `tests/spacing_spec.luau` | 112 |
-| `lib/network_model.luau` | 314 | modelo puro de Red: parseo de `nmcli`, `bluetoothctl`, `rfkill` y `systemctl` + validaciones (P2) |
-| `lib/network_page.luau` | 519 | pagina de Red: wifi, bluetooth y firewall (el firewall solo en terminal) (P2) |
+| `lib/network_model.luau` | 344 | modelo puro de Red: parseo de `nmcli`, `bluetoothctl`, `rfkill` y `systemctl` + validaciones (P2) |
+| `lib/network_page.luau` | 525 | pagina de Red: wifi, bluetooth y firewall (el firewall solo en terminal) (P2) |
 | `tests/network_model_spec.luau` | 171 | modelo puro de Red con las salidas reales medidas (P2) |
-| `tests/network_page_spec.luau` | 273 | pagina de Red: pestanas, contrasena enmascarada y firewall read-only (P2) |
-| `tests/service_network_spec.luau` | 305 | service de Red: allowlist, argv, timeouts y contrasena por archivo (P2) |
+| `tests/network_page_spec.luau` | 275 | pagina de Red: pestanas, contrasena enmascarada y firewall read-only (P2) |
+| `tests/service_network_spec.luau` | 335 | service de Red: allowlist, argv, timeouts y contrasena por archivo (P2) |
 | `lib/audio_model.luau` | 462 | modelo puro de Audio: parseo de wpctl/pactl/pw-dump/easyeffects y validaciones (P3) |
 | `lib/audio_page.luau` | 508 | pagina de Audio: dispositivos, codecs y EasyEffects (P3) |
 | `tests/audio_model_spec.luau` | 291 | modelo puro de Audio con las salidas reales medidas (P3) |
@@ -543,10 +549,10 @@ app → id → chord).
 | `lib/sunshine_page.luau` | 336 | pagina de Sunshine: servicio, config y apps en solo lectura + manager web (P7) |
 | `tests/tailscale_model_spec.luau` | 156 | modelo de Tailscale con la salida real medida (P7) |
 | `tests/tailscale_page_spec.luau` | 225 | pagina de Tailscale: estado/nodos, acciones, root/login y Escape (P7) |
-| `tests/service_tailscale_spec.luau` | 186 | service de Tailscale: allowlist, argv, timeouts, root y terminal (P7) |
+| `tests/service_tailscale_spec.luau` | 189 | service de Tailscale: allowlist, argv, timeouts, root y terminal (P7) |
 | `tests/sunshine_model_spec.luau` | 116 | modelo de Sunshine con conf/apps/version reales (P7) |
 | `tests/sunshine_page_spec.luau` | 205 | pagina de Sunshine: config/apps, manager, start/stop, sin credenciales (P7) |
-| `tests/service_sunshine_spec.luau` | 205 | service de Sunshine: systemctl --user validado, conf/apps, manager web (P7) |
+| `tests/service_sunshine_spec.luau` | 207 | service de Sunshine: systemctl --user validado, conf/apps, manager web (P7) |
 
 `panel.luau` es el gemelo no declarado del entry flotante: el manifest monta
 `float.luau` como `b3l0w/settings:panel` (1100x700 flotante). Existe para un
@@ -561,13 +567,13 @@ normalizado o `nil`, sin estado ni host.
 de claves hardcodeadas de `tests/run.sh` lo excluye a propósito y sigue
 aplicando a las páginas y los controles.
 
-| `lib/store.luau` | 148 |
+| `lib/store.luau` | 284 |
 | `lib/updates.luau` | 144 |
-| `lib/store_page.luau` | 428 |
+| `lib/store_page.luau` | 460 |
 | `lib/updates_page.luau` | 400 |
-| `tests/store_spec.luau` | 120 |
-| `tests/store_page_spec.luau` | 289 |
-| `tests/service_store_spec.luau` | 228 |
+| `tests/store_spec.luau` | 191 |
+| `tests/store_page_spec.luau` | 326 |
+| `tests/service_store_spec.luau` | 279 |
 
 ## Escala de espacio (B5c)
 
@@ -818,13 +824,20 @@ La tienda y la ventana de actualizaciones consumen el contrato del backend 015:
 shape y el plugin muestra fallback limpio (`store.error.backend` /
 `store.error.list`) sin romper.
 
-- **Tienda** (`lib/store_page.luau`, modelo puro `lib/store.luau`): pestañas
+- **Tienda** (`lib/store_page.luau`, modelo puro `lib/store.luau`): el catálogo
+  llega por categoría con la clave real del CLI (`programs` para los programas,
+  `plugins`, `services` y `profiles`; **no** `items`). Cada item tiene su
+  identidad de mutación: los plugins y los servicios por `id`
+  (`b3l0w/anilist`, `argos`), los programas por nombre. La mutación manda el
+  **tipo** y el **id** con `--yes` (`b3l0w settings catalog install <tipo> <id>
+  --yes`); `system` es un catálogo de lectura y no se instala desde la tienda.
+  Pestañas
   Apps / Plugins / Servicios / Sistema, buscador en memoria (nombre, descripción
   y versión, sin distinguir mayúsculas), lista con nombre, versión y estado,
   detalle con descripción y acciones Instalar / Desinstalar con confirmación de
   dos pasos. Un ítem con `needsSudo` (o `source = "pacman"|"system"`) muestra
   "Abrir en terminal": el panel publica `store-install`/`store-uninstall` con
-  `terminal = true` y el service abre `kitty -e b3l0w settings catalog <verbo>
+  `terminal = true` y el service abre `kitty --hold -e b3l0w settings catalog <verbo>
   <name>` con argv separado. El panel **nunca** ejecuta `pacman`, `docker`,
   `sudo` ni `sh -c`.
 - **Ventana de actualizaciones** (`lib/updates_page.luau`, modelo puro
@@ -833,7 +846,8 @@ shape y el plugin muestra fallback limpio (`store.error.backend` /
   Disponibles (`check`), Estado (`status`), Doctor (`doctor`, checks ok/fail con
   resumen) y Canal (`stable`/`edge`, con confirmación antes de cambiarlo).
   "Actualizar" publica `update-check { upgrade = true }` y el service abre
-  `kitty -e b3l0w update` (el upgrade real necesita sudo/TTY y no se ejecuta).
+  `kitty --hold -e b3l0w update` (el upgrade real necesita sudo/TTY y no se
+  ejecuta).
   Con novedades del último `check`, la home muestra un chip
   (`updates.availableCount`).
 - **IPC nuevos** (`lib/keys.luau:54-56`, `service.luau:276-287`): `store`,
@@ -911,7 +925,7 @@ tarjetas**; `TARGETS.tailscale` y `TARGETS.sunshine` pasan a `kind = "page"`).
   `srw-rw-rw- root:root`: las escrituras (`up`/`down`) piden root. El service
   detecta el fallo de permisos (`tailscale_model.rootRequired`) y publica
   `rootRequired = true`; la página muestra el aviso y **Abrir en terminal**
-  (`kitty -e tailscale up|down`, argv separado, **sin `sudo`**). Con `AuthURL`
+  (`kitty --hold -e tailscale up|down`, argv separado, **sin `sudo`**). Con `AuthURL`
   pendiente (`NeedsLogin`) el botón de login también abre `tailscale up` en
   una terminal.
 - **Sunshine (P7)**: estado del servicio (`systemctl --user is-active

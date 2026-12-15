@@ -59,8 +59,16 @@ local function arm(run, dec)
 	reply_decode(dec)
 end
 
+
 local OK = { exitCode = 0, stdout = '{"ok":true}' }
 local FAIL = { exitCode = 1, stdout = '{"ok":false,"error":"fallo"}' }
+
+-- La mutacion recarga el catalogo al terminar: consume DOS respuestas (la de
+-- la mutacion y la de la recarga). Este helper las siembra juntas.
+local function armMutate(dec)
+	arm(OK, dec)
+	arm(OK, dec)
+end
 
 S.trialSupported = false
 S.trialProbeDone = true
@@ -94,7 +102,9 @@ end
 
 -- ── 2. catalogo: lectura por categoria, timeout 30 s ───────────────────────
 
-local catPayload = { ok = true, items = {
+-- El backend devuelve el JSON del CLI tal cual: `programs` para los
+-- programas, `plugins`, `services` y `profiles` (NO `items`).
+local catPayload = { ok = true, programs = {
 	{ name = "kitty", version = "0.40", installed = true },
 	{ name = "btop", description = "Monitor" },
 } }
@@ -109,53 +119,94 @@ check("store publica status ready", stored ~= nil and stored.status == "ready", 
 check("store normaliza y ordena items", stored ~= nil and type(stored.items.apps) == "table" and #stored.items.apps == 2 and stored.items.apps[1].name == "btop")
 check("store marca instalado", stored ~= nil and stored.items.apps[2].installed == true)
 
+-- La categoria plugins lee la clave `plugins` y el id lleva barra.
+arm(OK, { ok = true, plugins = {
+	{ id = "b3l0w/anilist", name = "b3l0w AniList", version = "1.0.0", installed = true, enabled = true },
+} })
+request({ action = "store", category = "plugins", nonce = "st-2" })
+local pluginsStored = lastPublished(keys.store)
+check("plugins lee la clave plugins", pluginsStored ~= nil and #pluginsStored.items.plugins == 1,
+	pluginsStored and pluginsStored.items.plugins and #pluginsStored.items.plugins)
+check("plugins conserva el id con barra", pluginsStored ~= nil and pluginsStored.items.plugins[1].id == "b3l0w/anilist",
+	pluginsStored and pluginsStored.items.plugins[1] and pluginsStored.items.plugins[1].id)
+
 -- Categoria desconocida cae en apps (no arma argv raro).
-arm(OK, { ok = true, items = {} })
-request({ action = "store", category = "../etc", nonce = "st-2" })
+arm(OK, { ok = true, programs = {} })
+request({ action = "store", category = "../etc", nonce = "st-3" })
 check("categoria invalida cae en apps", #cmdsWith("b3l0w", "settings", "catalog", "apps") == 2)
 
 -- Error del backend: publica error sin romper.
 arm(FAIL, { ok = false, error = "boom" })
-request({ action = "store", category = "plugins", nonce = "st-3" })
+request({ action = "store", category = "plugins", nonce = "st-4" })
 local failed = lastPublished(keys.store)
 check("error de catalogo queda visible", failed ~= nil and type(failed.error) == "string" and failed.error ~= "")
 
 -- ── 3. instalar / desinstalar ──────────────────────────────────────────────
 
-arm(OK, { ok = true })
-request({ action = "store-install", name = "btop", nonce = "st-4" })
-local installCmd = exactCmd({ "b3l0w", "settings", "catalog", "install", "btop" })
-check("instalar usa b3l0w settings catalog install <name>", installCmd ~= nil)
+-- La mutacion lleva el TIPO y el id, y confirma con `--yes`: sin eso el
+-- backend la rechaza (exit 2).
+armMutate({ ok = true })
+request({ action = "store-install", id = "btop", name = "btop", kind = "apps", category = "apps", nonce = "st-5" })
+local installCmd = exactCmd({ "b3l0w", "settings", "catalog", "install", "apps", "btop", "--yes" })
+check("instalar usa b3l0w settings catalog install <kind> <id> --yes", installCmd ~= nil)
 check("instalar usa timeout 30 s", installCmd ~= nil and installCmd.timeout == 30000)
 local afterInstall = lastPublished(keys.store)
 check("instalar publica resultado", afterInstall ~= nil and type(afterInstall.result) == "string" and afterInstall.result ~= "")
 check("instalar limpia busy", afterInstall ~= nil and afterInstall.busy == nil)
 
-arm(OK, { ok = true })
-request({ action = "store-uninstall", name = "kitty", nonce = "st-5" })
-check("desinstalar usa b3l0w settings catalog uninstall <name>", exactCmd({ "b3l0w", "settings", "catalog", "uninstall", "kitty" }) ~= nil)
+-- Un plugin se muta por su id (`b3l0w/anilist`), no por su nombre.
+armMutate({ ok = true })
+request({ action = "store-install", id = "b3l0w/anilist", name = "b3l0w AniList", kind = "plugins", category = "plugins", nonce = "st-6" })
+check("instalar un plugin usa su id con barra", exactCmd({ "b3l0w", "settings", "catalog", "install", "plugins", "b3l0w/anilist", "--yes" }) ~= nil)
+
+-- Un plugin NO se puede instalar con el nombre corto (el backend lo rechaza).
+local beforeBadPlugin = #commands
+request({ action = "store-install", id = "anilist", name = "anilist", kind = "plugins", category = "plugins", nonce = "st-7" })
+check("un plugin sin autor no lanza procesos", #commands == beforeBadPlugin)
+
+-- Desinstalar.
+armMutate({ ok = true })
+request({ action = "store-uninstall", id = "kitty", name = "kitty", kind = "apps", category = "apps", nonce = "st-8" })
+check("desinstalar usa b3l0w settings catalog uninstall <kind> <id> --yes", exactCmd({ "b3l0w", "settings", "catalog", "uninstall", "apps", "kitty", "--yes" }) ~= nil)
 local afterUninstall = lastPublished(keys.store)
 check("desinstalar publica resultado", afterUninstall ~= nil and type(afterUninstall.result) == "string")
 
 -- Error de mutacion.
 arm(FAIL, { ok = false, error = "no se pudo" })
-request({ action = "store-install", name = "btop", nonce = "st-6" })
+request({ action = "store-install", id = "btop", name = "btop", kind = "apps", category = "apps", nonce = "st-9" })
 local failedInstall = lastPublished(keys.store)
 check("error de instalacion queda visible", failedInstall ~= nil and type(failedInstall.error) == "string" and failedInstall.error ~= "")
 check("error de instalacion limpia busy", failedInstall ~= nil and failedInstall.busy == nil)
 
 -- Nombre invalido: se corta antes de lanzar un proceso.
 local beforeInvalid = #commands
-request({ action = "store-install", name = "../evil", nonce = "st-7" })
+request({ action = "store-install", id = "../evil", name = "../evil", kind = "apps", category = "apps", nonce = "st-10" })
 check("nombre invalido no lanza procesos", #commands == beforeInvalid)
 local invalid = lastPublished(keys.store)
 check("nombre invalido reporta error", invalid ~= nil and type(invalid.error) == "string" and invalid.error ~= "")
 
+-- La categoria system no se instala desde la tienda.
+local beforeSystem = #commands
+request({ action = "store-install", id = "desktop", name = "desktop", kind = "system", category = "system", nonce = "st-11" })
+check("system no se instala desde la tienda", #commands == beforeSystem)
+
 -- terminal = true: abre kitty con argv separado, nunca sudo/pacman.
-request({ action = "store-install", name = "btop", terminal = true, nonce = "st-8" })
-check("terminal abre kitty con b3l0w settings catalog install", exactCmd({ "kitty", "-e", "b3l0w", "settings", "catalog", "install", "btop" }) ~= nil)
-request({ action = "store-uninstall", name = "btop", terminal = true, nonce = "st-9" })
-check("terminal de desinstalar usa el verbo correcto", exactCmd({ "kitty", "-e", "b3l0w", "settings", "catalog", "uninstall", "btop" }) ~= nil)
+request({ action = "store-install", id = "btop", name = "btop", kind = "apps", category = "apps", terminal = true, nonce = "st-12" })
+check("terminal abre kitty --hold con b3l0w settings catalog install",
+	exactCmd({ "kitty", "--hold", "-e", "b3l0w", "settings", "catalog", "install", "apps", "btop", "--yes" }) ~= nil)
+request({ action = "store-uninstall", id = "btop", name = "btop", kind = "apps", category = "apps", terminal = true, nonce = "st-13" })
+check("terminal de desinstalar usa el verbo correcto",
+	exactCmd({ "kitty", "--hold", "-e", "b3l0w", "settings", "catalog", "uninstall", "apps", "btop", "--yes" }) ~= nil)
+
+-- Al cerrar la terminal el catalogo puede haber cambiado: se relee. Las
+-- respuestas van sembradas en orden: la de kitty y la del catalogo.
+local antesRefresh = #cmdsWith("b3l0w", "settings", "catalog", "apps")
+reply_run({ exitCode = 0 })
+reply_run({ exitCode = 0, stdout = '{"ok":true,"programs":[]}' })
+reply_decode({ ok = true, programs = {} })
+request({ action = "store-install", id = "btop", name = "btop", kind = "apps", category = "apps", terminal = true, nonce = "st-14" })
+check("cerrar la terminal relee el catalogo", #cmdsWith("b3l0w", "settings", "catalog", "apps") == antesRefresh + 1,
+	#cmdsWith("b3l0w", "settings", "catalog", "apps"))
 
 -- ── 4. actualizaciones: check/status/doctor/channel ────────────────────────
 
@@ -201,7 +252,7 @@ check("canal invalido reporta error", badChannel ~= nil and type(badChannel.erro
 
 -- Upgrade: NO se ejecuta con sudo; se abre en terminal.
 request({ action = "update-check", upgrade = true, nonce = "up-7" })
-check("Actualizar abre kitty -e b3l0w update", exactCmd({ "kitty", "-e", "b3l0w", "update" }) ~= nil)
+check("Actualizar abre kitty --hold -e b3l0w update", exactCmd({ "kitty", "--hold", "-e", "b3l0w", "update" }) ~= nil)
 assertNoShellOrForbidden()
 
 -- Error de update: publica status error.

@@ -443,8 +443,9 @@ end
 -- ── firewall ───────────────────────────────────────────────────────────────
 
 -- La seccion del firewall es de SOLO LECTURA: el estado sale de
--- `systemctl is-active ufw` y los cambios se abren en una terminal (el panel
--- nunca corre `ufw` ni `sudo`).
+-- `systemctl is-active ufw` y de `/etc/ufw/ufw.conf` (que dice si queda
+-- habilitado), y los cambios se abren en una terminal (el panel nunca corre
+-- `ufw` ni `sudo`).
 local function firewallView(C: any): any
 	local tokens = C.tokens
 	local theme = C.theme
@@ -474,6 +475,11 @@ local function firewallView(C: any): any
 			maxLines = 3,
 		}),
 	}
+	-- `ENABLED=yes|no` de /etc/ufw/ufw.conf: si el firewall queda al
+	-- arrancar. Sin el archivo no se dice nada (nil).
+	if C.firewall.enabledAtBoot ~= nil then
+		table.insert(children, chip(C, C.tr("network.firewall.boot." .. (if C.firewall.enabledAtBoot then "yes" else "no")), tone, T.securityW))
+	end
 	local actions: { any } = {}
 	for _, verb in ipairs(C.model.FIREWALL_VERBS) do
 		table.insert(children, ui.button({

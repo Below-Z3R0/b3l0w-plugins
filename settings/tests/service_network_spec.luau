@@ -264,6 +264,11 @@ request({ action = "bt-pair", address = "11:22:33:44:55:66", nonce = "b5" })
 check("emparejar usa bluetoothctl pair", #cmdsWith("bluetoothctl", "--timeout", "10", "pair", "11:22:33:44:55:66") == 1)
 
 -- ── 9. el firewall ──────────────────────────────────────────────────────────
+--
+-- `ufw.service` es `oneshot`: queda `active` con `SubState=exited`, asi que
+-- el estado de la unidad NO dice si las reglas estan cargadas. La verdad
+-- esta en `/etc/ufw/ufw.conf` (`ENABLED=yes|no`), que el usuario lee sin
+-- root.
 
 reset_replies()
 reply_run({ exitCode = 0, stdout = "active\n" })
@@ -274,12 +279,37 @@ check("el estado del firewall no ejecuta ufw", #cmdsWith("ufw") == 0)
 check("el estado del firewall queda publicado", lastNet() ~= nil and lastNet().firewall.state == "active",
 	lastNet() and lastNet().firewall and lastNet().firewall.state)
 
+-- Sin el archivo de ufw: el estado sale de la unidad.
+check("sin ufw.conf no se publica enabledAtBoot", lastNet() ~= nil and lastNet().firewall.enabledAtBoot == nil,
+	lastNet() and lastNet().firewall and lastNet().firewall.enabledAtBoot)
+
+-- Con `ENABLED=no` el firewall esta apagado, aunque la unidad diga `active`.
+files["/etc/ufw/ufw.conf"] = "# comments\nENABLED=no\n"
+reset_replies()
+reply_run({ exitCode = 0, stdout = "active\n" })
+request({ action = "firewall-status", nonce = "f2" })
+check("ENABLED=no deja el firewall inactivo", lastNet() ~= nil and lastNet().firewall.state == "inactive",
+	lastNet() and lastNet().firewall and lastNet().firewall.state)
+check("ENABLED=no se publica como enabledAtBoot", lastNet() ~= nil and lastNet().firewall.enabledAtBoot == false,
+	lastNet() and lastNet().firewall and lastNet().firewall.enabledAtBoot)
+
+-- Con `ENABLED=yes` el firewall queda activo.
+files["/etc/ufw/ufw.conf"] = "ENABLED=yes\n"
+reset_replies()
+reply_run({ exitCode = 0, stdout = "inactive\n" })
+request({ action = "firewall-status", nonce = "f3" })
+check("ENABLED=yes deja el firewall activo", lastNet() ~= nil and lastNet().firewall.state == "active",
+	lastNet() and lastNet().firewall and lastNet().firewall.state)
+check("ENABLED=yes se publica como enabledAtBoot", lastNet() ~= nil and lastNet().firewall.enabledAtBoot == true,
+	lastNet() and lastNet().firewall and lastNet().firewall.enabledAtBoot)
+files["/etc/ufw/ufw.conf"] = nil
+
 -- Los cambios del firewall van a la TERMINAL: el service no corre `ufw`.
 reset_replies()
 reply_run({ exitCode = 0 })
 antes = #commands
-request({ action = "firewall-terminal", verb = "status", nonce = "f2" })
-check("el verbo abre kitty", #cmdsWith("kitty", "-e") == 1, #cmdsWith("kitty", "-e"))
+request({ action = "firewall-terminal", verb = "status", nonce = "f4" })
+check("el verbo abre kitty", #cmdsWith("kitty", "--hold", "-e") == 1, #cmdsWith("kitty", "--hold", "-e"))
 check("el verbo no ejecuta ufw desde el panel", #cmdsWith("ufw") == 0)
 check("el verbo no ejecuta sudo desde el panel", #cmdsWith("sudo") == 0)
 

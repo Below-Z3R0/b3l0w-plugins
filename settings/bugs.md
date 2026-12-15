@@ -47,6 +47,27 @@
   secciones se hacen por IPC (`nav {"page":"noctalia","section":"..."}`),
   igual que B6/B7.
 
+## P8a — tienda, terminales y firewall
+
+- **El catálogo del backend no tiene una clave única**: cada categoría trae la
+  suya (`programs`, `plugins`, `services`, `profiles`). El plugin las conoce
+  (`store.CATEGORY_KEY`) y el service pide una categoría por vez. Si el CLI
+  cambia una clave, hay que tocar `store.luau` y nada más.
+- **`system` es un catálogo de lectura**: los perfiles se aplican con
+  `b3l0w install system`, no desde la tienda. El backend lo rechaza como
+  conflicto (exit 2) y el plugin no ofrece Instalar ni Desinstalar.
+- **La terminal queda abierta hasta que el usuario la cierra**: `kitty --hold`
+  deja la ventana viva cuando el comando termina; el `runAsync` del host
+  devuelve recién ahí, así que el timeout tiene que ser largo
+  (`TERMINAL_TIMEOUT_MS = 600000`). Mientras la ventana está abierta, el
+  plugin **no** puede saber que el comando terminó: el refresco del estado
+  pasa por el callback.
+- **`ufw status` pide root**: el estado se arma con `systemctl is-active ufw`
+  (lectura) y `/etc/ufw/ufw.conf` (`ENABLED=yes|no`, legible por el usuario).
+  `ufw.service` es `oneshot` y queda `active` con `SubState=exited`, así que
+  la unidad sola no dice si las reglas están cargadas: sin el archivo el
+  estado cae al de la unidad.
+
 ## P2 — Red (wifi, bluetooth, firewall)
 
 - **La contraseña no puede ir por stdin: la API de procesos del host no
