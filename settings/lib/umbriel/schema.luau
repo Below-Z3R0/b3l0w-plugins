@@ -10,6 +10,8 @@
 -- sufijo `[]` marca una plantilla de array (un escalar que no se puede escribir
 -- suelto), no la clave de un elemento concreto.
 
+local labels = require("./labels.luau")
+
 local M = {}
 
 local MODES = { all = true, modified = true, orphan = true }
@@ -33,7 +35,17 @@ end
 -- Clave de i18n del dominio: `window_rule[]` -> `umbriel.domain.window_rule`.
 -- El id se usa tal cual cuando la traduccion no existe (fallback del label).
 function M.domainLabelKey(domain: string): string
-	return "umbriel.domain." .. (string.gsub(domain, "%[%]$", ""))
+	return labels.domainKey(domain)
+end
+
+-- Subgrupo padre de la clave (sin dominio): `animation.border.curve` ->
+-- `animation.border`; `colors.accent_primary` -> ""; la usan la pagina para
+-- agrupar y la busqueda para el nombre legible.
+function M.groupOf(key: string): string
+	local dot = string.match(key, "^(.*)%.[^%.]+$")
+	if dot == nil then return "" end
+	if string.find(dot, ".", 1, true) == nil then return "" end
+	return dot
 end
 
 -- Una clave con `[` es una plantilla de array: se muestra, no se escribe.
@@ -98,24 +110,35 @@ function M.build(snapshot: any, schemaDoc: any?): any
 		if type(raw) == "table" then
 			local option = options[key] or {}
 			local domain = M.domainOf(key)
+			local values: { string }? = nil
+			if type(option.values) == "table" then
+				values = {}
+				for _, entry in ipairs(option.values) do table.insert(values, tostring(entry)) end
+			end
 			local row = {
 				key = key,
-				type = tostring(raw.type or option.type or "string"),
+				type = tostring(option.type or raw.type or "string"),
 				value = raw.value,
-				default = raw.default,
+				default = if raw.default ~= nil then raw.default else option.default,
 				source = tostring(raw.source or "default"),
 				orphan = raw.orphan == true,
 				template = M.isTemplate(key),
 				min = option.min,
 				max = option.max,
+				format = option.format,
+				values = values,
+				group = M.groupOf(key),
 			}
 			local bucket = domains[domain]
 			if bucket == nil then
-				bucket = { id = domain, rows = {}, count = 0 }
+				bucket = { id = domain, rows = {}, count = 0, groups = {} }
 				domains[domain] = bucket
 				table.insert(order, domain)
 			end
 			table.insert(bucket.rows, row)
+			if row.group ~= "" and bucket.groups[#bucket.groups] ~= row.group then
+				table.insert(bucket.groups, row.group)
+			end
 			bucket.count += 1
 			total += 1
 		end
@@ -149,14 +172,38 @@ function M.defaults(snapshot: any): { [string]: any }
 	return out
 end
 
--- Búsqueda case-insensitive sobre la clave y filtro por estado. Una plantilla
--- nunca es "modificada": su valor no se escribe desde el panel.
+-- Texto buscable de una fila: la clave cruda, la etiqueta y el subgrupo en los
+-- dos idiomas, y la descripcion. Se arma una vez por fila en el indice.
+local function haystack(row: any): string
+	if type(row.search) == "string" then return row.search end
+	local key = tostring(row.key or "")
+	local bits: { string } = {
+		key,
+		labels.label(key, "es"),
+		labels.label(key, "en"),
+		labels.group(key, "es") or "",
+		labels.group(key, "en") or "",
+		labels.description(key, "es") or "",
+		labels.description(key, "en") or "",
+	}
+	row.search = string.lower(table.concat(bits, " "))
+	return row.search
+end
+
+-- Búsqueda case-insensitive sobre la clave y la etiqueta descriptiva (es/en)
+-- y filtro por estado. Varios terminos se piden todos. Una plantilla nunca es
+-- "modificada": su valor no se escribe desde el panel.
 function M.matches(row: any, query: string?, mode: string?): boolean
 	if mode == "modified" and not M.isModified(row) then return false end
 	if mode == "orphan" and not row.orphan then return false end
 	if type(query) == "string" and query ~= "" then
-		local needle = string.lower(query)
-		if string.find(string.lower(tostring(row.key)), needle, 1, true) == nil then return false end
+		local text = haystack(row)
+		local terms = 0
+		for term in string.gmatch(string.lower(query), "%S+") do
+			terms += 1
+			if string.find(text, term, 1, true) == nil then return false end
+		end
+		if terms == 0 then return false end
 	end
 	return true
 end

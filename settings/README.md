@@ -207,6 +207,43 @@ descarta con log; el panel nunca arma un comando con datos propios.
   abre la página con búsqueda, filtro y dominio ya aplicados (también lo hace
   `open {"target":"umbriel"}`); no lanza procesos.
 
+## Página de Umbriel: UX de labels y controles (P8b)
+
+La página de Umbriel ya no muestra la clave TOML cruda con inputs de texto:
+
+- **Labels descriptivos es/en** (`lib/umbriel/labels.luau`): diccionario de
+  segmentos (`border` → Borde/Border, `duration_ms` → Duración (ms)/Duration
+  (ms), `accent_primary` → Acento primario/Primary accent, …), fallback
+  humanizado `snake_case`, `M.label(path, lang)` (campo), `M.group(path, lang)`
+  (subgrupo padre: `animation.border` → Borde) y `M.description` con pistas de
+  curva/efecto/duración/color. El idioma sale de `umbriel.lang` (`en`/`es`).
+- **Fila**: nombre descriptivo como etiqueta principal y la clave cruda en
+  micro texto debajo; tooltip con clave + pista. La lista se agrupa por
+  subgrupo dentro del dominio (encabezados `Border`, `Dialogs`, …) y el
+  breadcrumb (`umb:crumb`) muestra dominio y subgrupo de la primera fila; la
+  paginación se recalcula por alto de fila + encabezados.
+- **Búsqueda** por etiqueta es/en, grupo y clave (multi-término) además del
+  path; filtros y reset siguen igual.
+- **Controles por type/format del schema** (`lib/umbriel/controls.luau`,
+  `schema.luau` copia `format/values/default/type` y `group`):
+  `enum`/`values` → `ui.select` (agrega el valor actual si falta);
+  `color` → `ui.colorPicker` (`alpha`, `inputs = "full"`, escribe en
+  `onChangeEnd` normalizado a `#RRGGBB`/`#RRGGBBAA` — medido con el backend:
+  acepta y devuelve los dos); `format: curve` → select con las curvas built-in
+  (deduplicadas) + actual; `format: effect` → select con `(ninguno)` (`""`) +
+  actual; `int`/`float` con rango → slider; sin rango → input numérico;
+  `bool` → toggle; `format: action` → botón `Elegir…` + picker buscable de
+  acciones (`actions.luau`, mismo service `actions`, modo manual); `format:
+  chord` → input normalizado con `chord.luau`; `regex`/`path`/`pci_address`/
+  `output_mode`/string → input. `C.schemaControls = false` conserva los inputs
+  del editor de estructuras.
+- **Límite medido**: el backend no expone los presets de efecto ni los
+  nombres custom de beziers/springs (`get effects.preset` y
+  `get animation.beziers` responden `clave desconocida o sin valor`), así que
+  el select de efecto queda con `(ninguno)` + el valor actual. El encargo
+  listaba 52 nombres de curva con uno repetido (51 únicas); se usa esa lista
+  tal cual sin duplicados. Detalle en `bugs.md`.
+
 ## Editor de estructuras (B3a)
 
 `lib/umbriel/structures.luau` es puro: recibe el schema y el valor, y devuelve
@@ -492,19 +529,20 @@ app → id → chord).
 | `lib/keys.luau` | 87 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 3054 |
+| `lib/screen.luau` | 3202 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 296 |
+| `lib/tokens.luau` | 302 |
 | `lib/ui.luau` | 157 |
 | `lib/backups_page.luau` | 406 |
 | `lib/presets_page.luau` | 511 |
-| `lib/umbriel/schema.luau` | 186 |
-| `lib/umbriel/controls.luau` | 126 |
-| `lib/umbriel/page.luau` | 372 |
+| `lib/umbriel/schema.luau` | 233 |
+| `lib/umbriel/labels.luau` | 534 |
+| `lib/umbriel/controls.luau` | 340 |
+| `lib/umbriel/page.luau` | 699 |
 | `lib/umbriel/structures.luau` | 497 |
 | `lib/umbriel/structure_page.luau` | 717 |
 | `lib/umbriel/keybinds.luau` | 438 |
-| `lib/umbriel/chord.luau` | 197 |
+| `lib/umbriel/chord.luau` | 199 |
 | `lib/umbriel/actions.luau` | 217 | parseo del help de `umbriel msg` + filtro y parseo por tramos (B4c) |
 | `lib/umbriel/matches.luau` | 296 | coincidencias existentes + ventanas vivas de `umbriel windows --json` (B3d) |
 | `lib/umbriel/keybinds_page.luau` | 846 |
@@ -514,13 +552,18 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 448 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 173 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 824 |
-| `translations/es.json` | 824 |
-| `tests/run.sh` | 656 |
+| `translations/en.json` | 829 |
+| `translations/es.json` | 829 |
+| `tests/run.sh` | 682 |
 | `tests/host_stub.luau` | 173 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1000 |
 | `tests/umbriel_page_spec.luau` | 367 |
+| `tests/umbriel_fixture.luau` | 50 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
+| `tests/labels_spec.luau` | 69 | labels es/en, grupo padre y fallback (P8b) |
+| `tests/schema_spec.luau` | 88 | campos nuevos, grupos y busqueda por etiqueta (P8b) |
+| `tests/controls_spec.luau` | 186 | control por tipo/formato del schema (P8b) |
+| `tests/page_spec.luau` | 197 | render con fixture real, grupos, breadcrumb y picker (P8b) |
 | `tests/structures_spec.luau` | 308 |
 | `tests/structure_page_spec.luau` | 581 |
 | `tests/matches_spec.luau` | 217 | modelo de coincidencias y fuente viva (B3d) |
@@ -558,11 +601,13 @@ app → id → chord).
 `float.luau` como `b3l0w/settings:panel` (1100x700 flotante). Existe para un
 futuro modo adjunto y compila en las mismas suites; si el modo no llega, se borra.
 
-Los diez archivos de `lib/umbriel/` **no requieren nada** (ni `require`, ni
-`noctalia`, ni `ui`): reciben tokens, tema, traductor y callbacks por el
-contexto `C`, así el arnés los inlina sin renombrar requires del host.
-`chord.luau` es puro de punta a punta: recibe un string y devuelve el chord
-normalizado o `nil`, sin estado ni host.
+Los trece archivos de `lib/umbriel/` no hablan con el host (`noctalia`, `ui`):
+reciben tokens, tema, traductor y callbacks por el contexto `C`. `labels.luau`
+y `chord.luau` son puros de punta a punta; `schema`, `controls` y `page`
+requieren esos dos módulos hermanos con `require("./...")` (P8b) y el arnés los
+expone como globales `labels`/`chordMod` al inlinear. `labels.luau` es además el
+diccionario es/en de segmentos y nunca devuelve una clave con puntos como
+etiqueta principal.
 `structures.luau` es además el único que declara el alcance de raíces; el gate
 de claves hardcodeadas de `tests/run.sh` lo excluye a propósito y sigue
 aplicando a las páginas y los controles.
@@ -650,7 +695,7 @@ noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
-bash settings/tests/run.sh          # 33 chunks verdes: 4056 checks, spacing 0
+bash settings/tests/run.sh          # 37 chunks verdes: 4430 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 

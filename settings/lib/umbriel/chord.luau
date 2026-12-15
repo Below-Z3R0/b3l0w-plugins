@@ -178,7 +178,9 @@ function M.isModifierOnly(raw: any): boolean
 	local tokens = split(string.match(raw, "^%s*(.-)%s*$") or "")
 	if tokens == nil then return false end
 	if #tokens < 2 then return false end
-	for index = 1, #tokens - 1 do
+	-- TODOS los tokens tienen que ser modificadores; si el ultimo es una tecla
+	-- (Ctrl+t) el chord es valido, no "solo modificadores".
+	for index = 1, #tokens do
 		if MODIFIER_ALIASES[string.lower(tokens[index])] == nil then return false end
 	end
 	return true
