@@ -67,12 +67,15 @@ local schema = {
 		{ path = "window_rule[].opacity", type = "float", min = 0.0, max = 1.0 },
 		{ path = "window_rule[].border_width", type = "int", min = 0, max = 100 },
 		{ path = "window_rule[].default_scrolling_column_order", type = "int" },
+		{ path = "window_rule[].default_scratchpad", type = "string" },
 		{ path = "window_rule[].title_bar_buttons", type = "string_array" },
 		{ path = "window_rule[].default_position.anchor", type = "enum", values = { "center", "top_left" }, default = "center" },
 		{ path = "layer_rule", type = "array_of_tables" },
 		{ path = "layer_rule[].blur", type = "bool" },
 		{ path = "scratchpad", type = "array_of_tables" },
 		{ path = "scratchpad[].name", type = "string" },
+		{ path = "scratchpad[].spawn_when_empty", type = "string" },
+		{ path = "scratchpad[].layout.mode", type = "enum", values = { "scrolling", "dwindle" } },
 		{ path = "workspace", type = "array_of_tables" },
 		{ path = "workspace[].index", type = "int", min = 1, max = 64 },
 		{ path = "output", type = "map" },
@@ -108,6 +111,7 @@ local function payload(root, kind, fields, value, errorText)
 		roots = roots,
 		fields = fields,
 		value = value,
+		scratchpadNames = { "terminal", "notes" },
 		error = errorText,
 	}
 end
@@ -190,12 +194,15 @@ check("un campo con default se dibuja marcado", (function()
 	end
 	return false
 end)())
-check("el campo de enum ausente muestra su default", (function()
-	local inputs = nodesWhere(function(node)
-		local key = node.props and node.props.key
-		return node.__name == "input" and type(key) == "string" and string.find(key, "default_position.anchor", 1, true) ~= nil
-	end)
-	return #inputs == 1 and inputs[1].props.value == "center"
+check("el campo de enum ausente es select con su default", (function()
+	local selects = byName("select")
+	for _, select in ipairs(selects) do
+		local key = select.props.key or ""
+		if string.find(key, "default_position.anchor", 1, true) ~= nil then
+			return select.props.selectedIndex == 1 and select.props.options[1] == "center"
+		end
+	end
+	return false
 end)())
 check("un array se edita como texto separado por comas", (function()
 	local inputs = nodesWhere(function(node)
@@ -205,6 +212,35 @@ check("un array se edita como texto separado por comas", (function()
 	return #inputs == 1
 end)())
 check("sin cambios no hay aviso", not hasText("umbriel.structure.dirty"))
+
+-- P8c: select de scratchpad y select de enum con `values`
+local scratchSelect = nodeByKey("st:select:window_rule[].default_scratchpad")
+check("default_scratchpad es un select", scratchSelect ~= nil and scratchSelect.__name == "select", scratchSelect and scratchSelect.__name)
+check("el select de scratchpad lista ninguno, default y los names", (function()
+	if scratchSelect == nil then return false end
+	local opts = scratchSelect.props.options or {}
+	return #opts == 4 and opts[1] == "(ninguno)" and opts[2] == "default" and opts[3] == "terminal" and opts[4] == "notes"
+end)(), scratchSelect and table.concat(scratchSelect.props.options or {}, ","))
+check("el select de scratchpad arranca en ninguno", scratchSelect ~= nil and scratchSelect.props.selectedIndex == 1)
+if scratchSelect ~= nil then scratchSelect.props.onChange(3, "terminal") end
+local scratchAfter = nodeByKey("st:select:window_rule[].default_scratchpad")
+check("elegir un scratchpad escribe el borrador", scratchAfter ~= nil and scratchAfter.props.selectedIndex == 3, scratchAfter and scratchAfter.props.selectedIndex)
+local enumSelect = nil
+for _, select in ipairs(byName("select")) do
+	local key = tostring(select.props.key or "")
+	if string.find(key, "output.<name>.layout.mode", 1, true) ~= nil or string.find(key, "default_position.anchor", 1, true) ~= nil then
+		enumSelect = select
+	end
+end
+check("los enums de estructuras usan select", enumSelect ~= nil and enumSelect.__name == "select")
+check("el select de enum trae las opciones del schema", (function()
+	local found = nil
+	for _, select in ipairs(byName("select")) do
+		local key = tostring(select.props.key or "")
+		if string.find(key, "default_position.anchor", 1, true) ~= nil then found = select end
+	end
+	return found ~= nil and #(found.props.options or {}) == 2 and found.props.options[1] == "center" and found.props.options[2] == "top_left"
+end)())
 
 -- ── 3. editar no escribe: solo marca el borrador ───────────────────────────
 
@@ -241,6 +277,7 @@ check("guardar publica save-structure", saved ~= nil)
 check("el pedido lleva la raiz", saved ~= nil and saved.root == "window_rule", saved and saved.root)
 check("el valor es una tabla completa", saved ~= nil and type(saved.value) == "table" and #saved.value == 2, saved and #saved.value)
 check("guardar aplica el campo editado", saved ~= nil and saved.value[1].match.app_id == "firefox")
+check("guardar aplica el scratchpad elegido", saved ~= nil and saved.value[1].default_scratchpad == "terminal", saved and saved.value[1].default_scratchpad)
 check("guardar aplica el numero valido", saved ~= nil and saved.value[1].default_scrolling_column_order == 12, saved and saved.value[1].default_scrolling_column_order)
 check("guardar preserva la clave desconocida", saved ~= nil and saved.value[1].b3l0w_unknown == 7)
 check("guardar no toca el otro item", saved ~= nil and saved.value[2].match.app_id == "firefox")
@@ -569,6 +606,107 @@ local closePick = nodeByKey("st:pick:close")
 check("el picker tiene su boton de volver", closePick ~= nil)
 if closePick ~= nil then closePick.props.onClick() end
 check("volver cierra el picker", nodeByKey("st:pick:list") == nil)
+
+-- ── 16. P8c: scratchpad select, valor fuera de lista y picker de apps ──────
+
+check("scratchpadNames filtra vacios y repetidos", (function()
+	local names = umbStructures.scratchpadNames({ { name = "b" }, { name = " " }, { name = "a" }, { name = "b" }, { name = 3 } })
+	return #names == 2 and names[1] == "b" and names[2] == "a"
+end)())
+
+fire(keys.nav, { page = "structure", root = "window_rule" })
+fire(keys.structures, payload("window_rule", "array", windowFields, { { name = "terminal", default_scratchpad = "ghost", match = { app_id = "kitty" } } }))
+local ghostSelect = nodeByKey("st:select:window_rule[].default_scratchpad")
+check("un valor fuera de la lista se agrega al select", (function()
+	if ghostSelect == nil then return false end
+	local opts = ghostSelect.props.options or {}
+	return #opts == 5 and opts[5] == "ghost"
+end)(), ghostSelect and table.concat(ghostSelect.props.options or {}, ","))
+check("el indice seleccionado apunta al valor actual", ghostSelect ~= nil and ghostSelect.props.selectedIndex == 5, ghostSelect and ghostSelect.props.selectedIndex)
+if ghostSelect ~= nil then ghostSelect.props.onChange(1, "(ninguno)") end
+local cleared = nodeByKey("st:select:window_rule[].default_scratchpad")
+check("(ninguno) vuelve el select a vacio", cleared ~= nil and cleared.props.selectedIndex == 1)
+
+-- Raiz scratchpad: input spawn_when_empty + boton Elegir + picker de apps.
+local scratchRoot = umbStructures.rootById(roots, "scratchpad")
+local scratchFields = umbStructures.fields(schema, scratchRoot)
+local scratchValue = { { name = "terminal", spawn_when_empty = "foot", layout = { mode = "dwindle" } } }
+fire(keys.nav, { page = "structure", root = "scratchpad" })
+fire(keys.structures, payload("scratchpad", "array", scratchFields, scratchValue))
+check("spawn_when_empty tiene input con el valor", (function()
+	local node = nodeByKey("st:field-input:scratchpad[].spawn_when_empty")
+	return node ~= nil and node.props.value == "foot"
+end)())
+local appsPickButton = nodeByKey("st:pick:scratchpad[].spawn_when_empty")
+check("spawn_when_empty tiene boton Elegir", appsPickButton ~= nil and appsPickButton.props.text == "Elegir…", appsPickButton and appsPickButton.props.text)
+check("scratchpad[].layout.mode es select", (function()
+	for _, select in ipairs(byName("select")) do
+		local key = tostring(select.props.key or "")
+		if string.find(key, "scratchpad[].layout.mode", 1, true) ~= nil then
+			return #(select.props.options or {}) == 2 and select.props.options[2] == "dwindle" and select.props.selectedIndex == 2
+		end
+	end
+	return false
+end)())
+check("el render del picker no se dibuja aun", nodeByKey("st:apps:list") == nil)
+
+local appsBefore = #requests("apps")
+if appsPickButton ~= nil then appsPickButton.props.onClick() end
+check("abrir el picker pide las apps", #requests("apps") == appsBefore + 1, #requests("apps") - appsBefore)
+check("el picker de apps reemplaza el formulario", nodeByKey("st:apps:list") ~= nil and nodeByKey("st:form:scratchpad") == nil)
+check("mientras carga avisa", hasText("umbriel.apps.loading"))
+check("el picker tiene buscador", nodeByKey("st:apps:input") ~= nil)
+
+local appFixtures = {
+	{ id = "foot.desktop", name = "Foot Terminal", command = "foot --app-id scratchpad-terminal" },
+	{ id = "firefox.desktop", name = "Firefox", command = "firefox" },
+	{ id = "nano.desktop", name = "Nano", command = "nano" },
+}
+fire(keys.appPicker, { status = "ready", entries = appFixtures, error = nil })
+check("el picker lista las tres apps", #rowsWithPrefix("st:app-row:") == 3, #rowsWithPrefix("st:app-row:"))
+check("el picker muestra nombre y comando", hasText("Foot Terminal") and hasText("foot --app-id scratchpad-terminal"))
+local appsSearch = nodeByKey("st:apps:input")
+if appsSearch ~= nil then appsSearch.props.onChange("foot") end
+check("buscar filtra las apps", #rowsWithPrefix("st:app-row:") == 1, #rowsWithPrefix("st:app-row:"))
+if appsSearch ~= nil then appsSearch.props.onChange("zzz") end
+check("sin apps el picker avisa", hasText("umbriel.apps.empty"))
+if appsSearch ~= nil then appsSearch.props.onChange("") end
+check("borrar la busqueda restaura la lista", #rowsWithPrefix("st:app-row:") == 3)
+check("buscar no escribe el borrador", nodeByKey("st:field-input:scratchpad[].spawn_when_empty") == nil)
+
+local writesBeforeApp = #requests("save-structure")
+local footRow = nodeByKey("st:app-row:foot.desktop")
+check("la fila de foot esta", footRow ~= nil)
+if footRow ~= nil then footRow.props.onClick() end
+check("elegir cierra el picker", nodeByKey("st:apps:list") == nil)
+check("elegir escribe el comando en el campo", (function()
+	local node = nodeByKey("st:field-input:scratchpad[].spawn_when_empty")
+	return node ~= nil and node.props.value == "foot --app-id scratchpad-terminal"
+end)(), nodeByKey("st:field-input:scratchpad[].spawn_when_empty") and nodeByKey("st:field-input:scratchpad[].spawn_when_empty").props.value)
+check("elegir marca cambios sin guardar", hasText("umbriel.structure.dirty"))
+check("elegir no escribe en el backend", #requests("save-structure") == writesBeforeApp)
+local saveScratch = nodeByKey("st:save")
+if saveScratch ~= nil then saveScratch.props.onClick() end
+local savedScratch = lastRequest("save-structure")
+check("guardar escribe el comando elegido", savedScratch ~= nil and savedScratch.value[1].spawn_when_empty == "foot --app-id scratchpad-terminal", savedScratch and savedScratch.value[1].spawn_when_empty)
+
+-- Escape cierra el picker de apps y Enter elige el resaltado.
+local reopenApps = nodeByKey("st:pick:scratchpad[].spawn_when_empty")
+if reopenApps ~= nil then reopenApps.props.onClick() end
+local appCloses = 0
+local hostCloseApps = panel.close
+panel.close = function() appCloses += 1 end
+screen.onKey("Escape", true)
+check("Escape cierra el picker de apps", nodeByKey("st:apps:list") == nil)
+check("Escape del picker de apps no cierra el panel", appCloses == 0, appCloses)
+panel.close = hostCloseApps
+if reopenApps ~= nil then reopenApps.props.onClick() end
+screen.onKey("ArrowDown", true)
+screen.onKey("Enter", true)
+check("Enter elige la app resaltada", (function()
+	local node = nodeByKey("st:field-input:scratchpad[].spawn_when_empty")
+	return node ~= nil and node.props.value == "firefox"
+end)(), nodeByKey("st:field-input:scratchpad[].spawn_when_empty") and nodeByKey("st:field-input:scratchpad[].spawn_when_empty").props.value)
 
 screen.close()
 local rendersBefore = renders.n

@@ -273,6 +273,63 @@ local function itemsView(C: any, items: any): any
 	})
 end
 
+-- Etiqueta visible de "(ninguno)" en el idioma activo.
+local function noneText(C: any): string
+	local text = C.tr("umbriel.control.none")
+	if type(text) ~= "string" or text == "" or text == "umbriel.control.none" then return "(ninguno)" end
+	return text
+end
+
+-- Select de `window_rule[].default_scratchpad` (P8c): "(ninguno)", "default" y
+-- los nombres reales de `[[scratchpad]]`. Si el valor actual no esta en la
+-- lista se agrega para no perderlo al abrir el formulario.
+local function scratchpadSelect(C: any, field: any, row: any, value: any): any
+	local tokens = C.tokens
+	local S = tokens.structure
+	local labels: { string } = { noneText(C), "default" }
+	local values: { string } = { "", "default" }
+	local seen: { [string]: boolean } = { [""] = true, default = true }
+	if type(C.scratchpadNames) == "table" then
+		for _, raw in ipairs(C.scratchpadNames) do
+			local name = tostring(raw)
+			if name ~= "" and not seen[name] then
+				seen[name] = true
+				table.insert(labels, name)
+				table.insert(values, name)
+			end
+		end
+	end
+	local current = if type(value) == "string" then value else ""
+	if current ~= "" and not seen[current] then
+		table.insert(labels, current)
+		table.insert(values, current)
+	end
+	local selectedIndex = 1
+	for index, candidate in ipairs(values) do
+		if candidate == current then selectedIndex = index break end
+	end
+	return ui.select({
+		key = "st:select:" .. field.key,
+		width = S.controlW,
+		controlSize = "sm",
+		options = labels,
+		selectedIndex = selectedIndex,
+		onChange = function(index: any, text: any)
+			local position = tonumber(index)
+			local nextValue: string? = nil
+			if position ~= nil then nextValue = values[position] end
+			if nextValue == nil then
+				local raw = tostring(text or "")
+				if raw == labels[1] then raw = "" end
+				nextValue = raw
+			end
+			local parsed: any = nextValue
+			if parsed == "" then parsed = " " end
+			C.onSet(row, parsed)
+		end,
+	})
+end
+
 local function fieldRow(C: any, field: any, draft: any): any
 	local tokens = C.tokens
 	local theme = C.theme
@@ -289,15 +346,23 @@ local function fieldRow(C: any, field: any, draft: any): any
 		value = value,
 	}
 	-- Los campos de `match` que salen de una lista (app_id/title/class/
-	-- namespace) llevan input + boton Elegir...; el resto sigue con el control
-	-- del schema. El input NO desaparece: es el fallback para valores que la
-	-- config y el compositor no tienen (B3d).
-	local pick = C.matches ~= nil and C.matches.pickable(field.path)
+	-- namespace) y `scratchpad[].spawn_when_empty` llevan input + boton
+	-- Elegir...; el resto sigue con el control del schema. El input NO
+	-- desaparece: es el fallback para valores que la config y el compositor
+	-- no tienen.
+	local pickMatch = C.matches ~= nil and C.matches.pickable(field.path)
+	local pickApps = field.path == "spawn_when_empty"
+	local pick = pickMatch or pickApps
+	local isDefaultScratchpad = field.path == "default_scratchpad"
 	local control: any
-	if pick then
+	if isDefaultScratchpad then
+		control = scratchpadSelect(C, field, row, value)
+	elseif pick then
 		local inputW = S.controlW - S.pickW - tokens.space.sm
 		if inputW < 0 then inputW = 0 end
 		local text = if type(value) == "string" then value else ""
+		local buttonKey = "st:pick:" .. field.key
+		local buttonText = label(C, if pickApps then "umbriel.apps.open" else "umbriel.match.open", "Elegir…")
 		control = ui.row({ width = S.controlW, gap = tokens.space.sm, align = "center", justify = "end" }, {
 			ui.input({
 				key = "st:field-input:" .. field.key,
@@ -310,12 +375,18 @@ local function fieldRow(C: any, field: any, draft: any): any
 				onSubmit = function(next: any) C.onSet(row, tostring(next or "")) end,
 			}),
 			ui.button({
-				key = "st:pick:" .. field.key,
-				text = C.tr("umbriel.match.open"),
+				key = buttonKey,
+				text = buttonText,
 				width = S.pickW,
 				controlSize = "sm",
 				variant = "secondary",
-				onClick = function() C.onPickOpen(field.path) end,
+				onClick = function()
+					if pickApps then
+						C.onAppsOpen(field.path)
+					else
+						C.onPickOpen(field.path)
+					end
+				end,
 			}),
 		})
 	else
@@ -561,12 +632,171 @@ local function pickerView(C: any): any
 	return ui.column({ key = "st:pick", width = width, height = height, gap = S.gap, align = "start" }, children)
 end
 
+-- ── picker de apps (P8c) ──────────────────────────────────────────────────
+-- El campo `spawn_when_empty` abre esta lista en la columna del formulario:
+-- nombre y comando de cada `.desktop` (el service ya los parseo). Elegir
+-- escribe el comando en el borrador; el input sigue siendo el fallback.
+
+local function appRowView(C: any, entry: any, highlighted: boolean, inner: number): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local S = tokens.structure
+	local nameW = math.floor(inner * 0.4)
+	local cmdW = inner - nameW - tokens.space.sm - S.padH * 2
+	if cmdW < 0 then cmdW = 0 end
+	return ui.row({
+		key = "st:app-row:" .. tostring(entry.id or entry.command),
+		width = inner,
+		height = S.pickRowH,
+		paddingH = S.padH,
+		gap = tokens.space.sm,
+		align = "center",
+		fill = if highlighted then theme.alpha("primary", 0.16) else theme.alpha("surface_container", 0.25),
+		radius = tokens.radius.sm,
+		tooltip = tostring(entry.name or "") .. " — " .. tostring(entry.command or ""),
+		onClick = function() C.onAppsChoose(entry) end,
+	}, {
+		ui.label({
+			text = tostring(entry.name or ""),
+			fontSize = tokens.font.small,
+			color = if highlighted then theme.text() else theme.muted(),
+			maxWidth = nameW,
+			maxLines = 1,
+		}),
+		ui.label({
+			text = tostring(entry.command or ""),
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = cmdW,
+			maxLines = 1,
+		}),
+	})
+end
+
+local function appsPickerView(C: any): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local S = tokens.structure
+	local picker = C.appsPicker
+	local width = C.layout.structureFormW()
+	local inner = width - S.padH * 2
+	if inner < 0 then inner = 0 end
+	local isMap = C.rootInfo ~= nil and C.rootInfo.kind == "map"
+	local height = C.layout.structureFormH(isMap)
+	local listH = height - S.pickHeadH - S.pickSearchH - S.pickGroupH - tokens.space.xs * 3
+	if listH < 0 then listH = 0 end
+	local status = picker.status
+	local head: { any } = {
+		ui.label({
+			text = C.tr("umbriel.apps.title", { field = tostring(picker.path or "") }),
+			fontSize = tokens.font.label,
+			fontWeight = "bold",
+			color = theme.text(),
+			maxWidth = inner - S.pickW * 2,
+			maxLines = 1,
+		}),
+	}
+	if status == "ready" then
+		local countKey = if picker.total == 1 then "umbriel.apps.countOne" else "umbriel.apps.count"
+		table.insert(head, chip(C, C.tr(countKey, { count = tostring(picker.total or 0) }), "accent", S.pickW))
+	end
+	table.insert(head, ui.spacer({ flexGrow = 1 }))
+	if status == "error" then
+		table.insert(head, ui.button({
+			key = "st:apps:retry",
+			text = C.tr("umbriel.apps.retry"),
+			controlSize = "sm",
+			variant = "secondary",
+			onClick = function() C.onAppsRetry() end,
+		}))
+	end
+	table.insert(head, ui.button({
+		key = "st:apps:up",
+		glyph = "arrow-up",
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = C.tr("umbriel.apps.up"),
+		enabled = status == "ready",
+		onClick = function() C.onAppsStep(-1) end,
+	}))
+	table.insert(head, ui.button({
+		key = "st:apps:down",
+		glyph = "arrow-down",
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = C.tr("umbriel.apps.down"),
+		enabled = status == "ready",
+		onClick = function() C.onAppsStep(1) end,
+	}))
+	table.insert(head, ui.button({
+		key = "st:apps:close",
+		text = C.tr("umbriel.apps.back"),
+		controlSize = "sm",
+		variant = "ghost",
+		onClick = function() C.onAppsClose() end,
+	}))
+	local children: { any } = {
+		ui.row({ key = "st:apps:head", width = width, height = S.pickHeadH, paddingH = S.padH, gap = tokens.space.sm, align = "center" }, head),
+		ui.row({ key = "st:apps:search", width = width, height = S.pickSearchH, paddingH = S.padH, align = "center" }, {
+			ui.input({
+				key = "st:apps:input",
+				width = inner,
+				controlSize = "sm",
+				fontSize = tokens.font.small,
+				value = picker.query,
+				placeholder = C.tr("umbriel.apps.search"),
+				submitOnEnter = true,
+				onChange = function(text: any) C.onAppsQuery(tostring(text or "")) end,
+				onSubmit = function(text: any)
+					C.onAppsQuery(tostring(text or ""))
+					C.onAppsConfirm()
+				end,
+			}),
+		}),
+	}
+	local bodyRows: { any } = {}
+	if status == "loading" then
+		table.insert(bodyRows, ui.row({ width = inner, height = S.pickRowH * 2, align = "center" }, {
+			ui.label({ text = C.tr("umbriel.apps.loading"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = inner, maxLines = 2 }),
+		}))
+	elseif status == "error" then
+		table.insert(bodyRows, ui.column({ width = inner, gap = tokens.space.xs, paddingH = S.padH, align = "start" }, {
+			ui.label({ text = C.tr("umbriel.apps.error.title"), fontSize = tokens.font.small, fontWeight = "bold", color = theme.text(), maxWidth = inner - S.padH * 2, maxLines = 2 }),
+			ui.label({ text = tostring(picker.message or ""), fontSize = tokens.font.micro, color = theme.muted(), maxWidth = inner - S.padH * 2, maxLines = 3 }),
+		}))
+	else
+		local counter = 0
+		for _, entry in ipairs(picker.entries or {}) do
+			counter += 1
+			table.insert(bodyRows, appRowView(C, entry, counter == picker.index, inner))
+		end
+		if #bodyRows == 0 then
+			table.insert(bodyRows, ui.row({ width = inner, height = S.pickRowH * 2, align = "center" }, {
+				ui.label({ text = C.tr("umbriel.apps.empty"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = inner, maxLines = 2 }),
+			}))
+		end
+	end
+	table.insert(children, ui.row({ key = "st:apps:hint", width = width, height = S.pickGroupH, paddingH = S.padH, align = "center" }, {
+		ui.label({
+			text = C.tr("umbriel.apps.hint"),
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = inner,
+			maxLines = 1,
+		}),
+	}))
+	table.insert(children, ui.scroll({ key = "st:apps:list", width = width, height = listH, gap = tokens.space.xxs }, bodyRows))
+	return ui.column({ key = "st:apps", width = width, height = height, gap = S.gap, align = "start" }, children)
+end
+
 local function formView(C: any): any
 	local tokens = C.tokens
 	local theme = C.theme
 	local S = tokens.structure
 	local width = C.layout.structureFormW()
 	local isMap = C.rootInfo ~= nil and C.rootInfo.kind == "map"
+	-- Picker de apps abierto (P8c): reemplaza la columna del formulario.
+	if type(C.appsPicker) == "table" and C.appsPicker.open then return appsPickerView(C) end
 	-- Picker de `match` abierto (B3d): ocupa la columna del formulario con su
 	-- mismo alto. La cabecera y las otras dos columnas no cambian.
 	if type(C.picker) == "table" and C.picker.open then return pickerView(C) end
