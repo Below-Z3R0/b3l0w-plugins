@@ -165,13 +165,17 @@ local beforeChordInvalid = #invalids
 chordInput.props.onSubmit("Ctrl")
 check("chord solo modificadores avisa", #invalids == beforeChordInvalid + 1)
 
--- estructuras siguen con input para enum (schemaControls = false)
+-- estructuras: un enum con `values` tambien es select (P8c); los formatos de
+-- Umbriel (action/chord/curve/effect) siguen gateados por schemaControls.
 local structC = {}
 for key, value in pairs(C) do structC[key] = value end
 structC.schemaControls = false
 structC.onPickOpen = nil
 local structEnum = umbControls.build(structC, styleRow)
-check("schemaControls false conserva input", structEnum.__name == "input", structEnum.__name)
+check("schemaControls false usa select para enum con values", structEnum.__name == "select", structEnum.__name)
+check("el select de struct respeta las opciones", #(structEnum.props.options or {}) == #styleRow.values)
+local structString = umbControls.build(structC, { key = "x.string", type = "string", value = "abc" })
+check("schemaControls false conserva input para string", structString.__name == "input", structString.__name)
 local structAction = umbControls.build(structC, actionRow)
 check("sin onPickOpen action cae a input", structAction.__name == "input", structAction.__name)
 

@@ -111,6 +111,19 @@ noctalia = setmetatable({
 		if files[path] ~= nil then return files[path] end
 		return nil, "no such file"
 	end,
+	listDir = function(path)
+		local prefix = tostring(path)
+		if string.sub(prefix, -1) ~= "/" then prefix = prefix .. "/" end
+		local out = {}
+		for name in pairs(files) do
+			if string.sub(name, 1, #prefix) == prefix then
+				local rest = string.sub(name, #prefix + 1)
+				if string.find(rest, "/", 1, true) == nil then table.insert(out, rest) end
+			end
+		end
+		table.sort(out)
+		return out
+	end,
 	writeFile = function(path, text)
 		table.insert(writes, { path = path, text = text })
 		files[path] = text

@@ -20,6 +20,7 @@ local chordMod = require("./umbriel/chord.luau")
 local keybindsPage = require("./umbriel/keybinds_page.luau")
 local actionList = require("./umbriel/actions.luau")
 local matches = require("./umbriel/matches.luau")
+local appsModel = require("./umbriel/apps.luau")
 local presets = require("./umbriel/presets.luau")
 local presetsPage = require("./presets_page.luau")
 local backups = require("./umbriel/backups.luau")
@@ -47,6 +48,7 @@ local STRUCT_KEY = keys.structures
 local KBD_KEY = keys.keybinds
 local ACT_KEY = keys.actionPicker
 local MATCH_KEY = keys.matchPicker
+local APP_KEY = keys.appPicker
 local PR_KEY = keys.presets
 local TRIAL_KEY = keys.trial
 local BK_KEY = keys.backups
@@ -111,6 +113,16 @@ local S = {
 			index = 1,
 			requested = false,
 		},
+		-- Picker de apps (P8c): `spawn_when_empty` elige de las `.desktop`.
+		-- Mismo contrato que el picker de `match`: abierto, campo, busqueda e
+		-- indice resaltado sobre la lista FILTRADA (1-based).
+		apps = {
+			open = false,
+			path = nil :: any,
+			query = "",
+			index = 1,
+			requested = false,
+		},
 	},
 	-- atajos de Umbriel (B4): pestaña activa, fila seleccionada, borradores y
 	-- su estado. `dirty` es la unica fuente del aviso sin guardar.
@@ -119,8 +131,12 @@ local S = {
 	actData = nil :: any,
 	-- coincidencias del picker de `match` (B3d): lo que publica el service.
 	mtData = nil :: any,
+	-- apps `.desktop` del picker de `spawn_when_empty` (P8c).
+	appsData = nil :: any,
 	kb = {
 		mode = "keybinds",
+		-- Pagina visible de la lista paginada (P8c); nil = sigue a la seleccion.
+		listPage = nil :: any,
 		selected = nil :: any,
 		globalKey = nil :: any,
 		doc = nil :: any,
@@ -406,6 +422,10 @@ local function openStructure(rootId: string?): ()
 	S.struct.picker.field = nil
 	S.struct.picker.query = ""
 	S.struct.picker.index = 1
+	S.struct.apps.open = false
+	S.struct.apps.path = nil
+	S.struct.apps.query = ""
+	S.struct.apps.index = 1
 	local roots = structRoots()
 	if S.struct.root == "" and roots[1] ~= nil then S.struct.root = roots[1].id end
 	-- Sin el estado anterior la pagina dibuja "cargando" hasta que el service
@@ -599,6 +619,72 @@ local function chooseMatch(entry: any): boolean
 	return true
 end
 
+-- ── picker de apps (P8c) ──────────────────────────────────────────────────
+local function appSource(): { any }
+	local data = S.appsData
+	if type(data) ~= "table" or type(data.entries) ~= "table" then return {} end
+	return data.entries
+end
+
+local function appFiltered(): { any }
+	return appsModel.filter(appSource(), S.struct.apps.query)
+end
+
+local function appStatus(): string
+	local data = S.appsData
+	if type(data) ~= "table" then return "loading" end
+	return tostring(data.status or "loading")
+end
+
+local function appClamp(): ()
+	local total = #appFiltered()
+	if total == 0 then
+		S.struct.apps.index = 0
+		return
+	end
+	local index = S.struct.apps.index
+	if type(index) ~= "number" or index < 1 or index > total then S.struct.apps.index = 1 end
+end
+
+local function openAppsPicker(path: string): ()
+	local picker = S.struct.apps
+	picker.open = true
+	picker.path = path
+	picker.query = ""
+	picker.index = 1
+	S.struct.error = nil
+	if not picker.requested then
+		picker.requested = true
+		if type(S.appsData) ~= "table" or S.appsData.status ~= "ready" then publish("apps") end
+	end
+	render()
+end
+
+local function closeAppsPicker(): ()
+	local picker = S.struct.apps
+	picker.open = false
+	picker.query = ""
+	picker.index = 1
+	render()
+end
+
+-- Elegir escribe el comando en el campo del borrador (sin guardar) y cierra
+-- el picker: el guardado sigue siendo explicito.
+local function chooseApp(entry: any): boolean
+	local path = S.struct.apps.path
+	local value = appsModel.label(entry)
+	if type(path) ~= "string" or path == "" or value == "" or type(S.struct.draft) ~= "table" then return false end
+	structures.setPath(S.struct.draft, path, value)
+	S.struct.dirty = true
+	S.struct.error = nil
+	local picker = S.struct.apps
+	picker.open = false
+	picker.query = ""
+	picker.index = 1
+	render()
+	return true
+end
+
 local function structureContext(): any
 	local info = structRootInfo()
 	local fields = structFields()
@@ -607,6 +693,8 @@ local function structureContext(): any
 	-- grupos y resaltado de la misma lista).
 	local filtered = matchFiltered()
 	matchClamp()
+	local filteredApps = appFiltered()
+	appClamp()
 	local trailing: { any } = {}
 	local close = kit.closeAction(T("panel.close"), function() leaveStructure("close") end, "st:close")
 	if close ~= nil then table.insert(trailing, close) end
@@ -619,8 +707,10 @@ local function structureContext(): any
 		structures = structures,
 		matches = matches,
 		-- El editor de estructuras conserva sus inputs hasta su bloque de UX;
-		-- los selects/colorPicker de P8b son de la pagina de Umbriel.
+		-- los selects/colorPicker de P8b son de la pagina de Umbriel (los
+		-- enums y el select de scratchpad de P8c se resuelven en la pagina).
 		schemaControls = false,
+		scratchpadNames = if type(S.structData) == "table" and type(S.structData.scratchpadNames) == "table" then S.structData.scratchpadNames else {},
 		format = structures.format,
 		data = S.structData,
 		value = S.struct.value,
@@ -644,6 +734,17 @@ local function structureContext(): any
 			entries = filtered,
 			groups = matches.groups(filtered),
 			total = #filtered,
+		},
+		-- Picker de apps (P8c): lista plana filtrada de `.desktop`.
+		appsPicker = {
+			open = S.struct.apps.open,
+			path = S.struct.apps.path,
+			query = S.struct.apps.query,
+			index = S.struct.apps.index,
+			status = appStatus(),
+			message = if type(S.appsData) == "table" then tostring(S.appsData.error or "") else "",
+			entries = filteredApps,
+			total = #filteredApps,
 		},
 		onPickOpen = function(path: string) openMatchPicker(path) end,
 		onPickClose = function() closeMatchPicker() end,
@@ -672,6 +773,28 @@ local function structureContext(): any
 			S.mtData = nil
 			S.struct.picker.requested = true
 			publish("matches")
+			render()
+		end,
+		-- Picker de apps (P8c): mismo contrato que el de match.
+		onAppsOpen = function(path: string) openAppsPicker(path) end,
+		onAppsClose = function() closeAppsPicker() end,
+		onAppsQuery = function(text: string)
+			S.struct.apps.query = text
+			S.struct.apps.index = 1
+			render()
+		end,
+		onAppsStep = function(delta: number)
+			S.struct.apps.index = appsModel.step(S.struct.apps.index, #appFiltered(), delta)
+			render()
+		end,
+		onAppsConfirm = function()
+			chooseApp(appsModel.at(appFiltered(), S.struct.apps.index))
+		end,
+		onAppsChoose = function(entry: any) chooseApp(entry) end,
+		onAppsRetry = function()
+			S.appsData = nil
+			S.struct.apps.requested = true
+			publish("apps")
 			render()
 		end,
 		onBack = function()
@@ -1048,6 +1171,7 @@ end
 -- Selecciona la primera fila cuando no hay seleccion o la elegida desaparecio
 -- (borrado, cambio de mapa). Devuelve la fila elegida o nil si la lista vacia.
 local function selectKeybind(chord: any): ()
+	S.kb.listPage = nil
 	local rows = keybinds.list(kbDoc())
 	local row = nil
 	for _, candidate in ipairs(rows) do
@@ -1064,6 +1188,7 @@ local function selectKeybind(chord: any): ()
 end
 
 local function selectGlobal(app: any, id: any): ()
+	S.kb.listPage = nil
 	local entries = kbGlobalDoc().entries or {}
 	local row = nil
 	for _, candidate in ipairs(entries) do
@@ -1088,6 +1213,7 @@ local function openKeybindsImpl(): ()
 	S.kb.error = nil
 	S.kb.confirm = false
 	S.kb.mode = "keybinds"
+	S.kb.listPage = nil
 	local data = S.kbData
 	if type(data) == "table" and data.status == "ready" then
 		-- Estado cacheado de la VM: abrir la pagina no gasta procesos.
@@ -1324,6 +1450,14 @@ local function keybindsContext(): any
 		errorText = S.kb.error,
 		trailing = trailing,
 		onBack = function() leaveKeybinds("back") end,
+		-- Paginador de la lista (P8c): la pagina pedida se fija hasta que
+		-- cambiar la seleccion la vuelva a seguir.
+		onListPage = function(pageNumber: number)
+			local wanted = math.floor(tonumber(pageNumber) or 1)
+			if wanted < 1 then wanted = 1 end
+			S.kb.listPage = wanted
+			render()
+		end,
 		onRetry = function()
 			S.kbData = nil
 			S.kb.error = nil
@@ -1336,6 +1470,7 @@ local function keybindsContext(): any
 			S.kb.confirm = false
 			S.kb.error = nil
 			S.kb.dirty = false
+			S.kb.listPage = nil
 			-- Cambiar de pestana cancela la captura: el chord capturado va al
 			-- campo de la pestana donde se aprieto la tecla.
 			S.kb.capturing = false
@@ -1346,6 +1481,7 @@ local function keybindsContext(): any
 			S.kb.confirm = false
 			S.kb.error = nil
 			S.kb.dirty = true
+			S.kb.listPage = nil
 			-- Un borrador nuevo no hereda la captura armada: el chord capturado
 			-- se escribe siempre en el campo que estaba esperando.
 			S.kb.capturing = false
@@ -2726,6 +2862,24 @@ function M.onKey(chord: string, pressed: boolean): ()
 		render()
 		return
 	end
+	-- Picker de apps (P8c): con la lista abierta, el teclado es del picker.
+	if S.page == "structure" and S.struct.apps.open then
+		if chord == "Escape" then
+			closeAppsPicker()
+			return
+		end
+		if chord == "Enter" then
+			chooseApp(appsModel.at(appFiltered(), S.struct.apps.index))
+			return
+		end
+		if chord == "ArrowDown" or chord == "ArrowUp" then
+			local delta = 1
+			if chord == "ArrowUp" then delta = -1 end
+			S.struct.apps.index = appsModel.step(S.struct.apps.index, #appFiltered(), delta)
+			render()
+			return
+		end
+	end
 	-- Picker de `match` (B3d): con la lista abierta, el teclado es del picker.
 	-- Escape cierra el picker y NO el panel; Enter elige y las flechas mueven
 	-- el resaltado sobre la lista filtrada.
@@ -2846,7 +3000,9 @@ function M.open(_context: any, _mode: string?): ()
 	S.kbData = noctalia.state.get(KBD_KEY)
 	S.actData = noctalia.state.get(ACT_KEY)
 	S.mtData = noctalia.state.get(MATCH_KEY)
+	S.appsData = noctalia.state.get(APP_KEY)
 	S.kb.mode = "keybinds"
+	S.kb.listPage = nil
 	S.kb.selected = nil
 	S.kb.globalKey = nil
 	S.kb.globalApp = nil
@@ -3197,6 +3353,12 @@ end)
 noctalia.state.watch(MATCH_KEY, function(value: any)
 	S.mtData = value
 	if S.open then render() end
+end)
+
+-- Apps `.desktop` para el picker de `spawn_when_empty` (P8c).
+noctalia.state.watch(APP_KEY, function(value: any)
+	S.appsData = value
+	if S.open and S.page == "structure" then render() end
 end)
 
 return M

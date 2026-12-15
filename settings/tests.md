@@ -9,8 +9,14 @@ cd /home/b3low-z3r0/Documents/Github/Plugins/branches/settings
 bash settings/tests/run.sh
 ```
 
-Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 4430 ok, 0 fallas`
+Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 4566 ok, 0 fallas`
 y exit 0.
+**P8c**: la suite queda en **4566 ok, 0 fallas** (38 chunks): `spec_apps`
+(132 checks de parseo `.desktop` y filtro), `spec_structure_page` (select de
+`default_scratchpad`, enum select y picker de apps), `spec_keybinds_page`
+(paginador: 80 filas recorridas sin repetirse, alto por página, `revealKey`),
+`spec_controls` (enum con `values` aunque `schemaControls = false`) y
+`spec_service` (IPC `apps` y `scratchpadNames` en la estructura).
 **P8b**: la suite queda en **4430 ok, 0 fallas** (37 chunks) con
 `spec_labels`, `spec_schema`, `spec_controls` y `spec_page` nuevos; todos usan
 `tests/umbriel_fixture.luau` (entradas reales de `umbriel 1.0.0`).
@@ -36,7 +42,7 @@ final del spec y el veredicto no se veía.
 
 ## Qué hace el runner
 
-`tests/run.sh` arma **quince chunks verdes** en `settings/.test/`
+`tests/run.sh` arma los chunks verdes en `settings/.test/`
 (se borra al salir):
 
 | Chunk | Módulos inlineados | Spec |
@@ -309,6 +315,30 @@ llama `T(...)` por alias y las claves dinámicas no se ven. El exit es 0.
   (`trial de output vencido, se restaura`). La config real del usuario quedó
   intacta (md5 del `config.toml` igual antes y después).
 
+
+
+## P8c — scratchpads con picker y keybinds paginados
+
+- `spec_apps` (`apps_spec.luau`, 132 checks): `Name` (sin variantes locales),
+  `Exec` sin códigos de campo (incluido `%%`), exclusiones
+  `Hidden`/`NoDisplay`/`Type != Application`, sin `Exec`, `Name` ausente usa
+  id, secciones ajenas, dedupe por comando, orden por nombre, tope 400, archivo
+  largo, filtro multi-término, `at`/`step`/`label`.
+- `spec_structure_page` (+36 checks): select de `default_scratchpad` con
+  `(ninguno)`, `default`, `terminal`, `notes`; valor desconocido `ghost` se
+  agrega y queda seleccionado; `(ninguno)` limpia; enums `layout.mode` y
+  `default_position.anchor` son select; `spawn_when_empty` tiene input+botón
+  Elegir, picker con carga, buscar, vacío, elegir escribe el comando y guardar
+  lo publica, Escape/Enter.
+- `spec_keybinds_page` (+20 checks): paginador con 80 atajos, Anterior/Siguiente
+  según página, alto de cada página <= viewport, sin encabezados huérfanos,
+  `revealKey` sigue a la selección, todas las filas alcanzables y sin repetir.
+- `spec_controls`: `schemaControls = false` usa select para enum con `values`,
+  conserva input para string/action.
+- `spec_service`: `structure` de `window_rule` lee además `get scratchpad` y
+  publica `scratchpadNames`; acción `apps` lista `.desktop` de sistema y
+  usuario, ordena, quita `%u`/`%F` y excluye `NoDisplay`.
+- `host_stub` agrega `listDir` derivado de los archivos sembrados.
 
 ## P2 — Red (wifi, bluetooth, firewall)
 

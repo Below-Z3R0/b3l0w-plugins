@@ -244,6 +244,31 @@ La página de Umbriel ya no muestra la clave TOML cruda con inputs de texto:
   listaba 52 nombres de curva con uno repetido (51 únicas); se usa esa lista
   tal cual sin duplicados. Detalle en `bugs.md`.
 
+## P8c — scratchpads con select/picker y keybinds paginados
+
+- **`window_rule[].default_scratchpad`** es un `ui.select` con `(ninguno)`,
+  `default` y los nombres reales de `[[scratchpad]]` (`scratchpad[].name` que
+  publica el service en `scratchpadNames`, leído con
+  `b3l0w settings umbriel get scratchpad` al cargar `window_rule`). Si el valor
+  actual no está en la lista se agrega para no perderlo.
+- **`scratchpad[].spawn_when_empty`** conserva el input y suma el botón
+  **Elegir…**, que abre un picker con las entradas `.desktop` de
+  `/usr/share/applications` y `~/.local/share/applications` (service `apps`,
+  módulo puro `lib/umbriel/apps.luau`, tope 400 entradas / 64 KiB): muestra
+  nombre y comando, filtra por búsqueda, y elegir escribe el `Exec` sin códigos
+  de campo (`%u`, `%f`, `%F`, …). El input sigue siendo el fallback.
+- **Enums de estructuras**: `controls.luau` ahora usa `ui.select` para todo
+  campo con `values` aunque `C.schemaControls = false` (los formatos
+  `curve/effect/action/chord` de Umbriel siguen gateados).
+- **Keybinds**: la lista se **pagina** (`‹ Página X de Y ›`, mismo patrón que
+  la página de Umbriel) según alto real de filas/encabezados, con `revealKey`
+  (API 33) en la fila seleccionada; la fila del formulario pasa a
+  `formRowH = 44` porque el input del host mide ~44 y con 30 las cajas se
+  solapaban. El paginador se recorre completo en `spec_keybinds_page`, que
+  verifica que las 80 filas de prueba son alcanzables sin repetirse. Causa
+  medida del solapamiento/scroll en `bugs.md` (capturas `/tmp/p8c-kb-before.png`
+  y `/tmp/p8c-kb-after2.png`; scratchpad `/tmp/p8c-scratch-after.png`).
+
 ## Editor de estructuras (B3a)
 
 `lib/umbriel/structures.luau` es puro: recibe el schema y el valor, y devuelve
@@ -524,51 +549,53 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 3305 |
+| `service.luau` | 3393 |
 | `lib/home.luau` | 49 |
-| `lib/keys.luau` | 87 |
+| `lib/keys.luau` | 90 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 3202 |
+| `lib/screen.luau` | 3364 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 302 |
+| `lib/tokens.luau` | 307 |
 | `lib/ui.luau` | 157 |
 | `lib/backups_page.luau` | 406 |
 | `lib/presets_page.luau` | 511 |
 | `lib/umbriel/schema.luau` | 233 |
 | `lib/umbriel/labels.luau` | 534 |
-| `lib/umbriel/controls.luau` | 340 |
+| `lib/umbriel/controls.luau` | 345 |
 | `lib/umbriel/page.luau` | 699 |
-| `lib/umbriel/structures.luau` | 497 |
-| `lib/umbriel/structure_page.luau` | 717 |
+| `lib/umbriel/structures.luau` | 515 |
+| `lib/umbriel/structure_page.luau` | 947 |
 | `lib/umbriel/keybinds.luau` | 438 |
 | `lib/umbriel/chord.luau` | 199 |
 | `lib/umbriel/actions.luau` | 217 | parseo del help de `umbriel msg` + filtro y parseo por tramos (B4c) |
 | `lib/umbriel/matches.luau` | 296 | coincidencias existentes + ventanas vivas de `umbriel windows --json` (B3d) |
-| `lib/umbriel/keybinds_page.luau` | 846 |
+| `lib/umbriel/apps.luau` | 186 | parseo de `.desktop` para el picker de `spawn_when_empty` (P8c) |
+| `lib/umbriel/keybinds_page.luau` | 952 |
 | `lib/umbriel/presets.luau` | 382 |
 | `lib/umbriel/backups.luau` | 120 |
 | `lib/noctalia/model.luau` | 345 | modelo puro: secciones, allowlist de claves, parseo del bloque de plantillas y codificacion de valores (P1) |
 | `lib/noctalia_page.luau` | 448 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 173 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 829 |
-| `translations/es.json` | 829 |
-| `tests/run.sh` | 682 |
-| `tests/host_stub.luau` | 173 |
+| `translations/en.json` | 847 |
+| `translations/es.json` | 847 |
+| `tests/run.sh` | 684 |
+| `tests/host_stub.luau` | 186 |
 | `tests/home_cards_spec.luau` | 158 |
-| `tests/service_spec.luau` | 1000 |
+| `tests/service_spec.luau` | 1036 |
 | `tests/umbriel_page_spec.luau` | 367 |
 | `tests/umbriel_fixture.luau` | 50 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
 | `tests/labels_spec.luau` | 69 | labels es/en, grupo padre y fallback (P8b) |
 | `tests/schema_spec.luau` | 88 | campos nuevos, grupos y busqueda por etiqueta (P8b) |
-| `tests/controls_spec.luau` | 186 | control por tipo/formato del schema (P8b) |
+| `tests/controls_spec.luau` | 190 | control por tipo/formato del schema (P8b) |
 | `tests/page_spec.luau` | 197 | render con fixture real, grupos, breadcrumb y picker (P8b) |
 | `tests/structures_spec.luau` | 308 |
-| `tests/structure_page_spec.luau` | 581 |
+| `tests/structure_page_spec.luau` | 719 |
 | `tests/matches_spec.luau` | 217 | modelo de coincidencias y fuente viva (B3d) |
+| `tests/apps_spec.luau` | 132 | parseo `.desktop`, dedupe, tope y filtro del picker de apps (P8c) |
 | `tests/keybinds_spec.luau` | 227 |
-| `tests/keybinds_page_spec.luau` | 564 |
+| `tests/keybinds_page_spec.luau` | 682 |
 | `tests/presets_spec.luau` | 197 |
 | `tests/presets_page_spec.luau` | 333 |
 | `tests/backups_spec.luau` | 110 |
@@ -601,7 +628,7 @@ app → id → chord).
 `float.luau` como `b3l0w/settings:panel` (1100x700 flotante). Existe para un
 futuro modo adjunto y compila en las mismas suites; si el modo no llega, se borra.
 
-Los trece archivos de `lib/umbriel/` no hablan con el host (`noctalia`, `ui`):
+Los catorce archivos de `lib/umbriel/` no hablan con el host (`noctalia`, `ui`):
 reciben tokens, tema, traductor y callbacks por el contexto `C`. `labels.luau`
 y `chord.luau` son puros de punta a punta; `schema`, `controls` y `page`
 requieren esos dos módulos hermanos con `require("./...")` (P8b) y el arnés los
@@ -695,7 +722,7 @@ noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
-bash settings/tests/run.sh          # 37 chunks verdes: 4430 checks, spacing 0
+bash settings/tests/run.sh          # 38 chunks verdes: 4566 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 

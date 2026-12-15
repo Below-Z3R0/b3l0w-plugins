@@ -18,6 +18,7 @@ local presets = require("./lib/umbriel/presets.luau")
 local backups = require("./lib/umbriel/backups.luau")
 local actionList = require("./lib/umbriel/actions.luau")
 local matchModel = require("./lib/umbriel/matches.luau")
+local appsModel = require("./lib/umbriel/apps.luau")
 local noctaliaModel = require("./lib/noctalia/model.luau")
 local netModel = require("./lib/network_model.luau")
 local audioModel = require("./lib/audio_model.luau")
@@ -173,6 +174,11 @@ local S = {
 	-- flag de lectura en vuelo. Se cachea por VM como las acciones.
 	mtLoading = false,
 	mtEntries = nil :: any,
+	-- P8c: nombres de `[[scratchpad]]` (para `default_scratchpad`) y apps
+	-- `.desktop` para el picker de `spawn_when_empty`.
+	structScratchpads = {} :: { string },
+	appsLoading = false,
+	appsEntries = nil :: any,
 	-- presets (B5): lista publicada, preset en detalle y su diff contra el
 	-- state actual. `stateDir` lo publica el doctor y es donde el backend lee
 	-- los shipped (Paths.ShippedPresets).
@@ -226,6 +232,7 @@ local writeStructure: (any) -> ()
 local loadKeybinds: () -> ()
 local loadActions: () -> ()
 local loadMatches: () -> ()
+local loadApps: () -> ()
 local writeKeybindMap: (string, any) -> ()
 local keepTrial: () -> ()
 local revertTrial: (boolean) -> ()
@@ -327,6 +334,9 @@ local ACTIONS = {
 	-- Picker de `match` (B3d): coincidencias de la config + ventanas y capas
 	-- vivas del compositor. Solo lectura.
 	matches = function(_request: any) loadMatches() end,
+	-- Picker de apps (P8c): entradas `.desktop` de sistema y usuario. Solo
+	-- lectura; el panel filtra y elige el comando.
+	apps = function(_request: any) loadApps() end,
 	-- Presets (B5): lista, detalle con diff, aplicar (replace o con
 	-- `--keep-overrides`), guardar la config actual y borrar uno del usuario.
 	presets = function(_request: any) loadPresets() end,
@@ -662,6 +672,9 @@ local function publishStructure(root: string?, status: string, value: any, err: 
 		roots = roots,
 		fields = fields,
 		value = value,
+		-- P8c: nombres reales de scratchpads para el select de
+		-- `window_rule[].default_scratchpad`; lista vacia si no se leyo.
+		scratchpadNames = S.structScratchpads or {},
 		error = err,
 		updatedAt = noctalia.nowMs(),
 	})
@@ -719,6 +732,23 @@ loadStructure = function(root: string): ()
 		-- (B6): el que `Go back` reescribe.
 		S.structPrev[id] = umbStructures.clone(value)
 		publishStructure(id, "ready", value, nil)
+		-- P8c: `window_rule` necesita los nombres reales de `[[scratchpad]]`
+		-- para el select de `default_scratchpad`. Se lee DESPUES de publicar
+		-- la raiz: si falla, la pagina sigue con la lista vacia.
+		if id == "window_rule" then
+			noctalia.runAsync({ BIN, "settings", "umbriel", "get", "scratchpad" }, function(sresult: any)
+				if S.structRoot ~= "window_rule" then return end
+				local sok, sdecoded = pcall(noctalia.json.decode, sresult and sresult.stdout or "")
+				if sok and type(sdecoded) == "table" and type(sdecoded.value) == "table" then
+					S.structScratchpads = umbStructures.scratchpadNames(sdecoded.value)
+				else
+					S.structScratchpads = {}
+				end
+				if S.structRoot == "window_rule" and S.structValue ~= nil then
+					publishStructure("window_rule", "ready", S.structValue, nil)
+				end
+			end, WRITE_TIMEOUT_MS)
+		end
 	end, WRITE_TIMEOUT_MS)
 end
 
@@ -1139,6 +1169,64 @@ loadMatches = function(): ()
 		if type(decoded) == "table" and type(decoded.value) == "table" then config.window_rule = decoded.value end
 		readLayerRule()
 	end)
+end
+
+-- ── Apps `.desktop` para el picker de `spawn_when_empty` (P8c) ──────────────
+local function publishApps(status: string, entries: any, err: any): ()
+	noctalia.state.set(keys.appPicker, {
+		status = status,
+		entries = if type(entries) == "table" then entries else {},
+		error = err,
+		updatedAt = noctalia.nowMs(),
+	})
+end
+
+loadApps = function(): ()
+	if S.appsLoading then return end
+	local cached = S.appsEntries
+	if type(cached) == "table" and #cached > 0 then
+		publishApps("ready", cached, nil)
+		return
+	end
+	S.appsLoading = true
+	publishApps("loading", {}, nil)
+	local dirs: { string } = { "/usr/share/applications" }
+	local home = noctalia.getenv("HOME")
+	if type(home) == "string" and home ~= "" then
+		table.insert(dirs, home .. "/.local/share/applications")
+	end
+	local inputs: { any } = {}
+	local seenFiles: { [string]: boolean } = {}
+	local failed = 0
+	for _, dir in ipairs(dirs) do
+		local ok, names = pcall(noctalia.listDir, dir)
+		if not ok or type(names) ~= "table" then
+			failed += 1
+		else
+			for _, raw in ipairs(names) do
+				local name = tostring(raw)
+				if string.sub(name, -8) == ".desktop" and #inputs < appsModel.MAX_ENTRIES then
+					local path = name
+					if string.find(name, "/", 1, true) == nil then path = dir .. "/" .. name end
+					if not seenFiles[path] then
+						seenFiles[path] = true
+						local okRead, text = pcall(noctalia.readFile, path)
+						if okRead and type(text) == "string" then
+							table.insert(inputs, { id = name, text = text })
+						end
+					end
+				end
+			end
+		end
+	end
+	local entries = appsModel.collect(inputs)
+	S.appsLoading = false
+	if #inputs == 0 and failed >= #dirs then
+		publishApps("error", {}, T("umbriel.apps.error.backend"))
+		return
+	end
+	S.appsEntries = entries
+	publishApps("ready", entries, nil)
 end
 
 -- `get <mapa>` con la regla del editor: una clave no escrita NO es un error

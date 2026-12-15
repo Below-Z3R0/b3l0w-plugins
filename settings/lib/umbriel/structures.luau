@@ -392,6 +392,24 @@ function M.label(root: any, item: any, key: string): string
 	return key
 end
 
+-- Nombres reales de las `[[scratchpad]]` (campo `name` no vacio), en el orden
+-- del array y sin repetidos. Los usa el select de `default_scratchpad`.
+function M.scratchpadNames(value: any): { string }
+	local out: { string } = {}
+	if type(value) ~= "table" then return out end
+	local seen: { [string]: boolean } = {}
+	for _, item in ipairs(value) do
+		if type(item) == "table" and type(item.name) == "string" then
+			local name = trim(item.name)
+			if name ~= "" and not seen[name] then
+				seen[name] = true
+				table.insert(out, name)
+			end
+		end
+	end
+	return out
+end
+
 function M.newItem(root: any, fields: any): any
 	local item: any = {}
 	if type(root) ~= "table" or root.kind == "map" then return item end
