@@ -396,11 +396,40 @@ if "credentials" in p7_service_src:
     sys.exit("service.luau: P7 no puede nombrar ni leer las credenciales de Sunshine")
 if '"sh"' in p7_service_src or '"bash"' in p7_service_src:
     sys.exit("service.luau: P7 no puede usar un shell")
-for accion in ("tailscale", "tailscale-up", "tailscale-down", "sunshine", "sunshine-open"):
+for accion in ("tailscale", "tailscale-up", "tailscale-down",
+               "tailscale-prefs", "tailscale-set", "tailscale-netcheck",
+               "tailscale-ping", "tailscale-operator-terminal",
+               "sunshine", "sunshine-conf-set", "sunshine-open"):
     if f'"{accion}"' not in keys_src:
         sys.exit("keys.luau: falta la accion " + accion)
     if f'["{accion}"]' not in p7_service_src and f"\t{accion} = function" not in p7_service_src:
         sys.exit("service.luau: falta la accion " + accion)
+
+# P8d-1: claves i18n nuevas en los dos idiomas y sin claves prohibidas de
+# Sunshine en el schema editable.
+claves_p8d = [
+    "tailscale.copied", "tailscale.prefs.title", "tailscale.prefs.acceptDns",
+    "tailscale.prefs.operatorNone", "tailscale.operator.title",
+    "tailscale.operator.terminal", "tailscale.netcheck.udp",
+    "tailscale.netcheck.derp", "tailscale.ping.ping", "tailscale.nodes.copyIp",
+    "tailscale.error.pref", "tailscale.error.netcheck", "tailscale.error.ping",
+    "sunshine.service.restart", "sunshine.confirm.stop", "sunshine.confirm.restart",
+    "sunshine.config.editable", "sunshine.config.backup",
+    "sunshine.config.port", "sunshine.config.hintOrigin",
+    "sunshine.access.selfSigned", "sunshine.access.pairing",
+    "sunshine.result.confSet", "sunshine.error.restart", "sunshine.error.write",
+]
+for clave in claves_p8d:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de P8d-1 " + clave)
+if en.get("sunshine.config.editable") == es.get("sunshine.config.editable"):
+    sys.exit("i18n: sunshine.config.editable no esta traducida")
+if "https://localhost:47990" not in en.get("sunshine.manager.url", "") or "https://localhost:47990" not in es.get("sunshine.manager.url", ""):
+    sys.exit("i18n: la URL del manager de Sunshine tiene que ser https://localhost:47990")
+sun_model_src = (raiz / "lib/sunshine_model.luau").read_text(encoding="utf-8")
+for prohibida in ("credentials_file", "pkey", "cert", "file_state", "log_path"):
+    if prohibida not in sun_model_src:
+        sys.exit("sunshine_model.luau: falta la lista de claves prohibidas (" + prohibida + ")")
 
 # ── el preset shipped `b3l0w` ─────────────────────────────────────────────
 # El backend lee los shipped de `<state_dir>/presets`; el plugin los trae en

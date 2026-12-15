@@ -275,9 +275,15 @@ local eeRefresh: () -> ()
 -- Tailscale y Sunshine (P7): el service es el unico que llama a `tailscale`,
 -- `sunshine`, `systemctl --user`, `kitty` y `xdg-open`; argv separado.
 local loadTailscale: () -> ()
+local loadTailscalePrefs: () -> ()
 local tailscaleUp: (any) -> ()
 local tailscaleDown: (any) -> ()
+local tailscaleSet: (any) -> ()
+local tailscaleNetcheck: () -> ()
+local tailscalePing: (any) -> ()
+local tailscaleOperatorTerminal: () -> ()
 local loadSunshine: (any) -> ()
+local sunshineConfSet: (any) -> ()
 local sunshineOpen: () -> ()
 
 local function cleanText(value: any, limit: number): string?
@@ -398,7 +404,13 @@ local ACTIONS = {
 	tailscale = function(_request: any) loadTailscale() end,
 	["tailscale-up"] = function(request: any) tailscaleUp(request) end,
 	["tailscale-down"] = function(request: any) tailscaleDown(request) end,
+	["tailscale-prefs"] = function(_request: any) loadTailscalePrefs() end,
+	["tailscale-set"] = function(request: any) tailscaleSet(request) end,
+	["tailscale-netcheck"] = function(_request: any) tailscaleNetcheck() end,
+	["tailscale-ping"] = function(request: any) tailscalePing(request) end,
+	["tailscale-operator-terminal"] = function(_request: any) tailscaleOperatorTerminal() end,
 	sunshine = function(request: any) loadSunshine(request) end,
+	["sunshine-conf-set"] = function(request: any) sunshineConfSet(request) end,
 	["sunshine-open"] = function(_request: any) sunshineOpen() end,
 	reset = function(request: any)
 		-- El default lo resuelve el service con su snapshot: el panel no puede
@@ -3005,7 +3017,9 @@ local SUN_BINS = {
 }
 local P7_READ_TIMEOUT_MS = 5000
 local P7_ACTION_TIMEOUT_MS = 15000
-local SUNSHINE_URL = "http://localhost:47990"
+local P7_NETCHECK_TIMEOUT_MS = 10000
+local P7_PING_TIMEOUT_MS = 5000
+local SUNSHINE_URL = "https://localhost:47990"
 
 -- Allowlist de `systemctl`: solo `--user` con verbo fijo y unidad fija. No
 -- llega ningun argumento del panel a este argv: se arma en el service.
@@ -3014,15 +3028,76 @@ local function validSystemctlUser(argv: any): boolean
 	if #argv ~= 4 then return false end
 	if argv[1] ~= "systemctl" or argv[2] ~= "--user" then return false end
 	local verb, unit = argv[3], argv[4]
-	if verb ~= "is-active" and verb ~= "start" and verb ~= "stop" then return false end
+	if verb ~= "is-active" and verb ~= "start" and verb ~= "stop" and verb ~= "restart" then return false end
 	if unit ~= "sunshine" and unit ~= "tailscaled" then return false end
+	if verb == "restart" and unit ~= "sunshine" then return false end
 	return true
 end
 
--- Un binario de la allowlist P7 y, si es systemctl, argv fijo validado.
+-- Subcomandos de `tailscale` permitidos (P8d-1). Quedan afuera `logout`,
+-- `login`, `switch`, `update`, `debug`, y `serve reset`/`funnel reset`.
+local TS_SUBCOMMANDS = {
+	status = true, version = true, get = true, ip = true, netcheck = true,
+	whoami = true, ["exit-node"] = true, ping = true, serve = true, funnel = true,
+	set = true, up = true, down = true,
+}
+local TS_SET_FLAGS = {
+	["accept-dns"] = true, ["accept-routes"] = true,
+	["advertise-exit-node"] = true, ["ssh"] = true, ["shields-up"] = true,
+	["auto-update"] = true, ["update-check"] = true,
+	["exit-node-allow-lan-access"] = true,
+	["exit-node"] = true, ["hostname"] = true,
+}
+
+local function validTailscaleArgv(argv: any): boolean
+	if type(argv) ~= "table" or argv[1] ~= "tailscale" then return false end
+	local sub = argv[2]
+	if type(sub) ~= "string" or TS_SUBCOMMANDS[sub] ~= true then return false end
+	local n = #argv
+	if sub == "up" or sub == "down" or sub == "version" or sub == "get" or sub == "ip" or sub == "whoami" then
+		return n == 2
+	end
+	if sub == "status" then
+		return n == 2 or (n == 3 and argv[3] == "--json")
+	end
+	if sub == "netcheck" then
+		return n == 2 or (n == 4 and argv[3] == "--format" and argv[4] == "json")
+	end
+	if sub == "exit-node" then
+		return n == 3 and argv[3] == "list"
+	end
+	if sub == "serve" then
+		return (n == 3 and argv[3] == "status") or (n == 4 and argv[3] == "status" and argv[4] == "--json")
+	end
+	if sub == "funnel" then
+		return n == 3 and argv[3] == "status"
+	end
+	if sub == "ping" then
+		if n ~= 7 then return false end
+				if argv[3] ~= "--c" or argv[4] ~= "1" or argv[5] ~= "--timeout" or argv[6] ~= "2s" then return false end
+				local target = tostring(argv[7] or "")
+				if target == "" then return false end
+				if string.find(target, "\\n", 1, true) ~= nil or string.find(target, "\\r", 1, true) ~= nil then return false end
+				return string.match(target, "^[%w%._%-:]+$") ~= nil
+	end
+	if sub == "set" then
+		if n ~= 3 then return false end
+		local arg = tostring(argv[3] or "")
+		local flag = string.match(arg, "^%-%-([%w%-]+)=")
+		if flag == nil or TS_SET_FLAGS[flag] ~= true then return false end
+		if string.find(arg, "\n", 1, true) ~= nil or string.find(arg, "\r", 1, true) ~= nil then return false end
+		return true
+	end
+	return false
+end
+
+-- Un binario de la allowlist P7 y, si es systemctl/tailscale, argv fijo validado.
 local function p7Allowed(bins: any, argv: any): boolean
 	if type(argv) ~= "table" then return false end
 	local bin = argv[1]
+	if bins == TS_BINS and bin == "tailscale" then
+		return validTailscaleArgv(argv)
+	end
 	if bins == SUN_BINS and bin == "systemctl" then
 		return validSystemctlUser(argv)
 	end
@@ -3048,6 +3123,10 @@ local tsData: any = {
 	peers = {},
 	health = {},
 	onlineCount = 0,
+	prefs = {},
+	selfExpiry = nil,
+	netcheck = nil,
+	ping = nil,
 }
 
 local function publishTailscale(status: string, extra: any?): ()
@@ -3086,7 +3165,32 @@ loadTailscale = function(): ()
 			})
 			return
 		end
+		local keptPrefs = tsData.prefs
+		local keptNetcheck = tsData.netcheck
+		local keptPing = tsData.ping
 		tsData = parsed
+		tsData.prefs = keptPrefs
+		tsData.netcheck = keptNetcheck
+		tsData.ping = keptPing
+		publishTailscale("ready")
+	end)
+end
+
+loadTailscalePrefs = function(): ()
+	if S.paused then return end
+	if not noctalia.commandExists("tailscale") then
+		publishTailscale("error", { message = T("tailscale.error.missing") })
+		return
+	end
+	p7Exec(TS_BINS, "tailscale", { "tailscale", "get" }, P7_READ_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		local prefs = tailscaleModel.parsePrefs(stdout)
+		if (code ~= 0 and stdout == "") or next(prefs) == nil then
+			publishTailscale("ready", { error = T("tailscale.error.prefs") })
+			return
+		end
+		tsData.prefs = prefs
 		publishTailscale("ready")
 	end)
 end
@@ -3135,6 +3239,123 @@ end
 tailscaleUp = function(request: any): () tailscaleAction("up", request) end
 tailscaleDown = function(request: any): () tailscaleAction("down", request) end
 
+-- `tailscale set --<flag>=<valor>`: una bandera por llamada, validada con el
+-- modelo puro (whitelist de claves y de valores). Si pide root no insiste:
+-- publica `rootRequired` y la pagina muestra la tarjeta de desbloqueo.
+tailscaleSet = function(request: any): ()
+	if type(request) ~= "table" then return end
+	local arg = tailscaleModel.setArg(request.key, request.value)
+	if arg == nil then
+		publishTailscale("ready", { error = T("tailscale.error.pref") })
+		return
+	end
+	if S.paused then return end
+	publishTailscale("loading")
+	p7Exec(TS_BINS, "tailscale", { "tailscale", "set", arg }, P7_ACTION_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		local stderr = tostring(result and result.stderr or "")
+		if code ~= 0 then
+			if tailscaleModel.rootRequired(code, stdout, stderr) then
+				S.tsRoot = true
+				publishTailscale("ready", { error = T("tailscale.error.root") })
+				return
+			end
+			publishTailscale("ready", { error = T("tailscale.error.action") })
+			return
+		end
+		S.tsRoot = false
+		p7Exec(TS_BINS, "tailscale", { "tailscale", "get" }, P7_READ_TIMEOUT_MS, function(prefResult: any)
+			local prefText = tostring(prefResult and prefResult.stdout or "")
+			local prefs = tailscaleModel.parsePrefs(prefText)
+			if next(prefs) ~= nil then tsData.prefs = prefs end
+			loadTailscale()
+		end)
+	end)
+end
+
+-- `tailscale netcheck --format json` (10 s) y la salida humana para el nombre
+-- del DERP mas cercano (el JSON no lo trae: medido, trae PreferredDERP).
+tailscaleNetcheck = function(): ()
+	if S.paused then return end
+	publishTailscale("loading")
+	local function finish(decoded: any, human: string): ()
+		local parsed = tailscaleModel.parseNetcheck(decoded, human)
+		if parsed == nil then
+			publishTailscale("ready", { error = T("tailscale.error.netcheck") })
+			return
+		end
+		tsData.netcheck = parsed
+		publishTailscale("ready")
+	end
+	p7Exec(TS_BINS, "tailscale", { "tailscale", "netcheck", "--format", "json" }, P7_NETCHECK_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		local decoded = nil
+		if code == 0 and stdout ~= "" then
+			local okDecode, value = pcall(noctalia.json.decode, stdout)
+			if okDecode and type(value) == "table" then decoded = value end
+		end
+		p7Exec(TS_BINS, "tailscale", { "tailscale", "netcheck" }, P7_NETCHECK_TIMEOUT_MS, function(humanResult: any)
+			finish(decoded, tostring(humanResult and humanResult.stdout or ""))
+		end)
+	end)
+end
+
+-- `tailscale ping --c 1 --timeout 2s <target>` (5 s). El target se valida
+-- contra la lista de peers o contra 100.x.y.z.
+tailscalePing = function(request: any): ()
+	if type(request) ~= "table" then return end
+	local target = tostring(request.target or "")
+	if not tailscaleModel.validTarget(target, tsData.peers) then
+		publishTailscale("ready", { error = T("tailscale.error.target") })
+		return
+	end
+	if S.paused then return end
+	publishTailscale("loading")
+	p7Exec(TS_BINS, "tailscale", { "tailscale", "ping", "--c", "1", "--timeout", "2s", target }, P7_PING_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		local stderr = tostring(result and result.stderr or "")
+		local text = tailscaleModel.pingResult(stdout)
+		if text == "" then text = tailscaleModel.pingResult(stderr) end
+		tsData.ping = { target = target, ok = code == 0, text = text }
+		if code ~= 0 then
+			publishTailscale("ready", { error = T("tailscale.error.ping") })
+			return
+		end
+		publishTailscale("ready")
+	end)
+end
+
+-- Desbloqueo de `operator`: el panel NO ejecuta sudo. Abre kitty y adentro
+-- corre `{ sudo|run0 } tailscale set --operator=<usuario>` (mismo patron que
+-- `firewallTerminal` de P2); al cerrar la terminal se releen prefs y estado.
+tailscaleOperatorTerminal = function(): ()
+	local okUser, rawUser = pcall(noctalia.getenv, "USER")
+	local user = if okUser and type(rawUser) == "string" then rawUser else ""
+	if user == "" or string.match(user, "^[A-Za-z_][A-Za-z0-9_.-]*$") == nil then
+		publishTailscale("ready", { error = T("tailscale.error.action") })
+		return
+	end
+	if not noctalia.commandExists("kitty") then
+		publishTailscale("ready", { error = T("tailscale.error.terminal") })
+		return
+	end
+	local elevator = "sudo"
+	if not noctalia.commandExists("sudo") then elevator = "run0" end
+	local argv = { "kitty", "--hold", "-e", elevator, "tailscale", "set", "--operator=" .. user }
+	p7Exec(TS_BINS, "tailscale", argv, TERMINAL_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: la terminal de operator de tailscale salio con " .. tostring(code))
+		end
+		loadTailscalePrefs()
+		loadTailscale()
+	end)
+	publishTailscale("ready", { result = T("tailscale.opened") })
+end
+
 -- ── Sunshine ───────────────────────────────────────────────────────────────
 
 -- Estado publicado de la pagina de Sunshine (solo lectura de config/apps).
@@ -3143,6 +3364,7 @@ local sunData: any = {
 	version = "",
 	conf = {},
 	apps = { env = {}, apps = {}, envCount = 0, appCount = 0 },
+	lastBackup = "",
 }
 
 local function publishSunshine(status: string, extra: any?): ()
@@ -3258,6 +3480,7 @@ loadSunshine = function(request: any): ()
 			version = version,
 			conf = conf,
 			apps = apps,
+			lastBackup = tostring(sunData.lastBackup or ""),
 		}
 		local extra: any = {}
 		if type(request.result) == "string" and request.result ~= "" then extra.result = request.result end
@@ -3266,7 +3489,94 @@ loadSunshine = function(request: any): ()
 	end)
 end
 
--- Abre `http://localhost:47990` con xdg-open (URL fija que pasa allowedUrl).
+-- Edicion de `sunshine.conf` linea a linea (P8d-1): valida contra el schema
+-- puro, guarda backup en `~/.local/state/b3l0w/settings/backups/`, escribe con
+-- tmp + rename y reinicia la unidad de usuario. Si el restart falla hace
+-- rollback al contenido previo y reporta. Nunca toca las credenciales.
+local function sunshineConfPath(): string
+	local okHome, home = pcall(noctalia.getenv, "HOME")
+	if not okHome or type(home) ~= "string" or home == "" then return "" end
+	return home .. "/.config/sunshine/sunshine.conf"
+end
+
+local function sunshineBackupDir(): string
+	local okHome, home = pcall(noctalia.getenv, "HOME")
+	if not okHome or type(home) ~= "string" or home == "" then return "" end
+	return home .. "/.local/state/b3l0w/settings/backups"
+end
+
+local function writeFileAtomic(path: string, text: string): (boolean, string?)
+	local tmp = path .. ".tmp"
+	local ok, err = noctalia.writeFile(tmp, text)
+	if ok ~= true then return false, tostring(err or "write failed") end
+	local callOk, moved, moveErr = pcall(noctalia.renameFile, tmp, path)
+	if not callOk or moved ~= true then
+		pcall(noctalia.removeFile, tmp)
+		return false, tostring(moveErr or "rename failed")
+	end
+	return true, nil
+end
+
+sunshineConfSet = function(request: any): ()
+	if type(request) ~= "table" then return end
+	local key = request.key
+	local okValue, _errKey, normalized = sunshineModel.validateConf(key, request.value)
+	if not okValue then
+		publishSunshine("ready", { error = T("sunshine.error.value") })
+		return
+	end
+	if S.paused then return end
+	local path = sunshineConfPath()
+	if path == "" then
+		publishSunshine("ready", { error = T("sunshine.error.conf") })
+		return
+	end
+	local current = noctalia.readFile(path)
+	if type(current) ~= "string" then
+		publishSunshine("ready", { error = T("sunshine.error.conf") })
+		return
+	end
+	local updated = sunshineModel.editConf(current, key, normalized)
+	if updated == current then
+		publishSunshine("ready", { result = T("sunshine.result.confSet") })
+		return
+	end
+	publishSunshine("loading")
+	local backupDir = sunshineBackupDir()
+	local backupPath = ""
+	if backupDir ~= "" then
+		if type(noctalia.mkdirAll) == "function" then pcall(noctalia.mkdirAll, backupDir) end
+		backupPath = backupDir .. "/sunshine.conf." .. tostring(math.floor(noctalia.nowMs()))
+		local okBackup = noctalia.writeFile(backupPath, current)
+		if okBackup ~= true then
+			publishSunshine("ready", { error = T("sunshine.error.write") })
+			return
+		end
+	end
+	local wrote, werr = writeFileAtomic(path, updated)
+	if not wrote then
+		noctalia.log("settings: no pude escribir sunshine.conf: " .. tostring(werr))
+		publishSunshine("ready", { error = T("sunshine.error.write") })
+		return
+	end
+	sunData.lastBackup = backupPath
+	p7Exec(SUN_BINS, "sunshine", { "systemctl", "--user", "restart", "sunshine" }, P7_ACTION_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			local restored = writeFileAtomic(path, current)
+			if not restored then
+				noctalia.log("settings: rollback de sunshine.conf fallo")
+			end
+			p7Exec(SUN_BINS, "sunshine", { "systemctl", "--user", "restart", "sunshine" }, P7_ACTION_TIMEOUT_MS, function(_again: any)
+				loadSunshine({ error = T("sunshine.error.restart") })
+			end)
+			return
+		end
+		loadSunshine({ result = T("sunshine.result.confSet") })
+	end)
+end
+
+-- Abre `https://localhost:47990` con xdg-open (URL fija que pasa allowedUrl).
 sunshineOpen = function(): ()
 	if not allowedUrl(SUNSHINE_URL) then
 		publishSunshine("ready", { error = T("sunshine.error.action") })

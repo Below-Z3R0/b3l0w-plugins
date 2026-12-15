@@ -83,7 +83,9 @@ local M = {
 		-- Tailscale y Sunshine (P7): lectura de estado/config y acciones de
 		-- usuario; lo que pide root se abre en terminal.
 		"tailscale", "tailscale-up", "tailscale-down",
-		"sunshine", "sunshine-open",
+		"tailscale-prefs", "tailscale-set", "tailscale-netcheck", "tailscale-ping",
+		"tailscale-operator-terminal",
+		"sunshine", "sunshine-conf-set", "sunshine-open",
 	},
 }
 

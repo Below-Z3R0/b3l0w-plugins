@@ -114,12 +114,22 @@ y **Sunshine** (P7).
   Desconectar: el resto son lecturas.
 - No ejecuta `sudo` desde el panel: Tailscale (`tailscale up/down` o login) que
   pide root o AuthURL se **abre en una terminal** con `kitty --hold -e tailscale <verbo>`.
-- No edita `sunshine.conf` ni `apps.json` (solo lectura) y **nunca** lee ni
-  muestra las credenciales de Sunshine.
-- Iniciar/detener Sunshine usa la unidad de **usuario**
-  (`systemctl --user start|stop sunshine`), sin root; si el argv no coincide
-  exactamente con `--user <is-active|start|stop> <sunshine|tailscaled>` no se
-  ejecuta.
+  Las preferencias de este nodo (`tailscale get`/`set`, una bandera por
+  llamada) publican `rootRequired` si piden root y muestran una tarjeta con el
+  comando copiable `sudo tailscale set --operator=$USER` y un botón **Abrir
+  terminal** que corre `kitty --hold -e {sudo|run0} tailscale set
+  --operator=<usuario>` (el `sudo`/`run0` va dentro de kitty, nunca en argv[1]).
+  El manager web de Sunshine abre `https://localhost:47990` (TLS self-signed).
+- No edita `apps.json` (solo lectura en P8d-1). `sunshine.conf` se edita clave
+  a clave desde `CONF_SCHEMA` (línea a línea, preservando comentarios, orden y
+  claves desconocidas) con backup + `systemctl --user restart sunshine` +
+  rollback si el servicio no vuelve; **nunca** lee ni muestra las credenciales
+  de Sunshine (ni `credentials/` ni `sunshine_state.json`, y `credentials_file`,
+  `pkey`, `cert`, `file_state`, `log_path` no están en el schema editable).
+- Iniciar/detener/reiniciar Sunshine usa la unidad de **usuario**
+  (`systemctl --user start|stop|restart sunshine`), sin root; si el argv no
+  coincide exactamente con `--user <is-active|start|stop|restart>
+  <sunshine|tailscaled>` (restart solo `sunshine`) no se ejecuta.
 
 ## Cómo lo consume otro módulo
 
@@ -549,12 +559,12 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 3393 |
+| `service.luau` | 3703 |
 | `lib/home.luau` | 49 |
-| `lib/keys.luau` | 90 |
+| `lib/keys.luau` | 92 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 3364 |
+| `lib/screen.luau` | 3443 |
 | `lib/theme.luau` | 32 |
 | `lib/tokens.luau` | 307 |
 | `lib/ui.luau` | 157 |
@@ -578,10 +588,10 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 448 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 173 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 847 |
-| `translations/es.json` | 847 |
-| `tests/run.sh` | 684 |
-| `tests/host_stub.luau` | 186 |
+| `translations/en.json` | 954 |
+| `translations/es.json` | 954 |
+| `tests/run.sh` | 713 |
+| `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1036 |
 | `tests/umbriel_page_spec.luau` | 367 |
@@ -613,16 +623,16 @@ app → id → chord).
 | `tests/audio_model_spec.luau` | 291 | modelo puro de Audio con las salidas reales medidas (P3) |
 | `tests/audio_page_spec.luau` | 260 | pagina de Audio: pestanas, volumen/mute/default y EasyEffects (P3) |
 | `tests/service_audio_spec.luau` | 271 | service de Audio: allowlist, argv y timeouts (P3) |
-| `lib/tailscale_model.luau` | 226 | modelo puro de Tailscale: parseo de `status --json`, estados, rootRequired (P7) |
-| `lib/tailscale_page.luau` | 378 | pagina de Tailscale: estado, IPs, nodos y acciones/terminal (P7) |
-| `lib/sunshine_model.luau` | 185 | modelo puro de Sunshine: `sunshine.conf`, `apps.json`, version y estado (P7) |
-| `lib/sunshine_page.luau` | 336 | pagina de Sunshine: servicio, config y apps en solo lectura + manager web (P7) |
-| `tests/tailscale_model_spec.luau` | 156 | modelo de Tailscale con la salida real medida (P7) |
-| `tests/tailscale_page_spec.luau` | 225 | pagina de Tailscale: estado/nodos, acciones, root/login y Escape (P7) |
-| `tests/service_tailscale_spec.luau` | 189 | service de Tailscale: allowlist, argv, timeouts, root y terminal (P7) |
-| `tests/sunshine_model_spec.luau` | 116 | modelo de Sunshine con conf/apps/version reales (P7) |
-| `tests/sunshine_page_spec.luau` | 205 | pagina de Sunshine: config/apps, manager, start/stop, sin credenciales (P7) |
-| `tests/service_sunshine_spec.luau` | 207 | service de Sunshine: systemctl --user validado, conf/apps, manager web (P7) |
+| `lib/tailscale_model.luau` | 495 | modelo puro de Tailscale: parseo de `status --json`, estados, rootRequired (P7) |
+| `lib/tailscale_page.luau` | 798 | pagina de Tailscale: estado, IPs, nodos y acciones/terminal (P7) |
+| `lib/sunshine_model.luau` | 326 | modelo puro de Sunshine: `sunshine.conf`, `apps.json`, version y estado (P7) |
+| `lib/sunshine_page.luau` | 502 | pagina de Sunshine: servicio, config y apps en solo lectura + manager web (P7) |
+| `tests/tailscale_model_spec.luau` | 301 | modelo de Tailscale con la salida real medida (P7) |
+| `tests/tailscale_page_spec.luau` | 377 | pagina de Tailscale: estado/nodos, acciones, root/login y Escape (P7) |
+| `tests/service_tailscale_spec.luau` | 346 | service de Tailscale: allowlist, argv, timeouts, root y terminal (P7) |
+| `tests/sunshine_model_spec.luau` | 202 | modelo de Sunshine con conf/apps/version reales (P7) |
+| `tests/sunshine_page_spec.luau` | 303 | pagina de Sunshine: config/apps, manager, start/stop, sin credenciales (P7) |
+| `tests/service_sunshine_spec.luau` | 302 | service de Sunshine: systemctl --user validado, conf/apps, manager web (P7) |
 
 `panel.luau` es el gemelo no declarado del entry flotante: el manifest monta
 `float.luau` como `b3l0w/settings:panel` (1100x700 flotante). Existe para un
@@ -1033,3 +1043,53 @@ tarjetas**; `TARGETS.tailscale` y `TARGETS.sunshine` pasan a `kind = "page"`).
   `/tmp/p7-tailscale.png` (1280x720), `/tmp/p7-tailscale-1920.png`,
   `/tmp/p7-sunshine.png` (1280x720) y `/tmp/p7-sunshine-1920.png`; revisadas
   sin clipping ni solapamiento del footer. Límites en `bugs.md` (sección P7).
+
+## P8d-1 — administración real de Tailscale y Sunshine
+
+- **Tailscale prefs**: el service lee `tailscale get` (`tailscale-prefs`, 5 s) y
+  publica `data.prefs`; `tailscale-set` `{key, value}` arma **una** bandera
+  `--<flag>=<valor>` con la whitelist pura de `tailscale_model` (`accept-dns`,
+  `accept-routes`, `advertise-exit-node`, `ssh`, `shields-up`, `auto-update`,
+  `update-check`, `exit-node-allow-lan-access`, `exit-node`, `hostname`),
+  valida hostname (`^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$`, vacío = default del OS) y
+  exit-node (`100.x.y.z`, hostname o vacío), y tras el éxito relee `tailscale get`
+  + `tailscale status --json`. Si el set falla por permisos publica
+  `rootRequired = true` sin insistir y la página muestra la tarjeta de
+  desbloqueo operator (comando copiable + terminal con elevator).
+- **Allowlist Tailscale**: `validTailscaleArgv` sólo admite `status, version,
+  get, ip, netcheck, whoami, exit-node list, serve status, funnel status, ping
+  --c 1 --timeout 2s <target>, set --<flag permitida>=..., up, down`; rechaza
+  `logout`, `login`, `switch`, `update`, `debug`, `serve reset`, `funnel reset`
+  y flags desconocidas o `--accept-risk`. `tailscale-ping` valida el target
+  contra los peers o `^100\.\d+\.\d+\.\d+$` (5 s); `tailscale-netcheck` corre
+  `netcheck --format json` + la salida humana para el nombre del DERP (10 s).
+- **Página Tailscale**: Estado (DNSName, MagicDNS, IPs con copiar, `KeyExpiry`
+  con aviso a <15 días, `Health[]`, Conectar/Desconectar con confirmación en
+  down, Analizar red, netcheck y resultado de ping), **Preferencias de este
+  nodo** (toggles, select de exit node con "Ninguno" + peers
+  `ExitNodeOption == true` o deshabilitado "sin exit nodes", input de hostname
+  con Enter, fila y tarjeta Operator) y **Dispositivos** (ruta directa/relay,
+  Copiar IP, Ping, Copiar DNSName).
+- **Sunshine**: `sunshine` acepta `op ∈ start|stop|restart` (confirmación en
+  stop/restart desde la UI); `sunshine-conf-set` valida contra `CONF_SCHEMA`
+  (15 claves: selects `capture`/`encoder`/`origin_web_ui_allowed`/
+  `address_family`/`min_log_level`, toggles `stream_audio`/`controller`/
+  `keyboard`/`mouse`/`upnp`/`system_tray`, texto `output_name`/`sunshine_name`/
+  `locale`, entero `port` 1029..65514), edita **línea a línea** con
+  `sunshine_model.editConf` (reemplaza/agrega, preserva comentarios, orden,
+  claves desconocidas y comentario final; no toca prohibidas), guarda backup en
+  `~/.local/state/b3l0w/settings/backups/sunshine.conf.<ts>`, escribe con tmp +
+  `renameFile` y corre `systemctl --user restart sunshine`; si el restart falla
+  restaura el contenido previo, reintenta el restart y reporta error. El link
+  del manager es `https://localhost:47990` con aviso de certificado self-signed
+  y pairing en el manager. `systemctl --user` acepta `is-active|start|stop|restart`
+  (restart sólo `sunshine`).
+- **IPC nuevos** (`lib/keys.luau` ↔ `ACTIONS`): `tailscale-prefs`,
+  `tailscale-set`, `tailscale-netcheck`, `tailscale-ping`,
+  `tailscale-operator-terminal`, `sunshine-conf-set`.
+- **Tests**: suite **5240 ok / 0 fallas**; `check_i18n` 720 claves en paridad;
+  gates `check_spacing`, `luau-compile` y `noctalia plugins lint`.
+- **Límites**: igual que P7, el click real en headless no se verificó; las
+  pruebas de escritura de `sunshine.conf` son puras/en mock (`host_stub` con
+  `files`/`writes`/`failWrites`), sin tocar el conf real. `apps.json` y logs
+  quedan para P8d-2; Serve/Funnel sólo lectura post-MVP.
