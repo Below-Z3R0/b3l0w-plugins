@@ -325,6 +325,48 @@ check("operator usa argv separado", opCmds[1] ~= nil and #opCmds[1].argv == 7, o
 check("operator relee prefs y estado", #commands >= antes + 3, #commands - antes)
 check("operator publica resultado", lastTs() ~= nil and lastTs().result ~= nil)
 
+-- ── 6c. P8d-2: Serve/Funnel solo lectura ──────────────────────────────────
+
+for _, name in ipairs({ "tailscale-serve-status" }) do
+	local found = false
+	for _, action in ipairs(keys.actions) do if action == name then found = true end end
+	check("keys.actions declara " .. name, found)
+	check("el service implementa " .. name, ACTIONS[name] ~= nil)
+end
+check("allowlist acepta serve status --json", validTailscaleArgv({ "tailscale", "serve", "status", "--json" }) == true)
+check("allowlist acepta funnel status", validTailscaleArgv({ "tailscale", "funnel", "status" }) == true)
+
+reset_replies()
+reply_run({ exitCode = 0, stdout = "{}" })
+reply_decode({})
+reply_run({ exitCode = 0, stdout = "No serve config\n" })
+antes = #commands
+request({ action = "tailscale-serve-status", nonce = "tserve1" })
+local serveCmd = cmdsWith("tailscale", "serve", "status", "--json")
+local funnelCmd = cmdsWith("tailscale", "funnel", "status")
+check("serve status corre serve --json", #serveCmd == 1, #serveCmd)
+check("serve status corre funnel status", #funnelCmd == 1, #funnelCmd)
+check("serve status usa 5 s", serveCmd[1] ~= nil and serveCmd[1].timeout == 5000, serveCmd[1] and serveCmd[1].timeout)
+check("serve status usa 5 s en funnel", funnelCmd[1] ~= nil and funnelCmd[1].timeout == 5000)
+check("serve status corre 2 comandos", #commands == antes + 2, #commands - antes)
+local serveTs = lastTs()
+check("serve status publica serve", serveTs ~= nil and serveTs.data ~= nil and serveTs.data.serve ~= nil)
+check("serve vacio configured false", serveTs ~= nil and serveTs.data.serve.configured == false)
+
+local SERVE_JSON = {
+	TCP = { ["443"] = { HTTPS = true } },
+	Web = { ["host.tail.ts.net:443"] = { Handlers = { ["/"] = { Proxy = "http://127.0.0.1:8080" } } } },
+	AllowFunnel = { ["host.tail.ts.net:443"] = true },
+}
+reset_replies()
+reply_run({ exitCode = 0, stdout = "{}" })
+reply_decode(SERVE_JSON)
+reply_run({ exitCode = 0, stdout = "# Funnel on:\nhttps://host.tail.ts.net:443 (Funnel on)\n" })
+request({ action = "tailscale-serve-status", nonce = "tserve2" })
+local serveOk = lastTs()
+check("serve status publica configurado", serveOk ~= nil and serveOk.data.serve.configured == true)
+check("serve status publica puerto y funnel", serveOk ~= nil and serveOk.data.serve.entries[1] ~= nil and serveOk.data.serve.entries[1].port == "443" and serveOk.data.serve.entries[1].funnel == true)
+
 -- ── 7. ningun comando usa shell, sudo ni binarios fuera de la allowlist ────
 
 for _, cmd in ipairs(commands) do

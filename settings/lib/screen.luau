@@ -266,6 +266,10 @@ local S = {
 		hasData = false,
 		confirmOp = nil :: any,
 		appsPage = 1,
+		-- CRUD de apps (P8d-2): formulario abierto y borrado pendiente.
+		appForm = { open = false, mode = "add", index = nil :: any, draft = nil :: any, errors = {} },
+		appDelete = nil :: any,
+		logsPage = 1,
 	},
 	upd = {
 		open = false,
@@ -2247,6 +2251,7 @@ local function openTailscale(): ()
 	S.ts.nodesPage = 1
 	publish("tailscale")
 	publish("tailscale-prefs")
+	publish("tailscale-serve-status")
 	render()
 end
 
@@ -2255,8 +2260,24 @@ local function openSunshine(): ()
 	S.sun.error = nil
 	S.sun.result = nil
 	S.sun.appsPage = 1
+	S.sun.logsPage = 1
+	S.sun.appDelete = nil
+	S.sun.appForm = { open = false, mode = "add", index = nil, draft = nil, errors = {} }
 	publish("sunshine")
 	render()
+end
+
+local function sunshineData(): any
+	local value = S.sunData
+	if type(value) == "table" and type(value.data) == "table" then return value.data end
+	if type(value) == "table" then return value end
+	return {}
+end
+
+local function sunshineApps(): { any }
+	local data = sunshineData()
+	if type(data.apps) == "table" and type(data.apps.apps) == "table" then return data.apps.apps end
+	return {}
 end
 
 local function tailscaleContext(): any
@@ -2275,6 +2296,7 @@ local function tailscaleContext(): any
 		S.ts.result = nil
 		publish("tailscale")
 		publish("tailscale-prefs")
+		publish("tailscale-serve-status")
 		render()
 	end
 	return {
@@ -2338,6 +2360,12 @@ local function tailscaleContext(): any
 			S.ts.error = nil
 			S.ts.result = nil
 			publish("tailscale-netcheck")
+			render()
+		end,
+		onServeRefresh = function()
+			S.ts.error = nil
+			S.ts.result = nil
+			publish("tailscale-serve-status")
 			render()
 		end,
 		onPing = function(target: string)
@@ -2465,6 +2493,91 @@ local function sunshineContext(): any
 			S.sun.error = nil
 			S.sun.result = nil
 			publish("sunshine", { terminal = true, op = "start" })
+			render()
+		end,
+		-- Apps (P8d-2): formulario local, validado con el modelo puro antes de
+		-- publicar; el service valida y escribe con backup/restart/rollback.
+		onAppAdd = function()
+			S.sun.appDelete = nil
+			S.sun.appForm = {
+				open = true,
+				mode = "add",
+				index = nil,
+				draft = sunshineModel.newAppDraft(),
+				errors = {},
+			}
+			render()
+		end,
+		onAppEdit = function(index: number)
+			local list = sunshineApps()
+			local app = list[tonumber(index) or 0]
+			if app == nil then return end
+			S.sun.appDelete = nil
+			S.sun.appForm = {
+				open = true,
+				mode = "edit",
+				index = index,
+				draft = sunshineModel.draftFromApp(app),
+				errors = {},
+			}
+			render()
+		end,
+		onAppField = function(field: string, value: any)
+			local draft = S.sun.appForm.draft
+			if type(draft) ~= "table" then return end
+			draft[field] = value
+			if type(S.sun.appForm.errors) == "table" then S.sun.appForm.errors[field] = nil end
+			render()
+		end,
+		onAppSave = function()
+			local form = S.sun.appForm
+			if type(form.draft) ~= "table" then return end
+			local app = sunshineModel.draftToApp(form.draft)
+			local ok, errors = sunshineModel.validateApp(app, sunshineApps(), form.index)
+			if not ok then
+				S.sun.appForm.errors = errors
+				render()
+				return
+			end
+			S.sun.error = nil
+			S.sun.result = nil
+			if form.mode == "edit" and form.index ~= nil then
+				publish("sunshine-app-save", { index = form.index, app = app })
+			else
+				publish("sunshine-app-add", { app = app })
+			end
+			S.sun.appForm = { open = false, mode = "add", index = nil, draft = nil, errors = {} }
+			render()
+		end,
+		onAppCancel = function()
+			S.sun.appForm = { open = false, mode = "add", index = nil, draft = nil, errors = {} }
+			render()
+		end,
+		onAppDeleteAsk = function(index: number)
+			S.sun.appDelete = index
+			render()
+		end,
+		onAppDeleteCancel = function()
+			S.sun.appDelete = nil
+			render()
+		end,
+		onAppDeleteConfirm = function(index: number)
+			local wanted = S.sun.appDelete or index
+			if wanted == nil then return end
+			S.sun.appDelete = nil
+			S.sun.error = nil
+			S.sun.result = nil
+			publish("sunshine-app-delete", { index = wanted })
+			render()
+		end,
+		onLogsRefresh = function()
+			S.sun.error = nil
+			S.sun.result = nil
+			publish("sunshine-logs", { lines = 50 })
+			render()
+		end,
+		onLogsPage = function(pageNumber: number)
+			S.sun.logsPage = pageNumber
 			render()
 		end,
 	}

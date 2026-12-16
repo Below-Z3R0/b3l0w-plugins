@@ -278,6 +278,166 @@ check("write fallido no reinicia", #commands == antes, #commands - antes)
 check("write fallido no cambia el conf", files[CONF_PATH] == CONF_SAME)
 check("write fallido publica error", lastSun() ~= nil and lastSun().error ~= nil)
 
+-- ── 6c. P8d-2: CRUD de apps.json + logs ───────────────────────────────────
+
+for _, name in ipairs({ "sunshine-app-add", "sunshine-app-save", "sunshine-app-delete", "sunshine-logs" }) do
+	local found = false
+	for _, action in ipairs(keys.actions) do if action == name then found = true end end
+	check("keys.actions declara " .. name, found)
+	check("el service implementa " .. name, ACTIONS[name] ~= nil)
+end
+
+local APPS_PATH = "/home/tester/.config/sunshine/apps.json"
+local APPS_ORIGINAL_TEXT = '{"env":{"PATH":"x"},"apps":[{"name":"Desktop"}]}'
+local DOC_ORIGINAL = {
+	env = { PATH = "$(PATH):$(HOME)/.local/bin" },
+	apps = {
+		{ name = "Desktop", ["image-path"] = "desktop.png" },
+		{
+			name = "Steam Big Picture",
+			detached = { "setsid steam steam://open/bigpicture" },
+			["image-path"] = "steam.png",
+		},
+	},
+}
+local DOC_ADDED = {
+	env = DOC_ORIGINAL.env,
+	apps = {
+		DOC_ORIGINAL.apps[1],
+		DOC_ORIGINAL.apps[2],
+		{ name = "Nuevo", cmd = "firefox" },
+	},
+}
+files[APPS_PATH] = APPS_ORIGINAL_TEXT
+
+-- add: backup + tmp/rename + restart + relectura.
+reset_replies()
+reply_decode(DOC_ORIGINAL)
+reply_run({ exitCode = 0 })
+reply_run({ exitCode = 0, stdout = "active\n" })
+reply_run({ exitCode = 0, stdout = VERSION_LINE })
+reply_decode(DOC_ADDED)
+writesAntes = #writes
+request({ action = "sunshine-app-add", app = { name = "Nuevo", cmd = "firefox" }, nonce = "a1" })
+local appBackups = {}
+for _, write in ipairs(writes) do
+	if string.find(write.path, "/.local/state/b3l0w/settings/backups/apps.json.", 1, true) ~= nil then
+		table.insert(appBackups, write)
+	end
+end
+check("app-add guarda backup con timestamp", #appBackups >= 1, #appBackups)
+check("app-add backup tiene contenido original", appBackups[1] ~= nil and appBackups[1].text == APPS_ORIGINAL_TEXT)
+check("app-add escribe sin dejar tmp", files[APPS_PATH .. ".tmp"] == nil)
+local addedText = tostring(files[APPS_PATH])
+check("app-add agrega la app al JSON", string.find(addedText, '"name": "Nuevo"', 1, true) ~= nil and string.find(addedText, '"cmd": "firefox"', 1, true) ~= nil, addedText)
+check("app-add preserva env", string.find(addedText, '"env"', 1, true) ~= nil and string.find(addedText, '"PATH"', 1, true) ~= nil)
+check("app-add reinicia sunshine", #cmdsWith("systemctl", "--user", "restart", "sunshine") >= 1)
+check("app-add relee estado y apps", #cmdsWith("systemctl", "--user", "is-active", "sunshine") >= 1)
+local sunAdded = lastSun()
+check("app-add publica resultado", sunAdded ~= nil and sunAdded.result ~= nil and string.find(tostring(sunAdded.result), "sunshine.result.appAdded", 1, true) ~= nil)
+check("app-add publica lastBackup", sunAdded ~= nil and sunAdded.data ~= nil and string.find(tostring(sunAdded.data.lastBackup), "apps.json.", 1, true) ~= nil)
+check("app-add publica 3 apps", sunAdded ~= nil and sunAdded.data ~= nil and sunAdded.data.apps.appCount == 3)
+
+-- add con nombre duplicado: rechaza sin escribir ni lanzar procesos.
+local APPS_AFTER_ADD = files[APPS_PATH]
+reset_replies()
+reply_decode(DOC_ORIGINAL)
+antes = #commands
+writesAntes = #writes
+request({ action = "sunshine-app-add", app = { name = "Desktop" }, nonce = "a2" })
+check("app-add duplicado no escribe", #writes == writesAntes and files[APPS_PATH] == APPS_AFTER_ADD)
+check("app-add duplicado no lanza procesos", #commands == antes, #commands - antes)
+check("app-add duplicado publica error", lastSun() ~= nil and lastSun().error ~= nil and string.find(tostring(lastSun().error), "sunshine.error.appDuplicate", 1, true) ~= nil)
+
+-- delete con indice fuera de rango: rechaza sin escribir.
+reset_replies()
+reply_decode(DOC_ORIGINAL)
+antes = #commands
+writesAntes = #writes
+request({ action = "sunshine-app-delete", index = 99, nonce = "a3" })
+check("app-delete indice invalido no escribe", #writes == writesAntes and #commands == antes)
+check("app-delete indice invalido publica error", lastSun() ~= nil and lastSun().error ~= nil and string.find(tostring(lastSun().error), "sunshine.error.appIndex", 1, true) ~= nil)
+
+-- save valido: edita y preserva env/apps.
+local DOC_EDITED = {
+	env = DOC_ADDED.env,
+	apps = {
+		DOC_ADDED.apps[1],
+		DOC_ADDED.apps[2],
+		{ name = "Nuevo Editado", cmd = "chromium" },
+	},
+}
+reset_replies()
+reply_decode(DOC_ADDED)
+reply_run({ exitCode = 0 })
+reply_run({ exitCode = 0, stdout = "active\n" })
+reply_run({ exitCode = 0, stdout = VERSION_LINE })
+reply_decode(DOC_EDITED)
+request({ action = "sunshine-app-save", index = 3, app = { name = "Nuevo Editado", cmd = "chromium" }, nonce = "a4" })
+local editedText = tostring(files[APPS_PATH])
+check("app-save edita la app", string.find(editedText, '"name": "Nuevo Editado"', 1, true) ~= nil and string.find(editedText, '"cmd": "chromium"', 1, true) ~= nil, editedText)
+check("app-save preserva apps previas", string.find(editedText, '"Steam Big Picture"', 1, true) ~= nil)
+check("app-save publica resultado", lastSun() ~= nil and lastSun().result ~= nil and string.find(tostring(lastSun().result), "sunshine.result.appSaved", 1, true) ~= nil)
+
+-- delete valido.
+local DOC_DELETED = {
+	env = DOC_EDITED.env,
+	apps = { DOC_EDITED.apps[1], DOC_EDITED.apps[2] },
+}
+reset_replies()
+reply_decode(DOC_EDITED)
+reply_run({ exitCode = 0 })
+reply_run({ exitCode = 0, stdout = "active\n" })
+reply_run({ exitCode = 0, stdout = VERSION_LINE })
+reply_decode(DOC_DELETED)
+request({ action = "sunshine-app-delete", index = 3, nonce = "a5" })
+local deletedText = tostring(files[APPS_PATH])
+check("app-delete quita la app", string.find(deletedText, "Nuevo Editado", 1, true) == nil, deletedText)
+check("app-delete preserva env", string.find(deletedText, '"PATH"', 1, true) ~= nil)
+check("app-delete publica resultado", lastSun() ~= nil and lastSun().result ~= nil and string.find(tostring(lastSun().result), "sunshine.result.appDeleted", 1, true) ~= nil)
+
+-- rollback si el restart falla: restaura el contenido previo y reintenta.
+local APPS_BEFORE_ROLLBACK = files[APPS_PATH]
+reset_replies()
+reply_decode(DOC_DELETED)
+reply_run({ exitCode = 1, stdout = "", stderr = "failed" })
+reply_run({ exitCode = 0 })
+reply_run({ exitCode = 0, stdout = "active\n" })
+reply_run({ exitCode = 0, stdout = VERSION_LINE })
+reply_decode(DOC_DELETED)
+request({ action = "sunshine-app-save", index = 1, app = { name = "Desktop", cmd = "roto" }, nonce = "a6" })
+check("app rollback restaura apps.json", files[APPS_PATH] == APPS_BEFORE_ROLLBACK, tostring(files[APPS_PATH]))
+check("app rollback publica error de restart", lastSun() ~= nil and lastSun().error ~= nil and string.find(tostring(lastSun().error), "sunshine.error.restart", 1, true) ~= nil)
+check("app rollback reintenta restart", #cmdsWith("systemctl", "--user", "restart", "sunshine") >= 2)
+
+-- escritura fallida: no reinicia y no cambia el archivo.
+local APPS_SAME = files[APPS_PATH]
+failWrites[APPS_PATH .. ".tmp"] = true
+reset_replies()
+reply_decode(DOC_DELETED)
+antes = #commands
+request({ action = "sunshine-app-save", index = 1, app = { name = "Desktop", cmd = "x" }, nonce = "a7" })
+failWrites[APPS_PATH .. ".tmp"] = nil
+check("app write fallido no reinicia", #commands == antes, #commands - antes)
+check("app write fallido no cambia apps.json", files[APPS_PATH] == APPS_SAME)
+check("app write fallido publica error", lastSun() ~= nil and lastSun().error ~= nil)
+
+-- logs: fixture con 120 lineas, pide 10 y luego 999 (tope 300).
+local LOG_LINES = {}
+for index = 1, 120 do table.insert(LOG_LINES, "[t] Info: linea " .. tostring(index)) end
+files["/home/tester/.config/sunshine/sunshine.log"] = table.concat(LOG_LINES, "\n") .. "\n"
+reset_replies()
+request({ action = "sunshine-logs", lines = 10, nonce = "l1" })
+local logSun = lastSun()
+check("sunshine-logs corre sin procesos", #commands == antes + 0)
+check("sunshine-logs publica logs", logSun ~= nil and logSun.data ~= nil and type(logSun.data.logs) == "table")
+check("sunshine-logs devuelve 10 de 120", logSun ~= nil and logSun.data.logs.shown == 10 and logSun.data.logs.total == 120, logSun and logSun.data.logs and logSun.data.logs.shown)
+check("sunshine-logs ultima linea correcta", logSun ~= nil and string.find(tostring(logSun.data.logs.lines[10]), "linea 120", 1, true) ~= nil)
+reset_replies()
+request({ action = "sunshine-logs", lines = 999, nonce = "l2" })
+local logCap = lastSun()
+check("sunshine-logs tope 300", logCap ~= nil and logCap.data.logs.requested == 300, logCap and logCap.data.logs and logCap.data.logs.requested)
+
 -- ── 7. ningun comando fuera de la allowlist ni con shell/sudo ──────────────
 
 for _, cmd in ipairs(commands) do

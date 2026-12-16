@@ -480,6 +480,113 @@ function M.parseNetcheck(data: any, human: any): any?
 	}
 end
 
+-- ── Serve / Funnel (P8d-2, solo lectura) ───────────────────────────────────
+
+-- `tailscale serve status --json` (decodificado) + texto de `tailscale funnel
+-- status`. Devuelve `{ configured, entries = { {port, host, path, target,
+-- mode, funnel} } }`. Forma medida del JSON con config:
+--   { "TCP": { "443": { "HTTPS": true } },
+--     "Web": { "host.ts.net:443": { "Handlers": { "/": { "Proxy": "http://127.0.0.1:8080" } } } },
+--     "AllowFunnel": { "host.ts.net:443": true } }
+-- Vacio: `{}` y `"No serve config"`.
+function M.parseServe(jsonData: any, funnelText: any): any
+	local entries: { any } = {}
+	local data = if type(jsonData) == "table" then jsonData else {}
+	local allowFunnel = if type(data.AllowFunnel) == "table" then data.AllowFunnel else {}
+	local funnelString = if type(funnelText) == "string" then funnelText else ""
+	local funnelLower = string.lower(funnelString)
+	local function funnelFor(hostPort: string, host: string, port: string): boolean
+		if allowFunnel[hostPort] == true then return true end
+		if type(allowFunnel[host]) == "table" and allowFunnel[host][port] == true then return true end
+		if funnelLower == "" then return false end
+		if string.find(funnelLower, "no serve config", 1, true) ~= nil then return false end
+		local hasFunnelWord = string.find(funnelLower, "funnel", 1, true) ~= nil
+		if not hasFunnelWord then return false end
+		if hostPort ~= "" and string.find(funnelLower, string.lower(hostPort), 1, true) ~= nil then return true end
+		if host ~= "" and string.find(funnelLower, string.lower(host), 1, true) ~= nil then return true end
+		return false
+	end
+	local web = if type(data.Web) == "table" then data.Web else {}
+	for hostPort, site in pairs(web) do
+		if type(hostPort) == "string" and type(site) == "table" then
+			local host, port = string.match(hostPort, "^(.*):(%d+)$")
+			if host == nil then host, port = hostPort, "" end
+			local handlers = if type(site.Handlers) == "table" then site.Handlers else if type(site.handlers) == "table" then site.handlers else {}
+			local mode = "https"
+			local tcp = if type(data.TCP) == "table" and port ~= "" then data.TCP[port] else nil
+			if type(tcp) == "table" then
+				if tcp.HTTPS == false or (tcp.HTTP == true and tcp.HTTPS ~= true) then mode = "http" end
+			end
+			local funnel = funnelFor(hostPort, host, port)
+			for path, handler in pairs(handlers) do
+				if type(handler) == "table" then
+					local target = str(handler.Proxy or handler.Path or handler.Text or handler.Target or handler.URL)
+					table.insert(entries, {
+						port = port,
+						host = host,
+						path = str(path),
+						target = target,
+						mode = mode,
+						funnel = funnel,
+					})
+				end
+			end
+		end
+	end
+	if #entries == 0 then
+		local tcpMap = if type(data.TCP) == "table" then data.TCP else {}
+		for port, info in pairs(tcpMap) do
+			if type(port) == "string" and type(info) == "table" then
+				local mode = if info.HTTPS == true then "https" else "http"
+				table.insert(entries, {
+					port = port,
+					host = "",
+					path = "",
+					target = "",
+					mode = mode,
+					funnel = false,
+				})
+			end
+		end
+	end
+	-- Respaldo: si el JSON vino vacio pero `funnel status` lista proxies.
+	if #entries == 0 and funnelString ~= "" and string.find(funnelLower, "no serve config", 1, true) == nil then
+		local currentPort = ""
+		local currentHost = ""
+		for line in string.gmatch(funnelString .. "\n", "([^\n]*)\n") do
+			local url = string.match(line, "https?://([%w%._%-]+):(%d+)")
+			if url ~= nil then
+				currentHost, currentPort = url, string.match(line, "https?://[%w%._%-]+:(%d+)") or ""
+			else
+				local onlyHost = string.match(line, "https?://([%w%._%-]+)")
+				if onlyHost ~= nil then currentHost, currentPort = onlyHost, "443" end
+			end
+			local proxy = string.match(line, "|%s*%-%-%s*%S*%s*proxy%s+(%S+)") or string.match(line, "proxy%s+(%S+)")
+			if proxy ~= nil then
+				table.insert(entries, {
+					port = currentPort,
+					host = currentHost,
+					path = "/",
+					target = proxy,
+					mode = "https",
+					funnel = string.find(funnelLower, "funnel", 1, true) ~= nil,
+				})
+			end
+		end
+	end
+	table.sort(entries, function(a: any, b: any)
+		local ap, bp = tonumber(a.port) or 0, tonumber(b.port) or 0
+		if ap ~= bp then return ap < bp end
+		if a.host ~= b.host then return a.host < b.host end
+		return tostring(a.path) < tostring(b.path)
+	end)
+	return {
+		configured = #entries > 0,
+		entries = entries,
+		count = #entries,
+	}
+end
+
 -- Texto corto de las IPs para la fila propia ("100.120.59.1 · fd7a:…").
 function M.ipSummary(ips: any, max: number?): string
 	if type(ips) ~= "table" then return "" end

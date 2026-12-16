@@ -939,3 +939,41 @@ después).
 - **`backups.filesMore` acota a 6 filas.** Archivos y destinos comparten el
   mismo tope; el resto se resume en una fila `+N` sin tooltip individual (los
   nombres completos siguen en el backend/TOML).
+
+## P8d-2 — Sunshine apps/logs y Tailscale Serve/Funnel (2026-12-15)
+
+- **`noctalia.writeFile` no es atómico (API 56).** Para `apps.json` se escribe
+  `apps.json.tmp` y se renombra con `noctalia.renameFile`, igual que el conf de
+  P8d-1; antes se guarda una copia en
+  `~/.local/state/b3l0w/settings/backups/apps.json.<ts>`. Si el rename o el
+  restart fallan, se restaura el texto original por el mismo camino y se
+  reintenta `systemctl --user restart sunshine`; el error publicado es
+  `sunshine.error.restart` y la UI lo muestra en la cabecera.
+- **`env` no se edita desde el panel.** `parseApps` conserva el objeto `env`
+  crudo (`envRaw`) y `serializeApps` lo reescribe; las claves desconocidas de
+  cada app también se preservan (`appsRaw`) al editar, pero el formulario sólo
+  expone los 10 campos del schema confirmado. Un cambio de `env` requiere
+  editar el archivo a mano.
+- **Tope de logs de 300 líneas.** `sunshine-logs` acepta `{lines}` con default
+  50 y lo recorta a 1..300 (`parseLogs`); el servicio lee
+  `~/.config/sunshine/sunshine.log` sin root y nunca la carpeta de credenciales
+  ni `sunshine_state.json`. La página muestra el conteo “mostrando N de M” y
+  pagina las líneas con el pager común; el refresco no hace seguimiento en vivo.
+- **Índices 1-based en el contrato de apps.** `sunshine-app-save`/`delete`
+  reciben `index` 1-based (el mismo de la lista que dibuja la página); fuera de
+  rango responde `sunshine.error.appIndex` sin escribir. El service valida
+  también el `name` duplicado (`sunshine.error.appDuplicate`) aunque el panel ya
+  lo haya chequeado con el modelo puro.
+- **Serve/Funnel es sólo lectura.** `tailscale-serve-status` corre `serve status
+  --json` + `funnel status` con la allowlist vigente (rechaza `reset` y flags);
+  el modelo arma `{port, target, mode, funnel}` desde `Web`/`Handlers` o `TCP`,
+  usa `AllowFunnel` y el texto de funnel, y ordena por puerto. En este equipo la
+  salida real es `{}` + `No serve config`, así que la página muestra “Sin
+  configurar”. Las mutaciones quedan para P8d-3.
+- **Captura en `wayland-1` pendiente.** La sesión aislada estaba libre
+  (detenida) al cerrar el bloque y no se levantó para no chocar con otros
+  worktrees ni exceder el presupuesto; el render queda cubierto por
+  `spec_sunshine_page` y `spec_tailscale_page` disparando callbacks del árbol
+  (el click real en headless sigue sin poder verificarse). No se tocó el
+  `apps.json` real: todos los tests de escritura usan `files`/`writes` del
+  `host_stub` y el `sunshine.conf`/`apps.json` del HOME simulado.
