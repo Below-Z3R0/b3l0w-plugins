@@ -847,7 +847,8 @@
       "pref": "That Tailscale preference is not allowed.",
       "target": "Invalid ping target.",
       "netcheck": "tailscale netcheck did not return data.",
-      "ping": "The Tailscale ping failed."
+      "ping": "The Tailscale ping failed.",
+      "serve": "tailscale serve/funnel status could not be read."
     },
     "copied": "Copied",
     "yes": "Yes",
@@ -895,6 +896,14 @@
       "button": "Ping {target}",
       "ok": "Ping OK",
       "failed": "Ping failed"
+    },
+    "serve": {
+      "title": "Serve / Funnel",
+      "readOnly": "Read only: configure Serve/Funnel from a terminal.",
+      "refresh": "Refresh",
+      "refreshHint": "Runs tailscale serve status --json and tailscale funnel status",
+      "empty": "Nothing configured",
+      "funnel": "Public Funnel"
     }
   },
   "sunshine": {
@@ -950,7 +959,52 @@
     "apps": {
       "title": "Apps",
       "empty": "No apps defined in apps.json.",
-      "noCommand": "No command"
+      "noCommand": "No command",
+      "add": "Add application",
+      "edit": "Edit",
+      "delete": "Delete",
+      "deleteAsk": "Delete this application? A backup is kept before writing.",
+      "deleteConfirm": "Delete",
+      "cancel": "Cancel",
+      "save": "Save",
+      "backup": "Last backup: {path}",
+      "formAdd": "Add application",
+      "formEdit": "Edit application",
+      "prepDo": "Command to run",
+      "prepUndo": "Undo command",
+      "prepAdd": "Add prep-cmd",
+      "prepRemove": "Remove",
+      "field": {
+        "name": "Name",
+        "cmd": "Command",
+        "workingDir": "Working directory",
+        "imagePath": "Image path",
+        "detached": "Detached commands (one per line)",
+        "detachedHint": "One launch command per line",
+        "prepCmd": "Prep commands",
+        "autoDetach": "Auto detach",
+        "waitAll": "Wait for all",
+        "exitTimeout": "Exit timeout (seconds)",
+        "excludeGlobalPrepCmd": "Exclude global prep-cmd"
+      },
+      "error": {
+        "required": "Name is required.",
+        "length": "Name is too long (max 64).",
+        "newline": "No line breaks allowed here.",
+        "duplicate": "Another application already uses that name.",
+        "value": "Invalid value.",
+        "int": "Enter an integer.",
+        "range": "Out of range.",
+        "bool": "Invalid toggle value.",
+        "prep": "Prep commands must be a list of do/undo rows."
+      }
+    },
+    "logs": {
+      "title": "Logs",
+      "refresh": "Refresh logs",
+      "refreshHint": "Reads the last lines of ~/.config/sunshine/sunshine.log",
+      "count": "Showing {shown} of {total} lines",
+      "empty": "No log lines to show."
     },
     "manager": {
       "open": "Open web manager",
@@ -968,7 +1022,10 @@
       "terminal": "Terminal opened",
       "restart": "Service restarted",
       "restarted": "Service restarted",
-      "confSet": "Configuration saved and service restarted"
+      "confSet": "Configuration saved and service restarted",
+      "appAdded": "Application added and service restarted",
+      "appSaved": "Application saved and service restarted",
+      "appDeleted": "Application deleted and service restarted"
     },
     "error": {
       "title": "Sunshine could not be read",
@@ -977,7 +1034,12 @@
       "value": "That value is not valid for this Sunshine option.",
       "restart": "The service did not come back: the previous sunshine.conf was restored.",
       "write": "Could not write sunshine.conf; nothing changed.",
-      "conf": "sunshine.conf could not be read."
+      "conf": "sunshine.conf could not be read.",
+      "apps": "apps.json could not be read or is not valid JSON.",
+      "appInvalid": "The application has invalid fields.",
+      "appDuplicate": "Another application already uses that name.",
+      "appIndex": "Application index is out of range.",
+      "logs": "sunshine.log could not be read."
     },
     "confirm": {
       "stop": "Stop the Sunshine service? Active streams will be cut.",

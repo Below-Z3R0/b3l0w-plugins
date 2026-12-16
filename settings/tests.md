@@ -9,7 +9,7 @@ cd /home/b3low-z3r0/Documents/Github/Plugins/branches/settings
 bash settings/tests/run.sh
 ```
 
-Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 5357 ok, 0 fallas`
+Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 5753 ok, 0 fallas`
 y exit 0.
 **P8c**: la suite queda en **4566 ok, 0 fallas** (38 chunks): `spec_apps`
 (132 checks de parseo `.desktop` y filtro), `spec_structure_page` (select de
@@ -1065,3 +1065,20 @@ Suite **5315 ok / 0 fallas** (39 chunks; se agrega `spec_pager`). Gates:
 - `spec_tailscale_page` / `spec_sunshine_page`: sin Conectar directo con
   `rootRequired`; paginadores de nodos y apps.
 - `spec_pager` (+2): `splitBlocks` y `nodeHeight` reparten secciones por alto.
+
+
+## P8d-2 — Sunshine apps CRUD/logs y Tailscale Serve/Funnel (2026-12-15)
+
+Suite **5753 ok / 0 fallas** (39 chunks). Gates: `check_spacing` (`OK:
+spacing`), `check_i18n` (802 claves, paridad es/en), `check_readme_table`,
+`luau-compile` y `noctalia plugins lint`.
+
+| Spec | Checks nuevos / qué cubre |
+|---|---|
+| `tests/sunshine_model_spec.luau` (+50) | `APPS_SCHEMA` (10 campos), `parseApps` ok/envRaw/appsRaw/claves desconocidas, `validateApp` por campo (`required`, `length`, `newline`, `duplicate`, `int`, `range`, `bool`, `prep`, name duplicado permitido al editarse a sí mismo), borrador `newAppDraft`/`draftFromApp`/`draftToApp`, `upsertApp` (alta/edición preservando env, apps previas y claves desconocidas), `deleteApp` (borrado e índice inválido), `serializeApps` (indent 2, env, clave desconocida, cmd, newline final), `parseLogs` (default 50, pedido 10, tope 300, nil/vacío) |
+| `tests/sunshine_page_spec.luau` (+44) | botón Agregar y Editar/Eliminar por fila; formulario con name/cmd/working-dir/image-path/detached multilínea/prep do-undo/toggles/timeout; validación visible por campo (`required`, `duplicate`), guardar válido publica `sunshine-app-add`, editar precarga y publica `sunshine-app-save` con índice, eliminar pide confirmación y publica `sunshine-app-delete`; sección Logs con líneas, conteo, pager y Refrescar (`sunshine-logs`) |
+| `tests/service_sunshine_spec.luau` (+41) | contrato de acciones; `sunshine-app-add` con backup `apps.json.<ts>`, tmp+rename sin residuos, restart y relectura; duplicado e índice inválido no escriben ni lanzan procesos; `sunshine-app-save` edita preservando env/apps; `sunshine-app-delete` quita la app; rollback si el restart falla (restaura archivo, error `sunshine.error.restart`, reintenta restart); escritura fallida no reinicia; `sunshine-logs` con fixture de 120 líneas (pide 10, tope 300) sin procesos |
+| `tests/tailscale_model_spec.luau` (+13) | `parseServe({}, "No serve config")` vacío; JSON con `TCP`/`Web`/`Handlers`/`AllowFunnel` + texto funnel; sin funnel; nil; orden por puerto y modo http/https |
+| `tests/tailscale_page_spec.luau` (+29) | al abrir publica `tailscale` + `tailscale-prefs` + `tailscale-serve-status`; sección Serve/Funnel con “sin configurar”, aviso de sólo lectura, botón Refrescar; con entradas muestra filas puerto→destino, chip `Funnel público`, sin vacío y sin botones de mutación |
+| `tests/service_tailscale_spec.luau` (+20) | contrato de `tailscale-serve-status`; allowlist acepta `serve status --json` y `funnel status` (las negativas reset ya estaban); corre ambos comandos con 5 s y publica `data.serve` vacío/configurado |
+| `tests/run.sh` | claves i18n de P8d-2 en paridad, acciones espejadas en `keys.luau`/`service.luau` |

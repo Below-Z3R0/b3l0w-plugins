@@ -196,6 +196,105 @@ check("editConf no escribe valor invalido", untouched3 == CONF_EDIT)
 local untouched4 = M.editConf(CONF_EDIT, "inventada", "x")
 check("editConf no agrega clave desconocida", untouched4 == CONF_EDIT)
 
+-- ── P8d-2: apps CRUD, validacion, serializacion y logs ─────────────────────
+
+local P8D_APPS = {
+	env = { PATH = "$(PATH):$(HOME)/.local/bin", LANG = "es_AR.UTF-8" },
+	apps = {
+		{ name = "Desktop", ["image-path"] = "desktop.png" },
+		{
+			name = "Steam Big Picture",
+			detached = { "setsid steam steam://open/bigpicture" },
+			["prep-cmd"] = { { ["do"] = "", undo = "setsid steam steam://close/bigpicture" } },
+			["image-path"] = "steam.png",
+			["custom-key"] = "keep-me",
+		},
+	},
+}
+local p8doc = M.parseApps(P8D_APPS)
+check("P8d2 parseApps ok", p8doc.ok == true)
+check("P8d2 envRaw preserva LANG", p8doc.envRaw.LANG == "es_AR.UTF-8")
+check("P8d2 appsRaw preserva clave desconocida", p8doc.appsRaw[2]["custom-key"] == "keep-me")
+check("P8d2 app normalizada trae imagePath", p8doc.apps[2].imagePath == "steam.png")
+check("P8d2 app normalizada trae prep", #p8doc.apps[2].prep == 1 and p8doc.apps[2].prep[1].undo == "setsid steam steam://close/bigpicture")
+check("P8d2 schema tiene 10 campos", #M.APPS_SCHEMA == 10, #M.APPS_SCHEMA)
+check("P8d2 schema prep-cmd es prep_list", M.appsSchema("prep-cmd").kind == "prep_list")
+check("P8d2 schema exit-timeout int", M.appsSchema("exit-timeout").kind == "int")
+check("P8d2 parseApps nil => ok false", M.parseApps(nil).ok == false)
+check("P8d2 parseApps sin apps => shape", M.parseApps({}).ok == false)
+
+local vok, verr = M.validateApp({ name = "Nueva", cmd = "firefox" }, p8doc)
+check("P8d2 validate app valida", vok == true, verr and verr.name)
+local vokEmpty, verrEmpty = M.validateApp({ name = "" }, p8doc)
+check("P8d2 validate name vacio", vokEmpty == false and verrEmpty.name == "required")
+local vokLong, verrLong = M.validateApp({ name = string.rep("a", 65) }, p8doc)
+check("P8d2 validate name largo", vokLong == false and verrLong.name == "length")
+local vokNl, verrNl = M.validateApp({ name = "dos\nlineas" }, p8doc)
+check("P8d2 validate name newline", vokNl == false and verrNl.name == "newline")
+local vokDup, verrDup = M.validateApp({ name = "Desktop" }, p8doc)
+check("P8d2 validate name duplicado", vokDup == false and verrDup.name == "duplicate")
+local vokSame, _errSame = M.validateApp({ name = "Desktop" }, p8doc, 1)
+check("P8d2 validate permite el propio name al editar", vokSame == true)
+local vokInt, verrInt = M.validateApp({ name = "X", ["exit-timeout"] = "abc" }, p8doc)
+check("P8d2 validate exit-timeout entero", vokInt == false and verrInt["exit-timeout"] == "int")
+local vokRange, verrRange = M.validateApp({ name = "X", ["exit-timeout"] = 99999 }, p8doc)
+check("P8d2 validate exit-timeout rango", vokRange == false and verrRange["exit-timeout"] == "range")
+local vokBool, verrBool = M.validateApp({ name = "X", ["wait-all"] = "maybe" }, p8doc)
+check("P8d2 validate bool invalido", vokBool == false and verrBool["wait-all"] == "bool")
+local vokPrep, verrPrep = M.validateApp({ name = "X", ["prep-cmd"] = "nope" }, p8doc)
+check("P8d2 validate prep invalido", vokPrep == false and verrPrep["prep-cmd"] == "prep")
+
+local draft = M.newAppDraft()
+draft.name = "Nueva"
+draft.cmd = "firefox"
+draft.detachedText = "uno\ndos\n"
+draft.prep = { { ["do"] = "pre", undo = "un" } }
+draft["wait-all"] = true
+draft["exit-timeout"] = "12"
+local built = M.draftToApp(draft)
+check("P8d2 draftToApp detached lineas", #built.detached == 2 and built.detached[2] == "dos")
+check("P8d2 draftToApp prep", #built["prep-cmd"] == 1 and built["prep-cmd"][1]["do"] == "pre")
+check("P8d2 draftToApp wait-all", built["wait-all"] == true)
+check("P8d2 draftToApp exit-timeout numero", built["exit-timeout"] == 12)
+local roundtrip = M.draftFromApp(built)
+check("P8d2 draftFromApp detachedText", roundtrip.detachedText == "uno\ndos", roundtrip.detachedText)
+
+local addedDoc, addedOk = M.upsertApp(p8doc, nil, built)
+check("P8d2 upsertApp agrega", addedOk == true and addedDoc.appCount == 3, addedDoc.appCount)
+check("P8d2 upsertApp preserva envRaw", addedDoc.envRaw.PATH == p8doc.envRaw.PATH and addedDoc.envRaw.LANG == "es_AR.UTF-8")
+check("P8d2 upsertApp preserva apps previas", addedDoc.appsRaw[1].name == "Desktop" and addedDoc.appsRaw[2]["custom-key"] == "keep-me")
+local badUpsert, badOk = M.upsertApp(p8doc, 2, { name = "Desktop" })
+check("P8d2 upsertApp duplicado falla", badOk == false and badUpsert.appCount == 2)
+local editedDoc, editedOk = M.upsertApp(p8doc, 2, { name = "Steam Big Picture", cmd = "steam", ["image-path"] = "steam.png" })
+check("P8d2 upsertApp edita", editedOk == true and editedDoc.appsRaw[2].cmd == "steam")
+check("P8d2 upsertApp edita preserva desconocida", editedDoc.appsRaw[2]["custom-key"] == "keep-me")
+check("P8d2 upsertApp edita preserva detached", editedDoc.appsRaw[2].detached ~= nil)
+local serialized = M.serializeApps(editedDoc)
+check("P8d2 serialize indent 2", string.find(serialized, '\n  "env": {', 1, true) ~= nil)
+check("P8d2 serialize preserva env", string.find(serialized, '"PATH": "$(PATH):$(HOME)/.local/bin"', 1, true) ~= nil)
+check("P8d2 serialize preserva desconocida", string.find(serialized, '"custom-key": "keep-me"', 1, true) ~= nil)
+check("P8d2 serialize cmd editado", string.find(serialized, '"cmd": "steam"', 1, true) ~= nil)
+check("P8d2 serialize termina en newline", string.sub(serialized, -1) == "\n")
+local deletedDoc, deletedOk = M.deleteApp(editedDoc, 1)
+check("P8d2 deleteApp borra indice 1", deletedOk == true and deletedDoc.appCount == 1 and deletedDoc.appsRaw[1].name == "Steam Big Picture")
+check("P8d2 deleteApp preserva env", deletedDoc.envRaw.LANG == "es_AR.UTF-8")
+local badDel, badDelOk = M.deleteApp(editedDoc, 99)
+check("P8d2 deleteApp indice invalido", badDelOk == false)
+
+local logLines = {}
+for index = 1, 120 do table.insert(logLines, "linea " .. tostring(index)) end
+local logText = table.concat(logLines, "\n") .. "\n"
+local tailDefault = M.parseLogs(logText)
+check("P8d2 parseLogs default 50", tailDefault.shown == 50 and tailDefault.total == 120, tailDefault.shown)
+check("P8d2 parseLogs ultima linea", tailDefault.lines[50] == "linea 120", tailDefault.lines[50])
+check("P8d2 parseLogs primeras descartadas", tailDefault.lines[1] == "linea 71", tailDefault.lines[1])
+local tailTen = M.parseLogs(logText, 10)
+check("P8d2 parseLogs pide 10", tailTen.shown == 10 and tailTen.lines[1] == "linea 111")
+local tailCap = M.parseLogs(logText, 999)
+check("P8d2 parseLogs tope 300", tailCap.requested == 300 and tailCap.shown == 120)
+check("P8d2 parseLogs nil", M.parseLogs(nil).total == 0)
+check("P8d2 parseLogs vacio", M.parseLogs("").shown == 0)
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))

@@ -847,7 +847,8 @@
       "pref": "Esa preferencia de Tailscale no está permitida.",
       "target": "Destino de ping inválido.",
       "netcheck": "tailscale netcheck no devolvió datos.",
-      "ping": "El ping de Tailscale falló."
+      "ping": "El ping de Tailscale falló.",
+      "serve": "No se pudo leer el estado de serve/funnel de Tailscale."
     },
     "copied": "Copiado",
     "yes": "Sí",
@@ -895,6 +896,14 @@
       "button": "Ping a {target}",
       "ok": "Ping OK",
       "failed": "Ping falló"
+    },
+    "serve": {
+      "title": "Serve / Funnel",
+      "readOnly": "Solo lectura: Serve/Funnel se configura desde una terminal.",
+      "refresh": "Refrescar",
+      "refreshHint": "Ejecuta tailscale serve status --json y tailscale funnel status",
+      "empty": "Sin configurar",
+      "funnel": "Funnel público"
     }
   },
   "sunshine": {
@@ -950,7 +959,52 @@
     "apps": {
       "title": "Apps",
       "empty": "No hay apps definidas en apps.json.",
-      "noCommand": "Sin comando"
+      "noCommand": "Sin comando",
+      "add": "Agregar aplicación",
+      "edit": "Editar",
+      "delete": "Eliminar",
+      "deleteAsk": "¿Eliminar esta aplicación? Se guarda un backup antes de escribir.",
+      "deleteConfirm": "Eliminar",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "backup": "Último backup: {path}",
+      "formAdd": "Agregar aplicación",
+      "formEdit": "Editar aplicación",
+      "prepDo": "Comando a ejecutar",
+      "prepUndo": "Comando de deshacer",
+      "prepAdd": "Agregar prep-cmd",
+      "prepRemove": "Quitar",
+      "field": {
+        "name": "Nombre",
+        "cmd": "Comando",
+        "workingDir": "Directorio de trabajo",
+        "imagePath": "Ruta de imagen",
+        "detached": "Comandos detached (uno por línea)",
+        "detachedHint": "Un comando de lanzamiento por línea",
+        "prepCmd": "Comandos de preparación",
+        "autoDetach": "Auto detach",
+        "waitAll": "Esperar a todos",
+        "exitTimeout": "Timeout de salida (segundos)",
+        "excludeGlobalPrepCmd": "Excluir prep-cmd global"
+      },
+      "error": {
+        "required": "El nombre es obligatorio.",
+        "length": "El nombre es demasiado largo (máximo 64).",
+        "newline": "No se permiten saltos de línea acá.",
+        "duplicate": "Otra aplicación ya usa ese nombre.",
+        "value": "Valor inválido.",
+        "int": "Ingresá un número entero.",
+        "range": "Fuera de rango.",
+        "bool": "Valor de toggle inválido.",
+        "prep": "Los prep-cmd deben ser una lista de filas do/undo."
+      }
+    },
+    "logs": {
+      "title": "Logs",
+      "refresh": "Refrescar logs",
+      "refreshHint": "Lee las últimas líneas de ~/.config/sunshine/sunshine.log",
+      "count": "Mostrando {shown} de {total} líneas",
+      "empty": "No hay líneas de log para mostrar."
     },
     "manager": {
       "open": "Abrir manager web",
@@ -968,7 +1022,10 @@
       "terminal": "Terminal abierta",
       "restart": "Servicio reiniciado",
       "restarted": "Servicio reiniciado",
-      "confSet": "Configuración guardada y servicio reiniciado"
+      "confSet": "Configuración guardada y servicio reiniciado",
+      "appAdded": "Aplicación agregada y servicio reiniciado",
+      "appSaved": "Aplicación guardada y servicio reiniciado",
+      "appDeleted": "Aplicación eliminada y servicio reiniciado"
     },
     "error": {
       "title": "No se pudo leer Sunshine",
@@ -977,7 +1034,12 @@
       "value": "Ese valor no es válido para esta opción de Sunshine.",
       "restart": "El servicio no volvió: se restauró el sunshine.conf anterior.",
       "write": "No se pudo escribir sunshine.conf; no quedó nada a medias.",
-      "conf": "No se pudo leer sunshine.conf."
+      "conf": "No se pudo leer sunshine.conf.",
+      "apps": "No se pudo leer apps.json o no es JSON válido.",
+      "appInvalid": "La aplicación tiene campos inválidos.",
+      "appDuplicate": "Otra aplicación ya usa ese nombre.",
+      "appIndex": "El índice de la aplicación está fuera de rango.",
+      "logs": "No se pudo leer sunshine.log."
     },
     "confirm": {
       "stop": "¿Detener el servicio Sunshine? Se cortan los streams activos.",

@@ -98,16 +98,18 @@ local antes = #sent
 if card ~= nil then
 	card.props.onClick()
 	check("la tarjeta abre la pagina", hasText("tailscale.title"))
-	check("abrir Tailscale pide estado y preferencias", #sent == antes + 2, #sent - antes)
-	local sawState, sawPrefs = false, false
+	check("abrir Tailscale pide estado, preferencias y serve", #sent == antes + 3, #sent - antes)
+	local sawState, sawPrefs, sawServe = false, false, false
 	for _, item in ipairs(sent) do
 		if item.key == keys.request and item.value.action == "tailscale" then sawState = true end
 		if item.key == keys.request and item.value.action == "tailscale-prefs" then sawPrefs = true end
+		if item.key == keys.request and item.value.action == "tailscale-serve-status" then sawServe = true end
 	end
 	check("pide tailscale status", sawState)
 	check("pide tailscale get", sawPrefs)
+	check("pide tailscale serve status", sawServe)
 	local pedido = lastRequest()
-	check("el ultimo pedido es tailscale-prefs", pedido ~= nil and pedido.action == "tailscale-prefs", pedido and pedido.action)
+	check("el ultimo pedido es tailscale-serve-status", pedido ~= nil and pedido.action == "tailscale-serve-status", pedido and pedido.action)
 	check("el pedido no lleva target", pedido ~= nil and pedido.target == nil)
 end
 
@@ -124,6 +126,18 @@ check("el chip online se ve", hasText("tailscale.nodes.online"))
 check("el chip offline se ve", hasText("tailscale.nodes.offline"))
 check("la ultima vez del nodo se ve", hasText("tailscale.nodes.lastSeen"))
 check("el contador de nodos se ve", hasTextContaining("tailscale.nodes.count"))
+
+-- P8d-2: seccion Serve/Funnel solo lectura, vacia por defecto.
+check("se ve la seccion Serve/Funnel", hasText("tailscale.serve.title"))
+check("sin configurar muestra el vacio", hasText("tailscale.serve.empty"))
+check("la seccion avisa solo lectura", hasText("tailscale.serve.readOnly"))
+local serveRefresh = nodeByKey("ts:serve-refresh")
+check("hay boton Refrescar de serve", serveRefresh ~= nil)
+if serveRefresh ~= nil then
+	serveRefresh.props.onClick()
+	local pedido = lastRequest()
+	check("Refrescar serve publica tailscale-serve-status", pedido ~= nil and pedido.action == "tailscale-serve-status", pedido and pedido.action)
+end
 
 -- Conectado: Desconectar y terminal.
 local down = nodeByKey("ts:down")
@@ -341,6 +355,32 @@ fire(keys.tailscale, NOEXIT)
 check("sin exit nodes se avisa", hasText("tailscale.prefs.noExitNodes"))
 local noExitSelect = nodeByKey("ts:pref:exit-node")
 check("sin exit nodes el select queda deshabilitado", noExitSelect ~= nil and noExitSelect.props.enabled == false)
+
+-- P8d-2: Serve/Funnel con puertos y chip de Funnel publico (solo lectura).
+local WITH_SERVE = {
+	status = "ready", rootRequired = false,
+	data = {
+		backendState = "Running", version = "1.106.5", authUrl = "", tailnet = "t", magicDns = "m", ips = { "100.120.59.1" },
+		self = { name = "parallel-cachyos", dnsName = "x.tail.ts.net", ip = "100.120.59.1" },
+		peers = {}, onlineCount = 0, peerCount = 0, health = {},
+		prefs = { ["accept-dns"] = "true", ["exit-node"] = "", operator = "tester" },
+		serve = {
+			configured = true,
+			count = 2,
+			entries = {
+				{ port = "443", host = "host.tail.ts.net", path = "/", target = "http://127.0.0.1:8080", mode = "https", funnel = true },
+				{ port = "8443", host = "host.tail.ts.net", path = "/", target = "http://127.0.0.1:9090", mode = "https", funnel = false },
+			},
+		},
+	},
+	updatedAt = 11,
+}
+fire(keys.tailscale, WITH_SERVE)
+check("Serve configurado muestra filas", nodeByKey("ts:serve:1") ~= nil and nodeByKey("ts:serve:2") ~= nil)
+check("Serve muestra puerto y destino", hasText(":443") and hasTextContaining("127.0.0.1:8080"))
+check("Serve muestra chip Funnel publico", hasText("tailscale.serve.funnel"))
+check("Serve configurado no muestra el vacio", not hasText("tailscale.serve.empty"))
+check("Serve no tiene botones de mutacion", nodeByKey("ts:serve-reset") == nil and nodeByKey("ts:serve-add") == nil)
 
 -- ── 5. navegacion: Escape vuelve a la home ─────────────────────────────────
 
