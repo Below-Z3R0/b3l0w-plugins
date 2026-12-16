@@ -792,20 +792,30 @@ local function nodesSection(C: any): any
 	return C.kit.section(C.tr("tailscale.nodes.title"), children, { width = C.layout.innerW() })
 end
 
--- ── Serve / Funnel (solo lectura, P8d-2) ───────────────────────────────────
+-- ── Serve / Funnel: lectura (P8d-2) y mutaciones por puerto (P8d-3) ────────
+
+local ADV_LABEL_KEYS = {
+	["advertise-routes"] = "tailscale.adv.advertiseRoutes",
+	["netfilter-mode"] = "tailscale.adv.netfilterMode",
+	["snat-subnet-routes"] = "tailscale.adv.snatSubnetRoutes",
+	["stateful-filtering"] = "tailscale.adv.statefulFiltering",
+}
 
 local function serveSection(C: any): any
 	local tokens = C.tokens
 	local theme = C.theme
 	local T = tokens.tailscale
+	local model = C.model
 	local serve = if type(C.data.serve) == "table" then C.data.serve else nil
 	local entries = if serve ~= nil and type(serve.entries) == "table" then serve.entries else {}
+	local prefs = if type(C.data.prefs) == "table" then C.data.prefs else {}
+	local operatorOk = model.isOperator(prefs, C.user or "")
 	local children: { any } = {
 		ui.row({ width = C.layout.innerW(), height = T.headH, gap = tokens.gap.row, align = "center" }, {
 			ui.label({
-				text = C.tr("tailscale.serve.readOnly"),
+				text = C.tr(if operatorOk then "tailscale.serve.editable" else "tailscale.serve.readOnly"),
 				fontSize = tokens.font.micro,
-				color = theme.dim(),
+				color = if operatorOk then theme.text() else theme.dim(),
 				maxWidth = T.labelW + T.valueW,
 				maxLines = 2,
 			}),
@@ -829,14 +839,120 @@ local function serveSection(C: any): any
 			maxWidth = C.layout.innerW(),
 			maxLines = 2,
 		}))
-		return C.kit.section(C.tr("tailscale.serve.title"), children, { width = C.layout.innerW() })
 	end
+	if operatorOk then
+		local kind = if C.state.serveKind == "funnel" then "funnel" else "serve"
+		local kindOptions = { C.tr("tailscale.serve.kindServe"), C.tr("tailscale.serve.kindFunnel") }
+		table.insert(children, ui.row({
+			key = "ts:serve-add-row",
+			width = C.layout.innerW(),
+			height = T.rowH,
+			paddingH = T.padH,
+			gap = tokens.gap.row,
+			align = "center",
+		}, {
+			ui.select({
+				key = "ts:serve-kind",
+				width = T.osW,
+				controlSize = "sm",
+				options = kindOptions,
+				selectedIndex = if kind == "funnel" then 1 else 0,
+				onChange = function(index: any, text: any)
+					local position = tonumber(index)
+					local chosen = if position ~= nil and position >= 1 then "funnel" else "serve"
+					C.onServeKind(chosen)
+				end,
+			}),
+			ui.input({
+				key = "ts:serve-port",
+				width = T.osW,
+				controlSize = "sm",
+				fontSize = tokens.font.small,
+				value = tostring(C.state.servePort or ""),
+				placeholder = C.tr("tailscale.serve.portPlaceholder"),
+				onChange = function(text: any) C.onServeDraft("port", tostring(text or "")) end,
+			}),
+			ui.input({
+				key = "ts:serve-local",
+				width = T.osW,
+				controlSize = "sm",
+				fontSize = tokens.font.small,
+				value = tostring(C.state.serveLocal or ""),
+				placeholder = C.tr("tailscale.serve.localPlaceholder"),
+				onChange = function(text: any) C.onServeDraft("local", tostring(text or "")) end,
+			}),
+			ui.spacer({ flexGrow = 1 }),
+			ui.button({
+				key = "ts:serve-add",
+				text = C.tr("tailscale.serve.add"),
+				controlSize = "sm",
+				variant = "secondary",
+				tooltip = C.tr("tailscale.serve.addHint"),
+				onClick = function()
+					local okPort, port = model.validPort(tostring(C.state.servePort or ""))
+					local okLocal, localPort = model.validPort(tostring(C.state.serveLocal or ""))
+					if not okPort or not okLocal or port == nil or localPort == nil then return end
+					local target = "http://127.0.0.1:" .. localPort
+					if not model.validServeTarget(target) then return end
+					C.onAskServeAdd(kind, port, target)
+				end,
+			}),
+		}))
+		table.insert(children, ui.label({
+			key = "ts:serve-risk-note",
+			text = C.tr("tailscale.serve.riskNote"),
+			fontSize = tokens.font.micro,
+			color = theme.warn(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 2,
+		}))
+		local pendingAdd = C.state.serveConfirm
+		if type(pendingAdd) == "table" then
+			table.insert(children, ui.row({
+				key = "ts:serve-confirm-row",
+				width = C.layout.innerW(),
+				height = T.actionH,
+				paddingH = T.padH,
+				gap = tokens.gap.row,
+				align = "center",
+			}, {
+				ui.label({
+					key = "ts:serve-confirm-text",
+					text = C.tr(if pendingAdd.kind == "funnel" then "tailscale.serve.confirmFunnel" else "tailscale.serve.confirmServe", {
+						port = tostring(pendingAdd.port or ""),
+						target = tostring(pendingAdd.target or ""),
+					}),
+					fontSize = tokens.font.micro,
+					color = theme.warn(),
+					maxWidth = T.labelW + T.valueW,
+					maxLines = 2,
+				}),
+				ui.spacer({ flexGrow = 1 }),
+				ui.button({
+					key = "ts:serve-confirm",
+					text = C.tr("tailscale.action.confirm"),
+					controlSize = "sm",
+					variant = "secondary",
+					onClick = function() C.onServeAdd(pendingAdd.kind, pendingAdd.port, pendingAdd.target) end,
+				}),
+				ui.button({
+					key = "ts:serve-cancel",
+					text = C.tr("tailscale.action.cancel"),
+					controlSize = "sm",
+					variant = "ghost",
+					onClick = function() C.onCancelServe() end,
+				}),
+			}))
+		end
+	end
+	local pendingOff = C.state.serveOff
 	for index, entry in ipairs(entries) do
 		if type(entry) == "table" then
 			local port = tostring(entry.port or "")
 			local target = tostring(entry.target or "")
 			local host = tostring(entry.host or "")
 			if target == "" then target = host end
+			local entryKind = if entry.funnel == true then "funnel" else "serve"
 			local row: { any } = {
 				ui.label({
 					text = ":" .. port,
@@ -858,6 +974,17 @@ local function serveSection(C: any): any
 			if entry.funnel == true then
 				table.insert(row, chip(C, C.tr("tailscale.serve.funnel"), "warn"))
 			end
+			table.insert(row, ui.spacer({ flexGrow = 1 }))
+			if operatorOk and port ~= "" then
+				table.insert(row, ui.button({
+					key = "ts:serve-off:" .. tostring(index),
+					text = C.tr("tailscale.serve.off"),
+					controlSize = "sm",
+					variant = "ghost",
+					tooltip = C.tr("tailscale.serve.offHint", { port = port }),
+					onClick = function() C.onAskServeOff(entryKind, port) end,
+				}))
+			end
 			table.insert(children, ui.row({
 				key = "ts:serve:" .. tostring(index),
 				width = C.layout.innerW(),
@@ -868,7 +995,232 @@ local function serveSection(C: any): any
 			}, row))
 		end
 	end
+	if operatorOk and type(pendingOff) == "table" then
+		table.insert(children, ui.row({
+			key = "ts:serve-off-confirm-row",
+			width = C.layout.innerW(),
+			height = T.actionH,
+			paddingH = T.padH,
+			gap = tokens.gap.row,
+			align = "center",
+		}, {
+			ui.label({
+				key = "ts:serve-off-confirm-text",
+				text = C.tr("tailscale.serve.offConfirm", {
+					port = tostring(pendingOff.port or ""),
+					kind = tostring(pendingOff.kind or ""),
+				}),
+				fontSize = tokens.font.micro,
+				color = theme.warn(),
+				maxWidth = T.labelW + T.valueW,
+				maxLines = 2,
+			}),
+			ui.spacer({ flexGrow = 1 }),
+			ui.button({
+				key = "ts:serve-off-confirm",
+				text = C.tr("tailscale.action.confirm"),
+				controlSize = "sm",
+				variant = "secondary",
+				onClick = function() C.onServeOff(pendingOff.kind, pendingOff.port) end,
+			}),
+			ui.button({
+				key = "ts:serve-off-cancel",
+				text = C.tr("tailscale.action.cancel"),
+				controlSize = "sm",
+				variant = "ghost",
+				onClick = function() C.onCancelServeOff() end,
+			}),
+		}))
+	end
 	return C.kit.section(C.tr("tailscale.serve.title"), children, { width = C.layout.innerW() })
+end
+
+-- ── Avanzado (P8d-4): rutas anunciadas y filtrado (gate de operator) ──────
+
+local function advancedSection(C: any): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local T = tokens.tailscale
+	local model = C.model
+	local prefs = if type(C.data.prefs) == "table" then C.data.prefs else {}
+	local operatorOk = model.isOperator(prefs, C.user or "")
+	local children: { any } = {}
+	if not operatorOk then
+		table.insert(children, ui.label({
+			key = "ts:adv-operator-note",
+			text = C.tr("tailscale.adv.operatorNeeded"),
+			fontSize = tokens.font.small,
+			color = theme.muted(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 2,
+		}))
+		return C.kit.section(C.tr("tailscale.adv.title"), children, { width = C.layout.innerW() })
+	end
+	local routes = if type(C.state.advRoutes) == "string" then C.state.advRoutes else tostring(prefs["advertise-routes"] or "")
+	table.insert(children, ui.row({
+		key = "ts:adv-row:advertise-routes",
+		width = C.layout.innerW(),
+		height = T.rowH,
+		paddingH = T.padH,
+		gap = tokens.gap.row,
+		align = "center",
+	}, {
+		ui.label({
+			text = C.tr("tailscale.adv.advertiseRoutes"),
+			fontSize = tokens.font.small,
+			color = theme.muted(),
+			maxWidth = T.labelW,
+			maxLines = 1,
+		}),
+		ui.spacer({ flexGrow = 1 }),
+		ui.input({
+			key = "ts:adv-routes",
+			width = T.valueW,
+			controlSize = "sm",
+			fontSize = tokens.font.small,
+			value = routes,
+			placeholder = C.tr("tailscale.adv.routesPlaceholder"),
+			submitOnEnter = true,
+			onChange = function(text: any) C.onAdvDraft(tostring(text or "")) end,
+			onSubmit = function(text: any)
+				local wanted = tostring(text or "")
+				if not model.validCidrList(wanted) then return end
+				C.onAskAdv("advertise-routes", wanted)
+			end,
+		}),
+		ui.button({
+			key = "ts:adv-routes-save",
+			text = C.tr("tailscale.adv.apply"),
+			controlSize = "sm",
+			variant = "ghost",
+			enabled = model.validCidrList(routes),
+			onClick = function()
+				if not model.validCidrList(routes) then return end
+				C.onAskAdv("advertise-routes", routes)
+			end,
+		}),
+	}))
+	table.insert(children, ui.label({
+		key = "ts:adv-routes-note",
+		text = C.tr("tailscale.adv.routesHint"),
+		fontSize = tokens.font.micro,
+		color = theme.dim(),
+		maxWidth = C.layout.innerW(),
+		maxLines = 2,
+	}))
+	-- netfilter-mode: select on|nodivert|off.
+	local modes = model.NETFILTER_MODES
+	local currentMode = tostring(prefs["netfilter-mode"] or "on")
+	local modeIndex = 0
+	for index, mode in ipairs(modes) do
+		if mode == currentMode then modeIndex = index - 1 end
+	end
+	table.insert(children, ui.row({
+		key = "ts:adv-row:netfilter-mode",
+		width = C.layout.innerW(),
+		height = T.rowH,
+		paddingH = T.padH,
+		gap = tokens.gap.row,
+		align = "center",
+	}, {
+		ui.label({
+			text = C.tr("tailscale.adv.netfilterMode"),
+			fontSize = tokens.font.small,
+			color = theme.muted(),
+			maxWidth = T.labelW,
+			maxLines = 1,
+		}),
+		ui.spacer({ flexGrow = 1 }),
+		ui.select({
+			key = "ts:adv-netfilter",
+			width = T.osW,
+			controlSize = "sm",
+			options = modes,
+			selectedIndex = modeIndex,
+			onChange = function(index: any, text: any)
+				local position = tonumber(index)
+				local chosen = tostring(text or "")
+				if chosen == "" and position ~= nil then chosen = tostring(modes[position + 1] or "") end
+				if chosen == "" then return end
+				C.onAskAdv("netfilter-mode", chosen)
+			end,
+		}),
+	}))
+	for _, key in ipairs({ "snat-subnet-routes", "stateful-filtering" }) do
+		table.insert(children, ui.row({
+			key = "ts:adv-row:" .. key,
+			width = C.layout.innerW(),
+			height = T.rowH,
+			paddingH = T.padH,
+			gap = tokens.gap.row,
+			align = "center",
+		}, {
+			ui.label({
+				text = C.tr(ADV_LABEL_KEYS[key] or "tailscale.adv.title"),
+				fontSize = tokens.font.small,
+				color = theme.muted(),
+				maxWidth = T.labelW,
+				maxLines = 1,
+			}),
+			ui.spacer({ flexGrow = 1 }),
+			ui.toggle({
+				key = "ts:adv-toggle:" .. key,
+				checked = tostring(prefs[key] or "") == "true",
+				onChange = function(raw: any)
+					local on = raw == true or raw == "true"
+					C.onAskAdv(key, on)
+				end,
+			}),
+		}))
+	end
+	table.insert(children, ui.label({
+		key = "ts:adv-risk",
+		text = C.tr("tailscale.adv.risk"),
+		fontSize = tokens.font.micro,
+		color = theme.warn(),
+		maxWidth = C.layout.innerW(),
+		maxLines = 2,
+	}))
+	local pending = C.state.advConfirm
+	if type(pending) == "table" then
+		local labelKey = ADV_LABEL_KEYS[tostring(pending.key or "")] or "tailscale.adv.title"
+		table.insert(children, ui.row({
+			key = "ts:adv-confirm-row",
+			width = C.layout.innerW(),
+			height = T.actionH,
+			paddingH = T.padH,
+			gap = tokens.gap.row,
+			align = "center",
+		}, {
+			ui.label({
+				key = "ts:adv-confirm-text",
+				text = C.tr("tailscale.adv.confirm", {
+					key = C.tr(labelKey),
+					value = tostring(pending.value),
+				}),
+				fontSize = tokens.font.micro,
+				color = theme.warn(),
+				maxWidth = T.labelW + T.valueW,
+				maxLines = 2,
+			}),
+			ui.spacer({ flexGrow = 1 }),
+			ui.button({
+				key = "ts:adv-confirm",
+				text = C.tr("tailscale.action.confirm"),
+				controlSize = "sm",
+				variant = "secondary",
+				onClick = function() C.onAdvSet(pending.key, pending.value) end,
+			}),
+			ui.button({
+				key = "ts:adv-cancel",
+				text = C.tr("tailscale.action.cancel"),
+				controlSize = "sm",
+				variant = "ghost",
+				onClick = function() C.onCancelAdv() end,
+			}),
+		}))
+	end
+	return C.kit.section(C.tr("tailscale.adv.title"), children, { width = C.layout.innerW() })
 end
 
 -- ── cuerpo ─────────────────────────────────────────────────────────────────
@@ -894,6 +1246,7 @@ function M.body(C: any): any
 		prefsSection(ctx),
 		nodesSection(ctx),
 		serveSection(ctx),
+		advancedSection(ctx),
 	}
 	return ui.scroll({
 		key = "ts:body",

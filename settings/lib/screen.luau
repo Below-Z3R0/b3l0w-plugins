@@ -256,6 +256,14 @@ local S = {
 		hasData = false,
 		confirmDown = false,
 		nodesPage = 1,
+		-- P8d-3/4: borradores y confirmaciones de Serve/Funnel y avanzadas.
+		serveKind = "serve",
+		servePort = "",
+		serveLocal = "",
+		serveConfirm = nil :: any,
+		serveOff = nil :: any,
+		advRoutes = nil :: any,
+		advConfirm = nil :: any,
 	},
 	-- Sunshine (P7): estado del servicio, version, config y apps en solo
 	-- lectura (el service nunca publica credenciales).
@@ -2249,6 +2257,13 @@ local function openTailscale(): ()
 	S.ts.result = nil
 	S.ts.confirmDown = false
 	S.ts.nodesPage = 1
+	S.ts.serveKind = "serve"
+	S.ts.servePort = ""
+	S.ts.serveLocal = ""
+	S.ts.serveConfirm = nil
+	S.ts.serveOff = nil
+	S.ts.advRoutes = nil
+	S.ts.advConfirm = nil
 	publish("tailscale")
 	publish("tailscale-prefs")
 	publish("tailscale-serve-status")
@@ -2366,6 +2381,73 @@ local function tailscaleContext(): any
 			S.ts.error = nil
 			S.ts.result = nil
 			publish("tailscale-serve-status")
+			render()
+		end,
+		onServeKind = function(kind: string)
+			S.ts.serveKind = if kind == "funnel" then "funnel" else "serve"
+			render()
+		end,
+		onServeDraft = function(field: string, text: string)
+			if field == "port" then S.ts.servePort = text elseif field == "local" then S.ts.serveLocal = text end
+			render()
+		end,
+		onAskServeAdd = function(kind: string, port: string, target: string)
+			S.ts.error = nil
+			S.ts.result = nil
+			S.ts.serveConfirm = { kind = kind, port = port, target = target }
+			render()
+		end,
+		onCancelServe = function()
+			S.ts.serveConfirm = nil
+			render()
+		end,
+		onServeAdd = function(kind: string, port: string, target: string)
+			S.ts.error = nil
+			S.ts.result = nil
+			S.ts.serveConfirm = nil
+			local payload: any = { kind = kind, port = port, target = target }
+			-- Funnel expone a Internet: el service exige confirm=true.
+			if kind == "funnel" then payload.confirm = true end
+			publish("tailscale-serve-set", payload)
+			render()
+		end,
+		onAskServeOff = function(kind: string, port: string)
+			S.ts.error = nil
+			S.ts.result = nil
+			S.ts.serveOff = { kind = kind, port = port }
+			render()
+		end,
+		onCancelServeOff = function()
+			S.ts.serveOff = nil
+			render()
+		end,
+		onServeOff = function(kind: string, port: string)
+			S.ts.error = nil
+			S.ts.result = nil
+			S.ts.serveOff = nil
+			publish("tailscale-serve-off", { kind = kind, port = port })
+			render()
+		end,
+		onAdvDraft = function(text: string)
+			S.ts.advRoutes = text
+			render()
+		end,
+		onAskAdv = function(key: string, value: any)
+			S.ts.error = nil
+			S.ts.result = nil
+			S.ts.advConfirm = { key = key, value = value }
+			render()
+		end,
+		onCancelAdv = function()
+			S.ts.advConfirm = nil
+			render()
+		end,
+		onAdvSet = function(key: string, value: any)
+			S.ts.error = nil
+			S.ts.result = nil
+			S.ts.advConfirm = nil
+			if key == "advertise-routes" then S.ts.advRoutes = nil end
+			publish("tailscale-set-adv", { key = key, value = value })
 			render()
 		end,
 		onPing = function(target: string)
