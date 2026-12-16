@@ -669,6 +669,19 @@ function M.body(C: any): any
 		end
 		local rows: { any } = {}
 		local currentGroup: string? = nil
+		local noResults = bucket ~= nil and #bucket.rows == 0
+			and ((type(C.state.query) == "string" and C.state.query ~= "")
+				or (type(C.state.filter) == "string" and C.state.filter ~= "" and C.state.filter ~= "all"))
+		if noResults then
+			table.insert(rows, ui.label({
+				key = "umb:no-results",
+				text = C.tr("umbriel.noResults"),
+				fontSize = tokens.font.small,
+				color = theme.muted(),
+				maxWidth = C.layout.umbrielContentW(),
+				maxLines = 2,
+			}))
+		end
 		if bucket ~= nil then
 			for index = first, last do
 				local row = bucket.rows[index]

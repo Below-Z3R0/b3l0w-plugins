@@ -52,6 +52,29 @@ M.TEMPLATE_FIELDS = {
 	{ field = "input_path_modes.light", kind = "string", label = "modeLight" },
 }
 
+-- Inventario de barras que acepta `bar.order` (posiciones de la barra de
+-- Noctalia). Se valida el orden contra esta lista: un nombre desconocido se
+-- rechaza con mensaje en vez de dejar la barra sin esa entrada.
+M.BAR_ORDER_INVENTORY = { "bar", "top", "bottom", "left", "right" }
+
+-- Valida una lista ordenada contra un inventario. Devuelve `ok` y el primer
+-- nombre desconocido (nil si todo esta bien). Los repetidos tambien se
+-- rechazan: un orden no puede tener dos veces la misma barra.
+function M.validateBarOrder(list: { string }, inventory: { string }?): (boolean, string?)
+	local known: { [string]: boolean } = {}
+	for _, name in ipairs(inventory or M.BAR_ORDER_INVENTORY) do known[tostring(name)] = true end
+	local seen: { [string]: boolean } = {}
+	for _, raw in ipairs(list or {}) do
+		local raw = tostring(raw)
+		local name = string.match(raw, "^%s*(.-)%s*$") or raw
+		if not known[name] then return false, name end
+		if seen[name] then return false, name end
+		seen[name] = true
+	end
+	if #list == 0 then return false, "" end
+	return true, nil
+end
+
 -- ── secciones y claves ─────────────────────────────────────────────────────
 
 function M.section(id: string): any

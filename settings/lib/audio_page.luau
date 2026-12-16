@@ -15,7 +15,20 @@
 --   * EasyEffects apagado no se puede usar: el panel avisa y no manda
 --     acciones que colgarian (el CLI espera al daemon).
 
+local pager = require("./umbriel/pager.luau")
+
 local M = {}
+
+-- Estado del codec (`pactl` devuelve RUNNING/IDLE/SUSPENDED): se mapea a
+-- i18n; sin valor o desconocido cae a "other"/"unknown".
+local function codecStateKey(raw: any): string
+	local value = string.upper(tostring(raw or ""))
+	if value == "RUNNING" then return "running" end
+	if value == "IDLE" then return "idle" end
+	if value == "SUSPENDED" then return "suspended" end
+	if value == "" then return "unknown" end
+	return "other"
+end
 
 local function chip(C: any, text: string, tone: string?, width: number?): any
 	local tokens = C.tokens
@@ -307,7 +320,7 @@ local function codecsView(C: any): any
 			ui.spacer({ flexGrow = 1 }),
 			chip(C, tostring(row.format or ""), "muted", T.chipW),
 			chip(C, tostring(row.rate or 0) .. " Hz", "muted", T.chipW),
-			chip(C, tostring(row.state or ""), "muted", T.chipW),
+			chip(C, C.tr("audio.codec.state." .. codecStateKey(row.state)), "muted", T.chipW),
 		}))
 	end
 	-- La lista va en una columna simple, NO en un `ui.scroll`: dentro de un
@@ -433,7 +446,12 @@ local function easyEffectsView(C: any): any
 			text = C.tr("audio.ee.bypassToggle"),
 			controlSize = "sm",
 			variant = "ghost",
-			onClick = function() C.onEeBypass("toggle") end,
+			enabled = active,
+			tooltip = if active then nil else C.tr("audio.ee.disabledHint"),
+			onClick = function()
+				if not active then return end
+				C.onEeBypass("toggle")
+			end,
 		}),
 	}))
 
@@ -467,7 +485,12 @@ local function easyEffectsView(C: any): any
 						text = C.tr("audio.ee.load"),
 						controlSize = "sm",
 						variant = "secondary",
-						onClick = function() C.onEePreset(kind, tostring(name)) end,
+						enabled = active,
+						tooltip = if active then nil else C.tr("audio.ee.disabledHint"),
+						onClick = function()
+							if not active then return end
+							C.onEePreset(kind, tostring(name))
+						end,
 					}),
 				}))
 			end
@@ -478,6 +501,60 @@ local function easyEffectsView(C: any): any
 end
 
 -- ── cuerpo ─────────────────────────────────────────────────────────────────
+
+-- Alto aproximado de un nodo para repartir secciones entre paginas: usa el
+-- alto explicito cuando existe y si no suma hijos/gaps con la tipografia.
+local function nodeHeight(node: any, tokens: any): number
+	if type(node) ~= "table" then return 0 end
+	local props = node.props or {}
+	if type(props.height) == "number" then return props.height end
+	local name = node.__name
+	if name == "label" then return (props.fontSize or tokens.font.small) + tokens.space.xs end
+	local children = node.children or {}
+	if name == "column" or name == "row" then
+		local gap = props.gap or tokens.gap.section
+		local total = 0
+		local maxChild = 0
+		for index, child in ipairs(children) do
+			local h = nodeHeight(child, tokens)
+			if name == "column" then
+				if index > 1 then total += gap end
+				total += h
+			else
+				if h > maxChild then maxChild = h end
+			end
+		end
+		local height = if name == "column" then total else maxChild
+		if props.padding ~= nil then height += props.padding * 2 end
+		if height < tokens.font.small then height = tokens.font.small end
+		return height
+	end
+	return tokens.audio.rowH
+end
+
+-- Cuerpo en paginas de secciones: cada pagina entra en el alto del cuerpo.
+local function paginateBlocks(children: { any }, available: number, tokens: any): { any }
+	local pages: { any } = {}
+	local current: { any } = {}
+	local used = 0
+	local gap = tokens.gap.section
+	for _, child in ipairs(children) do
+		local h = nodeHeight(child, tokens)
+		local need = h + (if #current > 0 then gap else 0)
+		if #current > 0 and used + need > available then
+			table.insert(pages, current)
+			current = {}
+			used = 0
+			need = h
+		end
+		if #current > 0 then used += gap end
+		used += h
+		table.insert(current, child)
+	end
+	if #current > 0 then table.insert(pages, current) end
+	if #pages == 0 then table.insert(pages, {}) end
+	return pages
+end
 
 function M.body(C: any): any
 	local tokens = C.tokens
@@ -496,13 +573,33 @@ function M.body(C: any): any
 	else
 		for _, node in ipairs(easyEffectsView(C)) do table.insert(children, node) end
 	end
-	return ui.scroll({
-		key = "aud:body",
-		width = C.layout.innerW(),
-		height = C.layout.bodyH(),
-		gap = tokens.gap.section,
-		align = "start",
-	}, children)
+	local pagerH = tokens.umbriel.pagerH
+	local listH = C.layout.bodyH()
+	local contentH = listH - pagerH - tokens.gap.section
+	if contentH < tokens.audio.rowH then contentH = tokens.audio.rowH end
+	local pages = paginateBlocks(children, contentH, tokens)
+	local pageNumber = pager.clamp(C.state.audioPage or 1, #pages)
+	local nodes: { any } = pages[pageNumber] or {}
+	return ui.column({ key = "aud:body-col", width = C.layout.innerW(), height = listH, gap = tokens.gap.section, align = "start" }, {
+		ui.scroll({
+			key = "aud:body",
+			width = C.layout.innerW(),
+			height = contentH,
+			gap = tokens.gap.section,
+			align = "start",
+		}, nodes),
+		pager.row({
+			tokens = tokens,
+			theme = C.theme,
+			tr = C.tr,
+			width = C.layout.innerW(),
+			height = pagerH,
+			page = pageNumber,
+			pages = #pages,
+			keyPrefix = "aud",
+			onPage = C.onAudioPage,
+		}),
+	})
 end
 
 return M

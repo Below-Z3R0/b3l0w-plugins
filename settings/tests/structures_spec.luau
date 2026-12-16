@@ -302,6 +302,16 @@ end)())
 check("format de lista para el seed", S.format({ "a", "b" }) == "a, b", S.format({ "a", "b" }))
 check("format de booleano y nil", S.format(false) == "false" and S.format(nil) == "")
 
+-- P8g: clearPath borra la clave sin tocar el resto (para "(ninguno)").
+local clearedItem = S.clone(array[1])
+clearedItem.default_scratchpad = "terminal"
+S.clearPath(clearedItem, "default_scratchpad")
+check("clearPath borra la clave", clearedItem.default_scratchpad == nil)
+check("clearPath conserva el resto", clearedItem.name == array[1].name and clearedItem.match ~= nil)
+local nestedClear = { layout = { mode = "dwindle", extra = 1 } }
+S.clearPath(nestedClear, "layout.mode")
+check("clearPath anidado borra solo la hoja", nestedClear.layout.mode == nil and nestedClear.layout.extra == 1)
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))

@@ -192,6 +192,7 @@ if rootTerm ~= nil then
 	local pedido = lastRequest()
 	check("terminal con root publica tailscale-up terminal", pedido ~= nil and pedido.action == "tailscale-up" and pedido.terminal == true, pedido and pedido.action)
 end
+check("con root no ofrece Conectar directo", nodeByKey("ts:up") == nil)
 
 -- ── 4. login pendiente: AuthURL y terminal ─────────────────────────────────
 

@@ -12,6 +12,8 @@
 -- Un preset SHIPPED es inmutable: se puede aplicar, nunca borrar (el backend
 -- responde conflicto y aca ni se ofrece el boton).
 
+local pager = require("./umbriel/pager.luau")
+
 local M = {}
 
 local function label(C: any, key: string, fallback: string): string
@@ -183,8 +185,24 @@ local function listView(C: any): any
 	local P = tokens.presets
 	local rows: { any } = {}
 	for _, entry in ipairs(C.list) do table.insert(rows, listRow(C, entry)) end
-	local children: { any } = rows
-	if #rows == 0 then
+	local pagerH = tokens.umbriel.pagerH
+	local fullH = C.layout.presetsListH()
+	local contentH = fullH - pagerH - P.gap
+	if contentH < P.rowH then contentH = P.rowH end
+	local perPage = math.floor((contentH + P.rowGap) / (P.rowH + P.rowGap))
+	if perPage < 1 then perPage = 1 end
+	local total = #rows
+	local pages = math.max(1, math.ceil(total / perPage))
+	local pageNumber = pager.clamp(C.state.listPage or 1, pages)
+	local first = (pageNumber - 1) * perPage + 1
+	local last = math.min(total, first + perPage - 1)
+	local pageRows: { any } = {}
+	for index = first, last do
+		local row = rows[index]
+		if row ~= nil then table.insert(pageRows, row) end
+	end
+	local children: { any } = pageRows
+	if total == 0 then
 		children = {
 			ui.label({
 				text = C.tr("presets.empty"),
@@ -204,7 +222,18 @@ local function listView(C: any): any
 			height = P.headH,
 			maxLines = 1,
 		}),
-		ui.scroll({ key = "pr:list", width = P.listW, height = C.layout.presetsListH(), gap = P.rowGap }, children),
+		ui.scroll({ key = "pr:list", width = P.listW, height = contentH, gap = P.rowGap }, children),
+		pager.row({
+			tokens = tokens,
+			theme = theme,
+			tr = C.tr,
+			width = P.listW,
+			height = pagerH,
+			page = pageNumber,
+			pages = pages,
+			keyPrefix = "pr:list",
+			onPage = C.onListPage,
+		}),
 	})
 end
 
@@ -440,9 +469,14 @@ local function diffView(C: any): any
 		more = tonumber(diff.truncated) or 0
 		for _, row in ipairs(diff.rows or {}) do table.insert(rows, diffRow(C, row)) end
 	end
+	local summaryW = width - P.padH * 2
+	if more > 0 then
+		summaryW = summaryW - P.pathW - tokens.space.sm
+		if summaryW < 120 then summaryW = 120 end
+	end
 	local headChildren: { any } = {
 		ui.label({ text = C.tr("presets.diffTitle"), fontSize = tokens.font.micro, fontWeight = "bold", color = theme.muted(), maxLines = 1 }),
-		chip(C, summary, (if type(C.diffError) == "string" and C.diffError ~= "" then "danger" else "muted"), width - P.padH * 2),
+		chip(C, summary, (if type(C.diffError) == "string" and C.diffError ~= "" then "danger" else "muted"), summaryW),
 	}
 	if more > 0 then
 		table.insert(headChildren, chip(C, C.tr("presets.diffMore", { count = tostring(more) }), "warn", P.pathW))
@@ -462,7 +496,7 @@ local function diffView(C: any): any
 	table.insert(children, ui.scroll({
 		key = "pr:diff",
 		width = width,
-		height = C.layout.presetsDiffH(hasConfirm, enterName),
+		height = C.layout.presetsDiffH(hasConfirm, hasName),
 		gap = tokens.space.xxs,
 	}, rows))
 	return ui.column({ key = "pr:detail", width = width, height = C.layout.bodyH(), gap = P.gap, align = "start" }, children)

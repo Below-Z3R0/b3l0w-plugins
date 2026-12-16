@@ -217,6 +217,7 @@ check("sin cambios no hay aviso", not hasText("umbriel.structure.dirty"))
 -- P8c: select de scratchpad y select de enum con `values`
 local scratchSelect = nodeByKey("st:select:window_rule[].default_scratchpad")
 check("default_scratchpad es un select", scratchSelect ~= nil and scratchSelect.__name == "select", scratchSelect and scratchSelect.__name)
+check("la lista de items tiene paginador", nodeByKey("st:items:pager") ~= nil)
 check("el select de scratchpad lista ninguno, default y los names", (function()
 	if scratchSelect == nil then return false end
 	local opts = scratchSelect.props.options or {}
@@ -627,6 +628,12 @@ check("el indice seleccionado apunta al valor actual", ghostSelect ~= nil and gh
 if ghostSelect ~= nil then ghostSelect.props.onChange(1, "(ninguno)") end
 local cleared = nodeByKey("st:select:window_rule[].default_scratchpad")
 check("(ninguno) vuelve el select a vacio", cleared ~= nil and cleared.props.selectedIndex == 1)
+local saveClear = nodeByKey("st:save")
+check("tras elegir (ninguno) guardar se habilita", saveClear ~= nil and saveClear.props.enabled == true)
+if saveClear ~= nil then saveClear.props.onClick() end
+local savedClear = lastRequest("save-structure")
+check("(ninguno) borra la clave del TOML guardado", savedClear ~= nil and savedClear.value[1].default_scratchpad == nil,
+	savedClear and savedClear.value[1].default_scratchpad)
 
 -- Raiz scratchpad: input spawn_when_empty + boton Elegir + picker de apps.
 local scratchRoot = umbStructures.rootById(roots, "scratchpad")

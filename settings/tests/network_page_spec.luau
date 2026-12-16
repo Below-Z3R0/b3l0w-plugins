@@ -256,6 +256,70 @@ if btScan ~= nil then
 	check("escanear bluetooth publica bt-scan", pedido ~= nil and pedido.action == "bt-scan", pedido and pedido.action)
 end
 
+-- ── 5b. P8g: contrasena con Conectar, red activa, bt.info, paginador ───────
+
+if wifiTab ~= nil then wifiTab.props.onClick() end
+-- La red activa no abre la tarjeta de contrasena al tocarla.
+local cancelPwd = nodeByKey("net:wifi:cancel")
+if cancelPwd ~= nil then cancelPwd.props.onClick() end
+local activeRow = nodeByKey("net:wifi:row:Fides")
+check("la fila de la red activa existe", activeRow ~= nil)
+if activeRow ~= nil then activeRow.props.onClick() end
+check("tocar la red activa no abre la tarjeta de contrasena", passwordInput() == nil)
+local selectPriv = nodeByKey("net:wifi:select:CafePrivada")
+check("la red con clave sigue ofreciendo conectar", selectPriv ~= nil)
+if selectPriv ~= nil then selectPriv.props.onClick() end
+local connectPassword = nodeByKey("net:wifi:connect")
+check("la tarjeta de contrasena tiene boton Conectar", connectPassword ~= nil)
+local pwdInput = passwordInput()
+check("el input de contrasena tiene onChange para el borrador", pwdInput ~= nil and type(pwdInput.props.onChange) == "function")
+antes = #sent
+if connectPassword ~= nil then connectPassword.props.onClick() end
+check("contrasena vacia no publica un pedido", #sent == antes, #sent - antes)
+check("contrasena vacia muestra su mensaje propio", hasText("network.error.passwordEmpty"))
+if pwdInput ~= nil then pwdInput.props.onChange("clave-boton") end
+connectPassword = nodeByKey("net:wifi:connect")
+if connectPassword ~= nil then connectPassword.props.onClick() end
+local pwdReq = lastRequest()
+check("el boton Conectar envia la contrasena escrita", pwdReq ~= nil and pwdReq.action == "wifi-connect" and pwdReq.password == "clave-boton", pwdReq and pwdReq.password)
+check("el hint menciona Enter y Conectar", (function()
+	local node = nodesWhere(function(n) return n.props and n.props.text == "network.wifi.passwordHint" end)[1]
+	return node ~= nil
+end)())
+check("la lista de wifi tiene paginador", nodeByKey("net:wifi:pager") ~= nil)
+
+-- Bluetooth con `bt.info`: chip conectado y acciones que corresponden.
+local btWithInfo = {
+	status = "ready",
+	wifi = NET_STATE.wifi,
+	bluetooth = {
+		devices = NET_STATE.bluetooth.devices,
+		info = {
+			["31:92:D9:51:AF:84"] = { Connected = "yes", Paired = "yes" },
+			["11:22:33:44:55:66"] = { Connected = "no", Paired = "no" },
+		},
+	},
+	rfkill = { list = {}, blocked = nil },
+	firewall = { state = "active", enabledAtBoot = false },
+}
+fire(keys.network, btWithInfo)
+local btTabInfo = nodeByKey("net:tab:bluetooth")
+if btTabInfo ~= nil then btTabInfo.props.onClick() end
+check("bluetooth conectado muestra su chip", hasText("network.bt.connected"))
+check("bluetooth conectado oculta Conectar", nodeByKey("net:bt:connect:31:92:D9:51:AF:84") == nil)
+check("bluetooth conectado ofrece Desconectar", nodeByKey("net:bt:disconnect:31:92:D9:51:AF:84") ~= nil)
+check("bluetooth no emparejado no ofrece Olvidar", nodeByKey("net:bt:forget:11:22:33:44:55:66") == nil)
+check("la lista de bluetooth tiene paginador", nodeByKey("net:bt:pager") ~= nil)
+local fwTabBoot = nodeByKey("net:tab:firewall")
+if fwTabBoot ~= nil then fwTabBoot.props.onClick() end
+check("el boot.no se ve", hasText("network.firewall.boot.no"))
+check("el chip boot.no usa tono warn", (function()
+	local labels = nodesWhere(function(n) return n.props and n.props.text == "network.firewall.boot.no" end)
+	return labels[1] ~= nil and labels[1].props.color == theme.warn()
+end)())
+values[keys.network] = NET_STATE
+fire(keys.network, NET_STATE)
+
 -- ── 6. estados: cargando y error ───────────────────────────────────────────
 
 screen.close()
