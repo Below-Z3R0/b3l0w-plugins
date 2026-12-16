@@ -792,6 +792,85 @@ local function nodesSection(C: any): any
 	return C.kit.section(C.tr("tailscale.nodes.title"), children, { width = C.layout.innerW() })
 end
 
+-- ── Serve / Funnel (solo lectura, P8d-2) ───────────────────────────────────
+
+local function serveSection(C: any): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local T = tokens.tailscale
+	local serve = if type(C.data.serve) == "table" then C.data.serve else nil
+	local entries = if serve ~= nil and type(serve.entries) == "table" then serve.entries else {}
+	local children: { any } = {
+		ui.row({ width = C.layout.innerW(), height = T.headH, gap = tokens.gap.row, align = "center" }, {
+			ui.label({
+				text = C.tr("tailscale.serve.readOnly"),
+				fontSize = tokens.font.micro,
+				color = theme.dim(),
+				maxWidth = T.labelW + T.valueW,
+				maxLines = 2,
+			}),
+			ui.spacer({ flexGrow = 1 }),
+			ui.button({
+				key = "ts:serve-refresh",
+				text = C.tr("tailscale.serve.refresh"),
+				controlSize = "sm",
+				variant = "ghost",
+				tooltip = C.tr("tailscale.serve.refreshHint"),
+				onClick = function() C.onServeRefresh() end,
+			}),
+		}),
+	}
+	if serve == nil or serve.configured ~= true or #entries == 0 then
+		table.insert(children, ui.label({
+			key = "ts:serve-empty",
+			text = C.tr("tailscale.serve.empty"),
+			fontSize = tokens.font.small,
+			color = theme.muted(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 2,
+		}))
+		return C.kit.section(C.tr("tailscale.serve.title"), children, { width = C.layout.innerW() })
+	end
+	for index, entry in ipairs(entries) do
+		if type(entry) == "table" then
+			local port = tostring(entry.port or "")
+			local target = tostring(entry.target or "")
+			local host = tostring(entry.host or "")
+			if target == "" then target = host end
+			local row: { any } = {
+				ui.label({
+					text = ":" .. port,
+					fontSize = tokens.font.small,
+					color = theme.text(),
+					maxWidth = T.osW,
+					maxLines = 1,
+					tooltip = tostring(entry.mode or "") .. " :" .. port,
+				}),
+				ui.label({
+					text = target,
+					fontSize = tokens.font.micro,
+					color = theme.muted(),
+					maxWidth = T.valueW,
+					maxLines = 1,
+					tooltip = target,
+				}),
+			}
+			if entry.funnel == true then
+				table.insert(row, chip(C, C.tr("tailscale.serve.funnel"), "warn"))
+			end
+			table.insert(children, ui.row({
+				key = "ts:serve:" .. tostring(index),
+				width = C.layout.innerW(),
+				height = T.rowH,
+				paddingH = T.padH,
+				gap = tokens.gap.row,
+				align = "center",
+			}, row))
+		end
+	end
+	return C.kit.section(C.tr("tailscale.serve.title"), children, { width = C.layout.innerW() })
+end
+
 -- ── cuerpo ─────────────────────────────────────────────────────────────────
 
 function M.body(C: any): any
@@ -814,6 +893,7 @@ function M.body(C: any): any
 		stateSection(ctx),
 		prefsSection(ctx),
 		nodesSection(ctx),
+		serveSection(ctx),
 	}
 	return ui.scroll({
 		key = "ts:body",

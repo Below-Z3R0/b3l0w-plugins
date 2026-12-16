@@ -295,6 +295,49 @@ local ncHumano = M.parseNetcheck(nil, "\tUDP: true; IPv4: yes; IPv6: yes; PortMa
 check("netcheck solo humano", ncHumano ~= nil and ncHumano.udp == true and ncHumano.derp == "Miami (mia 70.7ms)")
 check("netcheck nil => nil", M.parseNetcheck(nil, "") == nil)
 
+-- ── P8d-2: Serve / Funnel (solo lectura) ──────────────────────────────────
+
+local serveEmpty = M.parseServe({}, "No serve config")
+check("parseServe vacio configured false", serveEmpty.configured == false)
+check("parseServe vacio sin entries", #serveEmpty.entries == 0)
+check("parseServe nil no rompe", M.parseServe(nil, nil).configured == false)
+local serveJson = {
+	TCP = { ["443"] = { HTTPS = true } },
+	Web = {
+		["host.tail.ts.net:443"] = {
+			Handlers = { ["/"] = { Proxy = "http://127.0.0.1:8080" } },
+		},
+	},
+	AllowFunnel = { ["host.tail.ts.net:443"] = true },
+}
+local serve = M.parseServe(serveJson, "# Funnel on:\nhttps://host.tail.ts.net:443 (Funnel on)\n|-- / proxy http://127.0.0.1:8080\n")
+check("parseServe con config", serve.configured == true and serve.count == 1, serve.count)
+check("parseServe puerto", serve.entries[1] ~= nil and serve.entries[1].port == "443", serve.entries[1] and serve.entries[1].port)
+check("parseServe target", serve.entries[1] ~= nil and serve.entries[1].target == "http://127.0.0.1:8080")
+check("parseServe funnel por AllowFunnel", serve.entries[1] ~= nil and serve.entries[1].funnel == true)
+check("parseServe modo https", serve.entries[1] ~= nil and serve.entries[1].mode == "https")
+local plainServe = {
+	TCP = { ["8443"] = { HTTPS = true } },
+	Web = {
+		["host.tail.ts.net:8443"] = {
+			Handlers = { ["/"] = { Proxy = "http://127.0.0.1:9090" } },
+		},
+	},
+}
+local plain = M.parseServe(plainServe, "https://host.tail.ts.net:8443 (tailnet only)")
+check("parseServe sin funnel", plain.configured == true and plain.entries[1].funnel == false)
+check("parseServe puerto 8443", plain.entries[1].port == "8443")
+local twoPorts = {
+	TCP = { ["443"] = { HTTPS = true }, ["80"] = { HTTP = true } },
+	Web = {
+		["host.ts.net:443"] = { Handlers = { ["/a"] = { Proxy = "http://127.0.0.1:1" } } },
+		["host.ts.net:80"] = { Handlers = { ["/b"] = { Proxy = "http://127.0.0.1:2" } } },
+	},
+}
+local sortedServe = M.parseServe(twoPorts, "")
+check("parseServe ordena por puerto", sortedServe.count == 2 and sortedServe.entries[1].port == "80" and sortedServe.entries[2].port == "443")
+check("parseServe http en puerto 80", sortedServe.entries[1].mode == "http")
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))

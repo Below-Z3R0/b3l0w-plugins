@@ -282,6 +282,9 @@ M.sunshine = {
 	keyW = 200,
 	nameW = 220,
 	cmdW = 460,
+	-- P8d-2: formulario de apps y filas de log.
+	formRowH = 44,
+	logRowH = 16,
 }
 
 M.presets = {

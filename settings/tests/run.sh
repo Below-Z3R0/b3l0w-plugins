@@ -454,6 +454,32 @@ if "Enter" not in es.get("network.wifi.passwordHint", "") or "Conectar" not in e
 if "Enter" not in en.get("network.wifi.passwordHint", ""):
     sys.exit("i18n: network.wifi.passwordHint (en) debe mencionar Enter")
 
+# P8d-2: apps CRUD/logs y Serve/Funnel (solo lectura): claves i18n en paridad
+# y contrato de acciones espejado en keys/service.
+claves_p8d2 = [
+    "tailscale.serve.title", "tailscale.serve.readOnly", "tailscale.serve.empty",
+    "tailscale.serve.funnel", "tailscale.serve.refresh", "tailscale.error.serve",
+    "sunshine.apps.add", "sunshine.apps.edit", "sunshine.apps.delete",
+    "sunshine.apps.deleteAsk", "sunshine.apps.save", "sunshine.apps.cancel",
+    "sunshine.apps.field.name", "sunshine.apps.field.workingDir",
+    "sunshine.apps.field.detached", "sunshine.apps.field.prepCmd",
+    "sunshine.apps.error.required", "sunshine.apps.error.duplicate",
+    "sunshine.logs.title", "sunshine.logs.refresh", "sunshine.logs.empty",
+    "sunshine.logs.count", "sunshine.error.apps", "sunshine.error.appInvalid",
+    "sunshine.error.appDuplicate", "sunshine.error.appIndex", "sunshine.error.logs",
+]
+for clave in claves_p8d2:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de P8d-2 " + clave)
+if en.get("sunshine.apps.add") == es.get("sunshine.apps.add") or en.get("tailscale.serve.empty") == es.get("tailscale.serve.empty"):
+    sys.exit("i18n: los bloques P8d-2 no estan traducidos")
+for accion in ("tailscale-serve-status", "sunshine-app-add", "sunshine-app-save",
+               "sunshine-app-delete", "sunshine-logs"):
+    if f'"{accion}"' not in keys_src:
+        sys.exit("keys.luau: falta la accion " + accion)
+    if f'["{accion}"]' not in p7_service_src:
+        sys.exit("service.luau: falta la accion " + accion)
+
 # ── el preset shipped `b3l0w` ─────────────────────────────────────────────
 # El backend lee los shipped de `<state_dir>/presets`; el plugin los trae en
 # `presets/noctalia/`. Se valida el archivo: TOML valido, con la config de
