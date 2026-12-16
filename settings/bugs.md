@@ -977,3 +977,31 @@ después).
   (el click real en headless sigue sin poder verificarse). No se tocó el
   `apps.json` real: todos los tests de escritura usan `files`/`writes` del
   `host_stub` y el `sunshine.conf`/`apps.json` del HOME simulado.
+
+## P8d-3/4 — Serve/Funnel por puertos y avanzadas (2026-12-15)
+
+- **No se muto Tailscale real**: los tests usan el host simulado (replies /
+  fixtures); `serve`/`funnel` add/off y `tailscale set` avanzado no se
+  corrieron contra tailscaled real (no hay operator habilitado en el equipo).
+  La sintaxis se midio en seco con `tailscale serve|funnel|set --help` 1.106.5.
+- **Funnel pide `confirm=true` en el payload del service**: la pagina lo manda
+  tras el dialogo; un llamador IPC directo sin `confirm` recibe
+  `tailscale.error.confirm` sin ejecutar nada.
+- **Gate de operator depende de prefs cargadas**: `tailscale-serve-set`,
+  `tailscale-serve-off` y `tailscale-set-adv` leen `data.prefs.operator` ya
+  publicado por `tailscale-prefs`; si las prefs no se cargaron todavia se
+  rechaza con `tailscale.error.operator` aunque el usuario sea operator (la
+  pagina las pide al abrir).
+- **Solo loopback HTTP**: el destino se arma como `http://127.0.0.1:<local>`;
+  archivos, directorios, `unix:`, `https`, otros hosts, `reset`, `--webclient`,
+  `--accept-risk` y `--force-reauth` quedan fuera de la allowlist y del modelo.
+- **Sin `reset` global**: Apagar usa `--https=<puerto> off` y no toca otros
+  puertos; no hay boton para borrar toda la config de Serve/Funnel.
+- **Sunshine `audio_sink`**: patron `^[A-Za-z0-9._:%-]+$` (nombres PipeWire /
+  PulseAudio); no se listan sinks dinamicamente ni se valida que existan.
+- **Captura `wayland-1`**: la sesión estaba libre; se capturó `/tmp/p8d34-tailscale.png`
+  (estado real + tarjeta operator + preferencias, sin clipping). Como no hay
+  operator en el equipo, Serve/Funnel se ve solo lectura y Avanzado con el aviso
+  de operator; el formulario editable y Avanzado no entraron en el viewport y
+  no se pudo hacer scroll en headless (sin `wtype`), así que quedan cubiertos
+  por specs y pendientes de captura con operator real.

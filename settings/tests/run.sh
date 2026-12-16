@@ -480,6 +480,32 @@ for accion in ("tailscale-serve-status", "sunshine-app-add", "sunshine-app-save"
     if f'["{accion}"]' not in p7_service_src:
         sys.exit("service.luau: falta la accion " + accion)
 
+# P8d-3/4: Serve/Funnel por puertos, flags avanzadas y Sunshine audio_sink.
+claves_p8d34 = [
+    "tailscale.serve.editable", "tailscale.serve.kindServe", "tailscale.serve.kindFunnel",
+    "tailscale.serve.portPlaceholder", "tailscale.serve.localPlaceholder",
+    "tailscale.serve.add", "tailscale.serve.addHint", "tailscale.serve.riskNote",
+    "tailscale.serve.confirmServe", "tailscale.serve.confirmFunnel",
+    "tailscale.serve.off", "tailscale.serve.offHint", "tailscale.serve.offConfirm",
+    "tailscale.error.operator", "tailscale.error.serveArgs",
+    "tailscale.error.confirm", "tailscale.error.serveAction",
+    "tailscale.adv.title", "tailscale.adv.advertiseRoutes", "tailscale.adv.netfilterMode",
+    "tailscale.adv.snatSubnetRoutes", "tailscale.adv.statefulFiltering",
+    "tailscale.adv.routesPlaceholder", "tailscale.adv.routesHint", "tailscale.adv.apply",
+    "tailscale.adv.risk", "tailscale.adv.confirm", "tailscale.adv.operatorNeeded",
+    "sunshine.config.audioSink", "sunshine.config.hintAudioSink",
+]
+for clave in claves_p8d34:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de P8d-3/4 " + clave)
+if en.get("tailscale.serve.add") == es.get("tailscale.serve.add") or en.get("tailscale.adv.confirm") == es.get("tailscale.adv.confirm"):
+    sys.exit("i18n: los bloques P8d-3/4 no estan traducidos")
+for accion in ("tailscale-serve-set", "tailscale-serve-off", "tailscale-set-adv"):
+    if f'"{accion}"' not in keys_src:
+        sys.exit("keys.luau: falta la accion " + accion)
+    if f'["{accion}"]' not in p7_service_src:
+        sys.exit("service.luau: falta la accion " + accion)
+
 # ── el preset shipped `b3l0w` ─────────────────────────────────────────────
 # El backend lee los shipped de `<state_dir>/presets`; el plugin los trae en
 # `presets/noctalia/`. Se valida el archivo: TOML valido, con la config de

@@ -283,6 +283,9 @@ local tailscaleNetcheck: () -> ()
 local tailscalePing: (any) -> ()
 local tailscaleOperatorTerminal: () -> ()
 local tailscaleServeStatus: () -> ()
+-- P8d-3/4: mutaciones en una tabla para no sumar locales al chunk del service
+-- (el arnes tiene limite de 200 registros locales al inlinear los modulos).
+local tsMutations: any = {}
 local loadSunshine: (any) -> ()
 local sunshineConfSet: (any) -> ()
 local sunshineOpen: () -> ()
@@ -415,6 +418,9 @@ local ACTIONS = {
 	["tailscale-ping"] = function(request: any) tailscalePing(request) end,
 	["tailscale-operator-terminal"] = function(_request: any) tailscaleOperatorTerminal() end,
 	["tailscale-serve-status"] = function(_request: any) tailscaleServeStatus() end,
+	["tailscale-serve-set"] = function(request: any) tsMutations.serveSet(request) end,
+	["tailscale-serve-off"] = function(request: any) tsMutations.serveOff(request) end,
+	["tailscale-set-adv"] = function(request: any) tsMutations.setAdv(request) end,
 	sunshine = function(request: any) loadSunshine(request) end,
 	["sunshine-conf-set"] = function(request: any) sunshineConfSet(request) end,
 	["sunshine-open"] = function(_request: any) sunshineOpen() end,
@@ -3059,6 +3065,9 @@ local TS_SET_FLAGS = {
 	["auto-update"] = true, ["update-check"] = true,
 	["exit-node-allow-lan-access"] = true,
 	["exit-node"] = true, ["hostname"] = true,
+	-- P8d-4: avanzadas (validacion estricta de valor en el modelo).
+	["advertise-routes"] = true, ["netfilter-mode"] = true,
+	["snat-subnet-routes"] = true, ["stateful-filtering"] = true,
 }
 
 local function validTailscaleArgv(argv: any): boolean
@@ -3078,11 +3087,27 @@ local function validTailscaleArgv(argv: any): boolean
 	if sub == "exit-node" then
 		return n == 3 and argv[3] == "list"
 	end
-	if sub == "serve" then
-		return (n == 3 and argv[3] == "status") or (n == 4 and argv[3] == "status" and argv[4] == "--json")
-	end
-	if sub == "funnel" then
-		return n == 3 and argv[3] == "status"
+	if sub == "serve" or sub == "funnel" then
+		if n == 3 and argv[3] == "status" then return true end
+		if sub == "serve" and n == 4 and argv[3] == "status" and argv[4] == "--json" then return true end
+		-- P8d-3: agregar/apagar SOLO puertos loopback HTTP con patron exacto.
+		-- Rechaza reset, archivos/dirs, unix:, --webclient y flags extra.
+		if n == 4 then
+			local portText = type(argv[3]) == "string" and string.match(argv[3], "^%-%-https=(%d+)$") or nil
+			if portText == nil or argv[4] ~= "off" then return false end
+			local off = tailscaleModel.serveOffArgs(sub, portText)
+			return off ~= nil
+		end
+		if n == 5 then
+			if argv[3] ~= "--bg" then return false end
+			local portText = type(argv[4]) == "string" and string.match(argv[4], "^%-%-https=(%d+)$") or nil
+			if portText == nil then return false end
+			local target = argv[5]
+			if type(target) ~= "string" then return false end
+			local add = tailscaleModel.serveArgs(sub, portText, target)
+			return add ~= nil
+		end
+		return false
 	end
 	if sub == "ping" then
 		if n ~= 7 then return false end
@@ -3095,10 +3120,14 @@ local function validTailscaleArgv(argv: any): boolean
 	if sub == "set" then
 		if n ~= 3 then return false end
 		local arg = tostring(argv[3] or "")
-		local flag = string.match(arg, "^%-%-([%w%-]+)=")
+		local flag, value = string.match(arg, "^%-%-([%w%-]+)=(.*)$")
 		if flag == nil or TS_SET_FLAGS[flag] ~= true then return false end
 		if string.find(arg, "\n", 1, true) ~= nil or string.find(arg, "\r", 1, true) ~= nil then return false end
-		return true
+		if tailscaleModel.prefArgAdvanced(flag, value) ~= nil then
+			return tailscaleModel.prefArgAdvanced(flag, value) == arg
+		end
+		local canonical = tailscaleModel.setArg(flag, value)
+		return canonical ~= nil and canonical == arg
 	end
 	return false
 end
@@ -3399,6 +3428,148 @@ tailscaleServeStatus = function(): ()
 			end
 			tsData.serve = tailscaleModel.parseServe(decoded or {}, funnelText)
 			publishTailscale("ready")
+		end)
+	end)
+end
+
+-- Usuario actual (para el gate de operator) y si las prefs cargadas lo
+-- habilitan. Sin prefs cargadas o con `operator` vacio/ajeno: no hay permiso.
+local function tsOperatorAllowed(): boolean
+	local okUser, rawUser = pcall(noctalia.getenv, "USER")
+	local user = if okUser and type(rawUser) == "string" then rawUser else ""
+	if user == "" then return false end
+	return tailscaleModel.isOperator(tsData.prefs, user)
+end
+
+-- P8d-3: agregar un puerto loopback a Serve o Funnel
+-- (`tailscale serve|funnel --bg --https=<puerto> http://127.0.0.1:<local>`).
+-- Gate: operator obligatorio (sin el no se ejecuta nada), destino loopback
+-- validado por el modelo y `confirm=true` obligatorio para Funnel (expone a
+-- Internet). Tras exito se relee serve/funnel status.
+tsMutations.serveSet = function(request: any): ()
+	if type(request) ~= "table" then return end
+	local kind = request.kind
+	local okPort, port = tailscaleModel.validPort(request.port)
+	if not tailscaleModel.validServeKind(kind) or not okPort or port == nil then
+		publishTailscale("ready", { error = T("tailscale.error.serveArgs") })
+		return
+	end
+	local target = request.target
+	if type(target) ~= "string" or not tailscaleModel.validServeTarget(target) then
+		publishTailscale("ready", { error = T("tailscale.error.serveArgs") })
+		return
+	end
+	local args = tailscaleModel.serveArgs(kind, port, target)
+	if args == nil then
+		publishTailscale("ready", { error = T("tailscale.error.serveArgs") })
+		return
+	end
+	if not tsOperatorAllowed() then
+		publishTailscale("ready", { error = T("tailscale.error.operator") })
+		return
+	end
+	if kind == "funnel" and request.confirm ~= true then
+		publishTailscale("ready", { error = T("tailscale.error.confirm") })
+		return
+	end
+	if S.paused then return end
+	publishTailscale("loading")
+	local argv: { string } = { "tailscale" }
+	for _, arg in ipairs(args) do table.insert(argv, arg) end
+	p7Exec(TS_BINS, "tailscale", argv, P7_ACTION_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		local stderr = tostring(result and result.stderr or "")
+		if code ~= 0 then
+			if tailscaleModel.rootRequired(code, stdout, stderr) then
+				S.tsRoot = true
+				publishTailscale("ready", { error = T("tailscale.error.root") })
+				return
+			end
+			publishTailscale("ready", { error = T("tailscale.error.serveAction") })
+			return
+		end
+		S.tsRoot = false
+		tailscaleServeStatus()
+	end)
+end
+
+-- Apagar un puerto puntual (`serve|funnel --https=<p> off`) sin tocar el
+-- resto. Gate de operator; nunca `reset`. Relee el estado al terminar.
+tsMutations.serveOff = function(request: any): ()
+	if type(request) ~= "table" then return end
+	local kind = request.kind
+	local okPort, port = tailscaleModel.validPort(request.port)
+	if not tailscaleModel.validServeKind(kind) or not okPort or port == nil then
+		publishTailscale("ready", { error = T("tailscale.error.serveArgs") })
+		return
+	end
+	local args = tailscaleModel.serveOffArgs(kind, port)
+	if args == nil then
+		publishTailscale("ready", { error = T("tailscale.error.serveArgs") })
+		return
+	end
+	if not tsOperatorAllowed() then
+		publishTailscale("ready", { error = T("tailscale.error.operator") })
+		return
+	end
+	if S.paused then return end
+	publishTailscale("loading")
+	local argv: { string } = { "tailscale" }
+	for _, arg in ipairs(args) do table.insert(argv, arg) end
+	p7Exec(TS_BINS, "tailscale", argv, P7_ACTION_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		local stderr = tostring(result and result.stderr or "")
+		if code ~= 0 then
+			if tailscaleModel.rootRequired(code, stdout, stderr) then
+				S.tsRoot = true
+				publishTailscale("ready", { error = T("tailscale.error.root") })
+				return
+			end
+			publishTailscale("ready", { error = T("tailscale.error.serveAction") })
+			return
+		end
+		S.tsRoot = false
+		tailscaleServeStatus()
+	end)
+end
+
+-- P8d-4: preferencias avanzadas (`advertise-routes`, `netfilter-mode`,
+-- `snat-subnet-routes`, `stateful-filtering`). Gate de operator; reusa el
+-- mismo releer (get + status) que tailscale-set.
+tsMutations.setAdv = function(request: any): ()
+	if type(request) ~= "table" then return end
+	local arg = tailscaleModel.prefArgAdvanced(request.key, request.value)
+	if arg == nil then
+		publishTailscale("ready", { error = T("tailscale.error.pref") })
+		return
+	end
+	if not tsOperatorAllowed() then
+		publishTailscale("ready", { error = T("tailscale.error.operator") })
+		return
+	end
+	if S.paused then return end
+	publishTailscale("loading")
+	p7Exec(TS_BINS, "tailscale", { "tailscale", "set", arg }, P7_ACTION_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		local stderr = tostring(result and result.stderr or "")
+		if code ~= 0 then
+			if tailscaleModel.rootRequired(code, stdout, stderr) then
+				S.tsRoot = true
+				publishTailscale("ready", { error = T("tailscale.error.root") })
+				return
+			end
+			publishTailscale("ready", { error = T("tailscale.error.action") })
+			return
+		end
+		S.tsRoot = false
+		p7Exec(TS_BINS, "tailscale", { "tailscale", "get" }, P7_READ_TIMEOUT_MS, function(prefResult: any)
+			local prefText = tostring(prefResult and prefResult.stdout or "")
+			local prefs = tailscaleModel.parsePrefs(prefText)
+			if next(prefs) ~= nil then tsData.prefs = prefs end
+			loadTailscale()
 		end)
 	end)
 end
