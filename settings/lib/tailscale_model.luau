@@ -587,6 +587,144 @@ function M.parseServe(jsonData: any, funnelText: any): any
 	}
 end
 
+-- ── Serve / Funnel (P8d-3: puertos con confirmacion) y avanzadas (P8d-4) ──
+
+-- Modos de `--netfilter-mode` medidos en `tailscale set --help` (1.106.5):
+-- "netfilter mode (one of on, nodivert, off)".
+M.NETFILTER_MODES = { "on", "nodivert", "off" }
+
+-- Claves avanzadas que pueden romper conectividad: se editan aparte, con
+-- aviso y confirmacion en la pagina.
+M.ADVANCED_KINDS = {
+	["advertise-routes"] = "cidr",
+	["netfilter-mode"] = "enum",
+	["snat-subnet-routes"] = "bool",
+	["stateful-filtering"] = "bool",
+}
+
+M.ADVANCED_KEYS = { "advertise-routes", "netfilter-mode", "snat-subnet-routes", "stateful-filtering" }
+
+function M.isAdvancedKey(key: any): boolean
+	return type(key) == "string" and M.ADVANCED_KINDS[key] ~= nil
+end
+
+-- Puerto TCP valido 1..65535. Acepta numero o texto de digitos; devuelve
+-- `(ok, normalizado)` con el numero canonico sin ceros a la izquierda.
+function M.validPort(value: any): (boolean, string?)
+	local text = ""
+	if type(value) == "number" then
+		if value ~= math.floor(value) then return false, nil end
+		text = tostring(math.floor(value))
+	elseif type(value) == "string" then
+		text = value
+	else
+		return false, nil
+	end
+	if string.match(text, "^%d+$") == nil then return false, nil end
+	local number = tonumber(text)
+	if number == nil or number < 1 or number > 65535 then return false, nil end
+	return true, tostring(math.floor(number))
+end
+
+-- Destino de Serve/Funnel: SOLO loopback HTTP `http://127.0.0.1:<puerto>`.
+-- Nunca archivos, directorios, `unix:` ni hosts distintos de 127.0.0.1.
+function M.validServeTarget(target: any): boolean
+	if type(target) ~= "string" then return false end
+	local port = string.match(target, "^http://127%.0%.0%.1:(%d+)$")
+	if port == nil then return false end
+	local ok = M.validPort(port)
+	return ok
+end
+
+-- Un CIDR IPv4 `a.b.c.d/p` con octetos 0..255 y prefijo 0..32.
+local function validCidr(token: string): boolean
+	local a, b, c, d, prefix = string.match(token, "^(%d+)%.(%d+)%.(%d+)%.(%d+)/(%d+)$")
+	if a == nil then return false end
+	for _, part in ipairs({ a, b, c, d }) do
+		local number = tonumber(part)
+		if number == nil or number > 255 then return false end
+		if #part > 1 and string.sub(part, 1, 1) == "0" then return false end
+	end
+	local bits = tonumber(prefix)
+	if bits == nil or bits > 32 then return false end
+	if #prefix > 1 and string.sub(prefix, 1, 1) == "0" then return false end
+	return true
+end
+
+-- Lista de CIDRs separada por comas (`10.0.0.0/8,192.168.0.0/24`). Vacio es
+-- valido: `--advertise-routes=` deja de anunciar rutas (asi lo documenta el
+-- `--help`). Rechaza elementos vacios, espacios y basura.
+function M.validCidrList(text: any): boolean
+	if type(text) ~= "string" then return false end
+	if string.find(text, "\n", 1, true) ~= nil or string.find(text, "\r", 1, true) ~= nil then return false end
+	if text == "" then return true end
+	if string.find(text, " ", 1, true) ~= nil or string.find(text, "\t", 1, true) ~= nil then return false end
+	local count = 0
+	for token in string.gmatch(text .. ",", "([^,]*),") do
+		if token == "" then return false end
+		if not validCidr(token) then return false end
+		count += 1
+	end
+	return count > 0
+end
+
+-- Argumento de `tailscale set` para las claves avanzadas (nil si no aplica).
+function M.prefArgAdvanced(key: any, value: any): string?
+	if type(key) ~= "string" then return nil end
+	local kind = M.ADVANCED_KINDS[key]
+	if kind == nil then return nil end
+	if kind == "bool" then
+		local flag: boolean
+		if value == true or value == "true" then
+			flag = true
+		elseif value == false or value == "false" then
+			flag = false
+		else
+			return nil
+		end
+		return "--" .. key .. "=" .. (if flag then "true" else "false")
+	end
+	if type(value) ~= "string" then return nil end
+	if string.find(value, "\n", 1, true) ~= nil or string.find(value, "\r", 1, true) ~= nil then return nil end
+	if key == "advertise-routes" then
+		if not M.validCidrList(value) then return nil end
+		return "--advertise-routes=" .. value
+	end
+	if key == "netfilter-mode" then
+		for _, mode in ipairs(M.NETFILTER_MODES) do
+			if value == mode then return "--netfilter-mode=" .. value end
+		end
+		return nil
+	end
+	return nil
+end
+
+function M.validServeKind(kind: any): boolean
+	return kind == "serve" or kind == "funnel"
+end
+
+-- Argumentos de `tailscale serve|funnel --bg --https=<puerto> <target>`
+-- (sintaxis medida con `tailscale serve --help` / `funnel --help` 1.106.5).
+-- `kind` solo `serve` o `funnel`; el destino es loopback http y el puerto
+-- 1..65535. Sin target se asume el mismo puerto en 127.0.0.1.
+function M.serveArgs(kind: any, port: any, target: any): { string }?
+	if not M.validServeKind(kind) then return nil end
+	local ok, normalized = M.validPort(port)
+	if not ok or normalized == nil then return nil end
+	local destination = target
+	if destination == nil or destination == "" then destination = "http://127.0.0.1:" .. normalized end
+	if not M.validServeTarget(destination) then return nil end
+	return { kind, "--bg", "--https=" .. normalized, destination }
+end
+
+-- Apagar un puerto sin tocar el resto: `serve|funnel --https=<p> off`.
+function M.serveOffArgs(kind: any, port: any): { string }?
+	if not M.validServeKind(kind) then return nil end
+	local ok, normalized = M.validPort(port)
+	if not ok or normalized == nil then return nil end
+	return { kind, "--https=" .. normalized, "off" }
+end
+
 -- Texto corto de las IPs para la fila propia ("100.120.59.1 · fd7a:…").
 function M.ipSummary(ips: any, max: number?): string
 	if type(ips) ~= "table" then return "" end

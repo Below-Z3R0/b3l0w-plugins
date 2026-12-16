@@ -564,12 +564,12 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 3905 |
+| `service.luau` | 4076 |
 | `lib/home.luau` | 49 |
-| `lib/keys.luau` | 93 |
+| `lib/keys.luau` | 94 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 3678 |
+| `lib/screen.luau` | 3760 |
 | `lib/theme.luau` | 32 |
 | `lib/tokens.luau` | 310 |
 | `lib/ui.luau` | 157 |
@@ -594,9 +594,9 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 491 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 1056 |
-| `translations/es.json` | 1056 |
-| `tests/run.sh` | 787 |
+| `translations/en.json` | 1088 |
+| `translations/es.json` | 1088 |
+| `tests/run.sh` | 813 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1036 |
@@ -630,15 +630,15 @@ app → id → chord).
 | `tests/audio_model_spec.luau` | 291 | modelo puro de Audio con las salidas reales medidas (P3) |
 | `tests/audio_page_spec.luau` | 268 | pagina de Audio: pestanas, volumen/mute/default y EasyEffects (P3) |
 | `tests/service_audio_spec.luau` | 271 | service de Audio: allowlist, argv y timeouts (P3) |
-| `lib/tailscale_model.luau` | 602 | modelo puro de Tailscale: parseo de `status --json`, prefs, netcheck, Serve/Funnel (P7/P8d) |
-| `lib/tailscale_page.luau` | 907 | pagina de Tailscale: estado, IPs, nodos, preferencias, operator y Serve/Funnel (P7/P8d) |
-| `lib/sunshine_model.luau` | 854 | modelo puro de Sunshine: `sunshine.conf`, `apps.json` CRUD/logs, version y estado (P7/P8d) |
+| `lib/tailscale_model.luau` | 740 | modelo puro de Tailscale: parseo de `status --json`, prefs, netcheck, Serve/Funnel y avanzadas (P7/P8d) |
+| `lib/tailscale_page.luau` | 1260 | pagina de Tailscale: estado, IPs, nodos, preferencias, operator, Serve/Funnel editable (solo loopback, con confirmacion) y avanzadas (P7/P8d) |
+| `lib/sunshine_model.luau` | 855 | modelo puro de Sunshine: `sunshine.conf`, `apps.json` CRUD/logs, version y estado (P7/P8d) |
 | `lib/sunshine_page.luau` | 942 | pagina de Sunshine: servicio, config, apps CRUD, logs y manager web (P7/P8d) |
-| `tests/tailscale_model_spec.luau` | 344 | modelo de Tailscale con la salida real medida + parseServe (P7/P8d) |
-| `tests/tailscale_page_spec.luau` | 418 | pagina de Tailscale: estado/nodos, acciones, root/login, Serve/Funnel y Escape (P7/P8d) |
-| `tests/service_tailscale_spec.luau` | 388 | service de Tailscale: allowlist, argv, timeouts, root, terminal y serve status (P7/P8d) |
-| `tests/sunshine_model_spec.luau` | 301 | modelo de Sunshine con conf/apps/version reales y CRUD/logs (P7/P8d) |
-| `tests/sunshine_page_spec.luau` | 411 | pagina de Sunshine: config, apps CRUD/formulario, logs, manager, start/stop (P7/P8d) |
+| `tests/tailscale_model_spec.luau` | 415 | modelo de Tailscale con la salida real medida + parseServe, puertos/CIDR y flags avanzadas (P7/P8d) |
+| `tests/tailscale_page_spec.luau` | 523 | pagina de Tailscale: estado/nodos, acciones, root/login, Serve/Funnel editable/avanzadas y Escape (P7/P8d) |
+| `tests/service_tailscale_spec.luau` | 560 | service de Tailscale: allowlist, argv, timeouts, root, terminal, serve/funnel por puertos y avanzadas (P7/P8d) |
+| `tests/sunshine_model_spec.luau` | 308 | modelo de Sunshine con conf/apps/version reales, CRUD/logs y audio_sink (P7/P8d) |
+| `tests/sunshine_page_spec.luau` | 434 | pagina de Sunshine: config (audio_sink/locale/upnp), apps CRUD/formulario, logs, manager, start/stop (P7/P8d) |
 | `tests/service_sunshine_spec.luau` | 462 | service de Sunshine: systemctl --user validado, conf, apps CRUD con rollback, logs (P7/P8d) |
 
 `panel.luau` es el gemelo no declarado del entry flotante: el manifest monta
@@ -739,7 +739,7 @@ noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
-bash settings/tests/run.sh          # 39 chunks verdes: 5753 checks, spacing 0
+bash settings/tests/run.sh          # 39 chunks verdes: 6247 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 
@@ -1224,3 +1224,43 @@ tarjetas**; `TARGETS.tailscale` y `TARGETS.sunshine` pasan a `kind = "page"`).
   (P8d-3); el tope de logs es 300 líneas; la captura en `wayland-1` queda
   pendiente: la sesión aislada estaba libre (detenida) al cerrar el bloque y no
   se levantó (ver `bugs.md`).
+
+## P8d-3/4 — Serve/Funnel por puertos y avanzadas (2026-12-15)
+
+- **Modelo Tailscale**: `validPort` (1..65535, normaliza texto), `validServeTarget`
+  (solo `http://127.0.0.1:<puerto>`), `serveArgs(kind, port, target?)` →
+  `{ kind, "--bg", "--https=<p>", target }`, `serveOffArgs(kind, port)` →
+  `{ kind, "--https=<p>", "off" }` (sintaxis medida en `tailscale 1.106.5`:
+  `serve/funnel --help`), `validCidrList` (IPv4 CIDRs con octetos ≤255 y prefijo
+  ≤32, sin vacios; vacio deja de anunciar), `NETFILTER_MODES` (`on`, `nodivert`,
+  `off` según `tailscale set --help`) y `prefArgAdvanced` para
+  `advertise-routes`, `netfilter-mode`, `snat-subnet-routes` y
+  `stateful-filtering`.
+- **Allowlist/service Tailscale**: `validTailscaleArgv` acepta solo los patrones
+  exactos de `serve|funnel --bg --https=<p> <loopback>` y `--https=<p> off`
+  (rechaza `reset`, archivos/directorios, `unix:`, `--webclient` y flags extra)
+  y valida `set` con el modelo. Acciones IPC `tailscale-serve-set`
+  `{kind, port, target}` (Funnel exige `confirm=true`), `tailscale-serve-off`
+  `{kind, port}` y `tailscale-set-adv` `{key, value}`. **Gate**: si
+  `isOperator(prefs, USER)` es falso → `tailscale.error.operator` y no se
+  ejecuta; tras exito se releen `serve/funnel status` o `get`+`status`; si
+  piden root se publica `rootRequired` sin insistir. Nada de `reset`,
+  `logout/login/switch/update`, `--accept-risk` ni `--force-reauth`.
+- **Pagina Tailscale**: seccion **Serve / Funnel** con alta por puerto (kind
+  serve/funnel, puerto HTTPS y puerto local → loopback), confirmacion
+  obligatoria con aviso de exposicion en Funnel y por fila **Apagar** con
+  confirmacion; sin operator queda solo lectura + tarjeta de desbloqueo.
+  Seccion **Avanzado** (solo con operator): `advertise-routes` con validacion
+  CIDR, `netfilter-mode` select, toggles `snat-subnet-routes` y
+  `stateful-filtering`, aviso de riesgo y confirmacion antes de publicar.
+- **Sunshine**: `audio_sink` agregado a `CONF_SCHEMA` (texto opcional,
+  `^[A-Za-z0-9._:%-]+$`), junto a `locale` (texto opcional `ll_CC`) y `upnp`
+  (toggle `enabled|disabled` con aviso de red); todo reusa `sunshine-conf-set`
+  (backup/rollback) y el schema se dibuja solo.
+- **Tests y gates**: suite **6247 ok / 0 fallas** (39 chunks), `check_i18n`
+  **832 claves** en paridad, `check_spacing`, `check_readme_table`,
+  `luau-compile` y `noctalia plugins lint` verdes.
+- **Limites**: no se muto Tailscale real ni `sunshine.conf`/`apps.json` reales
+  (todo con fixtures/replies); `serve/funnel` con operator real no se probo
+  en el equipo; la captura en `wayland-1` queda pendiente si la sesion no esta
+  libre (ver `bugs.md`).

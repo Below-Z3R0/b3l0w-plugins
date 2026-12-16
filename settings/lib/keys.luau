@@ -85,6 +85,7 @@ local M = {
 		"tailscale", "tailscale-up", "tailscale-down",
 		"tailscale-prefs", "tailscale-set", "tailscale-netcheck", "tailscale-ping",
 		"tailscale-operator-terminal", "tailscale-serve-status",
+		"tailscale-serve-set", "tailscale-serve-off", "tailscale-set-adv",
 		"sunshine", "sunshine-conf-set", "sunshine-open",
 		"sunshine-app-add", "sunshine-app-save", "sunshine-app-delete", "sunshine-logs",
 	},

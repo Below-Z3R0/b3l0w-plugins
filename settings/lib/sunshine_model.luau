@@ -72,6 +72,7 @@ M.CONF_SCHEMA = {
 	{ key = "address_family", kind = "select", titleKey = "sunshine.config.addressFamily", choices = { "ipv4", "both" }, default = "ipv4" },
 	{ key = "min_log_level", kind = "select", titleKey = "sunshine.config.minLogLevel", choices = { "verbose", "debug", "info", "warning", "error", "fatal", "none" }, default = "info" },
 	{ key = "locale", kind = "text", titleKey = "sunshine.config.locale", pattern = "^[A-Za-z][A-Za-z0-9_%-]*$", optional = true },
+	{ key = "audio_sink", kind = "text", titleKey = "sunshine.config.audioSink", pattern = "^[A-Za-z0-9._:%-]+$", optional = true, hintKey = "sunshine.config.hintAudioSink" },
 	{ key = "stream_audio", kind = "toggle", titleKey = "sunshine.config.streamAudio", choices = { "enabled", "disabled" } },
 	{ key = "controller", kind = "toggle", titleKey = "sunshine.config.controller", choices = { "enabled", "disabled" } },
 	{ key = "keyboard", kind = "toggle", titleKey = "sunshine.config.keyboard", choices = { "enabled", "disabled" } },

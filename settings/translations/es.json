@@ -848,7 +848,11 @@
       "target": "Destino de ping inválido.",
       "netcheck": "tailscale netcheck no devolvió datos.",
       "ping": "El ping de Tailscale falló.",
-      "serve": "No se pudo leer el estado de serve/funnel de Tailscale."
+      "serve": "No se pudo leer el estado de serve/funnel de Tailscale.",
+      "operator": "El operator de Tailscale no está habilitado para este usuario: no se ejecutó la acción.",
+      "serveArgs": "Puerto o destino de Serve/Funnel inválido (sólo HTTP loopback).",
+      "confirm": "Falta confirmación para exponer con Funnel.",
+      "serveAction": "La acción de Serve/Funnel falló."
     },
     "copied": "Copiado",
     "yes": "Sí",
@@ -903,7 +907,33 @@
       "refresh": "Refrescar",
       "refreshHint": "Ejecuta tailscale serve status --json y tailscale funnel status",
       "empty": "Sin configurar",
-      "funnel": "Funnel público"
+      "funnel": "Funnel público",
+      "editable": "Operator habilitado: podés agregar o apagar puertos (sólo loopback).",
+      "kindServe": "Serve (tailnet)",
+      "kindFunnel": "Funnel (Internet)",
+      "portPlaceholder": "Puerto HTTPS público",
+      "localPlaceholder": "Puerto local (127.0.0.1)",
+      "add": "Agregar",
+      "addHint": "Ejecuta tailscale serve|funnel --bg --https=<puerto> http://127.0.0.1:<local>",
+      "riskNote": "Sólo se permiten destinos HTTP loopback. Funnel expone el servicio a Internet.",
+      "confirmServe": "¿Agregar :{port} -> {target} para la tailnet?",
+      "confirmFunnel": "¿Exponer :{port} -> {target} a Internet con Funnel?",
+      "off": "Apagar",
+      "offHint": "Apagar el puerto {port}",
+      "offConfirm": "¿Apagar {kind} en :{port}? El resto de la config queda igual."
+    },
+    "adv": {
+      "title": "Avanzado (conectividad)",
+      "advertiseRoutes": "Anunciar rutas (CIDR)",
+      "netfilterMode": "Modo netfilter",
+      "snatSubnetRoutes": "SNAT de rutas de subred",
+      "statefulFiltering": "Filtrado con estado",
+      "routesPlaceholder": "10.0.0.0/8,192.168.0.0/24",
+      "routesHint": "CIDR IPv4 separados por comas; vacío deja de anunciar rutas.",
+      "apply": "Aplicar",
+      "risk": "Estas flags pueden cambiar el ruteo o la conectividad de todo el nodo.",
+      "confirm": "¿Aplicar {key} = {value}? Puede afectar la conectividad.",
+      "operatorNeeded": "Habilitá operator para editar las preferencias avanzadas."
     }
   },
   "sunshine": {
@@ -954,7 +984,9 @@
       "hintOutputName": "Letras, números, puntos, guiones bajos y guiones",
       "hintPort": "1029-65514; cambiarlo mueve el puerto del manager web y exige reiniciar",
       "hintOrigin": "wan expone el manager web a internet",
-      "hintUpnp": "enabled le pide al router abrir puertos"
+      "hintUpnp": "enabled le pide al router abrir puertos",
+      "audioSink": "Salida de audio (sink)",
+      "hintAudioSink": "Nombre del sink de PipeWire/PulseAudio (vacío = predeterminado)"
     },
     "apps": {
       "title": "Apps",
