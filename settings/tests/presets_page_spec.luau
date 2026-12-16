@@ -330,5 +330,11 @@ check("un export fallido se ve en el diff", hasText("sin export"))
 
 local pageSource = nil
 
+-- P8g: `presetsDiffH` con la fila de nombre descuenta su alto (antes se pasaba
+-- un global inexistente y el diff invadia el pie).
+check("presetsDiffH con la fila de nombre descuenta su alto", layout.presetsDiffH(true, true) < layout.presetsDiffH(true, false),
+	layout.presetsDiffH(true, true))
+check("la lista de presets tiene paginador", nodeByKey("pr:list:pager") ~= nil)
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then error("presets_page_spec con fallas") end

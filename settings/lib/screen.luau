@@ -105,6 +105,7 @@ local S = {
 		pending = nil :: any,
 		error = nil :: any,
 		fieldPage = 1,
+		itemPage = 1,
 		-- Picker de `match` (B3d): abierto, campo que se esta eligiendo,
 		-- busqueda e indice resaltado sobre la lista FILTRADA (1-based).
 		picker = {
@@ -172,6 +173,7 @@ local S = {
 	pr = {
 		id = nil :: any,
 		name = "",
+		listPage = 1,
 		confirm = nil :: any,
 		busy = false,
 		error = nil :: any,
@@ -182,6 +184,7 @@ local S = {
 	bkData = nil :: any,
 	bk = {
 		id = nil :: any,
+		listPage = 1,
 		confirm = false,
 		busy = false,
 		error = nil :: any,
@@ -213,6 +216,7 @@ local S = {
 	ncData = nil :: any,
 	nc = {
 		section = "plantillas",
+		page = 1,
 		confirm = nil :: any,
 		error = nil :: any,
 		hasData = false,
@@ -225,6 +229,9 @@ local S = {
 		ssid = nil :: any,
 		address = nil :: any,
 		passNonce = 0,
+		passwordDraft = "",
+		wifiPage = 1,
+		btPage = 1,
 		error = nil :: any,
 		result = nil :: any,
 		hasData = false,
@@ -234,6 +241,7 @@ local S = {
 	audData = nil :: any,
 	aud = {
 		section = "devices",
+		audioPage = 1,
 		error = nil :: any,
 		result = nil :: any,
 		hasData = false,
@@ -247,6 +255,7 @@ local S = {
 		rootRequired = false,
 		hasData = false,
 		confirmDown = false,
+		nodesPage = 1,
 	},
 	-- Sunshine (P7): estado del servicio, version, config y apps en solo
 	-- lectura (el service nunca publica credenciales).
@@ -256,6 +265,7 @@ local S = {
 		result = nil :: any,
 		hasData = false,
 		confirmOp = nil :: any,
+		appsPage = 1,
 	},
 	upd = {
 		open = false,
@@ -875,6 +885,10 @@ local function structureContext(): any
 			render()
 		end,
 		onAdd = function() addItem() end,
+		onItemPage = function(pageNumber: number)
+			S.struct.itemPage = pageNumber
+			render()
+		end,
 		onDeleteOnce = function()
 			S.struct.confirm = S.struct.key
 			render()
@@ -906,7 +920,11 @@ local function structureContext(): any
 				render()
 				return
 			end
-			structures.setPath(S.struct.draft, field.path, coerced)
+			if coerced == nil then
+				structures.clearPath(S.struct.draft, field.path)
+			else
+				structures.setPath(S.struct.draft, field.path, coerced)
+			end
 			S.struct.dirty = true
 			S.struct.error = nil
 			render()
@@ -1705,6 +1723,7 @@ openBackups = function(): ()
 	S.page = "backups"
 	S.bk.error = nil
 	S.bk.confirm = false
+	S.bk.listPage = 1
 	S.bk.busy = false
 	publish("backups")
 	render()
@@ -1742,6 +1761,10 @@ local function backupsContext(): any
 			S.bk.id = id
 			S.bk.confirm = false
 			S.bk.error = nil
+			render()
+		end,
+		onListPage = function(pageNumber: number)
+			S.bk.listPage = pageNumber
 			render()
 		end,
 		onRefresh = function()
@@ -1783,6 +1806,7 @@ openNoctalia = function(section: string?): ()
 	S.page = "noctalia"
 	S.nc.error = nil
 	S.nc.confirm = nil
+	S.nc.page = 1
 	if type(section) == "string" and noctaliaModel.section(section) ~= nil then
 		S.nc.section = section
 	end
@@ -1825,7 +1849,26 @@ local function noctaliaContext(): any
 		end,
 		onSection = function(section: string)
 			S.nc.section = section
+			S.nc.page = 1
 			S.nc.confirm = nil
+			render()
+		end,
+		onPage = function(pageNumber: number)
+			S.nc.page = pageNumber
+			render()
+		end,
+		-- `bar.order` se valida contra el inventario de barras antes de pedir
+		-- confirmacion: un nombre desconocido muestra error y no publica.
+		onBarOrder = function(list: any)
+			local items = if type(list) == "table" then list else {}
+			local ok, bad = noctaliaModel.validateBarOrder(items)
+			if not ok then
+				S.nc.error = T("noctalia.error.barOrder", { name = tostring(bad or "") })
+				render()
+				return
+			end
+			S.nc.error = nil
+			S.nc.confirm = { key = "bar.order", value = items }
 			render()
 		end,
 		onRefresh = function()
@@ -1898,6 +1941,9 @@ local function openNetwork(section: string?): ()
 	S.net.ssid = nil
 	S.net.address = nil
 	S.net.passNonce += 1
+	S.net.passwordDraft = ""
+	S.net.wifiPage = 1
+	S.net.btPage = 1
 	if type(section) == "string" and netModel.section(section) ~= nil then
 		S.net.section = section
 	end
@@ -1963,8 +2009,28 @@ local function networkContext(): any
 			render()
 		end,
 		onSelect = function(ssid: string)
+			local ok = false
+			if type(S.netData) == "table" and type(S.netData.wifi) == "table" then
+				for _, net in ipairs(S.netData.wifi.list or {}) do
+					if net.ssid == ssid then
+						ok = net.active ~= true
+						break
+					end
+				end
+			else
+				ok = true
+			end
+			if not ok then return end
 			S.net.ssid = ssid
+			S.net.passwordDraft = ""
 			S.net.error = nil
+			render()
+		end,
+		onPasswordDraft = function(text: string)
+			S.net.passwordDraft = text
+		end,
+		onWifiPage = function(pageNumber: number)
+			S.net.wifiPage = pageNumber
 			render()
 		end,
 		onConnect = function(ssid: string)
@@ -1982,9 +2048,15 @@ local function networkContext(): any
 		onPassword = function(text: string)
 			local ssid = S.net.ssid
 			S.net.passNonce += 1
+			S.net.passwordDraft = ""
 			S.net.error = nil
-			if ssid == nil or text == "" then
+			if ssid == nil then
 				S.net.error = T("network.error.password")
+				render()
+				return
+			end
+			if text == "" then
+				S.net.error = T("network.error.passwordEmpty")
 				render()
 				return
 			end
@@ -1994,6 +2066,7 @@ local function networkContext(): any
 		onCancel = function()
 			S.net.ssid = nil
 			S.net.passNonce += 1
+			S.net.passwordDraft = ""
 			S.net.error = nil
 			render()
 		end,
@@ -2005,6 +2078,10 @@ local function networkContext(): any
 		onBtSelect = function(address: string)
 			S.net.address = address
 			S.net.error = nil
+			render()
+		end,
+		onBtPage = function(pageNumber: number)
+			S.net.btPage = pageNumber
 			render()
 		end,
 		onBtConnect = function(address: string)
@@ -2049,6 +2126,7 @@ local function openAudio(section: string?): ()
 	S.page = "audio"
 	S.aud.error = nil
 	S.aud.result = nil
+	S.aud.audioPage = 1
 	if type(section) == "string" and audioModel.section(section) ~= nil then
 		S.aud.section = section
 	end
@@ -2101,7 +2179,12 @@ local function audioContext(): any
 		end,
 		onSection = function(section: string)
 			S.aud.section = section
+			S.aud.audioPage = 1
 			S.aud.error = nil
+			render()
+		end,
+		onAudioPage = function(pageNumber: number)
+			S.aud.audioPage = pageNumber
 			render()
 		end,
 		onRefresh = function()
@@ -2133,11 +2216,15 @@ local function audioContext(): any
 			render()
 		end,
 		onEePreset = function(kind: string, name: string)
+			local ee = if type(S.audData) == "table" then S.audData.ee else nil
+			if type(ee) == "table" and ee.active ~= true then return end
 			S.aud.error = nil
 			publish("ee-preset", { kind = kind, name = name })
 			render()
 		end,
 		onEeBypass = function(state: string)
+			local ee = if type(S.audData) == "table" then S.audData.ee else nil
+			if type(ee) == "table" and ee.active ~= true then return end
 			S.aud.error = nil
 			publish("ee-bypass", { state = state })
 			render()
@@ -2157,6 +2244,7 @@ local function openTailscale(): ()
 	S.ts.error = nil
 	S.ts.result = nil
 	S.ts.confirmDown = false
+	S.ts.nodesPage = 1
 	publish("tailscale")
 	publish("tailscale-prefs")
 	render()
@@ -2166,6 +2254,7 @@ local function openSunshine(): ()
 	S.page = "sunshine"
 	S.sun.error = nil
 	S.sun.result = nil
+	S.sun.appsPage = 1
 	publish("sunshine")
 	render()
 end
@@ -2233,6 +2322,10 @@ local function tailscaleContext(): any
 		end,
 		onCancelDown = function()
 			S.ts.confirmDown = false
+			render()
+		end,
+		onNodesPage = function(pageNumber: number)
+			S.ts.nodesPage = pageNumber
 			render()
 		end,
 		onPrefSet = function(key: string, wanted: any)
@@ -2358,6 +2451,10 @@ local function sunshineContext(): any
 			S.sun.confirmOp = nil
 			render()
 		end,
+		onAppsPage = function(pageNumber: number)
+			S.sun.appsPage = pageNumber
+			render()
+		end,
 		onConfSet = function(key: string, wanted: any)
 			S.sun.error = nil
 			S.sun.result = nil
@@ -2392,6 +2489,7 @@ openPresets = function(): ()
 	S.pr.error = nil
 	S.pr.confirm = nil
 	S.pr.busy = false
+	S.pr.listPage = 1
 	publish("presets")
 	render()
 end
@@ -2429,6 +2527,10 @@ local function presetsContext(): any
 			S.pr.confirm = nil
 			S.pr.error = nil
 			publish("preset-show", { id = id })
+			render()
+		end,
+		onListPage = function(pageNumber: number)
+			S.pr.listPage = pageNumber
 			render()
 		end,
 		onRefresh = function()
@@ -2762,7 +2864,7 @@ local function activate(card: any): ()
 	publish("open", { target = card.target })
 end
 
--- 2 columnas x 5 filas. Los anchos salen de `layout`, no de la vista.
+-- 13 tarjetas, 2 columnas x 7 filas. Los anchos salen de `layout`, no de la vista.
 local function cardsView(): any
 	local cards = home.build({ tr = T })
 	local cardW = layout.cardW()

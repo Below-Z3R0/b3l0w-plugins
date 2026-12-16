@@ -19,6 +19,8 @@
 --   * el panel NUNCA corre `sudo` ni un shell: `sudo` solo aparece en el texto
 --     copiable; la terminal la abre el service.
 
+local pager = require("./umbriel/pager.luau")
+
 local M = {}
 
 local PREF_LABEL_KEYS = {
@@ -328,38 +330,42 @@ local function stateSection(C: any): any
 			onClick = function() C.onTerminal("up") end,
 		}))
 	elseif connected then
-		if C.state.confirmDown == true then
-			table.insert(actions, ui.button({
-				key = "ts:down-confirm",
-				text = C.tr("tailscale.action.confirm"),
-				controlSize = "sm",
-				variant = "secondary",
-				onClick = function() C.onDown() end,
-			}))
-			table.insert(actions, ui.button({
-				key = "ts:down-cancel",
-				text = C.tr("tailscale.action.cancel"),
-				controlSize = "sm",
-				variant = "ghost",
-				onClick = function() C.onCancelDown() end,
-			}))
-		else
-			table.insert(actions, ui.button({
-				key = "ts:down",
-				text = C.tr("tailscale.action.disconnect"),
-				controlSize = "sm",
-				variant = "secondary",
-				onClick = function() C.onAskDown() end,
-			}))
+		if not rootRequired then
+			if C.state.confirmDown == true then
+				table.insert(actions, ui.button({
+					key = "ts:down-confirm",
+					text = C.tr("tailscale.action.confirm"),
+					controlSize = "sm",
+					variant = "secondary",
+					onClick = function() C.onDown() end,
+				}))
+				table.insert(actions, ui.button({
+					key = "ts:down-cancel",
+					text = C.tr("tailscale.action.cancel"),
+					controlSize = "sm",
+					variant = "ghost",
+					onClick = function() C.onCancelDown() end,
+				}))
+			else
+				table.insert(actions, ui.button({
+					key = "ts:down",
+					text = C.tr("tailscale.action.disconnect"),
+					controlSize = "sm",
+					variant = "secondary",
+					onClick = function() C.onAskDown() end,
+				}))
+			end
 		end
 	else
-		table.insert(actions, ui.button({
-			key = "ts:up",
-			text = C.tr("tailscale.action.connect"),
-			controlSize = "sm",
-			variant = "secondary",
-			onClick = function() C.onUp() end,
-		}))
+		if not rootRequired then
+			table.insert(actions, ui.button({
+				key = "ts:up",
+				text = C.tr("tailscale.action.connect"),
+				controlSize = "sm",
+				variant = "secondary",
+				onClick = function() C.onUp() end,
+			}))
+		end
 	end
 	table.insert(actions, ui.button({
 		key = "ts:netcheck",
@@ -758,7 +764,30 @@ local function nodesSection(C: any): any
 			maxLines = 2,
 		}))
 	else
-		for _, peer in ipairs(peers) do table.insert(children, nodeRow(C, peer)) end
+		local pagerH = tokens.umbriel.pagerH
+		local rowGap = tokens.space.xxs
+		local available = C.layout.bodyH() - pagerH - tokens.gap.section
+		local perPage = math.floor((available + rowGap) / (T.rowH + rowGap)) - 2
+		if perPage < 1 then perPage = 1 end
+		local pages = math.max(1, math.ceil(#peers / perPage))
+		local pageNumber = pager.clamp(C.state.nodesPage or 1, pages)
+		local first = (pageNumber - 1) * perPage + 1
+		local last = math.min(#peers, first + perPage - 1)
+		for index = first, last do
+			local peer = peers[index]
+			if peer ~= nil then table.insert(children, nodeRow(C, peer)) end
+		end
+		table.insert(children, pager.row({
+			tokens = tokens,
+			theme = theme,
+			tr = C.tr,
+			width = C.layout.innerW(),
+			height = pagerH,
+			page = pageNumber,
+			pages = pages,
+			keyPrefix = "ts:nodes",
+			onPage = C.onNodesPage,
+		}))
 	end
 	return C.kit.section(C.tr("tailscale.nodes.title"), children, { width = C.layout.innerW() })
 end

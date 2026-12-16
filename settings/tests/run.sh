@@ -436,6 +436,24 @@ for prohibida in ("credentials_file", "pkey", "cert", "file_state", "log_path"):
     if prohibida not in sun_model_src:
         sys.exit("sunshine_model.luau: falta la lista de claves prohibidas (" + prohibida + ")")
 
+# P8g: claves i18n nuevas de los fixes MEDIO (red, audio, backups, noctalia,
+# keybinds, umbriel) en los dos idiomas.
+claves_p8g = [
+    "network.error.passwordEmpty", "network.bt.connected",
+    "audio.ee.disabledHint", "audio.codec.state.running",
+    "audio.codec.state.idle", "audio.codec.state.suspended",
+    "audio.codec.state.unknown", "audio.codec.state.other",
+    "backups.filesMore", "noctalia.error.barOrder",
+    "umbriel.keybinds.releaseNone", "umbriel.noResults",
+]
+for clave in claves_p8g:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de P8g " + clave)
+if "Enter" not in es.get("network.wifi.passwordHint", "") or "Conectar" not in es.get("network.wifi.passwordHint", ""):
+    sys.exit("i18n: network.wifi.passwordHint (es) debe mencionar Enter y Conectar")
+if "Enter" not in en.get("network.wifi.passwordHint", ""):
+    sys.exit("i18n: network.wifi.passwordHint (en) debe mencionar Enter")
+
 # ── el preset shipped `b3l0w` ─────────────────────────────────────────────
 # El backend lee los shipped de `<state_dir>/presets`; el plugin los trae en
 # `presets/noctalia/`. Se valida el archivo: TOML valido, con la config de
@@ -619,7 +637,7 @@ chunk("spec_presets.luau", [("umbriel/presets", "umbPresets")], "presets_spec.lu
       extra='presets = umbPresets\n')
 chunk("spec_presets_page.luau",
       [("tokens", "tokens"), ("theme", "theme"), ("layout", "layout"), ("ui", "kit"),
-       ("umbriel/presets", "umbPresets"), ("presets_page", "prPage")],
+       ("umbriel/pager", "pager"), ("umbriel/presets", "umbPresets"), ("presets_page", "prPage")],
       "presets_page_spec.luau",
       extra='presets = umbPresets\npresetsPage = prPage\n')
 chunk("spec_keybinds_page.luau",
@@ -630,7 +648,7 @@ chunk("spec_backups.luau", [("umbriel/backups", "umbBackups")], "backups_spec.lu
       extra='backups = umbBackups\n')
 chunk("spec_backups_page.luau",
       [("tokens", "tokens"), ("theme", "theme"), ("layout", "layout"), ("ui", "kit"),
-       ("umbriel/backups", "umbBackups"), ("backups_page", "bkPage")],
+       ("umbriel/pager", "pager"), ("umbriel/backups", "umbBackups"), ("backups_page", "bkPage")],
       "backups_page_spec.luau",
       extra='backups = umbBackups\nbackupsPage = bkPage\n')
 chunk("spec_trial_banner.luau", BASE + UMBRIEL + [("screen", "screen")],
@@ -660,7 +678,7 @@ chunk("spec_noctalia.luau", [("noctalia/model", "noctaliaModel")],
       "noctalia_spec.luau")
 chunk("spec_noctalia_page.luau",
       [("tokens", "tokens"), ("theme", "theme"), ("layout", "layout"), ("ui", "kit"),
-       ("noctalia/model", "noctaliaModel"), ("noctalia_page", "noctaliaPage")],
+       ("umbriel/pager", "pager"), ("noctalia/model", "noctaliaModel"), ("noctalia_page", "noctaliaPage")],
       "noctalia_page_spec.luau",
       extra='noctaliaModel = noctaliaModel\n')
 chunk("spec_service_store.luau",

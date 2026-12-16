@@ -17,6 +17,8 @@
 --   * las claves prohibidas (`credentials_file`, `pkey`, `cert`, `file_state`,
 --     `log_path`) no estan en CONF_SCHEMA: no se dibujan.
 
+local pager = require("./umbriel/pager.luau")
+
 local M = {}
 
 local function chip(C: any, text: string, tone: string?, width: number?): any
@@ -434,36 +436,59 @@ local function appsSection(C: any): any
 			maxLines = 2,
 		}))
 	else
-		for index, app in ipairs(apps) do
-			local command = tostring(app.command or "")
-			table.insert(children, ui.row({
-				key = "sun:app:" .. tostring(index),
-				width = C.layout.innerW(),
-				height = T.rowH,
-				paddingH = T.padH,
-				gap = tokens.gap.row,
-				align = "center",
-				fill = theme.alpha("surface_container", 0.25),
-				radius = tokens.radius.sm,
-			}, {
-				ui.label({
-					text = tostring(app.name or ""),
-					fontSize = tokens.font.small,
-					color = theme.text(),
-					maxWidth = T.nameW,
-					maxLines = 1,
-					tooltip = tostring(app.name or ""),
-				}),
-				ui.label({
-					text = if command ~= "" then command else C.tr("sunshine.apps.noCommand"),
-					fontSize = tokens.font.micro,
-					color = if command ~= "" then theme.muted() else theme.dim(),
-					maxWidth = T.cmdW,
-					maxLines = 1,
-					tooltip = command,
-				}),
-			}))
+		local pagerH = tokens.umbriel.pagerH
+		local rowGap = tokens.space.xxs
+		local available = C.layout.bodyH() - pagerH - tokens.gap.section
+		local perPage = math.floor((available + rowGap) / (T.rowH + rowGap)) - 3
+		if perPage < 1 then perPage = 1 end
+		local pages = math.max(1, math.ceil(#apps / perPage))
+		local pageNumber = pager.clamp(C.state.appsPage or 1, pages)
+		local first = (pageNumber - 1) * perPage + 1
+		local last = math.min(#apps, first + perPage - 1)
+		for index = first, last do
+			local app = apps[index]
+			if app ~= nil then
+				local command = tostring(app.command or "")
+				table.insert(children, ui.row({
+					key = "sun:app:" .. tostring(index),
+					width = C.layout.innerW(),
+					height = T.rowH,
+					paddingH = T.padH,
+					gap = tokens.gap.row,
+					align = "center",
+					fill = theme.alpha("surface_container", 0.25),
+					radius = tokens.radius.sm,
+				}, {
+					ui.label({
+						text = tostring(app.name or ""),
+						fontSize = tokens.font.small,
+						color = theme.text(),
+						maxWidth = T.nameW,
+						maxLines = 1,
+						tooltip = tostring(app.name or ""),
+					}),
+					ui.label({
+						text = if command ~= "" then command else C.tr("sunshine.apps.noCommand"),
+						fontSize = tokens.font.micro,
+						color = if command ~= "" then theme.muted() else theme.dim(),
+						maxWidth = T.cmdW,
+						maxLines = 1,
+						tooltip = command,
+					}),
+				}))
+			end
 		end
+		table.insert(children, pager.row({
+			tokens = tokens,
+			theme = theme,
+			tr = C.tr,
+			width = C.layout.innerW(),
+			height = pagerH,
+			page = pageNumber,
+			pages = pages,
+			keyPrefix = "sun:apps",
+			onPage = C.onAppsPage,
+		}))
 	end
 	return C.kit.section(C.tr("sunshine.apps.title"), children, { width = C.layout.innerW() })
 end

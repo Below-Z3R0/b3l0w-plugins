@@ -10,6 +10,8 @@
 -- `pre_backup` antes de escribir, y la pagina lo muestra con el hint para
 -- volver a Backups y deshacer.
 
+local pager = require("./umbriel/pager.luau")
+
 local M = {}
 
 local function chip(C: any, text: string, tone: string?, maxWidth: number?): any
@@ -152,8 +154,24 @@ local function listView(C: any): any
 	local B = tokens.backups
 	local rows: { any } = {}
 	for _, entry in ipairs(C.list) do table.insert(rows, listRow(C, entry)) end
-	local children: { any } = rows
-	if #rows == 0 then
+	local pagerH = tokens.umbriel.pagerH
+	local fullH = C.layout.backupsListH()
+	local contentH = fullH - pagerH - B.gap
+	if contentH < B.rowH then contentH = B.rowH end
+	local perPage = math.floor((contentH + B.rowGap) / (B.rowH + B.rowGap))
+	if perPage < 1 then perPage = 1 end
+	local total = #rows
+	local pages = math.max(1, math.ceil(total / perPage))
+	local pageNumber = pager.clamp(C.state.listPage or 1, pages)
+	local first = (pageNumber - 1) * perPage + 1
+	local last = math.min(total, first + perPage - 1)
+	local pageRows: { any } = {}
+	for index = first, last do
+		local row = rows[index]
+		if row ~= nil then table.insert(pageRows, row) end
+	end
+	local children: { any } = pageRows
+	if total == 0 then
 		children = {
 			ui.label({
 				text = C.tr("backups.empty"),
@@ -173,7 +191,18 @@ local function listView(C: any): any
 			height = B.headH,
 			maxLines = 1,
 		}),
-		ui.scroll({ key = "bk:list", width = B.listW, height = C.layout.backupsListH(), gap = B.rowGap }, children),
+		ui.scroll({ key = "bk:list", width = B.listW, height = contentH, gap = B.rowGap }, children),
+		pager.row({
+			tokens = tokens,
+			theme = theme,
+			tr = C.tr,
+			width = B.listW,
+			height = pagerH,
+			page = pageNumber,
+			pages = pages,
+			keyPrefix = "bk:list",
+			onPage = C.onListPage,
+		}),
 	})
 end
 
@@ -216,8 +245,17 @@ local function filesView(C: any, entry: any): any
 	local B = tokens.backups
 	local width = C.layout.backupsDetailW()
 	local rows: { any } = {}
+	local maxRows = 6
+	local hidden = 0
+	local function addRow(row: any)
+		if #rows >= maxRows then
+			hidden += 1
+			return
+		end
+		table.insert(rows, row)
+	end
 	for _, name in ipairs(entry.files) do
-		table.insert(rows, ui.label({
+		addRow(ui.label({
 			text = name,
 			fontSize = tokens.font.micro,
 			color = theme.text(),
@@ -226,10 +264,20 @@ local function filesView(C: any, entry: any): any
 		}))
 	end
 	for _, target in ipairs(entry.targets) do
-		table.insert(rows, ui.label({
+		addRow(ui.label({
 			text = target,
 			fontSize = tokens.font.micro,
 			color = theme.dim(),
+			maxWidth = width - B.padH * 2,
+			maxLines = 1,
+		}))
+	end
+	if hidden > 0 then
+		table.insert(rows, ui.label({
+			key = "bk:files-more",
+			text = C.tr("backups.filesMore", { count = tostring(hidden) }),
+			fontSize = tokens.font.micro,
+			color = theme.muted(),
 			maxWidth = width - B.padH * 2,
 			maxLines = 1,
 		}))
@@ -327,14 +375,14 @@ local function resultView(C: any): any?
 			maxWidth = width - B.padH * 2,
 			maxLines = 1,
 		}))
+		table.insert(children, ui.label({
+			text = C.tr("backups.undoHint"),
+			fontSize = tokens.font.small,
+			color = theme.dim(),
+			maxWidth = width - B.padH * 2,
+			maxLines = 2,
+		}))
 	end
-	table.insert(children, ui.label({
-		text = C.tr("backups.undoHint"),
-		fontSize = tokens.font.small,
-		color = theme.dim(),
-		maxWidth = width - B.padH * 2,
-		maxLines = 2,
-	}))
 	return C.kit.card(children, { key = "bk:result", width = width })
 end
 
