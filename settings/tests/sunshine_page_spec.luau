@@ -267,6 +267,113 @@ end
 check("hay aviso de certificado self-signed", hasText("sunshine.access.selfSigned"))
 check("hay aviso de pairing", hasText("sunshine.access.pairing"))
 
+-- ── 3c. P8d-2: CRUD de apps (formulario, validacion, borrar) y logs ────────
+
+check("hay boton Agregar aplicacion", nodeByKey("sun:app-add") ~= nil)
+check("cada app tiene Editar/Eliminar", nodeByKey("sun:app-edit:1") ~= nil and nodeByKey("sun:app-delete:1") ~= nil)
+check("muestra el ultimo backup de apps", nodeByKey("sun:apps-backup") ~= nil)
+
+local addBtn = nodeByKey("sun:app-add")
+if addBtn ~= nil then
+	addBtn.props.onClick()
+	check("Agregar abre el formulario", nodeByKey("sun:app-form") ~= nil)
+	check("el formulario tiene campo name", nodeByKey("sun:app-input:name") ~= nil)
+	check("el formulario tiene detached multilinea", nodeByKey("sun:app-input:detachedText") ~= nil and nodeByKey("sun:app-input:detachedText").props.multiline == true)
+	check("el formulario tiene prep do/undo", nodeByKey("sun:app-prep-do:1") ~= nil and nodeByKey("sun:app-prep-undo:1") ~= nil)
+	check("el formulario tiene toggles", nodeByKey("sun:app-toggle:auto-detach") ~= nil and nodeByKey("sun:app-toggle:wait-all") ~= nil)
+	antes = #sent
+	local saveBtn = nodeByKey("sun:app-save")
+	if saveBtn ~= nil then
+		saveBtn.props.onClick()
+		check("guardar con name vacio no publica", #sent == antes, #sent - antes)
+		check("se ve el error por campo", nodeByKey("sun:app-err:name") ~= nil)
+		check("el error de name usa i18n", hasText("sunshine.apps.error.required"))
+	end
+	local nameInput = nodeByKey("sun:app-input:name")
+	if nameInput ~= nil then nameInput.props.onChange("Nueva") end
+	local cmdInput = nodeByKey("sun:app-input:cmd")
+	if cmdInput ~= nil then cmdInput.props.onChange("firefox") end
+	saveBtn = nodeByKey("sun:app-save")
+	if saveBtn ~= nil then saveBtn.props.onClick() end
+	local pedido = lastRequest()
+	check("guardar app valida publica sunshine-app-add", pedido ~= nil and pedido.action == "sunshine-app-add", pedido and pedido.action)
+	check("el pedido lleva name y cmd", pedido ~= nil and type(pedido.app) == "table" and pedido.app.name == "Nueva" and pedido.app.cmd == "firefox")
+	check("guardar cierra el formulario", nodeByKey("sun:app-form") == nil)
+end
+
+-- Nombre duplicado: error local, sin publicar.
+local addBtn2 = nodeByKey("sun:app-add")
+if addBtn2 ~= nil then
+	addBtn2.props.onClick()
+	local nameInput = nodeByKey("sun:app-input:name")
+	if nameInput ~= nil then nameInput.props.onChange("Desktop") end
+	antes = #sent
+	local saveBtn = nodeByKey("sun:app-save")
+	if saveBtn ~= nil then saveBtn.props.onClick() end
+	check("nombre duplicado no publica", #sent == antes, #sent - antes)
+	check("nombre duplicado muestra error duplicate", nodeByKey("sun:app-err:name") ~= nil and hasText("sunshine.apps.error.duplicate"))
+	local cancelBtn = nodeByKey("sun:app-cancel")
+	if cancelBtn ~= nil then cancelBtn.props.onClick() end
+	check("cancelar cierra el formulario", nodeByKey("sun:app-form") == nil)
+end
+
+-- Editar: precarga el borrador y publica sunshine-app-save con indice.
+local editBtn = nodeByKey("sun:app-edit:2")
+if editBtn ~= nil then
+	editBtn.props.onClick()
+	check("Editar abre el formulario", nodeByKey("sun:app-form") ~= nil)
+	local nameInput = nodeByKey("sun:app-input:name")
+	check("Editar precarga el nombre", nameInput ~= nil and nameInput.props.value == "Steam Big Picture", nameInput and nameInput.props.value)
+	local saveBtn = nodeByKey("sun:app-save")
+	if saveBtn ~= nil then saveBtn.props.onClick() end
+	local pedido = lastRequest()
+	check("Editar publica sunshine-app-save", pedido ~= nil and pedido.action == "sunshine-app-save" and pedido.index == 2, pedido and pedido.action)
+	check("Editar manda la app editada", pedido ~= nil and type(pedido.app) == "table" and pedido.app.name == "Steam Big Picture")
+end
+
+-- Eliminar: confirmacion y publicacion.
+local delBtn = nodeByKey("sun:app-delete:1")
+if delBtn ~= nil then
+	antes = #sent
+	delBtn.props.onClick()
+	check("Eliminar pide confirmacion", #sent == antes and nodeByKey("sun:app-delete-confirm") ~= nil)
+	local cancelDel = nodeByKey("sun:app-delete-no")
+	if cancelDel ~= nil then cancelDel.props.onClick() end
+	check("cancelar borrado cierra la confirmacion", nodeByKey("sun:app-delete-confirm") == nil)
+	delBtn = nodeByKey("sun:app-delete:1")
+	if delBtn ~= nil then delBtn.props.onClick() end
+	local yesBtn = nodeByKey("sun:app-delete-yes")
+	if yesBtn ~= nil then yesBtn.props.onClick() end
+	local pedido = lastRequest()
+	check("confirmar borrado publica sunshine-app-delete", pedido ~= nil and pedido.action == "sunshine-app-delete" and pedido.index == 1, pedido and pedido.action)
+end
+
+-- Logs: seccion, lineas, pager y refrescar.
+local WITH_LOGS = {
+	status = "ready",
+	data = {
+		serviceState = "active",
+		version = "2026.1127.15710",
+		conf = WITH_BACKUP.data.conf,
+		apps = ACTIVE.data.apps,
+		lastBackup = WITH_BACKUP.data.lastBackup,
+		logs = { lines = { "linea uno", "linea dos" }, total = 120, shown = 2, requested = 50 },
+	},
+	updatedAt = 6,
+}
+fire(keys.sunshine, WITH_LOGS)
+check("se ve la seccion de logs", hasText("sunshine.logs.title"))
+check("se ven las lineas de log", hasText("linea uno") and hasText("linea dos"))
+check("logs muestra conteo", hasText("sunshine.logs.count"))
+check("logs tiene pager", nodeByKey("sun:logs:pager") ~= nil)
+local logsBtn = nodeByKey("sun:logs-refresh")
+check("hay boton Refrescar logs", logsBtn ~= nil)
+if logsBtn ~= nil then
+	logsBtn.props.onClick()
+	local pedido = lastRequest()
+	check("Refrescar logs publica sunshine-logs", pedido ~= nil and pedido.action == "sunshine-logs" and pedido.lines == 50, pedido and pedido.action)
+end
+
 -- ── 4. navegacion: Escape vuelve a la home ─────────────────────────────────
 
 screen.onKey("Escape", true)

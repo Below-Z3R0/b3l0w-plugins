@@ -84,8 +84,9 @@ local M = {
 		-- usuario; lo que pide root se abre en terminal.
 		"tailscale", "tailscale-up", "tailscale-down",
 		"tailscale-prefs", "tailscale-set", "tailscale-netcheck", "tailscale-ping",
-		"tailscale-operator-terminal",
+		"tailscale-operator-terminal", "tailscale-serve-status",
 		"sunshine", "sunshine-conf-set", "sunshine-open",
+		"sunshine-app-add", "sunshine-app-save", "sunshine-app-delete", "sunshine-logs",
 	},
 }
 

@@ -120,7 +120,12 @@ y **Sunshine** (P7).
   terminal** que corre `kitty --hold -e {sudo|run0} tailscale set
   --operator=<usuario>` (el `sudo`/`run0` va dentro de kitty, nunca en argv[1]).
   El manager web de Sunshine abre `https://localhost:47990` (TLS self-signed).
-- No edita `apps.json` (solo lectura en P8d-1). `sunshine.conf` se edita clave
+- **Sunshine apps (P8d-2)**: `apps.json` se lee y se edita con CRUD validado
+  (agregar/editar/eliminar) desde la página; el objeto `env` y las claves
+  desconocidas de cada app se preservan, y cada escritura guarda backup,
+  escribe tmp+rename, reinicia el servicio y hace rollback si falla. Los logs
+  salen de `~/.config/sunshine/sunshine.log` (default 50 líneas, tope 300).
+  `sunshine.conf` se edita clave
   a clave desde `CONF_SCHEMA` (línea a línea, preservando comentarios, orden y
   claves desconocidas) con backup + `systemctl --user restart sunshine` +
   rollback si el servicio no vuelve; **nunca** lee ni muestra las credenciales
@@ -559,14 +564,14 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 3705 |
+| `service.luau` | 3905 |
 | `lib/home.luau` | 49 |
-| `lib/keys.luau` | 92 |
+| `lib/keys.luau` | 93 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 3565 |
+| `lib/screen.luau` | 3678 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 307 |
+| `lib/tokens.luau` | 310 |
 | `lib/ui.luau` | 157 |
 | `lib/backups_page.luau` | 454 |
 | `lib/presets_page.luau` | 545 |
@@ -589,9 +594,9 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 491 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 994 |
-| `translations/es.json` | 994 |
-| `tests/run.sh` | 761 |
+| `translations/en.json` | 1056 |
+| `translations/es.json` | 1056 |
+| `tests/run.sh` | 787 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 158 |
 | `tests/service_spec.luau` | 1036 |
@@ -625,16 +630,16 @@ app → id → chord).
 | `tests/audio_model_spec.luau` | 291 | modelo puro de Audio con las salidas reales medidas (P3) |
 | `tests/audio_page_spec.luau` | 268 | pagina de Audio: pestanas, volumen/mute/default y EasyEffects (P3) |
 | `tests/service_audio_spec.luau` | 271 | service de Audio: allowlist, argv y timeouts (P3) |
-| `lib/tailscale_model.luau` | 495 | modelo puro de Tailscale: parseo de `status --json`, estados, rootRequired (P7) |
-| `lib/tailscale_page.luau` | 827 | pagina de Tailscale: estado, IPs, nodos y acciones/terminal (P7) |
-| `lib/sunshine_model.luau` | 326 | modelo puro de Sunshine: `sunshine.conf`, `apps.json`, version y estado (P7) |
-| `lib/sunshine_page.luau` | 527 | pagina de Sunshine: servicio, config y apps en solo lectura + manager web (P7) |
-| `tests/tailscale_model_spec.luau` | 301 | modelo de Tailscale con la salida real medida (P7) |
-| `tests/tailscale_page_spec.luau` | 378 | pagina de Tailscale: estado/nodos, acciones, root/login y Escape (P7) |
-| `tests/service_tailscale_spec.luau` | 346 | service de Tailscale: allowlist, argv, timeouts, root y terminal (P7) |
-| `tests/sunshine_model_spec.luau` | 202 | modelo de Sunshine con conf/apps/version reales (P7) |
-| `tests/sunshine_page_spec.luau` | 304 | pagina de Sunshine: config/apps, manager, start/stop, sin credenciales (P7) |
-| `tests/service_sunshine_spec.luau` | 302 | service de Sunshine: systemctl --user validado, conf/apps, manager web (P7) |
+| `lib/tailscale_model.luau` | 602 | modelo puro de Tailscale: parseo de `status --json`, prefs, netcheck, Serve/Funnel (P7/P8d) |
+| `lib/tailscale_page.luau` | 907 | pagina de Tailscale: estado, IPs, nodos, preferencias, operator y Serve/Funnel (P7/P8d) |
+| `lib/sunshine_model.luau` | 854 | modelo puro de Sunshine: `sunshine.conf`, `apps.json` CRUD/logs, version y estado (P7/P8d) |
+| `lib/sunshine_page.luau` | 942 | pagina de Sunshine: servicio, config, apps CRUD, logs y manager web (P7/P8d) |
+| `tests/tailscale_model_spec.luau` | 344 | modelo de Tailscale con la salida real medida + parseServe (P7/P8d) |
+| `tests/tailscale_page_spec.luau` | 418 | pagina de Tailscale: estado/nodos, acciones, root/login, Serve/Funnel y Escape (P7/P8d) |
+| `tests/service_tailscale_spec.luau` | 388 | service de Tailscale: allowlist, argv, timeouts, root, terminal y serve status (P7/P8d) |
+| `tests/sunshine_model_spec.luau` | 301 | modelo de Sunshine con conf/apps/version reales y CRUD/logs (P7/P8d) |
+| `tests/sunshine_page_spec.luau` | 411 | pagina de Sunshine: config, apps CRUD/formulario, logs, manager, start/stop (P7/P8d) |
+| `tests/service_sunshine_spec.luau` | 462 | service de Sunshine: systemctl --user validado, conf, apps CRUD con rollback, logs (P7/P8d) |
 
 `panel.luau` es el gemelo no declarado del entry flotante: el manifest monta
 `float.luau` como `b3l0w/settings:panel` (1100x700 flotante). Existe para un
@@ -734,7 +739,7 @@ noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
-bash settings/tests/run.sh          # 38 chunks verdes: 4566 checks, spacing 0
+bash settings/tests/run.sh          # 39 chunks verdes: 5753 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 
@@ -1094,7 +1099,7 @@ tarjetas**; `TARGETS.tailscale` y `TARGETS.sunshine` pasan a `kind = "page"`).
 - **Límites**: igual que P7, el click real en headless no se verificó; las
   pruebas de escritura de `sunshine.conf` son puras/en mock (`host_stub` con
   `files`/`writes`/`failWrites`), sin tocar el conf real. `apps.json` y logs
-  quedan para P8d-2; Serve/Funnel sólo lectura post-MVP.
+  quedan para P8d-2 (implementados); Serve/Funnel sólo lectura en P8d-2.
 
 
 ## P8f — fixes ALTO de la revisión y glyphs (2026-12-15)
@@ -1183,3 +1188,39 @@ tarjetas**; `TARGETS.tailscale` y `TARGETS.sunshine` pasan a `kind = "page"`).
   argumentos se editan por TOML o con el campo Acción); el inventario de
   `bar.order` es la lista de barras conocidas; la captura en `wayland-1` de
   este bloque queda pendiente (ver `bugs.md`).
+
+## P8d-2 — Sunshine apps/logs y Tailscale Serve/Funnel (2026-12-15)
+
+- **Modelo de apps**: `sunshine_model.APPS_SCHEMA` (10 campos confirmados:
+  `name`, `cmd`, `working-dir`, `image-path`, `detached`, `prep-cmd`,
+  `auto-detach`, `wait-all`, `exit-timeout`, `exclude-global-prep-cmd`),
+  `parseApps` devuelve `{ok, env, envRaw, apps, appsRaw}` conservando el objeto
+  `env` crudo, `validateApp` da errores por campo (`required`, `length`,
+  `newline`, `duplicate`, `value`, `int`, `range`, `bool`, `prep`),
+  `upsertApp`/`deleteApp` (índices 1-based) preservan env, apps previas y
+  claves desconocidas de la app editada, y `serializeApps` emite JSON legible
+  indent 2 con orden canónico. `parseLogs` recorta a las últimas N líneas
+  (default 50, tope 300).
+- **Service**: `sunshine-app-add`, `sunshine-app-save` `{index, app}` y
+  `sunshine-app-delete` `{index}` validan, leen `apps.json`, aplican, guardan
+  backup `~/.local/state/b3l0w/settings/backups/apps.json.<ts>`, escriben con
+  tmp + `renameFile`, reinician `sunshine` y hacen rollback al contenido previo
+  si el restart falla. `sunshine-logs` `{lines?}` lee `sunshine.log` y publica
+  `data.logs`. `tailscale-serve-status` corre `tailscale serve status --json` y
+  `tailscale funnel status` (allowlist actual: sólo status) y publica
+  `data.serve`.
+- **Página Sunshine**: sección **Aplicaciones** con lista paginada, botones
+  Editar/Eliminar (confirmación), **Agregar aplicación** y formulario con
+  validación visible campo por campo (name, cmd, working-dir, image-path,
+  detached multilínea, prep-cmd do/undo, toggles y timeout); sección **Logs**
+  con límite de líneas, pager y botón Refrescar.
+- **Página Tailscale**: sección **Serve / Funnel** después de Dispositivos,
+  sólo lectura: “Sin configurar” cuando no hay entradas, filas puerto→destino,
+  chip `Funnel público` y botón Refrescar; sin botones de mutación.
+- **Tests y gates**: suite **5753 ok / 0 fallas** (39 chunks), `check_i18n`
+  **802 claves** en paridad, `check_spacing`, `check_readme_table`,
+  `luau-compile` y `noctalia plugins lint` verdes.
+- **Límites**: `env` no se edita desde el panel; `serve/funnel` no se mutan
+  (P8d-3); el tope de logs es 300 líneas; la captura en `wayland-1` queda
+  pendiente: la sesión aislada estaba libre (detenida) al cerrar el bloque y no
+  se levantó (ver `bugs.md`).

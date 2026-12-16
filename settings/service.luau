@@ -282,9 +282,14 @@ local tailscaleSet: (any) -> ()
 local tailscaleNetcheck: () -> ()
 local tailscalePing: (any) -> ()
 local tailscaleOperatorTerminal: () -> ()
+local tailscaleServeStatus: () -> ()
 local loadSunshine: (any) -> ()
 local sunshineConfSet: (any) -> ()
 local sunshineOpen: () -> ()
+local sunshineAppAdd: (any) -> ()
+local sunshineAppSave: (any) -> ()
+local sunshineAppDelete: (any) -> ()
+local sunshineLogs: (any) -> ()
 
 local function cleanText(value: any, limit: number): string?
 	if type(value) ~= "string" or value == "" then return nil end
@@ -409,9 +414,14 @@ local ACTIONS = {
 	["tailscale-netcheck"] = function(_request: any) tailscaleNetcheck() end,
 	["tailscale-ping"] = function(request: any) tailscalePing(request) end,
 	["tailscale-operator-terminal"] = function(_request: any) tailscaleOperatorTerminal() end,
+	["tailscale-serve-status"] = function(_request: any) tailscaleServeStatus() end,
 	sunshine = function(request: any) loadSunshine(request) end,
 	["sunshine-conf-set"] = function(request: any) sunshineConfSet(request) end,
 	["sunshine-open"] = function(_request: any) sunshineOpen() end,
+	["sunshine-app-add"] = function(request: any) sunshineAppAdd(request) end,
+	["sunshine-app-save"] = function(request: any) sunshineAppSave(request) end,
+	["sunshine-app-delete"] = function(request: any) sunshineAppDelete(request) end,
+	["sunshine-logs"] = function(request: any) sunshineLogs(request) end,
 	reset = function(request: any)
 		-- El default lo resuelve el service con su snapshot: el panel no puede
 		-- inventar el valor al que se vuelve.
@@ -3129,6 +3139,7 @@ local tsData: any = {
 	selfExpiry = nil,
 	netcheck = nil,
 	ping = nil,
+	serve = nil,
 }
 
 local function publishTailscale(status: string, extra: any?): ()
@@ -3143,6 +3154,8 @@ local function publishTailscale(status: string, extra: any?): ()
 	end
 	noctalia.state.set(keys.tailscale, out)
 end
+
+local TS_LOAD_TIMEOUT_MS = P7_READ_TIMEOUT_MS
 
 loadTailscale = function(): ()
 	if S.paused then return end
@@ -3170,10 +3183,12 @@ loadTailscale = function(): ()
 		local keptPrefs = tsData.prefs
 		local keptNetcheck = tsData.netcheck
 		local keptPing = tsData.ping
+		local keptServe = tsData.serve
 		tsData = parsed
 		tsData.prefs = keptPrefs
 		tsData.netcheck = keptNetcheck
 		tsData.ping = keptPing
+		tsData.serve = keptServe
 		publishTailscale("ready")
 	end)
 end
@@ -3358,6 +3373,36 @@ tailscaleOperatorTerminal = function(): ()
 	publishTailscale("ready", { result = T("tailscale.opened") })
 end
 
+-- `tailscale serve status --json` + `tailscale funnel status` (solo lectura,
+-- 5 s cada uno). Publica `serve` en el estado de Tailscale.
+tailscaleServeStatus = function(): ()
+	if S.paused then return end
+	if not noctalia.commandExists("tailscale") then
+		publishTailscale("error", { message = T("tailscale.error.missing") })
+		return
+	end
+	publishTailscale("loading")
+	p7Exec(TS_BINS, "tailscale", { "tailscale", "serve", "status", "--json" }, TS_LOAD_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		local stdout = tostring(result and result.stdout or "")
+		local decoded = nil
+		if stdout ~= "" then
+			local okDecode, value = pcall(noctalia.json.decode, stdout)
+			if okDecode and type(value) == "table" then decoded = value end
+		end
+		p7Exec(TS_BINS, "tailscale", { "tailscale", "funnel", "status" }, TS_LOAD_TIMEOUT_MS, function(funnelResult: any)
+			local funnelCode = funnelResult and funnelResult.exitCode or -1
+			local funnelText = tostring(funnelResult and funnelResult.stdout or "")
+			if decoded == nil and (code ~= 0 or funnelCode ~= 0) then
+				publishTailscale("ready", { error = T("tailscale.error.serve") })
+				return
+			end
+			tsData.serve = tailscaleModel.parseServe(decoded or {}, funnelText)
+			publishTailscale("ready")
+		end)
+	end)
+end
+
 -- ── Sunshine ───────────────────────────────────────────────────────────────
 
 -- Estado publicado de la pagina de Sunshine (solo lectura de config/apps).
@@ -3367,6 +3412,7 @@ local sunData: any = {
 	conf = {},
 	apps = { env = {}, apps = {}, envCount = 0, appCount = 0 },
 	lastBackup = "",
+	logs = nil,
 }
 
 local function publishSunshine(status: string, extra: any?): ()
@@ -3381,16 +3427,30 @@ local function publishSunshine(status: string, extra: any?): ()
 	noctalia.state.set(keys.sunshine, out)
 end
 
--- Lee `sunshine.conf` y `apps.json` del HOME del usuario. Son los UNICOS
--- archivos del directorio que el plugin abre; las credenciales no se tocan.
+-- Lee `sunshine.conf`, `apps.json` y las ultimas lineas de `sunshine.log` del
+-- HOME del usuario. Son los UNICOS archivos del directorio que el plugin abre;
+-- la carpeta de credenciales no se toca.
+local function sunshineConfigDir(): string
+	local okHome, home = pcall(noctalia.getenv, "HOME")
+	if not okHome or type(home) ~= "string" or home == "" then return "" end
+	return home .. "/.config/sunshine/"
+end
+
+local function readSunshineLogs(requested: any): any
+	local dir = sunshineConfigDir()
+	if dir == "" then return sunshineModel.parseLogs(nil, requested) end
+	local okLog, logText = pcall(noctalia.readFile, dir .. "sunshine.log")
+	if not okLog or type(logText) ~= "string" then
+		return sunshineModel.parseLogs(nil, requested)
+	end
+	return sunshineModel.parseLogs(logText, requested)
+end
+
 local function readSunshineFiles(): (any, any)
 	local conf: any = {}
 	local apps: any = sunshineModel.parseApps(nil)
-	local okHome, home = pcall(noctalia.getenv, "HOME")
-	if not okHome or type(home) ~= "string" or home == "" then
-		return conf, apps
-	end
-	local base = home .. "/.config/sunshine/"
+	local base = sunshineConfigDir()
+	if base == "" then return conf, apps end
 	local okConf, confText = pcall(noctalia.readFile, base .. "sunshine.conf")
 	if okConf and type(confText) == "string" then
 		conf = sunshineModel.parseConf(confText)
@@ -3477,12 +3537,15 @@ loadSunshine = function(request: any): ()
 		local state = sunshineModel.serviceState(serviceText)
 		local version = sunshineModel.parseVersion(tostring(results.version or ""))
 		local conf, apps = readSunshineFiles()
+		local logs = sunData.logs
+		if type(logs) ~= "table" then logs = readSunshineLogs(200) end
 		sunData = {
 			serviceState = state,
 			version = version,
 			conf = conf,
 			apps = apps,
 			lastBackup = tostring(sunData.lastBackup or ""),
+			logs = logs,
 		}
 		local extra: any = {}
 		if type(request.result) == "string" and request.result ~= "" then extra.result = request.result end
@@ -3496,9 +3559,15 @@ end
 -- tmp + rename y reinicia la unidad de usuario. Si el restart falla hace
 -- rollback al contenido previo y reporta. Nunca toca las credenciales.
 local function sunshineConfPath(): string
-	local okHome, home = pcall(noctalia.getenv, "HOME")
-	if not okHome or type(home) ~= "string" or home == "" then return "" end
-	return home .. "/.config/sunshine/sunshine.conf"
+	local dir = sunshineConfigDir()
+	if dir == "" then return "" end
+	return dir .. "sunshine.conf"
+end
+
+local function sunshineAppsPath(): string
+	local dir = sunshineConfigDir()
+	if dir == "" then return "" end
+	return dir .. "apps.json"
 end
 
 local function sunshineBackupDir(): string
@@ -3576,6 +3645,137 @@ sunshineConfSet = function(request: any): ()
 		end
 		loadSunshine({ result = T("sunshine.result.confSet") })
 	end)
+end
+
+-- CRUD de `apps.json` (P8d-2): valida con el modelo puro, guarda backup
+-- timestamp, escribe tmp+rename, reinicia la unidad de usuario y hace
+-- rollback al contenido previo si el restart falla. Nunca toca credenciales.
+local function sunshineApplyApps(request: any, mode: string): ()
+	if type(request) ~= "table" then return end
+	local path = sunshineAppsPath()
+	if path == "" then
+		publishSunshine("ready", { error = T("sunshine.error.apps") })
+		return
+	end
+	local current = noctalia.readFile(path)
+	if type(current) ~= "string" then
+		publishSunshine("ready", { error = T("sunshine.error.apps") })
+		return
+	end
+	local okDecode, decoded = pcall(noctalia.json.decode, current)
+	if not okDecode or type(decoded) ~= "table" then
+		publishSunshine("ready", { error = T("sunshine.error.apps") })
+		return
+	end
+	local doc = sunshineModel.parseApps(decoded)
+	if not doc.ok then
+		publishSunshine("ready", { error = T("sunshine.error.apps") })
+		return
+	end
+	local newDoc = doc
+	local resultKey = "sunshine.result.appSaved"
+	local index = nil
+	if mode == "delete" then
+		index = tonumber(request.index)
+		if index == nil or index ~= math.floor(index) or index < 1 or index > doc.appCount then
+			publishSunshine("ready", { error = T("sunshine.error.appIndex") })
+			return
+		end
+		local deletedOk = false
+		newDoc, deletedOk = sunshineModel.deleteApp(doc, index)
+		if not deletedOk then
+			publishSunshine("ready", { error = T("sunshine.error.appIndex") })
+			return
+		end
+		resultKey = "sunshine.result.appDeleted"
+	else
+		local app = request.app
+		if type(app) ~= "table" then
+			publishSunshine("ready", { error = T("sunshine.error.appInvalid") })
+			return
+		end
+		if mode == "save" then
+			index = tonumber(request.index)
+			if index == nil or index ~= math.floor(index) or index < 1 or index > doc.appCount then
+				publishSunshine("ready", { error = T("sunshine.error.appIndex") })
+				return
+			end
+		end
+		local okApp, errors = sunshineModel.validateApp(app, doc, index)
+		if not okApp then
+			local key = if type(errors) == "table" and errors.name == "duplicate"
+				then "sunshine.error.appDuplicate"
+				else "sunshine.error.appInvalid"
+			publishSunshine("ready", { error = T(key) })
+			return
+		end
+		local applied = false
+		newDoc, applied = sunshineModel.upsertApp(doc, index, app)
+		if not applied then
+			publishSunshine("ready", { error = T("sunshine.error.appInvalid") })
+			return
+		end
+		resultKey = if mode == "add" then "sunshine.result.appAdded" else "sunshine.result.appSaved"
+	end
+	local updated = sunshineModel.serializeApps(newDoc)
+	if S.paused then return end
+	publishSunshine("loading")
+	local backupDir = sunshineBackupDir()
+	local backupPath = ""
+	if backupDir ~= "" then
+		if type(noctalia.mkdirAll) == "function" then pcall(noctalia.mkdirAll, backupDir) end
+		backupPath = backupDir .. "/apps.json." .. tostring(math.floor(noctalia.nowMs()))
+		local okBackup = noctalia.writeFile(backupPath, current)
+		if okBackup ~= true then
+			publishSunshine("ready", { error = T("sunshine.error.write") })
+			return
+		end
+	end
+	local wrote, werr = writeFileAtomic(path, updated)
+	if not wrote then
+		noctalia.log("settings: no pude escribir apps.json: " .. tostring(werr))
+		publishSunshine("ready", { error = T("sunshine.error.write") })
+		return
+	end
+	sunData.lastBackup = backupPath
+	p7Exec(SUN_BINS, "sunshine", { "systemctl", "--user", "restart", "sunshine" }, P7_ACTION_TIMEOUT_MS, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			local restored = writeFileAtomic(path, current)
+			if not restored then
+				noctalia.log("settings: rollback de apps.json fallo")
+			end
+			p7Exec(SUN_BINS, "sunshine", { "systemctl", "--user", "restart", "sunshine" }, P7_ACTION_TIMEOUT_MS, function(_again: any)
+				loadSunshine({ error = T("sunshine.error.restart") })
+			end)
+			return
+		end
+		loadSunshine({ result = T(resultKey) })
+	end)
+end
+
+sunshineAppAdd = function(request: any): () sunshineApplyApps(request, "add") end
+sunshineAppSave = function(request: any): () sunshineApplyApps(request, "save") end
+sunshineAppDelete = function(request: any): () sunshineApplyApps(request, "delete") end
+
+-- `sunshine-logs`: ultimas N lineas (default 50, tope 300) de `sunshine.log`.
+sunshineLogs = function(request: any): ()
+	if S.paused then return end
+	local requested = if type(request) == "table" then request.lines else nil
+	local dir = sunshineConfigDir()
+	if dir == "" then
+		sunData.logs = sunshineModel.parseLogs(nil, requested)
+		publishSunshine("ready", { error = T("sunshine.error.logs") })
+		return
+	end
+	local okLog, logText = pcall(noctalia.readFile, dir .. "sunshine.log")
+	if not okLog or type(logText) ~= "string" then
+		sunData.logs = sunshineModel.parseLogs(nil, requested)
+		publishSunshine("ready", { error = T("sunshine.error.logs") })
+		return
+	end
+	sunData.logs = sunshineModel.parseLogs(logText, requested)
+	publishSunshine("ready")
 end
 
 -- Abre `https://localhost:47990` con xdg-open (URL fija que pasa allowedUrl).
