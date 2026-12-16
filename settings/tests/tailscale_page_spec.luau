@@ -382,6 +382,111 @@ check("Serve muestra chip Funnel publico", hasText("tailscale.serve.funnel"))
 check("Serve configurado no muestra el vacio", not hasText("tailscale.serve.empty"))
 check("Serve no tiene botones de mutacion", nodeByKey("ts:serve-reset") == nil and nodeByKey("ts:serve-add") == nil)
 
+-- P8d-3/4: con operator aparece el alta por puerto y las avanzadas; sin
+-- operator (env.USER vacio en este spec) la seccion es solo lectura.
+check("sin operator la seccion serve es solo lectura", hasText("tailscale.serve.readOnly"))
+check("sin operator no hay form de serve", nodeByKey("ts:serve-add") == nil)
+check("sin operator avanzado pide operator", hasText("tailscale.adv.operatorNeeded"))
+
+env.USER = "tester"
+fire(keys.tailscale, WITH_SERVE)
+check("con operator aparece el form de serve", nodeByKey("ts:serve-add") ~= nil)
+check("con operator cada fila tiene Apagar", nodeByKey("ts:serve-off:1") ~= nil and nodeByKey("ts:serve-off:2") ~= nil)
+check("con operator se ve la seccion avanzada", hasText("tailscale.adv.title"))
+check("con operator hay input de rutas", nodeByKey("ts:adv-routes") ~= nil)
+check("con operator hay select de netfilter", nodeByKey("ts:adv-netfilter") ~= nil)
+check("con operator hay toggles avanzados", nodeByKey("ts:adv-toggle:snat-subnet-routes") ~= nil and nodeByKey("ts:adv-toggle:stateful-filtering") ~= nil)
+check("con operator se ve el aviso de riesgo", hasText("tailscale.adv.risk"))
+
+-- Funnel: select + puertos + Agregar pide confirmacion; confirmar publica confirm=true.
+local kindSel = nodeByKey("ts:serve-kind")
+check("select de kind existe", kindSel ~= nil)
+if kindSel ~= nil then
+	kindSel.props.onChange(1, "Funnel")
+	check("elegir funnel cambia el kind", kindSel ~= nil and nodeByKey("ts:serve-kind") ~= nil)
+	local curKind = nodeByKey("ts:serve-kind")
+	check("funnel queda seleccionado", curKind ~= nil and curKind.props.selectedIndex == 1, curKind and curKind.props.selectedIndex)
+	nodeByKey("ts:serve-port").props.onChange("8443")
+	nodeByKey("ts:serve-local").props.onChange("9090")
+	antes = #sent
+	nodeByKey("ts:serve-add").props.onClick()
+	check("Agregar no publica directo: pide confirmacion", #sent == antes, #sent - antes)
+	check("aparece confirmacion de Funnel", nodeByKey("ts:serve-confirm") ~= nil and hasText("tailscale.serve.confirmFunnel"))
+	nodeByKey("ts:serve-confirm").props.onClick()
+	local pedido = lastRequest()
+	check("confirmar funnel publica tailscale-serve-set", pedido ~= nil and pedido.action == "tailscale-serve-set" and pedido.kind == "funnel" and pedido.port == "8443" and pedido.target == "http://127.0.0.1:9090", pedido and pedido.action)
+	check("funnel lleva confirm=true", pedido ~= nil and pedido.confirm == true)
+end
+
+-- Serve no-funnel: puerto invalido no abre confirmacion; valido confirma.
+fire(keys.tailscale, WITH_SERVE)
+nodeByKey("ts:serve-kind").props.onChange(0, "Serve")
+nodeByKey("ts:serve-port").props.onChange("70000")
+nodeByKey("ts:serve-local").props.onChange("8080")
+antes = #sent
+nodeByKey("ts:serve-add").props.onClick()
+check("puerto invalido no pide confirmacion", #sent == antes and nodeByKey("ts:serve-confirm") == nil)
+nodeByKey("ts:serve-port").props.onChange("443")
+nodeByKey("ts:serve-local").props.onChange("8080")
+nodeByKey("ts:serve-add").props.onClick()
+check("serve pide confirmacion", nodeByKey("ts:serve-confirm") ~= nil and hasText("tailscale.serve.confirmServe"))
+nodeByKey("ts:serve-confirm").props.onClick()
+local servePedido = lastRequest()
+check("serve-set publica kind serve", servePedido ~= nil and servePedido.action == "tailscale-serve-set" and servePedido.kind == "serve" and servePedido.port == "443" and servePedido.target == "http://127.0.0.1:8080", servePedido and servePedido.action)
+check("serve no exige confirm en payload", servePedido ~= nil and servePedido.confirm == nil)
+
+-- Apagar fila: confirmacion y accion.
+fire(keys.tailscale, WITH_SERVE)
+nodeByKey("ts:serve-off:1").props.onClick()
+check("Apagar pide confirmacion", nodeByKey("ts:serve-off-confirm") ~= nil and hasText("tailscale.serve.offConfirm"))
+antes = #sent
+nodeByKey("ts:serve-off-cancel").props.onClick()
+check("cancelar Apagar no publica", #sent == antes)
+nodeByKey("ts:serve-off:2").props.onClick()
+nodeByKey("ts:serve-off-confirm").props.onClick()
+local offPedido = lastRequest()
+check("confirmar Apagar publica tailscale-serve-off", offPedido ~= nil and offPedido.action == "tailscale-serve-off" and offPedido.kind == "serve" and offPedido.port == "8443", offPedido and offPedido.action)
+
+-- Avanzado: CIDR invalido no pide confirmacion; valido confirma y publica.
+fire(keys.tailscale, WITH_SERVE)
+local routesInput = nodeByKey("ts:adv-routes")
+check("input de rutas existe", routesInput ~= nil)
+if routesInput ~= nil then
+	antes = #sent
+	routesInput.props.onSubmit("10.0.0.0/99")
+	check("CIDR invalido no pide confirmacion", #sent == antes and nodeByKey("ts:adv-confirm") == nil)
+	routesInput.props.onChange("10.0.0.0/8,192.168.0.0/24")
+	routesInput = nodeByKey("ts:adv-routes")
+	routesInput.props.onSubmit("10.0.0.0/8,192.168.0.0/24")
+	check("CIDR valido pide confirmacion", nodeByKey("ts:adv-confirm") ~= nil and hasText("tailscale.adv.confirm"))
+	nodeByKey("ts:adv-confirm").props.onClick()
+	local advPedido = lastRequest()
+	check("confirmar rutas publica tailscale-set-adv", advPedido ~= nil and advPedido.action == "tailscale-set-adv" and advPedido.key == "advertise-routes" and advPedido.value == "10.0.0.0/8,192.168.0.0/24", advPedido and advPedido.action)
+end
+
+local netSel = nodeByKey("ts:adv-netfilter")
+check("select netfilter existe", netSel ~= nil)
+if netSel ~= nil then
+	netSel.props.onChange(2, "off")
+	check("elegir netfilter pide confirmacion", nodeByKey("ts:adv-confirm") ~= nil)
+	nodeByKey("ts:adv-confirm").props.onClick()
+	local nfPedido = lastRequest()
+	check("confirmar netfilter publica off", nfPedido ~= nil and nfPedido.action == "tailscale-set-adv" and nfPedido.key == "netfilter-mode" and nfPedido.value == "off", nfPedido and nfPedido.value)
+end
+
+local snatToggle = nodeByKey("ts:adv-toggle:snat-subnet-routes")
+check("toggle snat existe", snatToggle ~= nil)
+if snatToggle ~= nil then
+	snatToggle.props.onChange(false)
+	check("toggle snat pide confirmacion", nodeByKey("ts:adv-confirm") ~= nil)
+	nodeByKey("ts:adv-cancel").props.onClick()
+	check("cancelar avanzada cierra confirmacion", nodeByKey("ts:adv-confirm") == nil)
+	nodeByKey("ts:adv-toggle:stateful-filtering").props.onChange(true)
+	nodeByKey("ts:adv-confirm").props.onClick()
+	local stPedido = lastRequest()
+	check("confirmar stateful publica bool", stPedido ~= nil and stPedido.action == "tailscale-set-adv" and stPedido.key == "stateful-filtering" and stPedido.value == true, stPedido and stPedido.key)
+end
+
 -- ── 5. navegacion: Escape vuelve a la home ─────────────────────────────────
 
 screen.onKey("Escape", true)

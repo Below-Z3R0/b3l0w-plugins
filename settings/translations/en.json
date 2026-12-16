@@ -848,7 +848,11 @@
       "target": "Invalid ping target.",
       "netcheck": "tailscale netcheck did not return data.",
       "ping": "The Tailscale ping failed.",
-      "serve": "tailscale serve/funnel status could not be read."
+      "serve": "tailscale serve/funnel status could not be read.",
+      "operator": "Tailscale operator is not enabled for this user: the action was not run.",
+      "serveArgs": "Invalid Serve/Funnel port or target (loopback HTTP only).",
+      "confirm": "Confirmation required before exposing with Funnel.",
+      "serveAction": "The Serve/Funnel action failed."
     },
     "copied": "Copied",
     "yes": "Yes",
@@ -903,7 +907,33 @@
       "refresh": "Refresh",
       "refreshHint": "Runs tailscale serve status --json and tailscale funnel status",
       "empty": "Nothing configured",
-      "funnel": "Public Funnel"
+      "funnel": "Public Funnel",
+      "editable": "Operator enabled: add or turn off ports (loopback only).",
+      "kindServe": "Serve (tailnet)",
+      "kindFunnel": "Funnel (Internet)",
+      "portPlaceholder": "Public HTTPS port",
+      "localPlaceholder": "Local port (127.0.0.1)",
+      "add": "Add",
+      "addHint": "Runs tailscale serve|funnel --bg --https=<port> http://127.0.0.1:<local>",
+      "riskNote": "Only HTTP loopback targets are allowed. Funnel exposes the service to the Internet.",
+      "confirmServe": "Add :{port} -> {target} for the tailnet?",
+      "confirmFunnel": "Expose :{port} -> {target} to the Internet with Funnel?",
+      "off": "Turn off",
+      "offHint": "Turn off port {port}",
+      "offConfirm": "Turn off {kind} on :{port}? The rest of the config stays."
+    },
+    "adv": {
+      "title": "Advanced (connectivity)",
+      "advertiseRoutes": "Advertise routes (CIDR)",
+      "netfilterMode": "Netfilter mode",
+      "snatSubnetRoutes": "SNAT subnet routes",
+      "statefulFiltering": "Stateful filtering",
+      "routesPlaceholder": "10.0.0.0/8,192.168.0.0/24",
+      "routesHint": "Comma-separated IPv4 CIDRs; empty stops advertising routes.",
+      "apply": "Apply",
+      "risk": "These flags can change routing or connectivity for the whole node.",
+      "confirm": "Apply {key} = {value}? It can affect connectivity.",
+      "operatorNeeded": "Enable operator to edit advanced preferences."
     }
   },
   "sunshine": {
@@ -954,7 +984,9 @@
       "hintOutputName": "Letters, digits, dots, underscores and hyphens",
       "hintPort": "1029-65514; changing it moves the web manager port and needs a restart",
       "hintOrigin": "wan exposes the web manager to the internet",
-      "hintUpnp": "enabled asks the router to open ports"
+      "hintUpnp": "enabled asks the router to open ports",
+      "audioSink": "Audio sink",
+      "hintAudioSink": "PipeWire/PulseAudio sink name (empty = default)"
     },
     "apps": {
       "title": "Apps",

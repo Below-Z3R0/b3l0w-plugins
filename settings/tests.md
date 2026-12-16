@@ -9,7 +9,7 @@ cd /home/b3low-z3r0/Documents/Github/Plugins/branches/settings
 bash settings/tests/run.sh
 ```
 
-Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 5753 ok, 0 fallas`
+Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 6247 ok, 0 fallas`
 y exit 0.
 **P8c**: la suite queda en **4566 ok, 0 fallas** (38 chunks): `spec_apps`
 (132 checks de parseo `.desktop` y filtro), `spec_structure_page` (select de
@@ -1082,3 +1082,33 @@ spacing`), `check_i18n` (802 claves, paridad es/en), `check_readme_table`,
 | `tests/tailscale_page_spec.luau` (+29) | al abrir publica `tailscale` + `tailscale-prefs` + `tailscale-serve-status`; sección Serve/Funnel con “sin configurar”, aviso de sólo lectura, botón Refrescar; con entradas muestra filas puerto→destino, chip `Funnel público`, sin vacío y sin botones de mutación |
 | `tests/service_tailscale_spec.luau` (+20) | contrato de `tailscale-serve-status`; allowlist acepta `serve status --json` y `funnel status` (las negativas reset ya estaban); corre ambos comandos con 5 s y publica `data.serve` vacío/configurado |
 | `tests/run.sh` | claves i18n de P8d-2 en paridad, acciones espejadas en `keys.luau`/`service.luau` |
+
+## P8d-3/4 — Serve/Funnel por puertos y avanzadas (2026-12-15)
+
+Suite **6247 ok / 0 fallas** (39 chunks). Gates: `check_spacing` (`OK:
+spacing`), `check_i18n` (832 claves, paridad es/en), `check_readme_table`,
+`luau-compile` y `noctalia plugins lint`.
+
+| Spec | Checks nuevos / qué cubre |
+|---|---|
+| `tests/tailscale_model_spec.luau` (+71) | `validPort` (1..65535, normalizacion, invalidos), `validServeTarget` (solo `http://127.0.0.1:<p>`; rechaza localhost/0.0.0.0/https/unix/archivo/puerto 0), `serveArgs`/`serveOffArgs` contra la sintaxis real, `validCidrList` (vacios/octetos/prefijo/espacios/basura), `NETFILTER_MODES`, `prefArgAdvanced` (rutas vacias, netfilter enum, toggles, claves prohibidas) |
+| `tests/service_tailscale_spec.luau` (+172) | allowlist negativa/positiva de serve/funnel add/off y flags avanzadas; gate de operator (sin operator → error sin ejecutar); Funnel sin `confirm=true` rechazado; target no loopback rechazado; argv exacto y 15 s de `serve-set`, `funnel-set`, `serve-off`, `funnel-off`; relectura de status; `set-adv` argv exacto, relee get+status; invalido no ejecuta; root publica `rootRequired` |
+| `tests/tailscale_page_spec.luau` (+105) | sin operator: solo lectura + aviso `adv.operatorNeeded`; con operator: form de alta, Apagar por fila, avanzadas; Agregar pide confirmacion (Funnel con aviso y `confirm=true`); puerto invalido no abre confirmacion; Apagar con confirmar/cancelar; rutas CIDR invalidas no confirman, validas publican `tailscale-set-adv`; netfilter y toggles con confirmacion |
+| `tests/sunshine_model_spec.luau` (+7) | `audio_sink` en `CONF_SCHEMA` (texto opcional), vacio valido, nombres PipeWire validos, espacios/`;` rechazados |
+| `tests/sunshine_page_spec.luau` (+23) | inputs de `audio_sink` y `locale`; valores invalidos no publican, validos publican `sunshine-conf-set` |
+| `tests/run.sh` | claves i18n de P8d-3/4 en paridad y acciones espejadas en `keys.luau`/`service.luau` |
+
+### Captura de P8d-3/4 (sesión `wayland-1`)
+
+Sesión `wayland-1` libre: se arrancó con `XDG_STATE_HOME=/tmp/noc-test/state`
+apuntando la fuente `b3l0w-dev` a
+`branches/settings-p8d34` (sin tocar `settings-dev`), `config-reload` cargó
+`b3l0w/settings` desde `.../settings-p8d34/settings` y se navegó por IPC
+(`nav {"page":"tailscale"}`). Captura `/tmp/p8d34-tailscale.png` (1280x720,
+`grim`) revisada con visión: se ve estado real (BackendState, versión 1.106.5,
+IPs, Key expiry), tarjeta operator y preferencias sin clipping. Sin operator
+habilitado en el equipo, la sección Serve/Funnel queda en solo lectura y
+Avanzado pide operator más abajo; el scroll de la vista no se pudo accionar en
+la sesión headless (sin `wtype`), así que la captura del formulario editable y
+de Avanzado queda pendiente y se cubre por specs (ver `bugs.md`). Al terminar
+se cerró el panel y se detuvo la sesión.

@@ -125,6 +125,8 @@ local nameInput = nodeByKey("sun:conf-input:sunshine_name")
 check("sunshine_name es input con el valor", nameInput ~= nil and nameInput.props.value == "parrallel-cachyos", nameInput and nameInput.props.value)
 check("muestra el toggle de upnp", nodeByKey("sun:conf-toggle:upnp") ~= nil)
 check("muestra el input de port", nodeByKey("sun:conf-input:port") ~= nil)
+check("muestra el input de audio_sink", nodeByKey("sun:conf-input:audio_sink") ~= nil)
+check("muestra el input de locale", nodeByKey("sun:conf-input:locale") ~= nil)
 check("no expone credentials_file", nodeByKey("sun:conf:credentials_file") == nil and nodeByKey("sun:conf-input:credentials_file") == nil)
 check("no expone pkey", nodeByKey("sun:conf:pkey") == nil)
 check("no expone cert", nodeByKey("sun:conf:cert") == nil)
@@ -263,6 +265,27 @@ if portInput ~= nil then
 	portInput.props.onSubmit("47990")
 	local pedido = lastRequest()
 	check("port valido publica sunshine-conf-set", pedido ~= nil and pedido.action == "sunshine-conf-set" and pedido.key == "port" and pedido.value == "47990", pedido and pedido.value)
+end
+-- P8d-4: audio_sink (sink de PipeWire) validado por patron, locale abierto.
+local sinkInput = nodeByKey("sun:conf-input:audio_sink")
+check("input audio_sink existe", sinkInput ~= nil)
+if sinkInput ~= nil then
+	antes = #sent
+	sinkInput.props.onSubmit("alsa output")
+	check("audio_sink con espacio no publica", #sent == antes, #sent - antes)
+	sinkInput.props.onSubmit("alsa_output.pci-0000_00_1f.3.analog-stereo")
+	local pedido = lastRequest()
+	check("audio_sink valido publica sunshine-conf-set", pedido ~= nil and pedido.action == "sunshine-conf-set" and pedido.key == "audio_sink" and pedido.value == "alsa_output.pci-0000_00_1f.3.analog-stereo", pedido and pedido.value)
+end
+local localeInput = nodeByKey("sun:conf-input:locale")
+check("input locale existe", localeInput ~= nil)
+if localeInput ~= nil then
+	antes = #sent
+	localeInput.props.onSubmit("es AR")
+	check("locale invalido no publica", #sent == antes, #sent - antes)
+	localeInput.props.onSubmit("es-AR")
+	local pedido = lastRequest()
+	check("locale valido publica sunshine-conf-set", pedido ~= nil and pedido.action == "sunshine-conf-set" and pedido.key == "locale" and pedido.value == "es-AR", pedido and pedido.value)
 end
 check("hay aviso de certificado self-signed", hasText("sunshine.access.selfSigned"))
 check("hay aviso de pairing", hasText("sunshine.access.pairing"))
