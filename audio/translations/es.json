@@ -169,6 +169,10 @@
   "settings.default_profile.music": "Música",
   "settings.default_profile.telephony": "Telephonía",
   "settings.default_profile.hires": "Hi-Res",
+  "settings.layout_mode.label": "Layout",
+  "settings.layout_mode.desc": "Automático: el host mide el panel y el contenido se ajusta. Fijo: el plugin pide un ancho explícito.",
+  "settings.layout_mode.auto": "Automático",
+  "settings.layout_mode.fixed": "Fijo",
   "settings.show_advanced.label": "Controles avanzados",
   "settings.show_advanced.desc": "Muestra el volumen por canal, el balance estéreo y la latencia real de cada dispositivo."
 }
