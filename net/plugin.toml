@@ -19,7 +19,7 @@ id = "b3l0w/net"
 name = "b3l0w Net"
 version = "1.0.0"
 plugin_api = 56
-description_key = "plugin.description"
+description = "Tailscale and Sunshine state: peers, DERP relay, ports, encoder and last session. Never stops or restarts a service."
 author = "b3l0w"
 license = "MIT"
 icon = "wifi"
@@ -90,6 +90,17 @@ options = [
   { value = "compact", label_key = "settings.density.compact" },
   { value = "cozy", label_key = "settings.density.cozy" },
   { value = "comfortable", label_key = "settings.density.comfortable" },
+]
+
+[[setting]]
+key = "layout_mode"
+type = "select"
+label_key = "settings.layout_mode.label"
+description_key = "settings.layout_mode.desc"
+default = "auto"
+options = [
+  { value = "auto", label_key = "settings.layout_mode.auto" },
+  { value = "fixed", label_key = "settings.layout_mode.fixed" },
 ]
 
 [[service]]
