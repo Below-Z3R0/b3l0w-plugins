@@ -88,7 +88,7 @@ values[keys.snapshot] = { backend = { available = true, version = "0.1.0" }, upd
 values[keys.tailscale] = RUNNING
 screen.open({}, "float")
 check("la home dibuja la grilla", hasText("home.card.kitty.title"))
-check("la home conserva 13 tarjetas", #nodesWhere(function(n) local k = n.props and n.props.key; return type(k) == "string" and string.sub(k, 1, 5) == "card:" end) == 13)
+check("la home conserva 14 tarjetas", #nodesWhere(function(n) local k = n.props and n.props.key; return type(k) == "string" and string.sub(k, 1, 5) == "card:" end) == 14)
 
 -- ── 1. la tarjeta abre la pagina y pide el estado ──────────────────────────
 

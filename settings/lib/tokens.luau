@@ -287,6 +287,35 @@ M.sunshine = {
 	logRowH = 16,
 }
 
+-- Pagina de Teclado (P9a): una columna con filas de clave + control, y el
+-- picker de listas largas (99 layouts, 247 opciones) con buscador.
+M.keyboard = {
+	rowH = 34,
+	headH = 22,
+	actionH = 30,
+	padH = 10,
+	gap = 10,
+	chipH = 24,
+	chipW = 140,
+	activeChipW = 200,
+	savedChipW = 90,
+	errorChipW = 320,
+	optionsChipW = 160,
+	buttonH = 28,
+	labelW = 190,
+	controlW = 220,
+	valueW = 44,
+	noteH = 20,
+	trackHintW = 220,
+	-- Picker de layouts y de opciones: buscador, fila de entrada y paginador.
+	pickIdW = 140,
+	pickDescW = 420,
+	pickRowH = 26,
+	pickSearchH = 30,
+	pickHeadH = 28,
+	pickHintH = 20,
+}
+
 M.presets = {
 	listW = 300,
 	rowH = 34,

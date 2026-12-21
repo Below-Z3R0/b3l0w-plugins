@@ -53,9 +53,13 @@ local M = {
 	-- Sunshine (P7): estado del servicio, version, config y apps en solo
 	-- lectura (NUNCA credenciales).
 	sunshine = "b3l0w_settings_sunshine",
+	-- Teclado (P9a): las ocho claves de `input.keyboard` de Umbriel, el
+	-- catalogo real de XKB (`evdev.lst`) y los layouts activos del compositor.
+	keyboard = "b3l0w_settings_keyboard",
 	-- Navegacion por IPC: { page = "home"|"umbriel"|"structure"|"keybinds"|
 	-- "presets"|"backups"|"store"|"updates"|"noctalia"|"network"|"audio"|
-	-- "tailscale"|"sunshine", query?, filter?, domain?, root?, tab?, section? }.
+	-- "tailscale"|"sunshine"|"keyboard", query?, filter?, domain?, root?, tab?,
+	-- section? }.
 	nav = "b3l0w_settings_nav",
 	-- Los muestra el footer del panel; la version viaja en el manifest y se
 	-- repite aca porque el panel no lee el manifest en runtime.
@@ -88,6 +92,9 @@ local M = {
 		"tailscale-serve-set", "tailscale-serve-off", "tailscale-set-adv",
 		"sunshine", "sunshine-conf-set", "sunshine-open",
 		"sunshine-app-add", "sunshine-app-save", "sunshine-app-delete", "sunshine-logs",
+		-- Teclado (P9a): leer el estado del teclado, escribir una de las ocho
+		-- claves de `input.keyboard` y ciclar el layout ahora.
+		"keyboard", "keyboard-set", "keyboard-next",
 	},
 }
 

@@ -73,14 +73,14 @@ local function requests(action)
 	return out
 end
 
--- ── 1. home con 13 tarjetas y boton de actualizaciones ─────────────────────
+-- ── 1. home con 14 tarjetas y boton de actualizaciones ─────────────────────
 
 values[keys.snapshot] = {
 	backend = { available = true, version = "0.1.0", noctalia = { available = true }, umbriel = { available = true } },
 	updatedAt = 0,
 }
 screen.open({}, "float")
-check("la home dibuja 13 tarjetas", #cards() == 13, #cards())
+check("la home dibuja 14 tarjetas", #cards() == 14, #cards())
 check("la 11.ª tarjeta es la tienda", nodeByKey("card:store") ~= nil)
 check("la home tiene el boton de actualizaciones", nodeByKey("home:updates") ~= nil)
 check("sin novedades no hay chip de updates", not hasText("updates.availableCount"))

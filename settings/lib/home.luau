@@ -1,14 +1,14 @@
 --!strict
--- Catalogo de la home: 13 tarjetas que abren las apps del sistema, la tienda
--- b3l0w (016) y las paginas de Red (P2), Audio (P3), Sunshine y Tailscale
--- (P7). Shelly es una app externa; la tienda, Red, Audio, Sunshine y
--- Tailscale son paginas propias.
+-- Catalogo de la home: 14 tarjetas que abren las apps del sistema, la tienda
+-- b3l0w (016) y las paginas de Red (P2), Audio (P3), Sunshine, Tailscale (P7)
+-- y Teclado (P9a). Shelly es una app externa; la tienda, Red, Audio, Sunshine,
+-- Tailscale y Teclado son paginas propias.
 -- Modulo puro: `build(C)` recibe el traductor y devuelve las tarjetas ya
 -- resueltas. Los targets son los ids; el service los valida contra su allowlist.
 
 local M = {}
 
--- Una sola lista: el orden de la grilla (13 tarjetas, 2 columnas x 7 filas) es este.
+-- Una sola lista: el orden de la grilla (14 tarjetas, 2 columnas x 7 filas) es este.
 M.CARDS = {
 	{ id = "kitty", icon = "terminal-2", title = "home.card.kitty.title", subtitle = "home.card.kitty.desc" },
 	{ id = "yazi", icon = "folder", title = "home.card.yazi.title", subtitle = "home.card.yazi.desc" },
@@ -28,6 +28,9 @@ M.CARDS = {
 	-- EasyEffects). El icono `volume-2` ya lo usa EasyEffects: aca va
 	-- `headset`, que es el otro icono de audio de la fuente.
 	{ id = "audio", icon = "headset", title = "home.card.audio.title", subtitle = "home.card.audio.desc" },
+	-- 14.ª tarjeta (P9a): la pagina de Teclado (layouts de XKB, repeticion y
+	-- track_layout de Umbriel). El icono `keyboard` esta en la fuente.
+	{ id = "keyboard", icon = "keyboard", title = "home.card.keyboard.title", subtitle = "home.card.keyboard.desc" },
 }
 
 -- C = { tr = function(key) -> string }

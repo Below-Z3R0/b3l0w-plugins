@@ -75,6 +75,10 @@
       "audio": {
         "title": "Sound",
         "desc": "Devices, codecs and EasyEffects"
+      },
+      "keyboard": {
+        "title": "Keyboard",
+        "desc": "XKB layouts, repeat rate and track layout"
       }
     }
   },
@@ -1083,6 +1087,81 @@
       "title": "Access",
       "selfSigned": "The web manager uses a self-signed certificate on https://localhost:47990: accept the browser warning.",
       "pairing": "Approve Moonlight clients (PIN) from the web manager; pairing and credentials are never handled from this panel."
+    }
+  },
+  "keyboard": {
+    "title": "Keyboard",
+    "back": "Back",
+    "refresh": "Read again",
+    "saved": "Saved",
+    "inherit": "With no layout set, the compositor uses the system keymap (localectl).",
+    "value": {
+      "none": "(none)",
+      "on": "on",
+      "off": "off"
+    },
+    "state": {
+      "title": "Active layout",
+      "active": "Layout in use",
+      "none": "No layout reported",
+      "next": "Cycle layout now",
+      "nextHint": "Switches to the next configured layout without saving it"
+    },
+    "layouts": {
+      "title": "Layouts"
+    },
+    "options": {
+      "title": "Options and model",
+      "none": "No options",
+      "edit": "Edit…"
+    },
+    "repeat": {
+      "title": "Repeat"
+    },
+    "behavior": {
+      "title": "Behavior"
+    },
+    "field": {
+      "layout": "Main layout",
+      "layoutAlt": "Alternate layout",
+      "variant": "Variant",
+      "options": "XKB options",
+      "model": "Keyboard model",
+      "rate": "Repeat rate",
+      "delay": "Repeat delay (ms)",
+      "numlock": "NumLock at start",
+      "track": "Track layout"
+    },
+    "track": {
+      "hint": "global follows the window; window changes per window"
+    },
+    "warn": {
+      "altNoVariant": "The alternate layout has no variant: set one so it applies by position."
+    },
+    "picker": {
+      "layout": "Choose a layout",
+      "options": "Choose XKB options",
+      "search": "Search…",
+      "count": "{count} entries",
+      "empty": "Nothing matches the search.",
+      "choose": "Choose",
+      "mark": "Mark",
+      "apply": "Apply",
+      "back": "Back",
+      "hint": "Search by id or description; the lists are paginated."
+    },
+    "result": {
+      "next": "Layout cycled"
+    },
+    "error": {
+      "title": "Keyboard",
+      "catalog": "The XKB catalog (evdev.lst) could not be read: only the current values are shown.",
+      "key": "Unknown key: {key}",
+      "value": "No value to write.",
+      "invalid": "Invalid value for {key}: {reason}",
+      "encode": "The value could not be encoded.",
+      "backend": "The backend refused the change: {message}",
+      "next": "The layout could not be cycled: {message}"
     }
   }
 }

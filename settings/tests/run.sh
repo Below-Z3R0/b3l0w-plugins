@@ -72,8 +72,8 @@ if faltan:
 
 home = (raiz / "lib/home.luau").read_text(encoding="utf-8")
 claves_home = re.findall(r'(?:title|subtitle) = "([a-z0-9_.]+)"', home)
-if len(claves_home) != 26:
-    sys.exit(f"home.luau: esperaba 26 claves de tarjeta, hay {len(claves_home)}")
+if len(claves_home) != 28:
+    sys.exit(f"home.luau: esperaba 28 claves de tarjeta, hay {len(claves_home)}")
 for clave in claves_home:
     if clave not in en or clave not in es:
         sys.exit("i18n: falta la clave dinamica " + clave)
@@ -228,6 +228,58 @@ if en.get("backups.restoreAsk") != "A backup of the current state is saved befor
     sys.exit("i18n: en.json/backups no esta en ingles")
 if es.get("backups.restoreAsk") != "Se guarda un backup del estado actual antes de restaurar.":
     sys.exit("i18n: es.json/backups no esta en espanol")
+
+
+# Teclado (P9a): la pagina, el picker y los errores en los dos idiomas.
+claves_keyboard = [
+    "keyboard.title", "keyboard.back", "keyboard.refresh", "keyboard.saved",
+    "keyboard.inherit",
+    "keyboard.value.none", "keyboard.value.on", "keyboard.value.off",
+    "keyboard.state.title", "keyboard.state.active", "keyboard.state.none",
+    "keyboard.state.next", "keyboard.state.nextHint",
+    "keyboard.layouts.title",
+    "keyboard.options.title", "keyboard.options.none", "keyboard.options.edit",
+    "keyboard.repeat.title", "keyboard.behavior.title",
+    "keyboard.field.layout", "keyboard.field.layoutAlt", "keyboard.field.variant",
+    "keyboard.field.model", "keyboard.field.rate", "keyboard.field.delay",
+    "keyboard.field.numlock", "keyboard.field.track",
+    "keyboard.track.hint", "keyboard.warn.altNoVariant",
+    "keyboard.picker.layout", "keyboard.picker.options", "keyboard.picker.search",
+    "keyboard.picker.count", "keyboard.picker.empty", "keyboard.picker.choose",
+    "keyboard.picker.mark", "keyboard.picker.apply", "keyboard.picker.back",
+    "keyboard.picker.hint",
+    "keyboard.result.next",
+    "keyboard.error.title", "keyboard.error.catalog", "keyboard.error.key",
+    "keyboard.error.value", "keyboard.error.invalid", "keyboard.error.encode",
+    "keyboard.error.backend", "keyboard.error.next",
+    "home.card.keyboard.title", "home.card.keyboard.desc",
+]
+for clave in claves_keyboard:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de Teclado " + clave)
+# La paridad no prueba el idioma: el bloque de Teclado esta en su idioma.
+if en.get("keyboard.state.next") != "Cycle layout now" or es.get("keyboard.state.next") != "Ciclar layout ahora":
+    sys.exit("i18n: el bloque keyboard no esta en su idioma")
+if en.get("keyboard.field.layoutAlt") != "Alternate layout" or es.get("keyboard.field.layoutAlt") != "Layout alterno":
+    sys.exit("i18n: el bloque keyboard no esta en su idioma")
+
+# La pagina de Teclado no habla con el host ni ejecuta: el service es el
+# unico que llama a `umbriel` y al backend.
+for nombre in ("keyboard_page.luau",):
+    page_src = (raiz / "lib" / nombre).read_text(encoding="utf-8")
+    for aguja in ("noctalia.run", "noctalia.state", "runAsync", "sh -c", "bash -c",
+                  '"localectl"', '"umbriel"'):
+        if aguja in page_src:
+            sys.exit(f"{nombre} no puede usar " + aguja)
+
+# El contrato de acciones de Teclado esta espejado en keys y service.
+keys_src_kb = (raiz / "lib/keys.luau").read_text(encoding="utf-8")
+service_src_kb = (raiz / "service.luau").read_text(encoding="utf-8")
+for accion in ("keyboard", "keyboard-set", "keyboard-next"):
+    if f'"{accion}"' not in keys_src_kb:
+        sys.exit("keys.luau: falta la accion " + accion)
+    if f'["{accion}"]' not in service_src_kb and f"\t{accion} = function" not in service_src_kb:
+        sys.exit("service.luau: falta la accion " + accion)
 
 
 keys_src = (raiz / "lib/keys.luau").read_text(encoding="utf-8")
@@ -640,7 +692,8 @@ UMBRIEL = [("umbriel/pager", "pager"), ("umbriel/labels", "umbLabels"), ("umbrie
            ("network_model", "netModel"), ("network_page", "netPage"),
            ("audio_model", "audioModel"), ("audio_page", "audioPage"),
            ("tailscale_model", "tailscaleModel"), ("tailscale_page", "tailscalePage"),
-           ("sunshine_model", "sunshineModel"), ("sunshine_page", "sunshinePage")]
+           ("sunshine_model", "sunshineModel"), ("sunshine_page", "sunshinePage"),
+           ("keyboard_model", "kbModel"), ("keyboard_page", "keyboardPage")]
 
 FIXTURE = (raiz / "tests/umbriel_fixture.luau").read_text(encoding="utf-8")
 if 'umbFixture =' not in FIXTURE:
@@ -675,7 +728,7 @@ chunk("spec_service.luau",
        ("umbriel/presets", "presets"), ("umbriel/backups", "backups"),
        ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"), ("umbriel/apps", "appsModel"),
        ("noctalia/model", "noctaliaModel"), ("network_model", "netModel"),
-       ("audio_model", "audioModel")],
+       ("audio_model", "audioModel"), ("keyboard_model", "kbModel")],
       "service_spec.luau",
       extra=inline_entry("service.luau"))
 chunk("spec_keybinds.luau", [("umbriel/keybinds", "umbKeybinds")], "keybinds_spec.luau")
@@ -784,11 +837,26 @@ chunk("spec_service_sunshine.luau",
        ("tailscale_model", "tailscaleModel"), ("sunshine_model", "sunshineModel")],
       "service_sunshine_spec.luau",
       extra=inline_entry("service.luau"))
+
+chunk("spec_keyboard_model.luau", [("keyboard_model", "kbModel")], "keyboard_model_spec.luau")
+chunk("spec_keyboard_page.luau", BASE + UMBRIEL + [("screen", "screen")], "keyboard_page_spec.luau",
+      extra='structures = umbStructures\nactionList = umbActions\nmatches = umbMatches\nkeyboardModel = kbModel\nkeyboardPage = keyboardPage\n')
+chunk("spec_service_keyboard.luau",
+      [("keys", "keys"), ("store", "store"), ("updates", "updates"),
+       ("umbriel/labels", "umbLabels"), ("umbriel/schema", "umbSchema"),
+       ("umbriel/structures", "umbStructures"),
+       ("umbriel/presets", "presets"), ("umbriel/backups", "backups"),
+       ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"), ("umbriel/apps", "appsModel"),
+       ("noctalia/model", "noctaliaModel"), ("network_model", "netModel"),
+       ("audio_model", "audioModel"), ("keyboard_model", "kbModel")],
+      "service_keyboard_spec.luau",
+      extra=inline_entry("service.luau"))
+
 PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_pager spec_schema spec_controls spec_page; do
+for spec in spec_home spec_keyboard_model spec_keyboard_page spec_service_keyboard spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_pager spec_schema spec_controls spec_page; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"
