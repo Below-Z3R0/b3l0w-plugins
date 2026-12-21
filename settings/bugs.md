@@ -1005,3 +1005,35 @@ después).
   de operator; el formulario editable y Avanzado no entraron en el viewport y
   no se pudo hacer scroll en headless (sin `wtype`), así que quedan cubiertos
   por specs y pendientes de captura con operator real.
+
+## P9a — Teclado (2026-12-21)
+
+- **`keyboard-layout-set N` no se expone**: la acción aparece en la doc
+  oficial de Umbriel pero **no** está en el `umbriel msg --help` local
+  (medido: `umbriel msg --help` lista `keyboard-layout-next` y nada más del
+  teclado). El plugin sólo ofrece el ciclo.
+- **El include lo escribe el backend**: `b3l0w settings umbriel set
+  input.keyboard.<clave>` resuelve el dominio `input.` a `input.toml`, hace
+  backup y suma `b3l0w/input.toml` a `[include.optional].files` del
+  `config.toml` raíz. El plugin **no** escribe TOML ni toca el `config.toml`.
+- **Precedencia entre el `config.toml` raíz y el include**: el `config.toml`
+  de la máquina tiene `[input.keyboard] layout = "latam"` **y** el include
+  `b3l0w/input.toml`. Con `umbriel -c <archivo>` (o `XDG_CONFIG_HOME`) el
+  compositor no toma el archivo de prueba: la precedencia real **no** se pudo
+  medir en esta sesión (spike S2 de `docs/research/findings.md`, sigue
+  pendiente). La página muestra siempre el valor **efectivo** que devuelve
+  `umbriel config get`, así que una precedencia adversa se ve como "el valor
+  no cambió", no como un error silencioso.
+- **Sin verificación headless de un cambio real de teclado**: los specs usan
+  el host simulado (`files`, `replies`, `commands`) y **no** escriben el
+  `config.toml`/`input.toml` reales. No se probó en `wayland-1` un cambio de
+  layout real (el `umbriel config set` es runtime y `localectl` queda fuera
+  de alcance).
+- **El catálogo de XKB depende del archivo del sistema**: si
+  `/usr/share/X11/xkb/rules/evdev.lst` no está (o no se puede leer), la página
+  avisa (`keyboard.error.catalog`) y muestra sólo los valores efectivos: sin
+  catálogo no hay picker de layouts ni de opciones.
+- **El layout activo lo muestra Noctalia**: el widget y el OSD de Noctalia ya
+  muestran el layout; el plugin **no** los duplica. Sólo informa el layout
+  activo que devuelve `umbriel keyboard-layouts` (por **nombre**, no por id)
+  y ofrece el ciclo.

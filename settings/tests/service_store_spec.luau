@@ -88,7 +88,7 @@ end
 check("allowlist: store es una pagina local", TARGETS.store ~= nil and TARGETS.store.kind == "page" and TARGETS.store.page == "store")
 local targetCount = 0
 for _ in pairs(TARGETS) do targetCount += 1 end
-check("allowlist tiene 13 targets (10 de home + store + network + audio)", targetCount == 13, targetCount)
+check("allowlist tiene 14 targets (10 de home + store + network + audio + keyboard)", targetCount == 14, targetCount)
 
 local function assertNoShellOrForbidden()
 	for _, cmd in ipairs(commands) do

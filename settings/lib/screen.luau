@@ -39,6 +39,8 @@ local tailscaleModel = require("./tailscale_model.luau")
 local tailscalePage = require("./tailscale_page.luau")
 local sunshineModel = require("./sunshine_model.luau")
 local sunshinePage = require("./sunshine_page.luau")
+local kbModel = require("./keyboard_model.luau")
+local keyboardPage = require("./keyboard_page.luau")
 local labels = require("./umbriel/labels.luau")
 
 local T = noctalia.tr
@@ -60,6 +62,7 @@ local NET_KEY = keys.network
 local AUD_KEY = keys.audio
 local TS_KEY = keys.tailscale
 local SUN_KEY = keys.sunshine
+local KB_KEY = keys.keyboard
 local NAV_KEY = keys.nav
 local L = tokens.layout
 
@@ -278,6 +281,28 @@ local S = {
 		appForm = { open = false, mode = "add", index = nil :: any, draft = nil :: any, errors = {} },
 		appDelete = nil :: any,
 		logsPage = 1,
+	},
+	-- Teclado (P9a): el picker de layouts (99) y de opciones (247) con
+	-- buscador, y el estado de la ultima escritura.
+	keyboard = {
+		error = nil :: any,
+		result = nil :: any,
+		saved = nil :: any,
+		hasData = false,
+		-- Picker: `kind` es "layout" u "options"; `position` es 1 (layout
+		-- principal), 2 (alterno) o 0 (opciones).
+		picker = {
+			open = false,
+			kind = "",
+			position = 0,
+			titleKey = "keyboard.picker.layout",
+			query = "",
+			index = 1,
+			entries = {},
+			total = 0,
+			multi = false,
+			selected = {},
+		},
 	},
 	upd = {
 		open = false,
@@ -3030,6 +3055,179 @@ local function updatesContext(): any
 	}
 end
 
+-- ── Teclado (P9a) ────────────────────────────────────────────────────────────
+--
+-- La pagina es LOCAL: el panel no lanza procesos, publica el pedido y lee el
+-- estado que el service publica en `keys.keyboard`.
+
+local function openKeyboard(): ()
+	S.page = "keyboard"
+	S.keyboard.error = nil
+	S.keyboard.result = nil
+	S.keyboard.saved = nil
+	S.keyboard.picker.open = false
+	S.keyboard.picker.query = ""
+	S.keyboard.picker.index = 1
+	publish("keyboard")
+	render()
+end
+
+-- El picker de layouts u opciones: la lista filtrada por el buscador.
+local function kbEntries(kind: string): { any }
+	local catalog = S.keyData and S.keyData.catalog or {}
+	local list = {}
+	if kind == "options" then
+		list = catalog.options or {}
+	else
+		list = catalog.layouts or {}
+	end
+	return kbModel.filter(list, S.keyboard.picker.query)
+end
+
+local function keyboardContext(): any
+	local value = S.keyData
+	local catalog: any = { layouts = {}, variants = {}, options = {}, models = {}, variantsByLayout = {} }
+	local current: any = {}
+	local activeName = nil
+	if type(value) == "table" then
+		if type(value.catalog) == "table" then catalog = value.catalog end
+		if type(value.current) == "table" then current = value.current end
+		if type(value.error) == "string" and value.error ~= "" then S.keyboard.error = value.error end
+		if type(value.result) == "string" and value.result ~= "" then S.keyboard.result = value.result end
+		if type(value.saved) == "string" and value.saved ~= "" then S.keyboard.saved = value.saved end
+		local active = value.active
+		if type(active) == "table" and type(active.names) == "table" then
+			local index = tonumber(active.active)
+			if index ~= nil then activeName = active.names[index] end
+			if activeName == nil and #active.names > 0 then activeName = active.names[1] end
+		end
+	end
+	S.keyboard.hasData = type(value) == "table" and value.status == "ready"
+	-- La lista del picker se filtra en el panel: el service manda el catalogo
+	-- entero y el buscador es local (no vuelve a pedir nada).
+	if S.keyboard.picker.open then
+		S.keyboard.picker.entries = kbEntries(S.keyboard.picker.kind)
+		S.keyboard.picker.total = #S.keyboard.picker.entries
+		if S.keyboard.picker.index > #S.keyboard.picker.entries then S.keyboard.picker.index = #S.keyboard.picker.entries end
+		if S.keyboard.picker.index < 1 then S.keyboard.picker.index = 1 end
+	end
+	return {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		model = kbModel,
+		data = value,
+		state = S.keyboard,
+		catalog = catalog,
+		current = current,
+		activeName = activeName,
+		onBack = function()
+			S.page = "home"
+			S.keyboard.error = nil
+			S.keyboard.result = nil
+			S.keyboard.picker.open = false
+			render()
+		end,
+		onClose = function()
+			S.page = "home"
+			S.keyboard.picker.open = false
+			render()
+		end,
+		onRefresh = function()
+			S.keyboard.error = nil
+			S.keyboard.result = nil
+			publish("keyboard")
+			render()
+		end,
+		onNext = function()
+			S.keyboard.error = nil
+			S.keyboard.result = nil
+			publish("keyboard-next")
+			render()
+		end,
+		onSet = function(key: string, wanted: any)
+			S.keyboard.error = nil
+			S.keyboard.result = nil
+			publish("keyboard-set", { key = key, value = wanted })
+			render()
+		end,
+		-- La variante va por POSICION: la 1 es la del layout principal.
+		onVariant = function(value: string)
+			local variants = kbModel.splitCsv(current.variant or "")
+			local list = kbModel.variantsWith(variants, 1, value)
+			S.keyboard.error = nil
+			S.keyboard.result = nil
+			publish("keyboard-set", { key = "variant", value = kbModel.joinCsv(list) })
+			render()
+		end,
+		onPickOpen = function(kind: string, position: number)
+			S.keyboard.picker.open = true
+			S.keyboard.picker.kind = kind
+			S.keyboard.picker.position = position
+			S.keyboard.picker.multi = kind == "options"
+			S.keyboard.picker.titleKey = if kind == "options" then "keyboard.picker.options" else "keyboard.picker.layout"
+			S.keyboard.picker.query = ""
+			S.keyboard.picker.index = 1
+			S.keyboard.picker.selected = {}
+			if kind == "options" then
+				-- Las opciones ya elegidas arrancan marcadas.
+				for _, id in ipairs(kbModel.splitCsv(current.options or "")) do
+					S.keyboard.picker.selected[id] = true
+				end
+			end
+			render()
+		end,
+		onPickClose = function()
+			S.keyboard.picker.open = false
+			render()
+		end,
+		onPickQuery = function(text: string)
+			S.keyboard.picker.query = text
+			S.keyboard.picker.index = 1
+			render()
+		end,
+		onPickStep = function(delta: number)
+			local total = #S.keyboard.picker.entries
+			S.keyboard.picker.index = kbModel.step(S.keyboard.picker.index, total, delta)
+			render()
+		end,
+		onPickToggle = function(id: string)
+			if S.keyboard.picker.selected[id] == true then
+				S.keyboard.picker.selected[id] = nil
+			else
+				S.keyboard.picker.selected[id] = true
+			end
+			render()
+		end,
+		onPickApply = function()
+			-- Las opciones elegidas se escriben como CSV (el formato de
+			-- Umbriel): el orden es el del catalogo, para que el archivo sea
+			-- estable entre lecturas.
+			local picked: { string } = {}
+			for _, item in ipairs(catalog.options or {}) do
+				if S.keyboard.picker.selected[item.id] == true then table.insert(picked, item.id) end
+			end
+			S.keyboard.picker.open = false
+			S.keyboard.error = nil
+			S.keyboard.result = nil
+			publish("keyboard-set", { key = "options", value = kbModel.joinCsv(picked) })
+			render()
+		end,
+		onPickChoose = function(id: string)
+			if S.keyboard.picker.kind ~= "layout" then return end
+			local layouts = kbModel.splitCsv(current.layout or "")
+			local list = kbModel.layoutsWith(layouts, S.keyboard.picker.position, id)
+			S.keyboard.picker.open = false
+			S.keyboard.error = nil
+			S.keyboard.result = nil
+			publish("keyboard-set", { key = "layout", value = kbModel.joinCsv(list) })
+			render()
+		end,
+	}
+end
+
 local function activate(card: any): ()
 	-- La pagina de Umbriel y la tienda son locales: no hay proceso que lanzar.
 	if card.target == "umbriel" then
@@ -3054,6 +3252,10 @@ local function activate(card: any): ()
 	end
 	if card.target == "sunshine" then
 		openSunshine()
+		return
+	end
+	if card.target == "keyboard" then
+		openKeyboard()
 		return
 	end
 	publish("open", { target = card.target })
@@ -3138,6 +3340,15 @@ render = function(): ()
 	if S.page == "sunshine" then
 		local ctx = sunshineContext()
 		panel.render(page(sunshinePage.header(ctx), sunshinePage.body(ctx)))
+		return
+	end
+	if S.page == "keyboard" then
+		local ctx = keyboardContext()
+		if S.keyboard.picker.open then
+			panel.render(page(keyboardPage.header(ctx), keyboardPage.picker(ctx)))
+			return
+		end
+		panel.render(page(keyboardPage.header(ctx), keyboardPage.body(ctx)))
 		return
 	end
 	if S.page == "structure" then
@@ -3445,6 +3656,12 @@ function M.open(_context: any, _mode: string?): ()
 	S.ts.rootRequired = false
 	S.ts.hasData = false
 	S.sunData = noctalia.state.get(SUN_KEY)
+	S.keyData = noctalia.state.get(KB_KEY)
+	S.keyboard.error = nil
+	S.keyboard.result = nil
+	S.keyboard.saved = nil
+	S.keyboard.hasData = false
+	S.keyboard.picker.open = false
 	S.sun.error = nil
 	S.sun.result = nil
 	S.sun.hasData = false
@@ -3653,10 +3870,22 @@ end)
 
 -- Navegacion pedida por IPC: `open {"target":"umbriel"}` o `nav {...}`. Abre la
 -- pagina y aplica búsqueda/filtro/dominio si vinieron en el pedido.
+-- Teclado (P9a): el service publica el catalogo de XKB, los valores
+-- efectivos y los layouts activos.
+noctalia.state.watch(KB_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.keyData = value
+	if S.open and S.page == "keyboard" then render() end
+end)
+
 noctalia.state.watch(NAV_KEY, function(value: any)
 	if type(value) ~= "table" then return end
 	local page = tostring(value.page or "")
-	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" then return end
+	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" and page ~= "keyboard" then return end
+	if page == "keyboard" then
+		openKeyboard()
+		return
+	end
 	if page == "tailscale" then
 		openTailscale()
 		return

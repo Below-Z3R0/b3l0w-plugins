@@ -4,20 +4,20 @@
 
 Panel central de ajustes de b3l0wz3r0-os. Plugin de Noctalia **API 56**
 (host 5.7.0): un shell flotante de 1100x700, un widget de barra, un service y
-doce páginas: **home de 13 tarjetas**, **navegador de los escalares de Umbriel**
+trece páginas: **home de 14 tarjetas**, **navegador de los escalares de Umbriel**
 (B2), **editor de estructuras de Umbriel** (B3a), **atajos** (B4), **presets**
 (B5), **backups** (B6), **tienda b3l0w**, **ventana de actualizaciones** (016),
-**huecos de Noctalia** (P1), **Red** (P2), **Audio** (P3), **Tailscale** (P7)
-y **Sunshine** (P7).
+**huecos de Noctalia** (P1), **Red** (P2), **Audio** (P3), **Tailscale** (P7),
+**Sunshine** (P7) y **Teclado** (P9a).
 
 ## Qué hace
 
-- **Home**: 13 tarjetas en grilla 2x7 (`kitty`, `yazi`, `nvim`, `easyeffects`,
+- **Home**: 14 tarjetas en grilla 2x7 (`kitty`, `yazi`, `nvim`, `easyeffects`,
   `shelly`, `sunshine`, `tailscale`, `btop`, ajustes de Noctalia, ajustes de
-  Umbriel, **tienda b3l0w**, **Red** y **Audio**). Cada click publica un pedido; el service
+  Umbriel, **tienda b3l0w**, **Red**, **Audio** y **Teclado**). Cada click publica un pedido; el service
   valida el target contra su allowlist y ejecuta. La tienda, Umbriel, Red, Audio,
-  Tailscale y Sunshine son páginas locales (no lanzan proceso). Las tarjetas
-  `tailscale` y `sunshine` abren sus páginas (P7); se conservan las 13 tarjetas.
+  Tailscale, Sunshine y Teclado son páginas locales (no lanzan proceso). Las tarjetas
+  `tailscale`, `sunshine` y `keyboard` abren sus páginas; se conservan las 14 tarjetas.
 - **Estado del backend**: el service corre `b3l0w settings doctor` (argv, sin
   shell, timeout 15 s). Si el CLI o la extensión no están, publica
   `{ available = false, reason = "not-installed" | "extension-missing" }` y la UI
@@ -148,6 +148,7 @@ y **Sunshine** (P7).
 | Backups (B6) | `noctalia.state` → `b3l0w_settings_backups` | `{ status = "loading"\|"ready"\|"error"\|"restoring", list = { id, createdAt, files, targets }, id?, error?, restored? = { id, restored, preBackup }, updatedAt }` |
 | Red (P2) | `noctalia.state` → `b3l0w_settings_network` | `{ status = "loading"\|"ready", wifi = { list = { ssid, signal, security, active }, device, connected }, bluetooth = { devices = { address, name }, info = { [clave] = valor } }, rfkill = { list = { id, name, soft, hard }, blocked? }, firewall = { state = "active"\|"inactive"\|"unknown" }, error?, result?, updatedAt }` — **nunca** lleva la contraseña |
 | Tailscale (P7) | `noctalia.state` → `b3l0w_settings_tailscale` | `{ status = "loading"\|"ready"\|"error", data = { backendState, version, authUrl, tailnet, magicDns, ips, self = { name, dnsName, os, online, ip }, peers = { id, name, dnsName, os, online, lastSeen, ip }, onlineCount, health }, rootRequired, error?, result?, message?, updatedAt }` |
+| Teclado (P9a) | `noctalia.state` → `b3l0w_settings_keyboard` | `{ status = "loading"\|"ready"\|"saving"\|"error", catalog = { layouts = { id, desc }, variants = { id, layout, desc }, options = { id, desc }, models = { id, desc }, variantsByLayout }, current = { layout, variant, options, model, repeat_rate, repeat_delay, numlock_toggle, track_layout }, active = { names, active, count }, error?, result?, saved?, updatedAt }` |
 | Sunshine (P7) | `noctalia.state` → `b3l0w_settings_sunshine` | `{ status = "loading"\|"ready"\|"error", data = { serviceState = "active"\|"inactive"\|"unknown", version, conf = { capture, encoder, output_name, sunshine_name }, apps = { env, apps = { name, command, image } } }, error?, result?, updatedAt }` — **nunca** credenciales |
 | IPC refresh | `noctalia msg plugin b3l0w/settings:service all refresh '{}'` | reprobea el doctor |
 | IPC schema | `noctalia msg plugin b3l0w/settings:service all schema '{}'` | carga/retorna el índice cacheado |
@@ -564,15 +565,17 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 4076 |
-| `lib/home.luau` | 49 |
-| `lib/keys.luau` | 94 |
+| `service.luau` | 4352 |
+| `lib/home.luau` | 52 |
+| `lib/keys.luau` | 101 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 3760 |
+| `lib/screen.luau` | 3989 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 310 |
+| `lib/tokens.luau` | 339 |
 | `lib/ui.luau` | 157 |
+| `lib/keyboard_model.luau` | 538 | modelo puro: catálogo de XKB (`evdev.lst`), CSV de layout/variante, validacion de las ocho claves y composicion por posicion (P9a) |
+| `lib/keyboard_page.luau` | 584 | pagina de Teclado: las ocho claves, el picker con buscador y el boton de ciclar (P9a) |
 | `lib/backups_page.luau` | 454 |
 | `lib/presets_page.luau` | 545 |
 | `lib/umbriel/schema.luau` | 233 |
@@ -594,11 +597,14 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 491 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 1088 |
-| `translations/es.json` | 1088 |
-| `tests/run.sh` | 813 |
+| `translations/en.json` | 1167 |
+| `translations/es.json` | 1167 |
+| `tests/run.sh` | 881 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 158 |
+| `tests/keyboard_model_spec.luau` | 240 | modelo de Teclado: parseo del `evdev.lst`, CSV, validaciones y composicion (P9a) |
+| `tests/keyboard_page_spec.luau` | 277 | pagina de Teclado: las ocho claves, el picker y los pedidos (P9a) |
+| `tests/service_keyboard_spec.luau` | 248 | service de Teclado: allowlist, lectura, escritura por el backend y ciclo (P9a) |
 | `tests/service_spec.luau` | 1036 |
 | `tests/umbriel_page_spec.luau` | 367 |
 | `tests/umbriel_fixture.luau` | 50 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
@@ -954,6 +960,42 @@ shape y el plugin muestra fallback limpio (`store.error.backend` /
   `update channel <canal>` y la respuesta de `catalog install|uninstall`. El
   service ya invoca `b3l0w settings update channel <canal>` al cambiar y sin
   argumento al leer; si 015 fija otro flag se ajusta solo esa línea.
+
+## Teclado (P9a)
+
+Página propia con las **ocho claves** de `input.keyboard` de Umbriel:
+
+| Clave | Control | Origen |
+|---|---|---|
+| `input.keyboard.layout` | picker con buscador sobre el catálogo real de XKB (99 layouts) | `umbriel config get` |
+| `input.keyboard.variant` | select con las variantes del layout principal | `umbriel config get` |
+| `input.keyboard.options` | multiselect con buscador sobre las 247 opciones de XKB | `umbriel config get` |
+| `input.keyboard.model` | select con los 186 modelos | `umbriel config get` |
+| `input.keyboard.repeat_rate` | slider 0–1000 | `umbriel config get` |
+| `input.keyboard.repeat_delay` | slider 0–10000 ms | `umbriel config get` |
+| `input.keyboard.numlock_toggle` | toggle | `umbriel config get` |
+| `input.keyboard.track_layout` | select `global`/`window` | `umbriel config get` |
+
+Además:
+
+- **Ciclar layout ahora**: botón que llama a `umbriel msg keyboard-layout-next`
+  (acción del compositor, no persiste nada).
+- El **catálogo real** sale de `/usr/share/X11/xkb/rules/evdev.lst`: lo lee el
+  service con `noctalia.readFile` y lo parsea por tramos (el archivo tiene
+  ~1030 lineas y el callback del host tiene ~1 ms de CPU).
+- La **escritura** va por el backend: `b3l0w settings umbriel set
+  input.keyboard.<clave> <json>`, que escribe
+  `~/.config/umbriel/b3l0w/input.toml` con backup y suma el include al
+  `config.toml` raíz. Después el service recarga con `umbriel msg
+  config-reload` y vuelve a leer los valores.
+- `layout` y `variant` son CSV: la **posición 1** es el layout principal y la
+  **2** el alterno; la variante va en la misma posición que su layout. Cuando
+  cambia el layout, el service vacía la variante que ya no corresponde.
+- El **layout activo** lo muestra Noctalia (widget y OSD): el plugin no lo
+  duplica, sólo informa el del compositor y ofrece el ciclo.
+- Lo que **no** hace: instalar layouts, `localectl set-x11-keymap`, exponer
+  `keyboard-layout-set N` (no está en el `--help` local), editar los alias de
+  Noctalia ni tocar el Settings nativo.
 
 ## Audio (P3)
 

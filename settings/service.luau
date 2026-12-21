@@ -24,6 +24,7 @@ local netModel = require("./lib/network_model.luau")
 local audioModel = require("./lib/audio_model.luau")
 local tailscaleModel = require("./lib/tailscale_model.luau")
 local sunshineModel = require("./lib/sunshine_model.luau")
+local kbModel = require("./lib/keyboard_model.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -97,6 +98,10 @@ local TARGETS = {
 	-- 13.ª tarjeta (P3): la pagina de Audio (dispositivos, codecs y
 	-- EasyEffects) es local: el service es el que llama a las herramientas.
 	audio = { kind = "page", page = "audio" },
+	-- 14.ª tarjeta (P9a): la pagina de Teclado (las ocho claves de
+	-- `input.keyboard` de Umbriel). Es local: el service es el que llama a
+	-- `umbriel` y al backend.
+	keyboard = { kind = "page", page = "keyboard" },
 }
 
 -- Secciones del Settings nativo a las que el panel puede ENLAZAR (G1-G4).
@@ -293,6 +298,11 @@ local sunshineAppAdd: (any) -> ()
 local sunshineAppSave: (any) -> ()
 local sunshineAppDelete: (any) -> ()
 local sunshineLogs: (any) -> ()
+-- Teclado (P9a): el service es el dueno del catalogo de XKB, de los layouts
+-- activos y de la escritura de `input.keyboard`. El bloque vive en una tabla
+-- para no sumar locales al chunk del service (el arnes tiene limite de 200
+-- registros locales al inlinear los modulos).
+local kbOps: any = {}
 
 local function cleanText(value: any, limit: number): string?
 	if type(value) ~= "string" or value == "" then return nil end
@@ -308,7 +318,7 @@ local ACTIONS = {
 	-- dibuja; el service solo valida el destino y publica el pedido.
 	nav = function(request: any)
 		local page = tostring(request.page or "")
-		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" then
+		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" and page ~= "keyboard" then
 			noctalia.log("settings: nav a pagina desconocida " .. page)
 			return
 		end
@@ -428,6 +438,12 @@ local ACTIONS = {
 	["sunshine-app-save"] = function(request: any) sunshineAppSave(request) end,
 	["sunshine-app-delete"] = function(request: any) sunshineAppDelete(request) end,
 	["sunshine-logs"] = function(request: any) sunshineLogs(request) end,
+	-- Teclado (P9a): las ocho claves de `input.keyboard` de Umbriel. El
+	-- service es el unico que llama a `umbriel` (catalogo, layouts activos y
+	-- `config-reload`) y el unico que escribe por el backend.
+	keyboard = function(_request: any) kbOps.load() end,
+	["keyboard-set"] = function(request: any) kbOps.set(request) end,
+	["keyboard-next"] = function(_request: any) kbOps.next() end,
 	reset = function(request: any)
 		-- El default lo resuelve el service con su snapshot: el panel no puede
 		-- inventar el valor al que se vuelve.
@@ -3964,6 +3980,260 @@ sunshineOpen = function(): ()
 	publishSunshine("ready", { result = T("sunshine.result.opened") })
 end
 
+-- ── Teclado (P9a) ────────────────────────────────────────────────────────────
+--
+-- El service es el UNICO que habla con `umbriel` y con el backend para las
+-- ocho claves de `input.keyboard`.
+--
+-- Fuentes medidas (ver `docs/research/p9-kitty-nvim-layouts-presets.md` §4):
+--   * el catalogo de XKB es `/usr/share/X11/xkb/rules/evdev.lst` (1030
+--     lineas: 186 modelos, 99 layouts, 503 variantes, 247 opciones). Se lee
+--     con `noctalia.readFile` y se parsea POR TRAMOS (el callback del host
+--     tiene ~1 ms de CPU);
+--   * los layouts activos se leen con `umbriel keyboard-layouts` (marca `*`
+--     el activo). NO existe `umbriel msg config get`: el `get` de la CLI es
+--     `umbriel config get <clave>`;
+--   * la escritura va por el backend (`b3l0w settings umbriel set
+--     input.keyboard.<clave> <json>`), que escribe
+--     `~/.config/umbriel/b3l0w/input.toml` con backup y suma el include;
+--   * despues de escribir se recarga con `umbriel msg config-reload`.
+--
+-- Lo que NO se hace: `localectl set-x11-keymap`, `keyboard-layout-set N` (no
+-- esta en el `--help` local) ni `umbriel config set` (es runtime).
+
+kbOps.EVDEV = "/usr/share/X11/xkb/rules/evdev.lst"
+kbOps.TIMEOUT_MS = 10000
+kbOps.LINES_PER_TICK = 120
+kbOps.TICK_MS = 20
+-- Prefijo de las claves de Umbriel que escribe esta pagina.
+kbOps.PREFIX = "input.keyboard."
+-- Estado publicado por el service: `catalog` es lo que se parseo del archivo
+-- de XKB; `current` son los valores efectivos de las ocho claves.
+kbOps.data = {
+	catalog = { layouts = {}, variants = {}, options = {}, models = {}, variantsByLayout = {} },
+	current = {},
+	active = {},
+}
+-- El parseo del catalogo en curso (texto, posicion y estado del modelo).
+kbOps.parse = nil
+
+function kbOps.allowedKey(key: any): boolean
+	local text = tostring(key or "")
+	for _, name in ipairs(kbModel.KEYS) do
+		if name == text then return true end
+	end
+	return false
+end
+
+function kbOps.publish(status: string, extra: any?): ()
+	local out: any = {
+		status = status,
+		catalog = kbOps.data.catalog,
+		current = kbOps.data.current,
+		active = kbOps.data.active,
+		updatedAt = noctalia.nowMs(),
+	}
+	if type(extra) == "table" then
+		for name, value in pairs(extra) do out[name] = value end
+	end
+	noctalia.state.set(keys.keyboard, out)
+end
+
+-- El valor efectivo de una clave: `umbriel config get` imprime el valor
+-- crudo (`latam`, `25`, `true`, `global`); los vacios son cadena vacia.
+function kbOps.readCurrent(key: string, onDone: (any) -> ()): ()
+	noctalia.runAsync({ UMBRIEL_BIN, "config", "get", kbOps.PREFIX .. key }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			onDone(nil)
+			return
+		end
+		local text = tostring(result and result.stdout or "")
+		-- El valor crudo viene sin comillas: se recorta.
+		onDone((string.gsub(text, "^%s*(.-)%s*$", "%1")))
+	end, kbOps.TIMEOUT_MS)
+end
+
+-- Los ocho valores efectivos: ocho procesos cortos (uno por clave). Se piden
+-- en paralelo: la lectura completa tarda lo que tarda el mas lento.
+function kbOps.readAllCurrent(done: (any) -> ()): ()
+	local values: any = {}
+	-- El contador va POR ADELANTE: el callback puede ser sincrono (en el
+	-- arnes lo es) y con un contador incremental el `done` dispararia en la
+	-- primera clave.
+	local pending = #kbModel.KEYS
+	for _, key in ipairs(kbModel.KEYS) do
+		kbOps.readCurrent(key, function(raw: any)
+			values[key] = raw
+			pending -= 1
+			if pending <= 0 then done(values) end
+		end)
+	end
+end
+
+-- Los layouts activos del compositor: `umbriel keyboard-layouts` imprime el
+-- activo con `*` y los demas en el orden configurado.
+function kbOps.readActive(done: (any) -> ()): ()
+	noctalia.runAsync({ UMBRIEL_BIN, "keyboard-layouts" }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			done({ names = {}, active = nil, count = 0 })
+			return
+		end
+		done(kbModel.parseLayouts(tostring(result and result.stdout or "")))
+	end, kbOps.TIMEOUT_MS)
+end
+
+-- Publica el estado cuando ya estan el catalogo y los valores.
+function kbOps.publishReady(extra: any?): ()
+	kbOps.readAllCurrent(function(values: any)
+		kbOps.data.current = values
+		kbOps.readActive(function(active: any)
+			kbOps.data.active = active
+			kbOps.publish("ready", extra)
+		end)
+	end)
+end
+
+-- Parseo del catalogo por tramos: el archivo tiene ~1030 lineas y el callback
+-- del host tiene ~1 ms de CPU (medido), asi que se reparte entre ticks.
+function kbOps.advanceCatalog(): ()
+	local chunk = kbModel.parseChunk(kbOps.parse.text, kbOps.parse.pos, kbOps.LINES_PER_TICK, kbOps.parse.state)
+	kbOps.parse.state = chunk.state
+	kbOps.parse.pos = chunk.pos
+	if not chunk.done then return end
+	kbOps.data.catalog = {
+		layouts = kbOps.parse.state.layouts,
+		variants = kbOps.parse.state.variants,
+		options = kbOps.parse.state.options,
+		models = kbOps.parse.state.models,
+		variantsByLayout = kbOps.parse.state.variantsByLayout,
+	}
+	kbOps.parse = nil
+	noctalia.setUpdateInterval(REFRESH_MS)
+	kbOps.publishReady()
+end
+
+function kbOps.load(): ()
+	if S.paused then return end
+	kbOps.publish("loading")
+	if kbOps.parse == nil then
+		local okRead, text = pcall(noctalia.readFile, kbOps.EVDEV)
+		if not okRead or type(text) ~= "string" or text == "" then
+			-- Sin el archivo de XKB no hay catalogo: la pagina lo avisa y se
+			-- muestran los valores efectivos igual.
+			kbOps.data.catalog = { layouts = {}, variants = {}, options = {}, models = {}, variantsByLayout = {} }
+			kbOps.publishReady({ error = T("keyboard.error.catalog") })
+			return
+		end
+		kbOps.parse = { text = text, pos = 1, state = kbModel.newState() }
+		noctalia.setUpdateInterval(kbOps.TICK_MS)
+	end
+end
+
+-- Escribe una clave por el backend: valida contra el catalogo, llama al
+-- backend (que valida contra el schema de Umbriel y hace backup) y recarga
+-- la config del compositor. Al terminar vuelve a leer los valores.
+function kbOps.write(key: string, value: any, onDone: (boolean) -> ()): ()
+	local check = kbModel.validateField(key, value, kbOps.data.catalog, { layout = kbOps.data.current.layout })
+	if not check.ok then
+		kbOps.publish("ready", { error = T("keyboard.error.invalid", { key = key, reason = tostring(check.reason) }) })
+		onDone(false)
+		return
+	end
+	local ok, text = pcall(noctalia.json.encode, value)
+	if not ok or type(text) ~= "string" or text == "" then
+		kbOps.publish("ready", { error = T("keyboard.error.encode") })
+		onDone(false)
+		return
+	end
+	kbOps.publish("saving", { saving = key })
+	-- argv separado: la clave y el JSON van como argumentos, nunca por sh.
+	noctalia.runAsync({ BIN, "settings", "umbriel", "set", kbOps.PREFIX .. key, text }, function(result: any)
+		local code = result and result.exitCode or -1
+		local okDecode, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		local message = ""
+		if okDecode and type(decoded) == "table" and decoded.ok == false then
+			message = tostring(decoded.error or "")
+		end
+		if code ~= 0 or message ~= "" then
+			if message == "" then message = "exit " .. tostring(code) end
+			noctalia.log("settings: set " .. kbOps.PREFIX .. key .. " fallo: " .. message)
+			kbOps.publish("ready", { error = T("keyboard.error.backend", { message = message }) })
+			onDone(false)
+			return
+		end
+		-- El backend escribe el TOML del dominio; el compositor necesita el
+		-- reload para tomarlo.
+		noctalia.runAsync({ UMBRIEL_BIN, "msg", "config-reload" }, function(_reload: any)
+			kbOps.readAllCurrent(function(values: any)
+				kbOps.data.current = values
+				kbOps.readActive(function(active: any)
+					kbOps.data.active = active
+					onDone(true)
+				end)
+			end)
+		end, kbOps.TIMEOUT_MS)
+	end, WRITE_TIMEOUT_MS)
+end
+
+-- Valida contra el catalogo y escribe por el backend.
+--
+-- Cuando cambia `layout`, la variante de la posicion tocada puede quedar
+-- sin sentido (una variante de `latam` en un layout `us`): el service la
+-- vacia y la escribe junto, asi el archivo nunca queda con basura.
+function kbOps.set(request: any): ()
+	if S.paused then return end
+	local key = tostring(request.key or "")
+	if not kbOps.allowedKey(key) then
+		noctalia.log("settings: clave de teclado fuera de la allowlist: " .. key)
+		kbOps.publish("ready", { error = T("keyboard.error.key", { key = key }) })
+		return
+	end
+	local value = request.value
+	if value == nil then
+		kbOps.publish("ready", { error = T("keyboard.error.value") })
+		return
+	end
+	local previousVariants = kbModel.splitCsv(kbOps.data.current.variant or "")
+	kbOps.write(key, value, function(ok: boolean)
+		if not ok then return end
+		if key ~= "layout" then
+			kbOps.publish("ready", { saved = key })
+			return
+		end
+		-- El layout cambio: la variante se reconcilia con el catalogo.
+		local newLayouts = kbModel.splitCsv(kbOps.data.current.layout or "")
+		local reconciled = kbModel.reconcileVariants(newLayouts, previousVariants, kbOps.data.catalog)
+		local text = kbModel.joinCsv(reconciled)
+		if text == kbModel.joinCsv(previousVariants) then
+			kbOps.publish("ready", { saved = key })
+			return
+		end
+		kbOps.write("variant", text, function(variantOk: boolean)
+			if not variantOk then return end
+			kbOps.publish("ready", { saved = key })
+		end)
+	end)
+end
+
+-- Ciclar el layout ahora: es una accion del compositor, no persiste nada
+-- (el valor guardado sigue siendo el de `input.keyboard.layout`).
+function kbOps.next(): ()
+	if S.paused then return end
+	noctalia.runAsync({ UMBRIEL_BIN, "msg", "keyboard-layout-next" }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			kbOps.publish("ready", { error = T("keyboard.error.next", { message = "exit " .. tostring(code) }) })
+			return
+		end
+		kbOps.readActive(function(active: any)
+			kbOps.data.active = active
+			kbOps.publish("ready", { result = T("keyboard.result.next") })
+		end)
+	end, kbOps.TIMEOUT_MS)
+end
+
 local function handle(request: any): ()
 	if type(request) ~= "table" then return end
 	local nonce = tostring(request.nonce or "")
@@ -3982,6 +4252,12 @@ function update(): ()
 	-- intervalo normal al terminar. Va primero para que el trial no lo frene.
 	if S.actText ~= nil then
 		advanceActions()
+		return
+	end
+	-- Catalogo de XKB (P9a): el archivo de `evdev.lst` tiene ~1030 lineas y
+	-- se parsea por tramos (el callback del host tiene ~1 ms de CPU).
+	if kbOps.parse ~= nil then
+		kbOps.advanceCatalog()
 		return
 	end
 	-- Diff pendiente de un preset: se calcula aca, con el presupuesto de este

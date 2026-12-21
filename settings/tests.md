@@ -1112,3 +1112,16 @@ Avanzado pide operator más abajo; el scroll de la vista no se pudo accionar en
 la sesión headless (sin `wtype`), así que la captura del formulario editable y
 de Avanzado queda pendiente y se cubre por specs (ver `bugs.md`). Al terminar
 se cerró el panel y se detuvo la sesión.
+
+## P9a — Teclado (Umbriel: layouts XKB, repetición y track_layout) (2026-12-21)
+
+Suite **7268 ok / 0 fallas** (42 chunks). Gates: `check_spacing` (`OK: spacing`),
+`check_i18n` (883 claves, paridad es/en), `check_readme_table` (92 filas),
+`luau-compile` y `noctalia plugins lint` (0 errores, 0 warnings).
+
+| Spec | Checks nuevos / qué cubre |
+|---|---|
+| `tests/keyboard_model_spec.luau` (+115) | parseo del `evdev.lst` real (modelos, 99 layouts, variantes con su layout, 247 opciones con dos puntos en el id); parseo por tramos igual al de una sola vez; `describeLayout`/`idByDescription`/`variantsFor`; CSV de Umbriel ida y vuelta; `parseLayouts` con `*` (activo primero, segundo, sin activo); validaciones de las ocho claves (layout inexistente, variante de otro layout, variante de más, opción inexistente, modelo inexistente, rate fuera de 0–1000, delay fuera de 0–10000, no entero, track inválido, numlock no booleano, clave desconocida); composición de layout/variante por posición y reconciliación |
+| `tests/keyboard_page_spec.luau` (+112) | la 14.ª tarjeta con su icono; la página con las ocho filas; el toggle, los sliders y los selects publican `keyboard-set` con la clave y el valor; `keyboard-next`; el picker de layouts con buscador (filtra por descripción y por id) y el botón de elegir; el multiselect de opciones (marca la elegida, aplica el CSV en el orden del catálogo); el error del service se muestra |
+| `tests/service_keyboard_spec.luau` (+30) | contrato de las tres acciones y el target `keyboard`; la lectura pide el catálogo por el host (`noctalia.readFile`), lo parsea por tramos y lee las ocho claves con `umbriel config get` (no existe `umbriel msg config get`) y los layouts con `umbriel keyboard-layouts`; la escritura va por `b3l0w settings umbriel set input.keyboard.<clave> <json>` y recarga con `umbriel msg config-reload`; un layout inexistente, una clave desconocida, un rate fuera de rango y un track inválido no llegan al backend; ciclar llama a `umbriel msg keyboard-layout-next` y no escribe; ningún comando pasa por shell ni trae `sudo`/`pacman`/`localectl`/`docker` |
+| `tests/run.sh` | claves i18n de Teclado en paridad y en su idioma; la página no usa `noctalia.run`/`noctalia.state`/`runAsync`/`umbriel`/`localectl`; las tres acciones espejadas en `keys.luau` y `service.luau`; conteos de tarjetas (13 → 14) en los specs de home, tienda, audio y Tailscale |

@@ -115,7 +115,7 @@ values[keys.audio] = {
 -- ── 2. la 13.ª tarjeta ──────────────────────────────────────────────────────
 
 screen.open({}, "float")
-check("la home dibuja 13 tarjetas", #cards() == 13, #cards())
+check("la home dibuja 14 tarjetas", #cards() == 14, #cards())
 
 local audioCard
 for _, node in ipairs(cards()) do

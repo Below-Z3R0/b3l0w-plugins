@@ -75,6 +75,10 @@
       "audio": {
         "title": "Sonido",
         "desc": "Dispositivos, códecs y EasyEffects"
+      },
+      "keyboard": {
+        "title": "Teclado",
+        "desc": "Layouts XKB, repetición y track layout"
       }
     }
   },
@@ -1083,6 +1087,81 @@
       "title": "Acceso",
       "selfSigned": "El manager web usa un certificado self-signed en https://localhost:47990: aceptá el aviso del navegador.",
       "pairing": "Los clientes Moonlight (PIN) se aprueban desde el manager web; el pairing y las credenciales nunca pasan por este panel."
+    }
+  },
+  "keyboard": {
+    "title": "Teclado",
+    "back": "Volver",
+    "refresh": "Volver a leer",
+    "saved": "Guardado",
+    "inherit": "Sin layout configurado, el compositor usa el keymap del sistema (localectl).",
+    "value": {
+      "none": "(ninguno)",
+      "on": "sí",
+      "off": "no"
+    },
+    "state": {
+      "title": "Layout activo",
+      "active": "Layout en uso",
+      "none": "El compositor no informa layout",
+      "next": "Ciclar layout ahora",
+      "nextHint": "Cambia al siguiente layout configurado sin guardarlo"
+    },
+    "layouts": {
+      "title": "Layouts"
+    },
+    "options": {
+      "title": "Opciones y modelo",
+      "none": "Sin opciones",
+      "edit": "Editar…"
+    },
+    "repeat": {
+      "title": "Repetición"
+    },
+    "behavior": {
+      "title": "Comportamiento"
+    },
+    "field": {
+      "layout": "Layout principal",
+      "layoutAlt": "Layout alterno",
+      "variant": "Variante",
+      "options": "Opciones XKB",
+      "model": "Modelo de teclado",
+      "rate": "Velocidad de repetición",
+      "delay": "Demora de repetición (ms)",
+      "numlock": "NumLock al inicio",
+      "track": "Track layout"
+    },
+    "track": {
+      "hint": "global sigue a la ventana; window cambia por ventana"
+    },
+    "warn": {
+      "altNoVariant": "El layout alterno no tiene variante: poné una para que aplique por posición."
+    },
+    "picker": {
+      "layout": "Elegí un layout",
+      "options": "Elegí opciones XKB",
+      "search": "Buscar…",
+      "count": "{count} entradas",
+      "empty": "No coincide nada con la búsqueda.",
+      "choose": "Elegir",
+      "mark": "Marcar",
+      "apply": "Aplicar",
+      "back": "Volver",
+      "hint": "Buscá por id o descripción; las listas están paginadas."
+    },
+    "result": {
+      "next": "Layout ciclado"
+    },
+    "error": {
+      "title": "Teclado",
+      "catalog": "No se pudo leer el catálogo XKB (evdev.lst): solo se muestran los valores actuales.",
+      "key": "Clave desconocida: {key}",
+      "value": "No hay valor para escribir.",
+      "invalid": "Valor inválido para {key}: {reason}",
+      "encode": "No se pudo codificar el valor.",
+      "backend": "El backend rechazó el cambio: {message}",
+      "next": "No se pudo ciclar el layout: {message}"
     }
   }
 }
