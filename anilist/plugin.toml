@@ -13,7 +13,7 @@ icon = "book-2"
 key = "access_token"
 type = "string"
 default = ""
-label_key = "settings.token"
+label_key = "settings.token.label"
 description_key = "settings.token.desc"
 
 [[setting]]
@@ -22,21 +22,21 @@ type = "int"
 default = 30
 min = 5
 max = 720
-label_key = "settings.refresh"
+label_key = "settings.refresh.label"
 description_key = "settings.refresh.desc"
 
 [[setting]]
 key = "show_label"
 type = "bool"
 default = false
-label_key = "settings.show_label"
+label_key = "settings.show_label.label"
 description_key = "settings.show_label.desc"
 
 [[setting]]
 key = "panel_mode"
 type = "select"
 default = "compact"
-label_key = "settings.panel_mode"
+label_key = "settings.panel_mode.label"
 description_key = "settings.panel_mode.desc"
 options = [
   { value = "compact", label_key = "settings.panel_mode.compact" },
@@ -47,21 +47,21 @@ options = [
 key = "glyph"
 type = "glyph"
 default = "book-2"
-label_key = "settings.glyph"
+label_key = "settings.glyph.label"
 description_key = "settings.glyph.desc"
 
 [[setting]]
 key = "animations"
 type = "bool"
 default = true
-label_key = "settings.animations"
+label_key = "settings.animations.label"
 description_key = "settings.animations.desc"
 
 [[setting]]
 key = "density"
 type = "select"
 default = "cozy"
-label_key = "settings.density"
+label_key = "settings.density.label"
 description_key = "settings.density.desc"
 options = [
   { value = "compact", label_key = "settings.density.compact" },
