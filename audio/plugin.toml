@@ -151,6 +151,17 @@ label_key = "settings.show_advanced.label"
 description_key = "settings.show_advanced.desc"
 default = false
 
+[[setting]]
+key = "layout_mode"
+type = "select"
+label_key = "settings.layout_mode.label"
+description_key = "settings.layout_mode.desc"
+default = "auto"
+options = [
+  { value = "auto", label_key = "settings.layout_mode.auto" },
+  { value = "fixed", label_key = "settings.layout_mode.fixed" },
+]
+
 # ── Entries ──────────────────────────────────────────────────────────────────
 
 [[service]]

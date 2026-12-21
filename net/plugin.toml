@@ -92,6 +92,17 @@ options = [
   { value = "comfortable", label_key = "settings.density.comfortable" },
 ]
 
+[[setting]]
+key = "layout_mode"
+type = "select"
+label_key = "settings.layout_mode.label"
+description_key = "settings.layout_mode.desc"
+default = "auto"
+options = [
+  { value = "auto", label_key = "settings.layout_mode.auto" },
+  { value = "fixed", label_key = "settings.layout_mode.fixed" },
+]
+
 [[service]]
 id = "service"
 entry = "service.luau"
