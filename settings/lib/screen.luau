@@ -41,6 +41,8 @@ local sunshineModel = require("./sunshine_model.luau")
 local sunshinePage = require("./sunshine_page.luau")
 local kbModel = require("./keyboard_model.luau")
 local keyboardPage = require("./keyboard_page.luau")
+local kittyModel = require("./kitty_model.luau")
+local kittyPage = require("./kitty_page.luau")
 local labels = require("./umbriel/labels.luau")
 
 local T = noctalia.tr
@@ -63,6 +65,7 @@ local AUD_KEY = keys.audio
 local TS_KEY = keys.tailscale
 local SUN_KEY = keys.sunshine
 local KB_KEY = keys.keyboard
+local KT_KEY = keys.kitty
 local NAV_KEY = keys.nav
 local L = tokens.layout
 
@@ -304,6 +307,9 @@ local S = {
 			selected = {},
 		},
 	},
+	-- Terminal (P9b): lo que el service publica de `kitty.conf` (valores,
+	-- ocurrencias, fuentes instaladas y aviso de fuente faltante).
+	ktData = nil :: any,
 	upd = {
 		open = false,
 		section = "check",
@@ -312,6 +318,33 @@ local S = {
 		busy = false,
 		error = nil :: any,
 		back = "home",
+	},
+	-- Terminal (P9b): los valores de `kitty.conf`, las ocurrencias, las
+	-- fuentes instaladas de `fc-list` y el picker de fuentes.
+	kitty = {
+		error = nil :: any,
+		result = nil :: any,
+		saved = nil :: any,
+		hasData = false,
+		fontMissing = false,
+		fontResolved = "",
+		fontRequested = "",
+		fonts = {},
+		monoFonts = {},
+		occurrences = {},
+		values = {},
+		lastBackup = "",
+		-- Picker de fuentes: abierto, buscador e indice sobre la lista
+		-- filtrada (1-based).
+		picker = {
+			open = false,
+			key = "font_family",
+			query = "",
+			index = 1,
+			mono = true,
+			entries = {},
+			total = 0,
+		},
 	},
 }
 local M = {}
@@ -3228,6 +3261,156 @@ local function keyboardContext(): any
 	}
 end
 
+-- ── Terminal (P9b) ───────────────────────────────────────────────────────────
+--
+-- La pagina es LOCAL: el panel no lanza procesos, publica el pedido y lee el
+-- estado que el service publica en `keys.kitty`.
+
+local function openKitty(): ()
+	S.page = "kitty"
+	S.kitty.error = nil
+	S.kitty.result = nil
+	S.kitty.saved = nil
+	S.kitty.picker.open = false
+	S.kitty.picker.query = ""
+	S.kitty.picker.index = 1
+	publish("kitty")
+	render()
+end
+
+-- El picker de fuentes: la lista de `fc-list` filtrada por el buscador y
+-- por el toggle de monoespaciadas. El filtro es LOCAL: el service manda la
+-- lista entera y el buscador no vuelve a pedir nada.
+local function kittyEntries(): { string }
+	local out: { string } = {}
+	local query = string.lower(S.kitty.picker.query or "")
+	-- El toggle de monoespaciadas usa la lista EXACTA del service
+	-- (`fc-list :spacing=100 family`), no una heuristica.
+	local source = S.kitty.fonts or {}
+	if S.kitty.picker.mono == true then source = S.kitty.monoFonts or {} end
+	for _, family in ipairs(source) do
+		if query == "" or string.find(string.lower(family), query, 1, true) ~= nil then
+			table.insert(out, family)
+		end
+	end
+	return out
+end
+
+local function kittyContext(): any
+	local value = S.ktData
+	local fonts: { string } = {}
+	local monoFonts: { string } = {}
+	local occurrences: any = {}
+	local values: any = {}
+	if type(value) == "table" then
+		if type(value.fonts) == "table" then fonts = value.fonts end
+		if type(value.monoFonts) == "table" then monoFonts = value.monoFonts end
+		if type(value.occurrences) == "table" then occurrences = value.occurrences end
+		if type(value.values) == "table" then values = value.values end
+		if type(value.error) == "string" and value.error ~= "" then S.kitty.error = value.error end
+		if type(value.result) == "string" and value.result ~= "" then S.kitty.result = value.result end
+		if type(value.saved) == "string" and value.saved ~= "" then S.kitty.saved = value.saved end
+		S.kitty.fontMissing = value.fontMissing == true
+		S.kitty.fontResolved = tostring(value.fontResolved or "")
+		S.kitty.fontRequested = tostring(value.fontRequested or "")
+		S.kitty.lastBackup = tostring(value.lastBackup or "")
+	end
+	S.kitty.fonts = fonts
+	S.kitty.monoFonts = monoFonts
+	S.kitty.occurrences = occurrences
+	S.kitty.values = values
+	S.kitty.hasData = type(value) == "table" and value.status == "ready"
+	if S.kitty.picker.open then
+		S.kitty.picker.entries = kittyEntries()
+		S.kitty.picker.total = #S.kitty.picker.entries
+		if S.kitty.picker.index > #S.kitty.picker.entries then S.kitty.picker.index = #S.kitty.picker.entries end
+		if S.kitty.picker.index < 1 then S.kitty.picker.index = 1 end
+	end
+	return {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		model = kittyModel,
+		data = value,
+		state = S.kitty,
+		values = values,
+		onBack = function()
+			S.page = "home"
+			S.kitty.error = nil
+			S.kitty.result = nil
+			S.kitty.picker.open = false
+			render()
+		end,
+		onClose = function()
+			S.page = "home"
+			S.kitty.picker.open = false
+			render()
+		end,
+		onRefresh = function()
+			S.kitty.error = nil
+			S.kitty.result = nil
+			publish("kitty")
+			render()
+		end,
+		onOpen = function()
+			S.kitty.error = nil
+			S.kitty.result = nil
+			publish("kitty-open")
+			render()
+		end,
+		onUndo = function()
+			S.kitty.error = nil
+			S.kitty.result = nil
+			publish("kitty-undo")
+			render()
+		end,
+		onSet = function(key: string, wanted: any)
+			S.kitty.error = nil
+			S.kitty.result = nil
+			publish("kitty-set", { key = key, value = wanted })
+			render()
+		end,
+		onPickOpen = function(key: string)
+			S.kitty.picker.open = true
+			S.kitty.picker.key = key
+			S.kitty.picker.query = ""
+			S.kitty.picker.index = 1
+			render()
+		end,
+		onPickClose = function()
+			S.kitty.picker.open = false
+			render()
+		end,
+		onPickQuery = function(text: string)
+			S.kitty.picker.query = text
+			S.kitty.picker.index = 1
+			render()
+		end,
+		onPickMono = function(wanted: boolean)
+			S.kitty.picker.mono = wanted
+			S.kitty.picker.index = 1
+			render()
+		end,
+		onPickStep = function(delta: number)
+			local total = #S.kitty.picker.entries
+			local index = S.kitty.picker.index + delta
+			if index < 1 then index = 1 end
+			if total > 0 and index > total then index = total end
+			S.kitty.picker.index = index
+			render()
+		end,
+		onPickChoose = function(family: string)
+			S.kitty.picker.open = false
+			S.kitty.error = nil
+			S.kitty.result = nil
+			publish("kitty-set", { key = S.kitty.picker.key, value = family })
+			render()
+		end,
+	}
+end
+
 local function activate(card: any): ()
 	-- La pagina de Umbriel y la tienda son locales: no hay proceso que lanzar.
 	if card.target == "umbriel" then
@@ -3256,6 +3439,12 @@ local function activate(card: any): ()
 	end
 	if card.target == "keyboard" then
 		openKeyboard()
+		return
+	end
+	if card.target == "kitty" then
+		-- P9b: la tarjeta de kitty abre la pagina de Terminal; el boton
+		-- "Abrir Kitty" de la pagina es el que lanza el proceso.
+		openKitty()
 		return
 	end
 	publish("open", { target = card.target })
@@ -3349,6 +3538,15 @@ render = function(): ()
 			return
 		end
 		panel.render(page(keyboardPage.header(ctx), keyboardPage.body(ctx)))
+		return
+	end
+	if S.page == "kitty" then
+		local ctx = kittyContext()
+		if S.kitty.picker.open then
+			panel.render(page(kittyPage.header(ctx), kittyPage.picker(ctx)))
+			return
+		end
+		panel.render(page(kittyPage.header(ctx), kittyPage.body(ctx)))
 		return
 	end
 	if S.page == "structure" then
@@ -3659,6 +3857,10 @@ function M.open(_context: any, _mode: string?): ()
 	S.keyData = noctalia.state.get(KB_KEY)
 	S.keyboard.error = nil
 	S.keyboard.result = nil
+	S.ktData = noctalia.state.get(KT_KEY)
+	S.kitty.error = nil
+	S.kitty.result = nil
+	S.kitty.saved = nil
 	S.keyboard.saved = nil
 	S.keyboard.hasData = false
 	S.keyboard.picker.open = false
@@ -3878,10 +4080,22 @@ noctalia.state.watch(KB_KEY, function(value: any)
 	if S.open and S.page == "keyboard" then render() end
 end)
 
+-- Terminal (P9b): el service publica los valores de `kitty.conf`, las
+-- ocurrencias, las fuentes instaladas y el aviso de fuente faltante.
+noctalia.state.watch(KT_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.ktData = value
+	if S.open and S.page == "kitty" then render() end
+end)
+
 noctalia.state.watch(NAV_KEY, function(value: any)
 	if type(value) ~= "table" then return end
 	local page = tostring(value.page or "")
-	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" and page ~= "keyboard" then return end
+	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" and page ~= "keyboard" and page ~= "kitty" then return end
+	if page == "kitty" then
+		openKitty()
+		return
+	end
 	if page == "keyboard" then
 		openKeyboard()
 		return

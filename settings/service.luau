@@ -25,6 +25,7 @@ local audioModel = require("./lib/audio_model.luau")
 local tailscaleModel = require("./lib/tailscale_model.luau")
 local sunshineModel = require("./lib/sunshine_model.luau")
 local kbModel = require("./lib/keyboard_model.luau")
+local kittyModel = require("./lib/kitty_model.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -81,7 +82,10 @@ local TERMINAL_TIMEOUT_MS = 600000
 -- log: nada de lo que manda el panel llega a un comando armado dinamicamente.
 -- `argv` va como tabla (API 24): el host ejecuta el binario sin pasar por sh.
 local TARGETS = {
-	kitty = { kind = "exec", argv = { "kitty" } },
+	-- P9b: la tarjeta de kitty abre la PAGINA de Terminal (kitty.conf) en vez
+	-- de lanzar kitty directo. El boton "Abrir Kitty" de la pagina es el que
+	-- lanza el proceso.
+	kitty = { kind = "page", page = "kitty" },
 	yazi = { kind = "exec", argv = { "kitty", "-e", "yazi" } },
 	nvim = { kind = "exec", argv = { "kitty", "-e", "nvim" } },
 	easyeffects = { kind = "exec", argv = { "easyeffects" } },
@@ -303,6 +307,10 @@ local sunshineLogs: (any) -> ()
 -- para no sumar locales al chunk del service (el arnes tiene limite de 200
 -- registros locales al inlinear los modulos).
 local kbOps: any = {}
+-- Kitty (P9b): el service es el dueno de `kitty.conf` y de las fuentes
+-- reales (`fc-list`). Por el mismo motivo que `kbOps`, el bloque vive en
+-- una tabla.
+local kittyOps: any = {}
 
 local function cleanText(value: any, limit: number): string?
 	if type(value) ~= "string" or value == "" then return nil end
@@ -318,7 +326,7 @@ local ACTIONS = {
 	-- dibuja; el service solo valida el destino y publica el pedido.
 	nav = function(request: any)
 		local page = tostring(request.page or "")
-		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" and page ~= "keyboard" then
+		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" and page ~= "keyboard" and page ~= "kitty" then
 			noctalia.log("settings: nav a pagina desconocida " .. page)
 			return
 		end
@@ -444,6 +452,14 @@ local ACTIONS = {
 	keyboard = function(_request: any) kbOps.load() end,
 	["keyboard-set"] = function(request: any) kbOps.set(request) end,
 	["keyboard-next"] = function(_request: any) kbOps.next() end,
+	-- Kitty (P9b): leer `kitty.conf` con las fuentes reales, escribir una de
+	-- las dieciocho claves (con backup y recarga), deshacer el ultimo cambio
+	-- y abrir kitty. El service es el unico que llama a `fc-list`,
+	-- `fc-match`, `kitten` y `kitty` (argv separado, sin shell).
+	kitty = function(_request: any) kittyOps.load() end,
+	["kitty-set"] = function(request: any) kittyOps.set(request) end,
+	["kitty-undo"] = function(_request: any) kittyOps.undo() end,
+	["kitty-open"] = function(_request: any) kittyOps.open() end,
 	reset = function(request: any)
 		-- El default lo resuelve el service con su snapshot: el panel no puede
 		-- inventar el valor al que se vuelve.
@@ -4234,6 +4250,365 @@ function kbOps.next(): ()
 	end, kbOps.TIMEOUT_MS)
 end
 
+-- ── Kitty (P9b) ─────────────────────────────────────────────────────────────
+--
+-- El service es el UNICO que lee y escribe `~/.config/kitty/kitty.conf` y el
+-- unico que llama a `fc-list`, `fc-match` y `kitten`. El panel solo publica
+-- pedidos.
+--
+-- Medido (ver `docs/research/p9-kitty-nvim-layouts-presets.md` §2):
+--   * `kitty.conf` tiene 188 lineas, 68 directivas y 49 nombres unicos; las
+--     claves duplicadas son `cursor` y `cursor_text_color` (2 apariciones
+--     cada una);
+--   * el formato es `clave valor` (NO `clave = valor`): el parser de kitty
+--     es `([a-zA-Z][a-zA-Z0-9_-]*)\s+(.+)$`
+--     (`/usr/lib/kitty/kitty/conf/utils.py:24`);
+--   * la recarga es automatica: `auto_reload_config` (default 0.1 s) recarga
+--     solo al cambiar el archivo. `kitten @ load-config` fuerza la recarga de
+--     los kitty vivos (funciona porque `allow_remote_control yes` esta en la
+--     linea 178); si no hay kitty vivo falla y NO es un error;
+--   * las fuentes NO salen de `kitty +list-fonts` (sin TTY da `Error: open
+--     /dev/tty`; con PTY se cuelga): salen de `fc-list`.
+--
+-- Lo que NO se hace: tocar `themes/noctalia.conf` (lo genera Noctalia), las
+-- plantillas de Noctalia, `allow_remote_control`, `auto_reload_config`, los
+-- `map` (keybinds) ni los colores.
+
+kittyOps.CONF_DIR = "/.config/kitty/"
+kittyOps.FONTS_TIMEOUT_MS = 10000
+kittyOps.LINES_PER_TICK = 120
+kittyOps.TICK_MS = 20
+-- Binarios de la allowlist de kitty: el de las fuentes, el que resuelve una
+-- familia y el que recarga la config de los kitty vivos.
+kittyOps.BINS = {
+	["fc-list"] = true,
+	["fc-match"] = true,
+	kitten = true,
+	kitty = true,
+}
+-- Estado publicado: los valores del archivo, las ocurrencias, las fuentes
+-- instaladas y el aviso de fuente faltante.
+kittyOps.data = {
+	values = {},
+	occurrences = {},
+	fonts = {},
+	-- Las fuentes MONOESPACIADAS, medidas con `fc-list :spacing=100 family`
+	-- (37 en esta maquina): la lista exacta, no una heuristica.
+	monoFonts = {},
+	fontMissing = false,
+	fontResolved = "",
+	fontRequested = "",
+	lastBackup = "",
+}
+-- El parseo de `fc-list` en curso (texto, posicion y estado del modelo).
+kittyOps.parse = nil
+
+-- El directorio de kitty del usuario (el HOME se resuelve como en Sunshine).
+function kittyOps.confDir(): string
+	local okHome, home = pcall(noctalia.getenv, "HOME")
+	if not okHome or type(home) ~= "string" or home == "" then return "" end
+	return home .. kittyOps.CONF_DIR
+end
+
+function kittyOps.confPath(): string
+	local dir = kittyOps.confDir()
+	if dir == "" then return "" end
+	return dir .. "kitty.conf"
+end
+
+function kittyOps.publish(status: string, extra: any?): ()
+	local out: any = {
+		status = status,
+		values = kittyOps.data.values,
+		occurrences = kittyOps.data.occurrences,
+		fonts = kittyOps.data.fonts,
+		monoFonts = kittyOps.data.monoFonts,
+		fontMissing = kittyOps.data.fontMissing,
+		fontResolved = kittyOps.data.fontResolved,
+		fontRequested = kittyOps.data.fontRequested,
+		lastBackup = kittyOps.data.lastBackup,
+		updatedAt = noctalia.nowMs(),
+	}
+	if type(extra) == "table" then
+		for name, value in pairs(extra) do out[name] = value end
+	end
+	noctalia.state.set(keys.kitty, out)
+end
+
+-- Un argv de kitty tiene que estar en la allowlist. `fc-list` y `fc-match`
+-- llevan flags fijos; la familia de `fc-match` es el UNICO argumento
+-- variable y sale de un archivo del usuario (se recorta y se valida).
+function kittyOps.allowedArgv(argv: any): boolean
+	if type(argv) ~= "table" then return false end
+	local bin = argv[1]
+	if kittyOps.BINS[bin] ~= true then return false end
+	local n = #argv
+	if bin == "fc-list" then
+		-- `fc-list : family` (todas) o `fc-list :spacing=100 family` (mono).
+		if n ~= 3 then return false end
+		if argv[3] ~= "family" then return false end
+		if argv[2] ~= ":" and argv[2] ~= ":spacing=100" then return false end
+		return true
+	end
+	if bin == "fc-match" then
+		-- `fc-match -f '%{family}\n' <familia>`.
+		if n ~= 4 then return false end
+		if argv[2] ~= "-f" or argv[3] ~= "%{family}\\n" then return false end
+		local family = argv[4]
+		if type(family) ~= "string" or family == "" then return false end
+		if #family > 120 then return false end
+		if string.find(family, "\n", 1, true) ~= nil or string.find(family, "\r", 1, true) ~= nil then return false end
+		if string.sub(family, 1, 1) == "-" then return false end
+		return true
+	end
+	if bin == "kitten" then
+		-- `kitten @ load-config` (literal).
+		if n ~= 3 then return false end
+		return argv[2] == "@" and argv[3] == "load-config"
+	end
+	if bin == "kitty" then
+		-- `kitty` a secas: la terminal interactiva (sin `--hold`).
+		return n == 1
+	end
+	return false
+end
+
+function kittyOps.exec(argv: { string }, onDone: (any) -> ()): ()
+	if not kittyOps.allowedArgv(argv) then
+		noctalia.log("settings: argv de kitty fuera de la allowlist: " .. tostring(argv[1]))
+		onDone(nil)
+		return
+	end
+	noctalia.runAsync(argv, onDone, kittyOps.FONTS_TIMEOUT_MS)
+end
+
+-- El `kitty.conf` actual, parseado (valores + ocurrencias).
+function kittyOps.readConf(): (string?, any)
+	local path = kittyOps.confPath()
+	if path == "" then return nil, nil end
+	local okRead, text = pcall(noctalia.readFile, path)
+	if not okRead or type(text) ~= "string" then return nil, nil end
+	return text, kittyModel.parseConf(text)
+end
+
+-- La fuente pedida NO esta instalada: se resuelve con `fc-match` y se
+-- compara con lo que dice el archivo.
+function kittyOps.checkFont(family: string, onDone: (boolean, string) -> ()): ()
+	if family == "" then
+		onDone(false, "")
+		return
+	end
+	kittyOps.exec({ "fc-match", "-f", "%{family}\\n", family }, function(result: any)
+		if result == nil then
+			onDone(false, "")
+			return
+		end
+		local code = result.exitCode or -1
+		if code ~= 0 then
+			onDone(false, "")
+			return
+		end
+		local resolved = kittyModel.parseFcMatch(result.stdout or "")
+		onDone(kittyModel.fontMissing(family, resolved), resolved)
+	end)
+end
+
+-- Publica el estado cuando ya estan los valores y las fuentes.
+function kittyOps.publishReady(extra: any?): ()
+	local family = kittyModel.valueOf(kittyOps.data.values, "font_family")
+	kittyOps.data.fontRequested = family
+	kittyOps.checkFont(family, function(missing: boolean, resolved: string)
+		kittyOps.data.fontMissing = missing
+		kittyOps.data.fontResolved = resolved
+		kittyOps.publish("ready", extra)
+	end)
+end
+
+-- Parseo del catalogo de fuentes por tramos: `fc-list : family` devuelve
+-- ~700 lineas y el callback del host tiene ~1 ms de CPU (medido).
+function kittyOps.advanceFonts(): ()
+	local chunk = kittyModel.parseFontsChunk(kittyOps.parse.text, kittyOps.parse.pos, kittyOps.LINES_PER_TICK, kittyOps.parse.state)
+	kittyOps.parse.state = chunk.state
+	kittyOps.parse.pos = chunk.pos
+	if not chunk.done then return end
+	kittyOps.data.fonts = kittyModel.finishFonts(chunk.state)
+	kittyOps.parse = nil
+	noctalia.setUpdateInterval(REFRESH_MS)
+	kittyOps.publishReady()
+end
+
+-- La lectura completa: `kitty.conf` (por el host) + `fc-list` (proceso).
+function kittyOps.load(): ()
+	if S.paused then return end
+	kittyOps.publish("loading")
+	local text, conf = kittyOps.readConf()
+	if text == nil or conf == nil then
+		kittyOps.publish("error", { error = T("kitty.error.conf") })
+		return
+	end
+	kittyOps.data.values = conf.values
+	kittyOps.data.occurrences = conf.occurrences
+	if kittyOps.parse == nil then
+		-- Las fuentes monoespaciadas: `fc-list :spacing=100 family` da la
+		-- lista EXACTA (37 familias en esta maquina). Es corta: se parsea
+		-- de una.
+		kittyOps.exec({ "fc-list", ":spacing=100", "family" }, function(mono: any)
+			if mono ~= nil and (mono.exitCode or -1) == 0 then
+				kittyOps.data.monoFonts = kittyModel.parseFonts(mono.stdout or "")
+			else
+				kittyOps.data.monoFonts = {}
+			end
+			-- La lista completa: ~700 lineas, se parsea por tramos.
+			kittyOps.exec({ "fc-list", ":", "family" }, function(result: any)
+				if result == nil then
+					-- Sin `fc-list` no hay fuentes: la pagina sigue mostrando los
+					-- valores del archivo y avisa que no pudo leerlas.
+					kittyOps.data.fonts = {}
+					kittyOps.publishReady({ error = T("kitty.error.fonts") })
+					return
+				end
+				local code = result.exitCode or -1
+				if code ~= 0 then
+					kittyOps.data.fonts = {}
+					kittyOps.publishReady({ error = T("kitty.error.fonts") })
+					return
+				end
+				kittyOps.parse = { text = tostring(result.stdout or ""), pos = 1, state = kittyModel.newFontState() }
+				noctalia.setUpdateInterval(kittyOps.TICK_MS)
+			end)
+		end)
+	end
+end
+
+-- Escribe una clave: valida contra el schema, saca un backup con fecha,
+-- escribe a tmp y renombra, y recarga la config de los kitty vivos.
+--
+-- El backup va al lado del archivo (`kitty.conf.bak-<fecha>`), que es el
+-- naming que ya usa el usuario (`kitty.conf.bak-20261212-172740`).
+function kittyOps.set(request: any): ()
+	if S.paused then return end
+	local key = tostring(request.key or "")
+	if not kittyModel.isEditable(key) then
+		noctalia.log("settings: clave de kitty fuera de la allowlist: " .. key)
+		kittyOps.publish("ready", { error = T("kitty.error.key", { key = key }) })
+		return
+	end
+	local okValue, errKey, normalized = kittyModel.validate(key, request.value)
+	if not okValue then
+		kittyOps.publish("ready", { error = T("kitty.error.value", { key = key, reason = tostring(errKey) }) })
+		return
+	end
+	-- Una fuente nueva tiene que estar INSTALADA: si no, kitty la resuelve
+	-- en silencio a otra y el usuario cree que cambio.
+	if kittyModel.FONT_KEYS[key] == true then
+		local wanted = tostring(normalized)
+		if kittyModel.FONT_ALIASES[wanted] ~= true then
+			local found = false
+			for _, name in ipairs(kittyOps.data.fonts or {}) do
+				if name == wanted then found = true break end
+			end
+			if not found then
+				kittyOps.publish("ready", { error = T("kitty.error.font", { font = wanted }) })
+				return
+			end
+		end
+	end
+	local text, conf = kittyOps.readConf()
+	if text == nil or conf == nil then
+		kittyOps.publish("ready", { error = T("kitty.error.conf") })
+		return
+	end
+	local updated = kittyModel.editConf(text, key, normalized)
+	if updated == text then
+		kittyOps.publish("ready", { result = T("kitty.result.saved") })
+		return
+	end
+	kittyOps.publish("saving", { saving = key })
+	local path = kittyOps.confPath()
+	local dir = kittyOps.confDir()
+	-- Backup con fecha: el naming del usuario (`kitty.conf.bak-<fecha>`).
+	local stamp = tostring(math.floor(noctalia.nowMs()))
+	local backupPath = dir .. "kitty.conf.bak-" .. stamp
+	local okBackup = noctalia.writeFile(backupPath, text)
+	if okBackup ~= true then
+		kittyOps.publish("ready", { error = T("kitty.error.write") })
+		return
+	end
+	-- Escritura atomica: tmp + rename (si el rename falla, el archivo viejo
+	-- sigue intacto y kitty no se queda sin terminal).
+	local tmp = path .. ".tmp"
+	local okWrite = noctalia.writeFile(tmp, updated)
+	if okWrite ~= true then
+		kittyOps.publish("ready", { error = T("kitty.error.write") })
+		return
+	end
+	local okMove, moveErr = noctalia.renameFile(tmp, path)
+	if okMove ~= true then
+		pcall(noctalia.removeFile, tmp)
+		noctalia.log("settings: no pude renamar kitty.conf: " .. tostring(moveErr))
+		kittyOps.publish("ready", { error = T("kitty.error.write") })
+		return
+	end
+	kittyOps.data.lastBackup = backupPath
+	-- La recarga: `kitten @ load-config` recarga los kitty vivos. Si no hay
+	-- ninguno (o falla), NO es un error: `auto_reload_config` (0.1 s) hace
+	-- el trabajo en el proximo arranque.
+	kittyOps.exec({ "kitten", "@", "load-config" }, function(_result: any)
+		kittyOps.load()
+		kittyOps.publish("ready", { saved = key })
+	end)
+end
+
+-- Deshacer el ultimo cambio: se restaura el backup guardado. Sin backup
+-- no hay nada que deshacer y se avisa.
+function kittyOps.undo(): ()
+	if S.paused then return end
+	local backup = tostring(kittyOps.data.lastBackup or "")
+	if backup == "" then
+		kittyOps.publish("ready", { error = T("kitty.error.noBackup") })
+		return
+	end
+	local okRead, text = pcall(noctalia.readFile, backup)
+	if not okRead or type(text) ~= "string" or text == "" then
+		kittyOps.publish("ready", { error = T("kitty.error.noBackup") })
+		return
+	end
+	kittyOps.publish("saving")
+	local path = kittyOps.confPath()
+	local tmp = path .. ".tmp"
+	if noctalia.writeFile(tmp, text) ~= true then
+		kittyOps.publish("ready", { error = T("kitty.error.write") })
+		return
+	end
+	local okMove = noctalia.renameFile(tmp, path)
+	if okMove ~= true then
+		pcall(noctalia.removeFile, tmp)
+		kittyOps.publish("ready", { error = T("kitty.error.write") })
+		return
+	end
+	kittyOps.exec({ "kitten", "@", "load-config" }, function(_result: any)
+		kittyOps.load()
+		kittyOps.publish("ready", { result = T("kitty.result.undone") })
+	end)
+end
+
+-- Abrir kitty: el boton de la pagina. Sin `--hold` porque es una terminal
+-- interactiva: el usuario la usa y la cierra.
+function kittyOps.open(): ()
+	if S.paused then return end
+	if not noctalia.commandExists("kitty") then
+		kittyOps.publish("ready", { error = T("kitty.error.open") })
+		return
+	end
+	kittyOps.exec({ "kitty" }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: kitty salio con " .. tostring(code))
+		end
+	end)
+	kittyOps.publish("ready", { result = T("kitty.result.opened") })
+end
+
 local function handle(request: any): ()
 	if type(request) ~= "table" then return end
 	local nonce = tostring(request.nonce or "")
@@ -4258,6 +4633,12 @@ function update(): ()
 	-- se parsea por tramos (el callback del host tiene ~1 ms de CPU).
 	if kbOps.parse ~= nil then
 		kbOps.advanceCatalog()
+		return
+	end
+	-- Fuentes de kitty (P9b): `fc-list : family` devuelve ~700 lineas y se
+	-- parsea por tramos (mismo patron que el catalogo de XKB).
+	if kittyOps.parse ~= nil then
+		kittyOps.advanceFonts()
 		return
 	end
 	-- Diff pendiente de un preset: se calcula aca, con el presupuesto de este

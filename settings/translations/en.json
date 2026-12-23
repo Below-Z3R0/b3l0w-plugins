@@ -26,7 +26,7 @@
     "card": {
       "kitty": {
         "title": "Terminal",
-        "desc": "Kitty, the desktop terminal"
+        "desc": "Fonts, cursor and tabs of kitty.conf"
       },
       "yazi": {
         "title": "Files",
@@ -1162,6 +1162,93 @@
       "encode": "The value could not be encoded.",
       "backend": "The backend refused the change: {message}",
       "next": "The layout could not be cycled: {message}"
+    }
+  },
+  "kitty": {
+    "title": "Terminal (kitty)",
+    "back": "Back",
+    "refresh": "Read again",
+    "saved": "Saved",
+    "open": "Open Kitty",
+    "openHint": "Opens a kitty window with the current configuration",
+    "undo": "Undo last change",
+    "undoHint": "Restores the backup taken before the last write",
+    "undoBackup": "The backup of kitty.conf is kept next to the file.",
+    "occurrences": "{count} occurrences",
+    "value": {
+      "none": "(none)",
+      "on": "on",
+      "off": "off"
+    },
+    "fonts": {
+      "title": "Fonts",
+      "missing": "{font} is not installed: kitty is drawing with another font.",
+      "missingResolved": "{font} is not installed: kitty is drawing with {resolved}."
+    },
+    "cursor": {
+      "title": "Cursor and ligatures"
+    },
+    "window": {
+      "title": "Window"
+    },
+    "tabs": {
+      "title": "Scrollbar, history and tabs"
+    },
+    "advanced": {
+      "title": "Advanced"
+    },
+    "field": {
+      "fontFamily": "Font family",
+      "boldFont": "Bold font",
+      "italicFont": "Italic font",
+      "fontSize": "Font size",
+      "cursorShape": "Cursor shape",
+      "cursorBlink": "Cursor blink (s)",
+      "ligatures": "Ligatures",
+      "opacity": "Background opacity",
+      "dynamicOpacity": "Dynamic opacity",
+      "padding": "Window padding",
+      "decorations": "Window decorations",
+      "scrollbar": "Scrollbar",
+      "scrollback": "Scrollback lines",
+      "tabStyle": "Tab bar style",
+      "tabEdge": "Tab bar edge",
+      "confirmClose": "Confirm on close",
+      "urlStyle": "URL style",
+      "openUrl": "Open URLs with",
+      "openUrlPlaceholder": "default"
+    },
+    "confirm": {
+      "never": "Never",
+      "always": "Always",
+      "oneWindow": "With one window"
+    },
+    "picker": {
+      "title": "Choose an installed font",
+      "search": "Search fonts…",
+      "count": "{count} fonts",
+      "empty": "No installed font matches the search.",
+      "choose": "Use",
+      "current": "In use",
+      "mono": "Monospace only",
+      "back": "Back",
+      "hint": "The list comes from fc-list: only the fonts installed on this machine are offered."
+    },
+    "result": {
+      "saved": "Saved in kitty.conf",
+      "opened": "Kitty opened",
+      "undone": "Previous kitty.conf restored"
+    },
+    "error": {
+      "title": "Terminal",
+      "conf": "kitty.conf could not be read.",
+      "fonts": "The installed fonts could not be read: only the current values are shown.",
+      "key": "Unknown key: {key}",
+      "value": "Invalid value for {key}: {reason}",
+      "font": "{font} is not installed: pick one of the offered fonts.",
+      "write": "kitty.conf could not be written.",
+      "noBackup": "There is no backup to restore.",
+      "open": "Kitty is not installed."
     }
   }
 }

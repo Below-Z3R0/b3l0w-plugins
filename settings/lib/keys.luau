@@ -56,9 +56,12 @@ local M = {
 	-- Teclado (P9a): las ocho claves de `input.keyboard` de Umbriel, el
 	-- catalogo real de XKB (`evdev.lst`) y los layouts activos del compositor.
 	keyboard = "b3l0w_settings_keyboard",
+	-- Kitty (P9b): las dieciocho claves de `kitty.conf`, las fuentes reales
+	-- de `fc-list` y el aviso de fuente faltante.
+	kitty = "b3l0w_settings_kitty",
 	-- Navegacion por IPC: { page = "home"|"umbriel"|"structure"|"keybinds"|
 	-- "presets"|"backups"|"store"|"updates"|"noctalia"|"network"|"audio"|
-	-- "tailscale"|"sunshine"|"keyboard", query?, filter?, domain?, root?, tab?,
+	-- "tailscale"|"sunshine"|"keyboard"|"kitty", query?, filter?, domain?, root?, tab?,
 	-- section? }.
 	nav = "b3l0w_settings_nav",
 	-- Los muestra el footer del panel; la version viaja en el manifest y se
@@ -95,6 +98,9 @@ local M = {
 		-- Teclado (P9a): leer el estado del teclado, escribir una de las ocho
 		-- claves de `input.keyboard` y ciclar el layout ahora.
 		"keyboard", "keyboard-set", "keyboard-next",
+		-- Kitty (P9b): leer `kitty.conf` con sus fuentes reales, escribir una
+		-- de las dieciocho claves, deshacer el ultimo cambio y abrir kitty.
+		"kitty", "kitty-set", "kitty-undo", "kitty-open",
 	},
 }
 

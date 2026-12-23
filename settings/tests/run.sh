@@ -272,10 +272,81 @@ for nombre in ("keyboard_page.luau",):
         if aguja in page_src:
             sys.exit(f"{nombre} no puede usar " + aguja)
 
-# El contrato de acciones de Teclado esta espejado en keys y service.
+# Terminal (P9b): la pagina, el picker de fuentes y los errores en los dos
+# idiomas.
+claves_kitty = [
+    "kitty.title", "kitty.back", "kitty.refresh", "kitty.saved",
+    "kitty.open", "kitty.openHint", "kitty.undo", "kitty.undoHint",
+    "kitty.undoBackup", "kitty.occurrences",
+    "kitty.value.none", "kitty.value.on", "kitty.value.off",
+    "kitty.fonts.title", "kitty.fonts.missing", "kitty.fonts.missingResolved",
+    "kitty.cursor.title", "kitty.window.title", "kitty.tabs.title",
+    "kitty.advanced.title",
+    "kitty.field.fontFamily", "kitty.field.boldFont", "kitty.field.italicFont",
+    "kitty.field.fontSize", "kitty.field.cursorShape", "kitty.field.cursorBlink",
+    "kitty.field.ligatures", "kitty.field.opacity", "kitty.field.dynamicOpacity",
+    "kitty.field.padding", "kitty.field.decorations", "kitty.field.scrollbar",
+    "kitty.field.scrollback", "kitty.field.tabStyle", "kitty.field.tabEdge",
+    "kitty.field.confirmClose", "kitty.field.urlStyle", "kitty.field.openUrl",
+    "kitty.field.openUrlPlaceholder",
+    "kitty.confirm.never", "kitty.confirm.always", "kitty.confirm.oneWindow",
+    "kitty.picker.title", "kitty.picker.search", "kitty.picker.count",
+    "kitty.picker.empty", "kitty.picker.choose", "kitty.picker.current",
+    "kitty.picker.mono", "kitty.picker.back", "kitty.picker.hint",
+    "kitty.result.saved", "kitty.result.opened", "kitty.result.undone",
+    "kitty.error.title", "kitty.error.conf", "kitty.error.fonts",
+    "kitty.error.key", "kitty.error.value", "kitty.error.font",
+    "kitty.error.write", "kitty.error.noBackup", "kitty.error.open",
+]
+for clave in claves_kitty:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de Terminal " + clave)
+# La paridad no prueba el idioma: el bloque de Terminal esta en su idioma.
+if en.get("kitty.open") != "Open Kitty" or es.get("kitty.open") != "Abrir Kitty":
+    sys.exit("i18n: el bloque kitty no esta en su idioma")
+if en.get("kitty.undo") == es.get("kitty.undo"):
+    sys.exit("i18n: el bloque kitty no esta traducido")
+# Las dieciocho claves editables tienen label propio en los dos idiomas.
+for clave in ("fontFamily", "boldFont", "italicFont", "fontSize",
+              "cursorShape", "cursorBlink", "ligatures", "opacity",
+              "dynamicOpacity", "padding", "decorations", "scrollbar",
+              "scrollback", "tabStyle", "tabEdge", "confirmClose",
+              "urlStyle", "openUrl"):
+    k = "kitty.field." + clave
+    if k not in en or k not in es:
+        sys.exit("i18n: falta el label de la clave de kitty " + clave)
+
+# La pagina de Terminal no habla con el host ni ejecuta: el service es el
+# unico que llama a fc-list, fc-match, kitten y kitty.
+for nombre in ("kitty_page.luau",):
+    page_src = (raiz / "lib" / nombre).read_text(encoding="utf-8")
+    for aguja in ("noctalia.run", "noctalia.state", "runAsync", "sh -c", "bash -c",
+                  '"fc-list"', '"fc-match"', '"kitten"', '"kitty"'):
+        if aguja in page_src:
+            sys.exit(f"{nombre} no puede usar " + aguja)
+if re.search(r"#[0-9a-fA-F]{6}", (raiz / "lib/kitty_page.luau").read_text(encoding="utf-8")):
+    sys.exit("kitty_page.luau no puede tener colores literales")
+
+# El service de kitty usa argv separado y sin shell.
+kitty_service_src = (raiz / "service.luau").read_text(encoding="utf-8")
+for argv in ('{ "fc-list", ":", "family" }', '{ "fc-list", ":spacing=100", "family" }',
+             r'{ "fc-match", "-f", "%{family}\\n", family }', '{ "kitten", "@", "load-config" }'):
+    if argv not in kitty_service_src:
+        sys.exit("service.luau: falta el argv de kitty " + argv)
+for prohibida in ('"fc-list", "--', '"fc-match", "--', '"kitten", "@", "ls"'):
+    if prohibida in kitty_service_src:
+        sys.exit("service.luau: argv de kitty fuera de la allowlist: " + prohibida)
+
+# El contrato de acciones de Terminal esta espejado en keys y service.
 keys_src_kb = (raiz / "lib/keys.luau").read_text(encoding="utf-8")
 service_src_kb = (raiz / "service.luau").read_text(encoding="utf-8")
 for accion in ("keyboard", "keyboard-set", "keyboard-next"):
+    if f'"{accion}"' not in keys_src_kb:
+        sys.exit("keys.luau: falta la accion " + accion)
+    if f'["{accion}"]' not in service_src_kb and f"\t{accion} = function" not in service_src_kb:
+        sys.exit("service.luau: falta la accion " + accion)
+
+for accion in ("kitty", "kitty-set", "kitty-undo", "kitty-open"):
     if f'"{accion}"' not in keys_src_kb:
         sys.exit("keys.luau: falta la accion " + accion)
     if f'["{accion}"]' not in service_src_kb and f"\t{accion} = function" not in service_src_kb:
@@ -693,7 +764,8 @@ UMBRIEL = [("umbriel/pager", "pager"), ("umbriel/labels", "umbLabels"), ("umbrie
            ("audio_model", "audioModel"), ("audio_page", "audioPage"),
            ("tailscale_model", "tailscaleModel"), ("tailscale_page", "tailscalePage"),
            ("sunshine_model", "sunshineModel"), ("sunshine_page", "sunshinePage"),
-           ("keyboard_model", "kbModel"), ("keyboard_page", "keyboardPage")]
+           ("keyboard_model", "kbModel"), ("keyboard_page", "keyboardPage"),
+           ("kitty_model", "kittyModel"), ("kitty_page", "kittyPage")]
 
 FIXTURE = (raiz / "tests/umbriel_fixture.luau").read_text(encoding="utf-8")
 if 'umbFixture =' not in FIXTURE:
@@ -852,11 +924,28 @@ chunk("spec_service_keyboard.luau",
       "service_keyboard_spec.luau",
       extra=inline_entry("service.luau"))
 
+# Kitty (P9b): modelo puro, pagina y service.
+chunk("spec_kitty_model.luau", [("kitty_model", "kittyModel")], "kitty_model_spec.luau",
+      extra='kittyModel = kittyModel\n')
+chunk("spec_kitty_page.luau", BASE + UMBRIEL + [("screen", "screen")], "kitty_page_spec.luau",
+      extra='structures = umbStructures\nactionList = umbActions\nmatches = umbMatches\nkittyModel = kittyModel\nkittyPage = kittyPage\n')
+chunk("spec_service_kitty.luau",
+      [("keys", "keys"), ("store", "store"), ("updates", "updates"),
+       ("umbriel/labels", "umbLabels"), ("umbriel/schema", "umbSchema"),
+       ("umbriel/structures", "umbStructures"),
+       ("umbriel/presets", "umbPresets"), ("umbriel/backups", "backups"),
+       ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"), ("umbriel/apps", "appsModel"),
+       ("noctalia/model", "noctaliaModel"), ("network_model", "netModel"),
+       ("audio_model", "audioModel"), ("keyboard_model", "kbModel"),
+       ("kitty_model", "kittyModel")],
+      "service_kitty_spec.luau",
+      extra=inline_entry("service.luau"))
+
 PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_keyboard_model spec_keyboard_page spec_service_keyboard spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_pager spec_schema spec_controls spec_page; do
+for spec in spec_home spec_keyboard_model spec_keyboard_page spec_service_keyboard spec_kitty_model spec_kitty_page spec_service_kitty spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_pager spec_schema spec_controls spec_page; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"

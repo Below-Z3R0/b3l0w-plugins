@@ -1125,3 +1125,55 @@ Suite **7268 ok / 0 fallas** (42 chunks). Gates: `check_spacing` (`OK: spacing`)
 | `tests/keyboard_page_spec.luau` (+112) | la 14.ª tarjeta con su icono; la página con las ocho filas; el toggle, los sliders y los selects publican `keyboard-set` con la clave y el valor; `keyboard-next`; el picker de layouts con buscador (filtra por descripción y por id) y el botón de elegir; el multiselect de opciones (marca la elegida, aplica el CSV en el orden del catálogo); el error del service se muestra |
 | `tests/service_keyboard_spec.luau` (+30) | contrato de las tres acciones y el target `keyboard`; la lectura pide el catálogo por el host (`noctalia.readFile`), lo parsea por tramos y lee las ocho claves con `umbriel config get` (no existe `umbriel msg config get`) y los layouts con `umbriel keyboard-layouts`; la escritura va por `b3l0w settings umbriel set input.keyboard.<clave> <json>` y recarga con `umbriel msg config-reload`; un layout inexistente, una clave desconocida, un rate fuera de rango y un track inválido no llegan al backend; ciclar llama a `umbriel msg keyboard-layout-next` y no escribe; ningún comando pasa por shell ni trae `sudo`/`pacman`/`localectl`/`docker` |
 | `tests/run.sh` | claves i18n de Teclado en paridad y en su idioma; la página no usa `noctalia.run`/`noctalia.state`/`runAsync`/`umbriel`/`localectl`; las tres acciones espejadas en `keys.luau` y `service.luau`; conteos de tarjetas (13 → 14) en los specs de home, tienda, audio y Tailscale |
+
+
+## P9b — Terminal (kitty.conf) (2026-12-23)
+
+Suite **7699 ok / 0 fallas** (45 chunks). Gates: `check_spacing` (`OK: spacing`),
+`check_i18n` (946 claves, paridad es/en), `check_readme_table`,
+`luau-compile` y `noctalia plugins lint` (0 errores, 0 warnings).
+
+| Spec | Checks | Qué cubre |
+|---|---|---|
+| `tests/kitty_model_spec.luau` | 151 | las dieciocho claves del schema con su tipo, rango y default oficial; `parseLine` con las reglas medidas de kitty (`clave valor`, comentario final con `#` precedido de espacio, `map` con su valor entero, `clave = valor` rechazado); `parseConf` del `kitty.conf` real recortado (duplicados `cursor`, `include`, `map`, colores con comentario); `rawValue`/`valueOf` sobre el mapa crudo (lo que dice el archivo o el default oficial); `editConf` (actualiza TODAS las apariciones de una clave, agrega al final la clave ausente sin tocar el resto, conserva la alineacion de columnas, no escribe claves no editables ni valores invalidos, archivo vacio); `validate` de rango, enum, int, bool, longitud y salto de linea; `parseFonts` con lineas reales de `fc-list` (familias con coma partidas, sin duplicados, ordenadas); `parseFontsChunk` igual al parseo de una vez; `parseFcMatch`; `fontMissing` (instalada, ausente, alias `auto`/`monospace`) |
+| `tests/kitty_page_spec.luau` | 47 | la tarjeta de kitty abre la página (publica `kitty`, no `open`); las filas de las dieciocho claves (selects, sliders, toggle); el botón de abrir kitty; el aviso de fuente faltante y su versión con la resolución; el chip de "N ocurrencias" en una clave duplicada; el picker de fuentes (buscador que filtra sin pedir nada al service, toggle de monoespaciadas, volver); los pedidos (`kitty-set` con clave y valor, el slider escribe al soltar y no mientras se arrastra, `kitty-open`); el botón de deshacer (visible solo con backup) |
+| `tests/service_kitty_spec.luau` | 218 | contrato de las cuatro acciones y `TARGETS.kitty` como página local; la lectura pide `fc-list :spacing=100 family` y `fc-list : family` con timeout de 10 s, parsea las ~700 líneas por tramos y publica valores, ocurrencias y fuentes; `fc-match` resuelve la familia pedida y el aviso de fuente faltante; la escritura valida contra el schema, **rechaza una fuente no instalada sin escribir**, guarda el backup con fecha al lado del archivo, escribe a tmp y renombra, y recarga con `kitten @ load-config`; una clave desconocida y un valor fuera de rango no escriben; el undo restaura el backup y avisa cuando no hay ninguno; abrir kitty lanza `kitty` sin flags; allowlist de binarios (`fc-list`/`fc-match`/`kitten`/`kitty`) sin shell, `sudo`, `pacman` ni `docker`, con el `fc-match` validado (familia única, sin salto de línea, sin bandera) |
+
+El `kitty.conf` real **nunca** se escribe en las pruebas: el HOME simulado es
+`/home/usuario` y el archivo se siembra en el stub del host.
+
+| Gate | Resultado |
+|---|---|
+| `bash settings/tests/run.sh` | `SUITE: 7699 ok, 0 fallas` |
+| `check_spacing.py` | `OK: spacing` |
+| `check_i18n.py` | `i18n OK: 946 claves, en/es en paridad` |
+| `check_readme_table.py` | `OK: <n> filas coinciden con wc -l` |
+| `luau-compile` (todos los `.luau`) | sin errores |
+| `noctalia plugins lint settings/` | `ok`, 0 errores, 0 warnings |
+
+
+### Verificacion en la sesion real (wayland-1)
+
+El plugin se cargo desde el worktree (`noctalia msg plugins source add p9b-test
+path .../settings-p9b` + `plugins enable b3l0w/settings`) y la pagina se abrio
+por IPC (`nav {"page":"kitty"}`). Capturas: `/tmp/p9b-kitty6.png`.
+
+| Que | Resultado |
+|---|---|
+| La pagina abre desde la tarjeta de kitty | la tarjeta publica `kitty` (no `open`) y la pagina se monta |
+| Los valores coinciden con el `kitty.conf` real | `font_family JetBrainsMono Nerd Font`, `font_size 11`, `cursor_shape beam`, `disable_ligatures never`, `hide_window_decorations titlebar-only`, `scrollbar scrolled` (captura revisada) |
+| El aviso de fuente faltante | visible arriba: *"JetBrainsMono Nerd Font is not installed: kitty is drawing with Noto Sans Mono."* |
+| El boton de abrir kitty | visible en la cabecera |
+| La escritura real (md5 antes/despues) | `cursor_shape beam` -> `underline`: **una sola linea** cambio (`diff` = 1 linea), el resto del archivo intacto; se creo `kitty.conf.bak-<ms>` |
+| El deshacer (md5 antes/despues) | el archivo volvio **byte a byte** al original (md5 identico) |
+| Una fuente NO instalada | **rechazada**, el archivo no cambio (md5 identico) |
+| Una clave que no es de la pagina (`map`) | **rechazada**, el archivo no cambio |
+| Un valor fuera de rango (`font_size 99`) | **rechazado**, el archivo no cambio |
+| Un valor valido (`font_size 12.0`) | escrito: **una sola linea** cambio |
+
+Despues de la prueba el `kitty.conf` quedo como estaba (md5 identico al
+original, modo 644) y se borraron los backups de prueba.
+
+El **modo** si cambia: el `writeFile` del host deja el archivo en 600 (el
+original estaba en 644) y no hay API de chmod. Queda documentado en
+`bugs.md`.

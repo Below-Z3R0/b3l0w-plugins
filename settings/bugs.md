@@ -1037,3 +1037,78 @@ después).
   muestran el layout; el plugin **no** los duplica. Sólo informa el layout
   activo que devuelve `umbriel keyboard-layouts` (por **nombre**, no por id)
   y ofrece el ciclo.
+
+
+## P9b — Terminal (kitty.conf)
+
+- **El formato de `kitty.conf` es `clave valor`, NO `clave = valor`** (medido
+  en `/usr/lib/kitty/kitty/conf/utils.py:24`: el patrón de kitty es
+  `([a-zA-Z][a-zA-Z0-9_-]*)\s+(.+)$`). El editor de P9b escribe en ese
+  formato; si alguna vez se copiara el patrón de `sunshine.conf` (`clave =
+  valor`), kitty ignoraría esas líneas (`Ignoring invalid config line`).
+- **kitty NO tiene comillas**: el valor es todo lo que queda de la línea. Medido
+  con `kitty +runpy`: `font_family "Foo Bar"` deja la familia como
+  `"Foo Bar"` **con** las comillas. Por eso el modelo escribe el valor crudo.
+- **Un `#` precedido de espacio abre un comentario final**: `color0  #51576d
+  # Black` vale `#51576d` (medido: `kitty +runpy` devuelve
+  `Color(81, 87, 109)`). Un `#` pegado al valor es el valor.
+- **`auto_reload_config` no se puede cambiar en caliente** (doc oficial: "the
+  changes to this setting by reloading configuration are ignored"): por eso la
+  página no lo ofrece. La recarga efectiva de los kitty vivos la hace
+  `kitten @ load-config` (el `allow_remote_control yes` de `kitty.conf:178` lo
+  permite); si no hay kitty vivo, el comando falla y **no es un error**: el
+  `auto_reload_config` (0.1 s por default) recarga en el próximo arranque.
+- **`kitty +list-fonts` está descartado** para el service: sin TTY responde
+  `Error: open /dev/tty: no such device or address` y con PTY se cuelga
+  ("Scanning system for fonts, please wait..."). Las fuentes salen de
+  `fc-list`; `kitty +kitten choose-fonts` es interactivo y queda para el
+  usuario, no para el service.
+- **Las claves duplicadas se actualizan en TODAS sus apariciones**: el archivo
+  real tiene `cursor` y `cursor_text_color` duplicadas (líneas 24/25 y 60/61).
+  Ninguna de las dos es editable por esta página, pero el modelo cuenta las
+  apariciones de cualquier clave y la página muestra el chip "N ocurrencias"
+  para las que sí lo son.
+- **`JetBrainsMono Nerd Font` NO está instalada** en esta máquina (medido:
+  `fc-match -f '%{family}\n' 'JetBrainsMono Nerd Font'` → `Noto Sans Mono`).
+  La página lo avisa y ofrece las familias instaladas. Una fuente que no está
+  en la lista de `fc-list` **no se escribe**: el service la rechaza antes de
+  tocar el archivo.
+- **`hide_window_decorations` con `titlebar-only` depende del compositor**: en
+  Wayland (la sesión real, Umbriel) funciona; en X11 no. La página no lo
+  filtra por sesión: el valor vigente se muestra como está.
+- **`dynamic_background_opacity` solo cambia en vivo si ya estaba activo** en
+  la config original (doc oficial). La página lo ofrece igual porque el
+  cambio persiste; lo que no hace es prometer el efecto en vivo.
+- **El backup vive al lado del archivo** (`~/.config/kitty/kitty.conf.bak-<ms>`)
+  con el naming que ya usa el usuario (`kitty.conf.bak-20261212-172740`), no
+  en el directorio de estado del backend: el plugin escribe el archivo de
+  kitty, no un dominio del backend.
+- **La escritura es atómica pero no valida el archivo resultante**: se hace
+  backup + `tmp` + `rename` (si el rename falla, el archivo viejo queda
+  intacto y kitty no se queda sin terminal). No se corre `kitty +runpy` sobre
+  el texto parseado antes de renombrar: es un proceso extra por cada cambio y
+  la validación real la hace kitty al recargar.
+- **Click real en headless no verificable** (mismo límite que B1–P7): la
+  captura de la página se hace por IPC (`nav {"page":"kitty"}`).
+- **La escritura deja el `kitty.conf` en modo 600**: el `writeFile` del host
+  crea el archivo con permisos restrictivos y el `renameFile` los hereda. El
+  archivo del usuario estaba en 644. Medido en `wayland-1` (md5 antes/despues
+  y restauracion): el contenido quedo intacto salvo la linea editada, pero el
+  modo paso a `600`. **No hay API de chmod en el host** (`noctalia.d.luau`
+  expone `writeFile`/`renameFile`/`fileInfo`, nada de permisos), asi que el
+  plugin no puede preservarlo. Affecta por igual al patron atomico de
+  Sunshine. Workaround: `chmod 644 ~/.config/kitty/kitty.conf` despues de
+  escribir, o dejar el 600 (kitty lo lee igual: corre como el mismo usuario).
+- **`selectedIndex` de `ui.select` es 0-based**: el host toma el indice Lua
+  MENOS uno y su `onChange(index, text)` entrega ESE indice (0-based). Con el
+  indice 1-based, todos los selects mostraban la opcion siguiente a la real
+  (`cursor_shape beam` se veia como `underline`). Corregido en la pagina de
+  Terminal: `selectedIndex - 1` y `values[position + 1]`. Hay un check en
+  `tests/kitty_page_spec.luau` que lo cubre.
+- **El aviso de fuente faltante tiene que ir ARRIBA del cuerpo**: primero
+  estaba al final de las secciones y quedaba bajo el fold (la pagina es un
+  float de 700 px de alto): el usuario no lo veía. Ahora el aviso y el boton
+  de deshacer van primero.
+- **El valor por defecto de una clave ausente**: `str(11.0)` deja `"11"`, no
+  `"11.0"`. Para kitty es lo mismo (`font_size 11` == `font_size 11.0`), pero
+  el archivo escribe "11".
