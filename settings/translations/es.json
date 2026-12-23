@@ -26,7 +26,7 @@
     "card": {
       "kitty": {
         "title": "Terminal",
-        "desc": "Kitty, el terminal del escritorio"
+        "desc": "Fuentes, cursor y pestanas de kitty.conf"
       },
       "yazi": {
         "title": "Archivos",
@@ -1162,6 +1162,93 @@
       "encode": "No se pudo codificar el valor.",
       "backend": "El backend rechazó el cambio: {message}",
       "next": "No se pudo ciclar el layout: {message}"
+    }
+  },
+  "kitty": {
+    "title": "Terminal (kitty)",
+    "back": "Volver",
+    "refresh": "Releer",
+    "saved": "Guardado",
+    "open": "Abrir Kitty",
+    "openHint": "Abre una ventana de kitty con la configuracion actual",
+    "undo": "Deshacer el ultimo cambio",
+    "undoHint": "Restaura el backup que se hizo antes de la ultima escritura",
+    "undoBackup": "El backup de kitty.conf queda al lado del archivo.",
+    "occurrences": "{count} ocurrencias",
+    "value": {
+      "none": "(ninguno)",
+      "on": "si",
+      "off": "no"
+    },
+    "fonts": {
+      "title": "Fuentes",
+      "missing": "{font} no esta instalada: kitty esta dibujando con otra fuente.",
+      "missingResolved": "{font} no esta instalada: kitty esta dibujando con {resolved}."
+    },
+    "cursor": {
+      "title": "Cursor y ligaduras"
+    },
+    "window": {
+      "title": "Ventana"
+    },
+    "tabs": {
+      "title": "Scroll, historial y pestanas"
+    },
+    "advanced": {
+      "title": "Avanzado"
+    },
+    "field": {
+      "fontFamily": "Familia de fuente",
+      "boldFont": "Fuente negrita",
+      "italicFont": "Fuente cursiva",
+      "fontSize": "Tamano de fuente",
+      "cursorShape": "Forma del cursor",
+      "cursorBlink": "Parpadeo del cursor (s)",
+      "ligatures": "Ligaduras",
+      "opacity": "Opacidad del fondo",
+      "dynamicOpacity": "Opacidad dinamica",
+      "padding": "Relleno de la ventana",
+      "decorations": "Decoraciones de la ventana",
+      "scrollbar": "Barra de scroll",
+      "scrollback": "Lineas de historial",
+      "tabStyle": "Estilo de la barra de pestanas",
+      "tabEdge": "Borde de la barra de pestanas",
+      "confirmClose": "Confirmar al cerrar",
+      "urlStyle": "Estilo de las URLs",
+      "openUrl": "Abrir las URLs con",
+      "openUrlPlaceholder": "default"
+    },
+    "confirm": {
+      "never": "Nunca",
+      "always": "Siempre",
+      "oneWindow": "Con una ventana"
+    },
+    "picker": {
+      "title": "Elegir una fuente instalada",
+      "search": "Buscar fuentes…",
+      "count": "{count} fuentes",
+      "empty": "Ninguna fuente instalada coincide con la busqueda.",
+      "choose": "Usar",
+      "current": "En uso",
+      "mono": "Solo monoespaciadas",
+      "back": "Volver",
+      "hint": "La lista sale de fc-list: solo se ofrecen las fuentes instaladas en esta maquina."
+    },
+    "result": {
+      "saved": "Guardado en kitty.conf",
+      "opened": "Kitty abierto",
+      "undone": "Se restauro el kitty.conf anterior"
+    },
+    "error": {
+      "title": "Terminal",
+      "conf": "No se pudo leer kitty.conf.",
+      "fonts": "No se pudieron leer las fuentes instaladas: se muestran solo los valores actuales.",
+      "key": "Clave desconocida: {key}",
+      "value": "Valor invalido para {key}: {reason}",
+      "font": "{font} no esta instalada: elegi una de las fuentes ofrecidas.",
+      "write": "No se pudo escribir kitty.conf.",
+      "noBackup": "No hay ningun backup que restaurar.",
+      "open": "Kitty no esta instalado."
     }
   }
 }

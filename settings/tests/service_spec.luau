@@ -225,8 +225,15 @@ check("una accion desconocida se descarta", #commands == antes, #commands - ante
 
 antes = #commands
 request({ action = "open", target = "kitty", nonce = "o1" })
+-- P9b: kitty paso a ser una PAGINA (la de Terminal): `open` navega y no
+-- lanza el proceso.
+check("open kitty ya no lanza el proceso", #commands == antes, #commands - antes)
+check("open kitty publica la navegacion", lastNav().page == "kitty")
+
+antes = #commands
+request({ action = "open", target = "easyeffects", nonce = "o4" })
 check("open sigue lanzando la app de la allowlist", #commands == antes + 1)
-check("open usa el argv de la allowlist", #cmdsWith("kitty")[1] ~= nil)
+check("open usa el argv de la allowlist", #cmdsWith("easyeffects")[1] ~= nil)
 
 antes = #commands
 request({ action = "open", target = "rm -rf /", nonce = "o2" })

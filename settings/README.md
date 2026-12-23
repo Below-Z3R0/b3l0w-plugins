@@ -4,11 +4,11 @@
 
 Panel central de ajustes de b3l0wz3r0-os. Plugin de Noctalia **API 56**
 (host 5.7.0): un shell flotante de 1100x700, un widget de barra, un service y
-trece páginas: **home de 14 tarjetas**, **navegador de los escalares de Umbriel**
+catorce páginas: **home de 14 tarjetas**, **navegador de los escalares de Umbriel**
 (B2), **editor de estructuras de Umbriel** (B3a), **atajos** (B4), **presets**
 (B5), **backups** (B6), **tienda b3l0w**, **ventana de actualizaciones** (016),
 **huecos de Noctalia** (P1), **Red** (P2), **Audio** (P3), **Tailscale** (P7),
-**Sunshine** (P7) y **Teclado** (P9a).
+**Sunshine** (P7), **Teclado** (P9a) y **Terminal/kitty** (P9b).
 
 ## Qué hace
 
@@ -16,8 +16,13 @@ trece páginas: **home de 14 tarjetas**, **navegador de los escalares de Umbriel
   `shelly`, `sunshine`, `tailscale`, `btop`, ajustes de Noctalia, ajustes de
   Umbriel, **tienda b3l0w**, **Red**, **Audio** y **Teclado**). Cada click publica un pedido; el service
   valida el target contra su allowlist y ejecuta. La tienda, Umbriel, Red, Audio,
-  Tailscale, Sunshine y Teclado son páginas locales (no lanzan proceso). Las tarjetas
-  `tailscale`, `sunshine` y `keyboard` abren sus páginas; se conservan las 14 tarjetas.
+  Tailscale, Sunshine, Teclado y Terminal son páginas locales (no lanzan proceso). Las tarjetas
+  `tailscale`, `sunshine`, `keyboard` y `kitty` abren sus páginas; se conservan las 14 tarjetas.
+- **Terminal (P9b)**: la tarjeta `kitty` abre la **página de kitty.conf** con
+  las dieciocho claves editables línea a línea, las **fuentes instaladas** de
+  `fc-list` (con aviso si la del archivo no está), backup + **deshacer**,
+  recarga con `kitten @ load-config` y botón **Abrir Kitty**. Ver
+  [P9b](#p9b--terminal-kittyconf-con-las-fuentes-reales-2026-12-23).
 - **Estado del backend**: el service corre `b3l0w settings doctor` (argv, sin
   shell, timeout 15 s). Si el CLI o la extensión no están, publica
   `{ available = false, reason = "not-installed" | "extension-missing" }` y la UI
@@ -148,6 +153,7 @@ trece páginas: **home de 14 tarjetas**, **navegador de los escalares de Umbriel
 | Backups (B6) | `noctalia.state` → `b3l0w_settings_backups` | `{ status = "loading"\|"ready"\|"error"\|"restoring", list = { id, createdAt, files, targets }, id?, error?, restored? = { id, restored, preBackup }, updatedAt }` |
 | Red (P2) | `noctalia.state` → `b3l0w_settings_network` | `{ status = "loading"\|"ready", wifi = { list = { ssid, signal, security, active }, device, connected }, bluetooth = { devices = { address, name }, info = { [clave] = valor } }, rfkill = { list = { id, name, soft, hard }, blocked? }, firewall = { state = "active"\|"inactive"\|"unknown" }, error?, result?, updatedAt }` — **nunca** lleva la contraseña |
 | Tailscale (P7) | `noctalia.state` → `b3l0w_settings_tailscale` | `{ status = "loading"\|"ready"\|"error", data = { backendState, version, authUrl, tailnet, magicDns, ips, self = { name, dnsName, os, online, ip }, peers = { id, name, dnsName, os, online, lastSeen, ip }, onlineCount, health }, rootRequired, error?, result?, message?, updatedAt }` |
+| Terminal (P9b) | `noctalia.state` → `b3l0w_settings_kitty` | `{ status = "loading"\|"ready"\|"saving"\|"error", values = { <clave> = <valor> }, occurrences = { <clave> = <n> }, fonts = { <familia> }, monoFonts = { <familia> }, fontMissing = <bool>, fontRequested = <familia>, fontResolved = <familia>, lastBackup = <ruta>, error?, result?, saved?, updatedAt }` |
 | Teclado (P9a) | `noctalia.state` → `b3l0w_settings_keyboard` | `{ status = "loading"\|"ready"\|"saving"\|"error", catalog = { layouts = { id, desc }, variants = { id, layout, desc }, options = { id, desc }, models = { id, desc }, variantsByLayout }, current = { layout, variant, options, model, repeat_rate, repeat_delay, numlock_toggle, track_layout }, active = { names, active, count }, error?, result?, saved?, updatedAt }` |
 | Sunshine (P7) | `noctalia.state` → `b3l0w_settings_sunshine` | `{ status = "loading"\|"ready"\|"error", data = { serviceState = "active"\|"inactive"\|"unknown", version, conf = { capture, encoder, output_name, sunshine_name }, apps = { env, apps = { name, command, image } } }, error?, result?, updatedAt }` — **nunca** credenciales |
 | IPC refresh | `noctalia msg plugin b3l0w/settings:service all refresh '{}'` | reprobea el doctor |
@@ -565,17 +571,19 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 4352 |
+| `service.luau` | 4733 |
 | `lib/home.luau` | 52 |
-| `lib/keys.luau` | 101 |
+| `lib/keys.luau` | 107 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 3989 |
+| `lib/screen.luau` | 4203 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 339 |
+| `lib/tokens.luau` | 368 |
 | `lib/ui.luau` | 157 |
 | `lib/keyboard_model.luau` | 538 | modelo puro: catálogo de XKB (`evdev.lst`), CSV de layout/variante, validacion de las ocho claves y composicion por posicion (P9a) |
 | `lib/keyboard_page.luau` | 584 | pagina de Teclado: las ocho claves, el picker con buscador y el boton de ciclar (P9a) |
+| `lib/kitty_model.luau` | 452 | modelo puro de kitty: parseo de `kitty.conf` (`clave valor`), edicion linea a linea, validacion de las dieciocho claves, `valueOf`/`rawValue` y parseo de `fc-list`/`fc-match` (P9b) |
+| `lib/kitty_page.luau` | 580 | pagina de Terminal: las dieciocho claves de `kitty.conf`, el picker de fuentes instaladas y el boton de deshacer (P9b) |
 | `lib/backups_page.luau` | 454 |
 | `lib/presets_page.luau` | 545 |
 | `lib/umbriel/schema.luau` | 233 |
@@ -597,15 +605,18 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 491 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 1167 |
-| `translations/es.json` | 1167 |
-| `tests/run.sh` | 881 |
+| `translations/en.json` | 1254 |
+| `translations/es.json` | 1254 |
+| `tests/run.sh` | 970 |
 | `tests/host_stub.luau` | 195 |
-| `tests/home_cards_spec.luau` | 158 |
+| `tests/home_cards_spec.luau` | 187 |
 | `tests/keyboard_model_spec.luau` | 240 | modelo de Teclado: parseo del `evdev.lst`, CSV, validaciones y composicion (P9a) |
 | `tests/keyboard_page_spec.luau` | 277 | pagina de Teclado: las ocho claves, el picker y los pedidos (P9a) |
 | `tests/service_keyboard_spec.luau` | 248 | service de Teclado: allowlist, lectura, escritura por el backend y ciclo (P9a) |
-| `tests/service_spec.luau` | 1036 |
+| `tests/kitty_model_spec.luau` | 316 | modelo de kitty: parseo del `kitty.conf` real, edicion linea a linea, validaciones y `fc-list`/`fc-match` (P9b) |
+| `tests/kitty_page_spec.luau` | 352 | pagina de Terminal: las dieciocho claves, el aviso de fuente faltante, el picker y los pedidos (P9b) |
+| `tests/service_kitty_spec.luau` | 295 | service de Terminal: allowlist, lectura de fuentes, escritura con backup y recarga, undo y abrir kitty (P9b) |
+| `tests/service_spec.luau` | 1043 |
 | `tests/umbriel_page_spec.luau` | 367 |
 | `tests/umbriel_fixture.luau` | 50 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
 | `tests/labels_spec.luau` | 69 | labels es/en, grupo padre y fallback (P8b) |
@@ -1306,3 +1317,74 @@ tarjetas**; `TARGETS.tailscale` y `TARGETS.sunshine` pasan a `kind = "page"`).
   (todo con fixtures/replies); `serve/funnel` con operator real no se probo
   en el equipo; la captura en `wayland-1` queda pendiente si la sesion no esta
   libre (ver `bugs.md`).
+
+
+## P9b — Terminal (kitty.conf con las fuentes reales) (2026-12-23)
+
+Suite **7699 ok / 0 fallas** (45 chunks). Gates: `check_spacing` (`OK: spacing`),
+`check_i18n` (946 claves, paridad es/en), `check_readme_table`,
+`luau-compile` y `noctalia plugins lint` (0 errores, 0 warnings).
+
+La tarjeta **Terminal** de la home (la 1.ª, la de `kitty`) deja de lanzar kitty
+directo y abre la **página de Terminal**: las dieciocho claves de
+`~/.config/kitty/kitty.conf` que el plugin edita, con las **fuentes que están
+instaladas** y un aviso cuando la `font_family` del archivo no lo está.
+
+### Lo que hace
+
+| Clave | Control | Tipo | Rango / valores |
+|---|---|---|---|
+| `font_family` | picker con buscador | texto | familias de `fc-list` (las instaladas) |
+| `bold_font` / `italic_font` | select | texto | `auto` + las familias monoespaciadas |
+| `font_size` | slider | float | 6.0 – 24.0 (step 0.5) |
+| `cursor_shape` | select | enum | `block`/`beam`/`underline` |
+| `cursor_blink_interval` | slider | float | 0.0 – 1.0 |
+| `disable_ligatures` | select | enum | `never`/`always`/`cursor` |
+| `background_opacity` | slider | float | 0.0 – 1.0 (step 0.05) |
+| `dynamic_background_opacity` | toggle | bool | `yes`/`no` |
+| `window_padding_width` | slider | int | 0 – 24 |
+| `scrollback_lines` | slider | int | 0 – 200000 |
+| `scrollbar` | select | enum | 6 valores de kitty |
+| `tab_bar_style` | select | enum | `fade`/`slant`/`separator`/`powerline` |
+| `tab_bar_edge` | select | enum | `top`/`bottom`/`left`/`right` |
+| `confirm_os_window_close` | select | int | `-1` (nunca) / `0` (siempre) / `1` |
+| `hide_window_decorations` | select | enum | 4 valores de kitty |
+| `open_url_with` | texto | texto | comando |
+| `url_style` | select | enum | 6 valores de kitty |
+
+- **Aviso de fuente faltante**: si la `font_family` del archivo no está
+  instalada, la página avisa con la resolución de `fc-match` ("*JetBrainsMono
+  Nerd Font* no está instalada; kitty está dibujando con *Noto Sans Mono*").
+  En esta máquina es exactamente el caso: la fuente del archivo no existe.
+- **Fuentes reales**: la lista sale de `fc-list` (las instaladas), no de lo que
+  diga el archivo. La lista monoespaciada es la EXACTA de
+  `fc-list :spacing=100 family` (37 familias acá). El toggle del picker
+  cambia entre las dos.
+- **Escritura línea a línea**: se conservan comentarios, separadores ASCII,
+  orden y claves desconocidas. Las claves duplicadas se actualizan en **todas**
+  sus apariciones y la página avisa el conteo ("2 ocurrencias").
+- **Backup + deshacer**: antes de escribir se guarda
+  `~/.config/kitty/kitty.conf.bak-<fecha>` (el naming que ya usa el usuario) y
+  la página ofrece **Deshacer el último cambio**.
+- **Recarga**: tras escribir se corre `kitten @ load-config` (funciona porque
+  `allow_remote_control yes` está en `kitty.conf:178`). Si no hay kitty vivo
+  o falla, **no es un error**: `auto_reload_config` (0.1 s) recarga solo.
+- **Abrir Kitty**: botón en la cabecera; es el único que lanza el proceso
+  (`kitty` a secas, sin `--hold` porque es interactiva).
+
+### Lo que NO hace
+
+- No toca `themes/noctalia.conf` (lo genera Noctalia) ni las plantillas de
+  Noctalia.
+- No cambia `allow_remote_control` ni `auto_reload_config`.
+- No edita los `map` (keybinds), los colores ni el `include`.
+- No escribe claves fuera de las dieciocho de la tabla.
+
+### La página lo consume otro módulo así
+
+| Página | Estado | Forma |
+|---|---|---|
+| Terminal (P9b) | `noctalia.state` → `b3l0w_settings_kitty` | `{ status = "loading"\|"ready"\|"saving"\|"error", values = { <clave> = <valor> }, occurrences = { <clave> = <n> }, fonts = { <familia> }, monoFonts = { <familia> }, fontMissing = <bool>, fontRequested = <familia>, fontResolved = <familia>, lastBackup = <ruta>, error?, result?, saved?, updatedAt }` |
+
+Acciones: `kitty` (leer), `kitty-set` (escribir una clave),
+`kitty-undo` (restaurar el backup) y `kitty-open` (lanzar kitty).

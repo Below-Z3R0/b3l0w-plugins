@@ -93,16 +93,45 @@ check("la cabecera muestra el titulo", hasText("panel.title"))
 check("el chip muestra la version del backend", hasText("home.status.version"))
 check("el pie muestra la version del plugin", hasText("panel.footer"))
 
--- El click publica un pedido; no lanza procesos desde el panel.
+-- P9b: la tarjeta de kitty abre la PAGINA de Terminal (no lanza kitty).
 local kittyCard = cards()[1]
+check("la primera tarjeta es la de kitty", kittyCard ~= nil and kittyCard.props.key == "card:kitty",
+	kittyCard and kittyCard.props.key)
 local antes = #sent
 kittyCard.props.onClick()
-check("el click de una tarjeta publica un pedido", #sent == antes + 1, #sent - antes)
+check("el click de la tarjeta de kitty publica un pedido", #sent == antes + 1, #sent - antes)
 local pedido = sent[#sent]
 check("el pedido va por la clave request", pedido ~= nil and pedido.key == keys.request)
-check("el pedido es open", pedido ~= nil and pedido.value.action == "open", pedido and pedido.value.action)
-check("el pedido lleva el target de la tarjeta", pedido ~= nil and pedido.value.target == "kitty", pedido and pedido.value.target)
+check("el pedido es kitty (la pagina de Terminal)", pedido ~= nil and pedido.value.action == "kitty",
+	pedido and pedido.value.action)
 check("el pedido lleva nonce", pedido ~= nil and type(pedido.value.nonce) == "string" and pedido.value.nonce ~= "")
+check("la tarjeta de kitty abre la pagina", hasText("kitty.title"))
+
+-- Volver a la home desde la pagina de Terminal.
+local back = nodesWhere(function(node) return node.props and node.props.key == "kt:back" end)[1]
+check("la pagina de Terminal tiene volver", back ~= nil)
+if back ~= nil then
+	back.props.onClick()
+	check("volver de la pagina de Terminal repinta la home", hasText("home.card.kitty.title"))
+end
+
+-- Las demas tarjetas siguen publicando `open` con su target.
+local yaziCard
+for _, node in ipairs(cards()) do
+	if node.props.key == "card:yazi" then yaziCard = node end
+end
+check("la home tiene la tarjeta de yazi", yaziCard ~= nil)
+if yaziCard ~= nil then
+	antes = #sent
+	yaziCard.props.onClick()
+	check("el click de una tarjeta publica un pedido", #sent == antes + 1, #sent - antes)
+	pedido = sent[#sent]
+	check("el pedido va por la clave request", pedido ~= nil and pedido.key == keys.request)
+	check("el pedido es open", pedido ~= nil and pedido.value.action == "open", pedido and pedido.value.action)
+	check("el pedido lleva el target de la tarjeta", pedido ~= nil and pedido.value.target == "yazi", pedido and pedido.value.target)
+	check("el pedido lleva nonce", pedido ~= nil and type(pedido.value.nonce) == "string" and pedido.value.nonce ~= "")
+end
+
 
 -- ── 3. Umbriel: pagina del schema (B2) ──────────────────────────────────────
 

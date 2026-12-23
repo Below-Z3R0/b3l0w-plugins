@@ -316,6 +316,35 @@ M.keyboard = {
 	pickHintH = 20,
 }
 
+-- Pagina de Terminal (P9b): las dieciocho claves de `kitty.conf` con filas
+-- de clave + control y el picker de fuentes (las familias instaladas de
+-- `fc-list`, que son cientos: van paginadas).
+M.kitty = {
+	rowH = 34,
+	headH = 22,
+	actionH = 30,
+	padH = 10,
+	gap = 10,
+	chipH = 24,
+	chipW = 140,
+	savedChipW = 90,
+	occChipW = 130,
+	errorChipW = 320,
+	buttonH = 28,
+	labelW = 190,
+	controlW = 220,
+	valueW = 44,
+	noteH = 20,
+	monoLabelW = 140,
+	undoW = 180,
+	-- Picker de fuentes: buscador, fila de familia y paginador.
+	pickRowH = 26,
+	pickSearchH = 30,
+	pickHeadH = 28,
+	pickHintH = 20,
+	pickButtonW = 90,
+}
+
 M.presets = {
 	listW = 300,
 	rowH = 34,
