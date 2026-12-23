@@ -41,6 +41,25 @@ local MASK = "***"
 M.KINDS = { "shipped", "user" }
 M.MASK = MASK
 
+-- Los presets shipped tienen un nombre legible (el id es tecnico: `macos` se
+-- muestra como "macOS") y una descripcion corta en i18n. Los presets del
+-- usuario no tienen ninguna de las dos: se muestran con su id.
+--
+-- Los nombres son de producto y no se traducen; las descripciones si.
+M.SHIPPED_NAMES = {
+	b3l0w = "b3l0w",
+	macos = "macOS",
+	["windows-11"] = "Windows 11",
+}
+
+-- Descripcion de cada shipped: la clave i18n, no el texto. La pagina la
+-- traduce con el mismo `tr` que el resto.
+M.SHIPPED_DESCS = {
+	b3l0w = "presets.desc.b3l0w",
+	macos = "presets.desc.macos",
+	["windows-11"] = "presets.desc.windows11",
+}
+
 local function trim(value: string): string
 	local first = string.sub(value, 1, 1)
 	local last = string.sub(value, -1)
@@ -99,6 +118,29 @@ end
 function M.kindKey(kind: string?): string
 	if kind == "shipped" then return "presets.kind.shipped" end
 	return "presets.kind.user"
+end
+
+-- Nombre legible de un preset. Un shipped tiene nombre propio (el id es
+-- tecnico); un preset del usuario se muestra con su id.
+function M.displayName(entry: any): string
+	if type(entry) ~= "table" then return "" end
+	local id = entry.id
+	if type(id) ~= "string" or id == "" then return "" end
+	local name = M.SHIPPED_NAMES[id]
+	if type(name) == "string" and name ~= "" then return name end
+	return id
+end
+
+-- Clave i18n de la descripcion de un preset shipped. `nil` cuando no hay
+-- descripcion (los presets del usuario): la pagina no inventa texto.
+function M.descKey(entry: any): string?
+	if type(entry) ~= "table" then return nil end
+	if entry.kind ~= "shipped" then return nil end
+	local id = entry.id
+	if type(id) ~= "string" then return nil end
+	local key = M.SHIPPED_DESCS[id]
+	if type(key) ~= "string" or key == "" then return nil end
+	return key
 end
 
 -- Un shipped es inmutable: no se borra ni se pisa (el backend devuelve

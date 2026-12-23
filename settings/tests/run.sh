@@ -187,6 +187,8 @@ claves_presets = [
     "presets.error.shipped", "presets.error.shippedDelete", "presets.error.list",
     "presets.error.show", "presets.error.export", "presets.error.apply",
     "presets.error.save", "presets.error.delete",
+    # Descripciones de los tres presets shipped (P9c).
+    "presets.desc.b3l0w", "presets.desc.macos", "presets.desc.windows11",
 ]
 for clave in claves_presets:
     if clave not in en or clave not in es:
@@ -629,38 +631,63 @@ for accion in ("tailscale-serve-set", "tailscale-serve-off", "tailscale-set-adv"
     if f'["{accion}"]' not in p7_service_src:
         sys.exit("service.luau: falta la accion " + accion)
 
-# ── el preset shipped `b3l0w` ─────────────────────────────────────────────
+# ── los presets shipped ───────────────────────────────────────────────────
 # El backend lee los shipped de `<state_dir>/presets`; el plugin los trae en
-# `presets/noctalia/`. Se valida el archivo: TOML valido, con la config de
+# `presets/noctalia/`. Se valida cada archivo: TOML valido, con la config de
 # referencia y SIN lo que sanitizeDoc del backend excluye.
 import tomllib
 
-preset_path = raiz / "presets/noctalia/b3l0w.toml"
-if not preset_path.exists():
-    sys.exit("falta el preset shipped presets/noctalia/b3l0w.toml")
-preset_doc = tomllib.loads(preset_path.read_text(encoding="utf-8"))
-for tabla in ("wallpaper", "plugin_settings"):
-    if tabla in preset_doc:
-        sys.exit("el preset b3l0w no puede traer [" + tabla + "]")
-if "account" in preset_doc.get("calendar", {}):
-    sys.exit("el preset b3l0w no puede traer [calendar.account.*]")
 SECRET_RE = re.compile(r"(?i)(^|[_.-])(secret|token|password|api_key|access_key|private_key|client_secret)($|[_.-])")
 HOME_RE = re.compile(r"/home/[A-Za-z0-9._-]+")
-preset_leaves = list(hojas(preset_doc))
-if len(preset_leaves) < 300:
-    sys.exit(f"el preset b3l0w tiene {len(preset_leaves)} hojas: falta la config de referencia")
-for clave in preset_leaves:
-    if SECRET_RE.search(clave):
-        sys.exit("el preset b3l0w filtra una clave sensible: " + clave)
-for clave in ("bar.bar.thickness", "bar.order", "theme.mode"):
-    if clave not in preset_leaves:
-        sys.exit("el preset b3l0w no trae " + clave + ": no salio de la config de referencia")
-preset_text = preset_path.read_text(encoding="utf-8")
-for linea in preset_text.splitlines():
-    if linea.lstrip().startswith("#"):
-        continue
-    if HOME_RE.search(linea):
-        sys.exit("el preset b3l0w trae una ruta /home/: no esta saneado")
+
+SHIPPED_PRESETS = {
+    "b3l0w": {},
+    "macos": {
+        "bar.bar.position": "top",
+        "dock.enabled": True,
+        "theme.mode": "dark",
+    },
+    "windows-11": {
+        "bar.bar.position": "bottom",
+        "dock.enabled": False,
+        "theme.mode": "light",
+    },
+}
+for preset_id, esperadas in SHIPPED_PRESETS.items():
+    preset_path = raiz / f"presets/noctalia/{preset_id}.toml"
+    if not preset_path.exists():
+        sys.exit(f"falta el preset shipped presets/noctalia/{preset_id}.toml")
+    preset_doc = tomllib.loads(preset_path.read_text(encoding="utf-8"))
+    for tabla in ("wallpaper", "plugin_settings"):
+        if tabla in preset_doc:
+            sys.exit(f"el preset {preset_id} no puede traer [{tabla}]")
+    if "account" in preset_doc.get("calendar", {}):
+        sys.exit(f"el preset {preset_id} no puede traer [calendar.account.*]")
+    preset_leaves = hojas(preset_doc)
+    if len(preset_leaves) < 300:
+        sys.exit(f"el preset {preset_id} tiene {len(preset_leaves)} hojas: falta la config de referencia")
+    for clave in preset_leaves:
+        if SECRET_RE.search(clave):
+            sys.exit(f"el preset {preset_id} filtra una clave sensible: " + clave)
+    for clave in ("bar.bar.thickness", "bar.order", "theme.mode"):
+        if clave not in preset_leaves:
+            sys.exit(f"el preset {preset_id} no trae {clave}: no salio de la config de referencia")
+    for clave, valor in esperadas.items():
+        if preset_leaves.get(clave) != valor:
+            sys.exit(f"el preset {preset_id} deberia tener {clave} = {valor!r}, tiene {preset_leaves.get(clave)!r}")
+    preset_text = preset_path.read_text(encoding="utf-8")
+    for linea in preset_text.splitlines():
+        if linea.lstrip().startswith("#"):
+            continue
+        if HOME_RE.search(linea):
+            sys.exit(f"el preset {preset_id} trae una ruta /home/: no esta saneado")
+
+# El service materializa los tres shipped: el id esta en el codigo y los tres
+# archivos existen (si uno falta, el service avisa pero no corta la lista).
+service_presets = (raiz / "service.luau").read_text(encoding="utf-8")
+for preset_id in SHIPPED_PRESETS:
+    if f'"{preset_id}"' not in service_presets:
+        sys.exit(f"service.luau: falta el preset shipped {preset_id} en SHIPPED_IDS")
 
 # ── la pagina de presets no habla con el host ni escribe ──────────────────
 page_src = (raiz / "lib/presets_page.luau").read_text(encoding="utf-8")

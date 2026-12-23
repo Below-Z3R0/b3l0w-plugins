@@ -355,6 +355,11 @@
       "shipped": "shipped",
       "user": "user"
     },
+    "desc": {
+      "b3l0w": "The reference look: vertical bar on the left, capsule groups, light theme.",
+      "macos": "macOS look: menu bar on top, floating Dock, dark theme.",
+      "windows11": "Windows 11 look: centered taskbar at the bottom, light theme."
+    },
     "apply": "Apply",
     "applyAsk": "Apply this preset:",
     "applyReplace": "Replace everything",
