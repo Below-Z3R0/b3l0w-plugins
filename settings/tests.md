@@ -9,8 +9,13 @@ cd /home/b3low-z3r0/Documents/Github/Plugins/branches/settings
 bash settings/tests/run.sh
 ```
 
-Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 6247 ok, 0 fallas`
+Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 7723 ok, 0 fallas`
 y exit 0.
+**P9c**: la suite queda en **7723 ok, 0 fallas** (45 chunks): los tres presets
+shipped (`b3l0w`, `macos`, `windows-11`) se materializan, la lista y el
+detalle muestran el nombre legible (`macOS`, `Windows 11`) y la descripción
+i18n, y el gate valida los tres TOML (saneo, claves clave y `noctalia config
+validate`).
 **P8c**: la suite queda en **4566 ok, 0 fallas** (38 chunks): `spec_apps`
 (132 checks de parseo `.desktop` y filtro), `spec_structure_page` (select de
 `default_scratchpad`, enum select y picker de apps), `spec_keybinds_page`
@@ -1177,3 +1182,32 @@ original, modo 644) y se borraron los backups de prueba.
 El **modo** si cambia: el `writeFile` del host deja el archivo en 600 (el
 original estaba en 644) y no hay API de chmod. Queda documentado en
 `bugs.md`.
+
+## P9c — Presets `macos` y `windows-11` (2026-12-23)
+
+Suite **7723 ok / 0 fallas** (45 chunks; base P9b: 7699, **+24**). Gates:
+`check_spacing` (`OK: spacing`), `check_i18n` (949 claves, paridad es/en),
+`check_readme_table` (100 filas), `luau-compile` y `noctalia plugins lint`
+(0 errores, 0 warnings).
+
+| Spec | Checks nuevos / qué cubre |
+|---|---|
+| `tests/presets_spec.luau` (+12) | `displayName`: `b3l0w` → "b3l0w", `macos` → "macOS", `windows-11` → "Windows 11", un preset del usuario y un id desconocido muestran su id, una entrada sin id no rompe; `descKey`: los tres shipped devuelven su clave i18n (`presets.desc.*`), un preset del usuario no tiene descripción, un shipped sin descripción devuelve `nil` y la basura no rompe |
+| `tests/presets_page_spec.luau` (+8) | la lista dibuja "macOS" y "Windows 11" (no el id crudo), la descripción i18n del shipped aparece, la fila conserva el id en la `key` (`pr:row:macos`), el detalle muestra el id del shipped y un preset del usuario se dibuja con su id y sin descripción |
+| `tests/service_spec.luau` (+4) | los **tres** shipped se materializan en `<state_dir>/presets/` (`b3l0w.toml`, `macos.toml`, `windows-11.toml`) con **un** solo `mkdir -p` y tres escrituras; el texto copiado es el del plugin |
+| `tests/run.sh` | gate de los tres presets: existen, son TOML válido, tienen ≥300 hojas, no traen `[wallpaper]`/`[plugin_settings]`/`[calendar.account.*]`, ninguna clave sensible ni ruta `/home/`; `macos` tiene `bar.bar.position = "top"`, `dock.enabled = true` y `theme.mode = "dark"`; `windows-11` tiene `"bottom"`, `false` y `"light"`; los tres ids están en `service.luau`; las tres claves `presets.desc.*` existen en en/es |
+
+**Los TOML validados** (medido con `noctalia config validate <archivo>`):
+
+```text
+settings/presets/noctalia/macos.toml       → ✓ Config is valid   (718 líneas, 429 hojas)
+settings/presets/noctalia/windows-11.toml  → ✓ Config is valid   (719 líneas, 429 hojas)
+```
+
+Diferencia contra `b3l0w.toml` (mismo conjunto de 429 hojas): **36 claves** en
+`macos` y **23** en `windows-11`. Se comprueba con un diff de hojas, no a ojo.
+
+### Verificacion en la sesion real (wayland-1)
+
+Ver `bugs.md` (P9c): la captura de la pagina de Presets con los tres presets
+y la limitacion de no aplicar un preset sobre la sesion real del usuario.

@@ -571,7 +571,7 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 4733 |
+| `service.luau` | 4760 |
 | `lib/home.luau` | 52 |
 | `lib/keys.luau` | 107 |
 | `lib/layout.luau` | 251 |
@@ -585,7 +585,7 @@ app → id → chord).
 | `lib/kitty_model.luau` | 452 | modelo puro de kitty: parseo de `kitty.conf` (`clave valor`), edicion linea a linea, validacion de las dieciocho claves, `valueOf`/`rawValue` y parseo de `fc-list`/`fc-match` (P9b) |
 | `lib/kitty_page.luau` | 580 | pagina de Terminal: las dieciocho claves de `kitty.conf`, el picker de fuentes instaladas y el boton de deshacer (P9b) |
 | `lib/backups_page.luau` | 454 |
-| `lib/presets_page.luau` | 545 |
+| `lib/presets_page.luau` | 589 |
 | `lib/umbriel/schema.luau` | 233 |
 | `lib/umbriel/labels.luau` | 534 |
 | `lib/umbriel/pager.luau` | 203 | paginacion por alto y pager `< n / m >` compartidos (P8f) |
@@ -599,15 +599,18 @@ app → id → chord).
 | `lib/umbriel/matches.luau` | 296 | coincidencias existentes + ventanas vivas de `umbriel windows --json` (B3d) |
 | `lib/umbriel/apps.luau` | 186 | parseo de `.desktop` para el picker de `spawn_when_empty` (P8c) |
 | `lib/umbriel/keybinds_page.luau` | 1084 |
-| `lib/umbriel/presets.luau` | 382 |
+| `lib/umbriel/presets.luau` | 424 | modelo puro de los presets: lista ordenada, saneo de secretos, aplanado, diff y etiquetas de los shipped (P9c) |
 | `lib/umbriel/backups.luau` | 120 |
+| `presets/noctalia/b3l0w.toml` | 715 | preset shipped de referencia: la config de referencia del OS, saneada (B5) |
+| `presets/noctalia/macos.toml` | 718 | preset shipped `macOS`: barra arriba, Dock flotante, tema oscuro (P9c) |
+| `presets/noctalia/windows-11.toml` | 719 | preset shipped `Windows 11`: taskbar centrada abajo, tema claro (P9c) |
 | `lib/noctalia/model.luau` | 368 | modelo puro: secciones, allowlist de claves, parseo del bloque de plantillas y codificacion de valores (P1) |
 | `lib/noctalia_page.luau` | 491 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 1254 |
-| `translations/es.json` | 1254 |
-| `tests/run.sh` | 970 |
+| `translations/en.json` | 1259 |
+| `translations/es.json` | 1259 |
+| `tests/run.sh` | 997 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 187 |
 | `tests/keyboard_model_spec.luau` | 240 | modelo de Teclado: parseo del `evdev.lst`, CSV, validaciones y composicion (P9a) |
@@ -616,7 +619,7 @@ app → id → chord).
 | `tests/kitty_model_spec.luau` | 316 | modelo de kitty: parseo del `kitty.conf` real, edicion linea a linea, validaciones y `fc-list`/`fc-match` (P9b) |
 | `tests/kitty_page_spec.luau` | 352 | pagina de Terminal: las dieciocho claves, el aviso de fuente faltante, el picker y los pedidos (P9b) |
 | `tests/service_kitty_spec.luau` | 295 | service de Terminal: allowlist, lectura de fuentes, escritura con backup y recarga, undo y abrir kitty (P9b) |
-| `tests/service_spec.luau` | 1043 |
+| `tests/service_spec.luau` | 1054 |
 | `tests/umbriel_page_spec.luau` | 367 |
 | `tests/umbriel_fixture.luau` | 50 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
 | `tests/labels_spec.luau` | 69 | labels es/en, grupo padre y fallback (P8b) |
@@ -630,8 +633,8 @@ app → id → chord).
 | `tests/apps_spec.luau` | 132 | parseo `.desktop`, dedupe, tope y filtro del picker de apps (P8c) |
 | `tests/keybinds_spec.luau` | 227 |
 | `tests/keybinds_page_spec.luau` | 762 |
-| `tests/presets_spec.luau` | 197 |
-| `tests/presets_page_spec.luau` | 339 |
+| `tests/presets_spec.luau` | 219 |
+| `tests/presets_page_spec.luau` | 395 |
 | `tests/backups_spec.luau` | 110 |
 | `tests/backups_page_spec.luau` | 226 |
 | `tests/trial_banner_spec.luau` | 159 |
@@ -800,12 +803,36 @@ guardar la config actual como preset propio y borrar los del usuario. Un preset
   regla del backend (`sanitizeDoc`): sin `[wallpaper]`,
   `[plugin_settings.*]`, `[calendar.account.*]`, sin claves
   `secret|token|password|*_key` y sin valores con rutas `/home/`.
+- **Presets shipped `macos` y `windows-11`** (P9c,
+  `presets/noctalia/macos.toml` y `presets/noctalia/windows-11.toml`): TOML
+  completos de Noctalia con el mismo conjunto de secciones que `b3l0w.toml` y
+  el mismo saneo, con las tablas medidas de la investigación (P9 §5.2/§5.3):
+  `macos` pone la barra arriba (`position = "top"`, `layer = "overlay"`,
+  sin espacio reservado), enciende el Dock (`dock.enabled = true`, `radius* =
+  16`, `magnification_scale = 1.35`) y el tema en `dark`; `windows-11` pone la
+  barra abajo (`position = "bottom"`, `reserve_space = true`, `thickness =
+  48`), deja el Dock apagado, el tema en `light`, `shell.corner_radius_scale =
+  0.5` y `osd.position = "bottom_center"`. Difieren de `b3l0w.toml` en 36 y 23
+  claves; `noctalia config validate` da `✓ Config is valid` en los dos.
+- **Etiquetas** (P9c): el id es técnico (`macos`), así que la lista y el
+  detalle muestran el nombre legible (`b3l0w`, `macOS`, `Windows 11`) y una
+  descripción corta i18n (`presets.desc.*`). El id crudo sigue a la vista en
+  el detalle: es el que viaja al backend al aplicar.
 - **Dónde lo lee el backend:** `Paths.ShippedPresets` =
   `$B3L0W_SETTINGS_HOME` o `~/.local/state/b3l0w/settings/presets`; **no** es
-  el directorio del plugin. El service lo materializa ahí
-  (`pluginDir()/presets/noctalia/b3l0w.toml` -> `<state_dir>/presets/b3l0w.toml`
-  con `mkdir -p` + `writeFile`) y compara el texto para no reescribirlo: es la
-  única escritura fuera de `pluginDataDir` y es idempotente.
+  el directorio del plugin. El service materializa ahí **los tres** shipped
+  (`pluginDir()/presets/noctalia/<id>.toml` -> `<state_dir>/presets/<id>.toml`
+  con un único `mkdir -p` + `writeFile`) y compara el texto para no
+  reescribirlos: es la única escritura fuera de `pluginDataDir` y es
+  idempotente. Si uno falta o falla, los otros se materializan igual y el
+  aviso `presets.error.shipped` queda publicado.
+- **Validación propia en el backend** (P9c): `noctalia config validate` no ve
+  un widget inexistente ni un `bar.<nombre>.position` fuera de enum (medido
+  en P9 §5.5), así que `b3l0w settings preset apply` valida el preset antes
+  de escribir nada: widget desconocido, `position` inválida, `group:<id>` que
+  no existe en los `capsule_group` de esa barra, entrada no-string o `[bar]`
+  sin `order` cortan la aplicación con exit 2 y **sin** tocar `settings.toml`
+  ni crear backup.
 - **Contrato de acciones** (`lib/keys.luau` <-> tabla `ACTIONS` del service):
   `presets`, `preset-show`, `preset-apply`, `preset-save`, `preset-delete`.
   Toda llamada al backend va con argv separado, nunca por shell; el id se

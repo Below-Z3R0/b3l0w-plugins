@@ -1112,3 +1112,44 @@ después).
 - **El valor por defecto de una clave ausente**: `str(11.0)` deja `"11"`, no
   `"11.0"`. Para kitty es lo mismo (`font_size 11` == `font_size 11.0`), pero
   el archivo escribe "11".
+
+## P9c — Presets `macos` y `windows-11` (2026-12-23)
+
+- **`noctalia config validate` NO valida widgets ni `position`** (medido en la
+  investigación P9 §5.5): un `start = ["no_existe_widget"]` y un
+  `position = "arriba"` dan `✓ Config is valid`. Por eso el backend valida
+  contra su propia lista de 32 widgets integrados (más `plugin:<id>` y las
+  instancias `_<n>`) y su propio enum `top|bottom|left|right` **antes** de
+  escribir nada: `b3l0w settings preset apply` sale con exit 2 y sin tocar
+  `settings.toml` ni crear backup. `noctalia config validate` sigue siendo el
+  primer filtro (el service no lo corre: el backend valida).
+- **La lista de widgets Integrados es fija y puede quedar vieja.** Los 32
+  nombres son de Noctalia 5.8 (doc v5.6.0 + `config export full`). Si una
+  versión nueva agrega un widget integrado, el backend rechaza los presets que
+  lo usen hasta que se sume a `integratedWidgets`
+  (`internal/plugins/settings/preset_validate.go`).
+- **Un widget de plugin tiene que estar en el mismo preset.** La lane acepta
+  `plugin:<id>` y también una instancia definida en `[widget.<nombre>]` del
+  propio preset; un widget de plugin que el usuario tiene en su config pero
+  **no** en el preset se rechaza (el preset se aplica entero y dejaría la lane
+  apuntando a algo inexistente).
+- **`group:<id>` se resuelve contra los `capsule_group` de ESA barra.** Un
+  grupo que existe en otra barra no vale: el error lo dice con el nombre de la
+  barra, la lane y el id.
+- **La bandeja de Windows 11 queda a la izquierda.** La tabla de la
+  investigación (§5.3) pone `tray` en `start` para que quede visible con el
+  resto de los widgets a la derecha; en Windows 11 real la bandeja va con el
+  reloj. Es una lista: el backend y el panel la dejan reordenar.
+- **El preset `macos` deja el Dock con `reserve_space = false` y
+  `background_opacity = 0.55`**: es una barra flotante, no empuja ventanas.
+  Si el usuario prefiere el Dock de macOS real (que sí reserva espacio), el
+  cambio se hace desde el preset de usuario.
+- **El `taskbar` de Windows 11 no necesita `[widget.taskbar]`**: el schema no
+  lo exige y `noctalia config validate` da `✓ Config is valid` sin esa tabla.
+- **No se aplicó ningún preset sobre la sesión real.** Aplicar `macos` o
+  `windows-11` reescribe el `settings.toml` entero del usuario y cambia el
+  escritorio; el bloque no lo hizo (md5 de
+  `~/.local/state/noctalia/settings.toml` sin cambios). Queda para una prueba
+  explícita del usuario.
+- **Click real en headless no verificable** (mismo límite que B1–P9b): la
+  captura de la página se hace por IPC (`nav {"page":"presets"}`).

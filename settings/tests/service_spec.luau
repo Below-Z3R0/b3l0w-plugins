@@ -647,7 +647,11 @@ S.paused = false
 arm(OK, { ok = true, version = "0.5.2", state_dir = STATE_DIR })
 request({ action = "refresh", nonce = "pr0" })
 check("el doctor trae el state_dir para los presets", S.stateDir == STATE_DIR, S.stateDir)
+-- Los tres presets shipped viajan en el plugin (P9c): b3l0w, macos y
+-- windows-11. Los tres se materializan en `<state_dir>/presets/`.
 files[PLUGIN_DIR .. "/presets/noctalia/b3l0w.toml"] = PLUGIN_PRESET
+files[PLUGIN_DIR .. "/presets/noctalia/macos.toml"] = PLUGIN_PRESET
+files[PLUGIN_DIR .. "/presets/noctalia/windows-11.toml"] = PLUGIN_PRESET
 
 local writesBefore = #writes
 local mkdirsBefore = #cmdsWith("mkdir", "-p")
@@ -665,10 +669,17 @@ local mkdirCmd = cmdsWith("mkdir", "-p")[#cmdsWith("mkdir", "-p")]
 check("el shipped se copia a <state_dir>/presets", mkdirCmd ~= nil and mkdirCmd.argv[3] == STATE_DIR .. "/presets",
 	mkdirCmd and mkdirCmd.argv[3])
 check("la copia no crea el directorio dos veces", #cmdsWith("mkdir", "-p") == mkdirsBefore + 1)
-local written = writes[#writes]
-check("la copia escribe el preset del plugin", #writes == writesBefore + 1 and written.path == TARGET,
-	written and written.path)
-check("la copia conserva el texto del plugin", written ~= nil and written.text == PLUGIN_PRESET)
+-- P9c: los tres shipped se materializan (b3l0w, macos, windows-11). El
+-- `mkdir -p` es UNO solo: el destino es el mismo directorio. Los indices no
+-- usan un local nuevo: el chunk del service esta al limite de registros de
+-- Luau (200) y uno mas rompe la compilacion del arnes.
+check("los tres shipped se escriben", #writes == writesBefore + 3, #writes - writesBefore)
+check("la copia escribe el preset del plugin", writes[#writes - 2].path == TARGET, writes[#writes - 2].path)
+check("la copia conserva el texto del plugin", writes[#writes - 2].text == PLUGIN_PRESET)
+check("se materializa el preset macos", writes[#writes - 1].path == STATE_DIR .. "/presets/macos.toml",
+	writes[#writes - 1].path)
+check("se materializa el preset windows-11", writes[#writes].path == STATE_DIR .. "/presets/windows-11.toml",
+	writes[#writes].path)
 local listCmd = cmdsWith("b3l0w", "settings", "preset", "list")[#cmdsWith("b3l0w", "settings", "preset", "list")]
 check("la lista usa el contrato del backend", listCmd ~= nil and #listCmd.argv == 4, listCmd and #listCmd.argv)
 local showCmd = cmdsWith("b3l0w", "settings", "preset", "show")[#cmdsWith("b3l0w", "settings", "preset", "show")]

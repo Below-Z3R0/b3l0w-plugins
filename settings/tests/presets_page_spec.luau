@@ -38,6 +38,23 @@ local function nodeByKey(key)
 	return nodesWhere(function(node) return node.props and node.props.key == key end)[1]
 end
 
+-- Texto que aparece DENTRO de un nodo: sirve para separar la lista del
+-- detalle (el id crudo viaja en el detalle, no en la fila).
+local function textIn(node)
+	local out = {}
+	walk(node, function(child)
+		if child.props and type(child.props.text) == "string" then table.insert(out, child.props.text) end
+	end)
+	return out
+end
+
+local function hasTextIn(node, text)
+	for _, item in ipairs(textIn(node)) do
+		if item == text then return true end
+	end
+	return false
+end
+
 local page = presetsPage
 
 -- ── fixture y contexto ─────────────────────────────────────────────────────
@@ -64,6 +81,16 @@ local function readyData(list)
 	return { status = "ready", list = list or { SHIPPED, USER } }
 end
 
+-- El stub del host devuelve la clave cuando no hay traduccion. Las
+-- descripciones de los shipped (P9c) SI estan en en/es: para poder
+-- comprobar que se dibujan, el stub las resuelve con un texto propio.
+local function trResuelto(key, args)
+	if type(key) == "string" and string.find(key, "presets.desc.", 1, true) == 1 then
+		return "desc:" .. key
+	end
+	return noctalia.tr(key, args)
+end
+
 local function fixture(overrides)
 	overrides = overrides or {}
 	local state = { id = "b3l0w", name = "", confirm = nil, busy = false, error = nil, hasList = true }
@@ -71,7 +98,7 @@ local function fixture(overrides)
 	local list = overrides.list
 	if list == nil then list = { SHIPPED, USER } end
 	return {
-		tr = noctalia.tr,
+		tr = trResuelto,
 		theme = theme,
 		tokens = tokens,
 		layout = layout,
@@ -172,6 +199,35 @@ check("un shipped no ofrece borrar", nodeByKey("pr:delete") == nil)
 local userC = fixture({ data = readyData(), entry = USER, state = { id = "mi-rice" } })
 render(userC)
 check("un preset del usuario si ofrece borrar", nodeByKey("pr:delete") ~= nil)
+
+-- ── 3a. P9c: el shipped se muestra con su nombre legible ─────────────────
+-- El id es tecnico: `macos` se dibuja como "macOS" y con su descripcion
+-- corta. El id sigue a la vista (es el que viaja al backend al aplicar).
+
+local MACOS = { id = "macos", kind = "shipped", updated = 1765000000 }
+local WIN11 = { id = "windows-11", kind = "shipped", updated = 1765000000 }
+
+local shippedC = fixture({
+	data = readyData({ SHIPPED, MACOS, WIN11, USER }),
+	list = { SHIPPED, MACOS, WIN11, USER },
+	entry = MACOS,
+	show = { id = "macos", kind = "shipped", keys = 429, toml = "[bar]\n" },
+})
+render(shippedC)
+check("el shipped macOS se dibuja con su nombre", hasText("macOS"))
+check("el shipped windows-11 se dibuja con su nombre", hasText("Windows 11"))
+check("la fila de macOS no muestra el id crudo",
+	not hasTextIn(nodeByKey("pr:row:macos"), "macos"))
+check("la fila de windows-11 no muestra el id crudo",
+	not hasTextIn(nodeByKey("pr:row:windows-11"), "windows-11"))
+check("el shipped trae su descripcion", hasText("desc:presets.desc.macos"))
+check("la fila del shipped conserva el id en la key", nodeByKey("pr:row:macos") ~= nil)
+check("el detalle muestra el id del shipped", hasText("macos"))
+
+local userNamed = fixture({ data = readyData({ USER }), list = { USER }, entry = USER })
+render(userNamed)
+check("un preset del usuario se dibuja con su id", hasText("mi-rice"))
+check("un preset del usuario no trae descripcion", not hasText("presets.desc.b3l0w"))
 
 -- ── 3b. la fila de acciones es la primitiva, no un row a mano ────────────
 -- Es el bug que ve el usuario: Presets armaba su fila con un gap propio y

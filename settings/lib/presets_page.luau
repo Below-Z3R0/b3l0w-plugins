@@ -146,14 +146,43 @@ local function listRow(C: any, entry: any): any
 	local kindText = C.tr(C.presets.kindKey(entry.kind))
 	local kindW = 72
 	local nameW = innerW - kindW - tokens.space.sm
-	local children: { any } = {
+	-- El nombre legible del shipped ("macOS") y, si tiene, su descripcion
+	-- corta. Un preset del usuario se muestra con su id.
+	local name = C.presets.displayName(entry)
+	local descKey = C.presets.descKey(entry)
+	local desc = nil
+	if descKey ~= nil then
+		-- `label` devuelve "" si la clave no esta traducida: una clave i18n
+		-- cruda nunca se ve en la lista.
+		local text = label(C, descKey, "")
+		if text ~= "" then desc = text end
+	end
+	local nameBlock: { any } = {
 		ui.label({
-			text = entry.id,
+			text = name,
 			fontSize = tokens.font.small,
 			color = if selected then theme.text() else theme.muted(),
 			maxWidth = nameW,
 			maxLines = 1,
 		}),
+	}
+	if desc ~= nil then
+		table.insert(nameBlock, ui.label({
+			text = desc,
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = nameW,
+			maxLines = 1,
+		}))
+	end
+	local children: { any } = {
+		ui.column({
+			width = nameW,
+			height = P.rowH,
+			gap = tokens.space.hairline,
+			justify = "center",
+			align = "start",
+		}, nameBlock),
 		ui.label({
 			text = kindText,
 			fontSize = tokens.font.micro,
@@ -174,7 +203,7 @@ local function listRow(C: any, entry: any): any
 		radius = tokens.radius.sm,
 		border = if selected then theme.alpha(C.theme.warnRole(), 0.35) else nil,
 		borderWidth = if selected then 1 else nil,
-		tooltip = entry.id .. " · " .. kindText,
+		tooltip = name .. " · " .. kindText,
 		onClick = function() C.onSelect(entry.id) end,
 	}, children)
 end
@@ -247,9 +276,12 @@ local function metaView(C: any, entry: any, show: any): any
 	local P = tokens.presets
 	local width = C.layout.presetsDetailW()
 	local keys = P.valueW
+	-- El nombre legible del shipped; el id queda a la vista porque es el que
+	-- viaja al backend al aplicar.
+	local name = C.presets.displayName(entry)
 	local children: { any } = {
 		ui.label({
-			text = entry.id,
+			text = name,
 			fontSize = tokens.font.label,
 			fontWeight = "bold",
 			color = theme.text(),
@@ -258,6 +290,18 @@ local function metaView(C: any, entry: any, show: any): any
 		}),
 		chip(C, C.tr(C.presets.kindKey(entry.kind)), (if entry.kind == "shipped" then "accent" else "muted"), 90),
 	}
+	if name ~= entry.id then
+		table.insert(children, chip(C, tostring(entry.id), "muted", 120))
+	end
+	-- La descripcion corta del shipped. El chip la recorta si no entra: el
+	-- texto completo queda en el tooltip.
+	local descKey = C.presets.descKey(entry)
+	if descKey ~= nil then
+		local text = C.tr(descKey)
+		if type(text) == "string" and text ~= "" and text ~= descKey then
+			table.insert(children, chip(C, text, "muted", P.pathW))
+		end
+	end
 	local count = 0
 	if show ~= nil then count = tonumber(show.keys) or count end
 	table.insert(children, chip(C, C.tr("presets.keys", { count = tostring(count) }), "muted", 110))

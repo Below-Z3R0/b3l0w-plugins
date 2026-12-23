@@ -1429,7 +1429,11 @@ end
 --      estado que devuelve el backend es la unica confirmacion, y el diff se
 --      recalcula despues porque el state cambio.
 
-local SHIPPED_ID = "b3l0w"
+-- Los presets shipped que viaja en el plugin. El service los materializa en
+-- `<state_dir>/presets/` para que el backend los vea (Paths.ShippedPresets).
+-- La lista vive DENTRO de `installShipped`: el service es un chunk de Luau
+-- que ya esta al limite de registros (200) y un local de nivel superior mas
+-- rompe la compilacion del arnes.
 local INSTALL_TIMEOUT_MS = 5000
 -- Un tick corto alcanza para el diff pendiente: `update()` lo calcula en un
 -- callback propio y vuelve al intervalo normal del doctor.
@@ -1470,10 +1474,16 @@ local function backendMessage(decoded: any, result: any, code: number): string
 	return "exit " .. tostring(code)
 end
 
--- Copia el preset shipped del plugin al directorio que lee el backend si falta
--- o cambio. `onDone` corre siempre: un fallo se publica como aviso y la lista
--- sigue funcionando (puede tener presets del usuario).
+-- Copia los presets shipped del plugin al directorio que lee el backend si
+-- faltan o cambiaron. `onDone` corre siempre: un fallo se publica como
+-- aviso y la lista sigue funcionando (puede tener presets del usuario).
+--
+-- Los tres se materializan (b3l0w, macos, windows-11). Uno que falta o que
+-- falla no impide a los otros: el error se acumula y se avisa al final. El
+-- `mkdir -p` es UNO solo para los tres (el directorio es el mismo).
 local function installShipped(onDone: () -> ()): ()
+	-- Los tres presets shipped (P9c): b3l0w, macos y windows-11.
+	local SHIPPED_IDS = { "b3l0w", "macos", "windows-11" }
 	local dir = S.stateDir
 	local pluginDir = noctalia.pluginDir()
 	if type(dir) ~= "string" or dir == "" or type(pluginDir) ~= "string" or pluginDir == "" then
@@ -1481,32 +1491,49 @@ local function installShipped(onDone: () -> ()): ()
 		onDone()
 		return
 	end
-	local source = pluginDir .. "/presets/noctalia/" .. SHIPPED_ID .. ".toml"
-	local raw = noctalia.readFile(source)
-	if type(raw) ~= "string" or raw == "" then
-		S.shippedError = T("presets.error.shipped")
-		noctalia.log("settings: no pude leer el preset shipped en " .. source)
-		onDone()
-		return
-	end
 	local targetDir = dir .. "/presets"
-	local target = targetDir .. "/" .. SHIPPED_ID .. ".toml"
-	local current = noctalia.readFile(target)
-	if type(current) == "string" and current == raw then
-		S.shippedError = nil
+	-- Se lee cada fuente y se compara con el destino: los que coinciden no se
+	-- reescriben (idempotente en cada apertura de la pagina).
+	local pending: { string } = {}
+	local failed = false
+	for _, id in ipairs(SHIPPED_IDS) do
+		local source = pluginDir .. "/presets/noctalia/" .. id .. ".toml"
+		local raw = noctalia.readFile(source)
+		if type(raw) ~= "string" or raw == "" then
+			failed = true
+			noctalia.log("settings: no pude leer el preset shipped en " .. source)
+		else
+			local target = targetDir .. "/" .. id .. ".toml"
+			local current = noctalia.readFile(target)
+			if type(current) ~= "string" or current ~= raw then
+				table.insert(pending, id)
+			end
+		end
+	end
+	if failed then S.shippedError = T("presets.error.shipped") end
+	if #pending == 0 then
 		onDone()
 		return
 	end
 	-- El directorio puede no existir todavia: `mkdir -p` es un argv separado
-	-- (nada de shell) y despues se escribe el archivo.
+	-- (nada de shell) y despues se escribe el archivo. Es UNO solo para los
+	-- tres: el destino es el mismo directorio.
 	noctalia.runAsync({ "mkdir", "-p", targetDir }, function(_result: any)
-		local ok, err = noctalia.writeFile(target, raw)
-		if ok then
-			S.shippedError = nil
-		else
-			S.shippedError = T("presets.error.shipped")
-			noctalia.log("settings: no pude materializar el preset shipped: " .. tostring(err))
+		for _, id in ipairs(pending) do
+			local source = pluginDir .. "/presets/noctalia/" .. id .. ".toml"
+			local raw = noctalia.readFile(source)
+			if type(raw) ~= "string" or raw == "" then
+				failed = true
+				noctalia.log("settings: no pude leer el preset shipped en " .. source)
+			else
+				local ok, err = noctalia.writeFile(targetDir .. "/" .. id .. ".toml", raw)
+				if not ok then
+					failed = true
+					noctalia.log("settings: no pude materializar el preset shipped " .. id .. ": " .. tostring(err))
+				end
+			end
 		end
+		if failed then S.shippedError = T("presets.error.shipped") end
 		onDone()
 	end, INSTALL_TIMEOUT_MS)
 end

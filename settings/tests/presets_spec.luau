@@ -194,5 +194,27 @@ check("show sin id es nil", P.show({ kind = "user" }) == nil and P.show(nil) == 
 check("show sin keys no rompe", P.show({ id = "x" }).keys == 0)
 check("show sin toml no rompe", P.show({ id = "x" }).toml == "")
 
+-- ── 9. etiquetas de los presets shipped (P9c) ────────────────────────────
+-- El id es tecnico (`macos`): la pagina muestra "macOS" y una descripcion
+-- corta en i18n. Un preset del usuario no tiene ninguna de las dos.
+
+check("el shipped b3l0w se muestra con su nombre", P.displayName({ id = "b3l0w", kind = "shipped" }) == "b3l0w")
+check("el shipped macos se muestra como macOS", P.displayName({ id = "macos", kind = "shipped" }) == "macOS")
+check("el shipped windows-11 se muestra como Windows 11",
+	P.displayName({ id = "windows-11", kind = "shipped" }) == "Windows 11")
+check("un preset del usuario se muestra con su id",
+	P.displayName({ id = "mi-rice", kind = "user" }) == "mi-rice")
+check("un id desconocido se muestra con su id",
+	P.displayName({ id = "otro", kind = "user" }) == "otro")
+check("una entrada sin id no rompe", P.displayName({ kind = "shipped" }) == "" and P.displayName(nil) == "")
+
+check("el shipped b3l0w tiene descripcion", P.descKey({ id = "b3l0w", kind = "shipped" }) == "presets.desc.b3l0w")
+check("el shipped macos tiene descripcion", P.descKey({ id = "macos", kind = "shipped" }) == "presets.desc.macos")
+check("el shipped windows-11 tiene descripcion",
+	P.descKey({ id = "windows-11", kind = "shipped" }) == "presets.desc.windows11")
+check("un preset del usuario no tiene descripcion", P.descKey({ id = "mi-rice", kind = "user" }) == nil)
+check("un shipped sin descripcion no rompe", P.descKey({ id = "otro", kind = "shipped" }) == nil)
+check("descKey tolera basura", P.descKey(nil) == nil and P.descKey({}) == nil)
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then error("presets_spec con fallas") end

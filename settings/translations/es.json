@@ -355,6 +355,11 @@
       "shipped": "incluido",
       "user": "propio"
     },
+    "desc": {
+      "b3l0w": "El look de referencia: barra vertical a la izquierda, grupos cápsula, tema claro.",
+      "macos": "Look de macOS: barra de menú arriba, Dock flotante, tema oscuro.",
+      "windows11": "Look de Windows 11: taskbar centrada abajo, tema claro."
+    },
     "apply": "Aplicar",
     "applyAsk": "Aplicar el preset:",
     "applyReplace": "Reemplazar todo",
