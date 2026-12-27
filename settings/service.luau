@@ -26,6 +26,7 @@ local tailscaleModel = require("./lib/tailscale_model.luau")
 local sunshineModel = require("./lib/sunshine_model.luau")
 local kbModel = require("./lib/keyboard_model.luau")
 local kittyModel = require("./lib/kitty_model.luau")
+local neovimModel = require("./lib/neovim_model.luau")
 
 local T = noctalia.tr
 local KEY = keys.snapshot
@@ -69,7 +70,6 @@ local TRIAL_TIMEOUT_MS = 10000
 local BACKUP_TIMEOUT_MS = 20000
 -- Lecturas del picker de `match` (B3d): `get` del backend y el JSON del
 -- compositor son comandos cortos.
-local MATCH_TIMEOUT_MS = 10000
 -- Tienda y actualizaciones (016): catalogo/update con `b3l0w settings ...`,
 -- argv separado y 30 s. El upgrade real NO se ejecuta: se abre en terminal.
 local STORE_TIMEOUT_MS = 30000
@@ -87,7 +87,10 @@ local TARGETS = {
 	-- lanza el proceso.
 	kitty = { kind = "page", page = "kitty" },
 	yazi = { kind = "exec", argv = { "kitty", "-e", "yazi" } },
-	nvim = { kind = "exec", argv = { "kitty", "-e", "nvim" } },
+	-- P9d: la tarjeta de nvim abre la PAGINA de Editor (los extras de
+	-- LazyVim y las doce opciones de `options.lua`). El boton "Abrir
+	-- Neovim" de la pagina es el que lanza el proceso.
+	nvim = { kind = "page", page = "nvim" },
 	easyeffects = { kind = "exec", argv = { "easyeffects" } },
 	shelly = { kind = "exec", argv = { "shelly" } },
 	sunshine = { kind = "page", page = "sunshine" },
@@ -111,13 +114,9 @@ local TARGETS = {
 -- Secciones del Settings nativo a las que el panel puede ENLAZAR (G1-G4).
 -- `settings-open` acepta el id de la seccion; el plugin no reimplementa
 -- ninguna de ellas.
-local NATIVE_SECTIONS = {
-	appearance = true,
-	wallpaper = true,
-	templates = true,
-	services = true,
-	shell = true,
-}
+-- Las secciones del Settings nativo que el panel puede abrir. Solo se usa
+-- dentro de `publishNoctalia`: vive adentro para no gastar un registro local
+-- del chunk (el limite de Luau son 200 registros por funcion).
 
 local S = {
 	lastNonce = "",
@@ -311,6 +310,10 @@ local kbOps: any = {}
 -- reales (`fc-list`). Por el mismo motivo que `kbOps`, el bloque vive en
 -- una tabla.
 local kittyOps: any = {}
+-- Neovim (P9d): el service es el dueno de `lazyvim.json` (los extras de
+-- LazyVim) y de `options.lua` (las doce opciones editables). Por el mismo
+-- motivo que `kbOps` y `kittyOps`, el bloque vive en una tabla.
+local nvimOps: any = {}
 
 local function cleanText(value: any, limit: number): string?
 	if type(value) ~= "string" or value == "" then return nil end
@@ -326,7 +329,7 @@ local ACTIONS = {
 	-- dibuja; el service solo valida el destino y publica el pedido.
 	nav = function(request: any)
 		local page = tostring(request.page or "")
-		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" and page ~= "keyboard" and page ~= "kitty" then
+		if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" and page ~= "keyboard" and page ~= "kitty" and page ~= "nvim" then
 			noctalia.log("settings: nav a pagina desconocida " .. page)
 			return
 		end
@@ -460,6 +463,15 @@ local ACTIONS = {
 	["kitty-set"] = function(request: any) kittyOps.set(request) end,
 	["kitty-undo"] = function(_request: any) kittyOps.undo() end,
 	["kitty-open"] = function(_request: any) kittyOps.open() end,
+	-- Neovim (P9d): leer el estado, activar o desactivar un extra, escribir
+	-- una de las doce opciones (con `luac -p` antes de renombrar) y abrir
+	-- nvim, su carpeta o un archivo.
+	["nvim-load"] = function(_request: any) nvimOps.load() end,
+	["nvim-toggle-extra"] = function(request: any) nvimOps.toggleExtra(request) end,
+	["nvim-set-option"] = function(request: any) nvimOps.setOption(request) end,
+	["nvim-open"] = function(_request: any) nvimOps.open() end,
+	["nvim-open-dir"] = function(_request: any) nvimOps.openDir() end,
+	["nvim-open-file"] = function(request: any) nvimOps.openFile(request) end,
 	reset = function(request: any)
 		-- El default lo resuelve el service con su snapshot: el panel no puede
 		-- inventar el valor al que se vuelve.
@@ -1154,6 +1166,7 @@ end
 -- Lectura que tolera un JSON vacio o invalido: el picker sigue con lo que haya
 -- (una raiz sin escribir es el caso normal, no un error).
 local function readJSON(argv: any, onDone: (any) -> ()): ()
+	local MATCH_TIMEOUT_MS = 10000
 	noctalia.runAsync(argv, function(result: any)
 		local code = result and result.exitCode or -1
 		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
@@ -1434,10 +1447,8 @@ end
 -- La lista vive DENTRO de `installShipped`: el service es un chunk de Luau
 -- que ya esta al limite de registros (200) y un local de nivel superior mas
 -- rompe la compilacion del arnes.
-local INSTALL_TIMEOUT_MS = 5000
 -- Un tick corto alcanza para el diff pendiente: `update()` lo calcula en un
 -- callback propio y vuelve al intervalo normal del doctor.
-local PR_DIFF_TICK_MS = 250
 
 local function publishPresets(status: string, extra: any?): ()
 	local out: any = {
@@ -1482,6 +1493,8 @@ end
 -- falla no impide a los otros: el error se acumula y se avisa al final. El
 -- `mkdir -p` es UNO solo para los tres (el directorio es el mismo).
 local function installShipped(onDone: () -> ()): ()
+	local INSTALL_TIMEOUT_MS = 5000
+	local PR_DIFF_TICK_MS = 250
 	-- Los tres presets shipped (P9c): b3l0w, macos y windows-11.
 	local SHIPPED_IDS = { "b3l0w", "macos", "windows-11" }
 	local dir = S.stateDir
@@ -2180,6 +2193,14 @@ end
 local NC_TIMEOUT_MS = 20000
 
 local function publishNoctalia(status: string, extra: any?): ()
+local NATIVE_SECTIONS = {
+	appearance = true,
+	wallpaper = true,
+	templates = true,
+	services = true,
+	shell = true,
+}
+
 	local out: any = {
 		status = status,
 		values = S.ncValues,
@@ -2342,11 +2363,11 @@ local NET_ACTION_TIMEOUT_MS = 15000
 local NET_PASS_FILE = "wifi-passwd"
 -- El estado real del firewall: lo dice el archivo de configuracion de ufw
 -- (`ENABLED=yes|no`), que el usuario puede leer sin root.
-local UFW_CONF = "/etc/ufw/ufw.conf"
 
 -- Lee `ENABLED=yes|no` de /etc/ufw/ufw.conf. `nil` si el archivo no se puede
 -- leer o no trae la linea: en ese caso manda el estado de la unidad.
 local function readUfwEnabled(): boolean?
+	local UFW_CONF = "/etc/ufw/ufw.conf"
 	local okRead, text = pcall(noctalia.readFile, UFW_CONF)
 	if not okRead or type(text) ~= "string" then return nil end
 	return netModel.parseUfwConf(text)
@@ -4634,6 +4655,463 @@ function kittyOps.open(): ()
 		end
 	end)
 	kittyOps.publish("ready", { result = T("kitty.result.opened") })
+end
+
+-- ── Neovim (P9d) ─────────────────────────────────────────────────────────────
+--
+-- El service es el UNICO que lee y escribe `~/.config/nvim/lazyvim.json` y
+-- `~/.config/nvim/lua/config/options.lua`, y el UNICO que llama a `find`,
+-- `nvim`, `luac` y `kitty`. El panel solo publica pedidos.
+--
+-- Medido (ver `docs/research/p9-kitty-nvim-layouts-presets.md` §3):
+--   * `lazyvim.json` tiene 11 extras activos, `install_version = 8`,
+--     `version = 8` y `news.NEWS.md = "11866"`; el array `extras` va con un
+--     id por linea y el archivo NO tiene salto de linea final;
+--   * los ids de extra salen del NOMBRE del archivo: la ruta relativa sin
+--     `.lua`, con `/` -> `.` y el prefijo `lazyvim.plugins.extras.`. Los
+--     `init.lua` siguen la regla de LazyVim (`util/extras.lua:68`): el id
+--     es el del DIRECTORIO (`lang/typescript/init.lua` -> `lang.typescript`),
+--     NO `lang.typescript.init`;
+--   * `options.lua` usa el alias `local opt = vim.opt` y una asignacion por
+--     linea; los comentarios de linea se preservan;
+--   * el lock (`lazy-lock.json`) tiene 48 plugins y fija LazyVim en
+--     `855de2264b7522ee0946c75127acc2ddca674e1b`.
+--
+-- Lo que NO se hace: tocar `lazy-lock.json` (los plugins se instalan con
+-- `:Lazy sync`), los plugins, el LSP, los temas (los pone Noctalia), los
+-- keymaps ni los formatters.
+
+nvimOps.CONFIG_DIR = "/.config/nvim/"
+nvimOps.LAZY_FILE = "lazyvim.json"
+nvimOps.OPTS_FILE = "lua/config/options.lua"
+nvimOps.LOCK_FILE = "lazy-lock.json"
+-- El directorio de extras de LazyVim: donde vive la lista REAL de extras.
+nvimOps.EXTRAS_DIR = "/.local/share/nvim/lazy/LazyVim/lua/lazyvim/plugins/extras"
+nvimOps.TIMEOUT_MS = 10000
+-- Binarios de la allowlist: el que lista los extras, el que da la version,
+-- el que valida la sintaxis de Lua y la terminal que los corre.
+nvimOps.BINS = {
+	find = true,
+	luac = true,
+	nvim = true,
+	kitty = true,
+}
+-- Estado publicado: la version, el commit de LazyVim, cuantos plugins
+-- bloquea el lock, los extras (activos y disponibles) y las opciones.
+nvimOps.data = {
+	nvimVersion = "",
+	lazyvimSha = "",
+	plugins = 0,
+	active = {},
+	available = {},
+	options = {},
+	lastBackup = "",
+}
+
+-- El HOME del usuario (el mismo criterio que Sunshine y kitty).
+function nvimOps.home(): string
+	local okHome, home = pcall(noctalia.getenv, "HOME")
+	if not okHome or type(home) ~= "string" or home == "" then return "" end
+	return home
+end
+
+function nvimOps.configDir(): string
+	local home = nvimOps.home()
+	if home == "" then return "" end
+	return home .. nvimOps.CONFIG_DIR
+end
+
+function nvimOps.extrasDir(): string
+	local home = nvimOps.home()
+	if home == "" then return "" end
+	return home .. nvimOps.EXTRAS_DIR
+end
+
+function nvimOps.lazyPath(): string
+	local dir = nvimOps.configDir()
+	if dir == "" then return "" end
+	return dir .. nvimOps.LAZY_FILE
+end
+
+function nvimOps.optsPath(): string
+	local dir = nvimOps.configDir()
+	if dir == "" then return "" end
+	return dir .. nvimOps.OPTS_FILE
+end
+
+function nvimOps.lockPath(): string
+	local dir = nvimOps.configDir()
+	if dir == "" then return "" end
+	return dir .. nvimOps.LOCK_FILE
+end
+
+function nvimOps.publish(status: string, extra: any?): ()
+	local out: any = {
+		status = status,
+		nvimVersion = nvimOps.data.nvimVersion,
+		lazyvimSha = nvimOps.data.lazyvimSha,
+		plugins = nvimOps.data.plugins,
+		active = nvimOps.data.active,
+		available = nvimOps.data.available,
+		options = nvimOps.data.options,
+		lastBackup = nvimOps.data.lastBackup,
+		updatedAt = noctalia.nowMs(),
+	}
+	if type(extra) == "table" then
+		for name, value in pairs(extra) do out[name] = value end
+	end
+	noctalia.state.set(keys.nvim, out)
+end
+
+-- Un argv de nvim tiene que estar en la allowlist. El path de `find` y de
+-- `luac` sale del HOME (no del pedido): se compara con el directorio real
+-- para que nadie pueda apuntar a otro lado.
+function nvimOps.allowedArgv(argv: any): boolean
+	if type(argv) ~= "table" then return false end
+	local bin = argv[1]
+	if nvimOps.BINS[bin] ~= true then return false end
+	local n = #argv
+	if bin == "find" then
+		-- `find <EXTRAS_DIR> -name '*.lua'`: lista los extras reales.
+		if n ~= 4 then return false end
+		if argv[2] ~= nvimOps.extrasDir() then return false end
+		if argv[3] ~= "-name" or argv[4] ~= "*.lua" then return false end
+		return true
+	end
+	if bin == "nvim" then
+		-- `nvim --version`: la primera linea dice la version.
+		if n ~= 2 then return false end
+		return argv[2] == "--version"
+	end
+	if bin == "luac" then
+		-- `luac -p <archivo>`: valida la sintaxis del temporal.
+		if n ~= 3 then return false end
+		if argv[2] ~= "-p" then return false end
+		local path = tostring(argv[3] or "")
+		if path == "" then return false end
+		-- Solo un archivo bajo el directorio de configuracion de nvim.
+		local dir = nvimOps.configDir()
+		if dir == "" then return false end
+		if string.sub(path, 1, #dir) ~= dir then return false end
+		return true
+	end
+	if bin == "kitty" then
+		-- `kitty -e <cmd> [args]`: la terminal que abre nvim o yazi.
+		if n < 3 then return false end
+		if argv[2] ~= "-e" then return false end
+		local cmd = tostring(argv[3] or "")
+		if cmd == "nvim" then
+			-- `kitty -e nvim` o `kitty -e nvim <archivo>`.
+			if n == 3 then return true end
+			if n ~= 4 then return false end
+			local file = tostring(argv[4] or "")
+			return file == nvimOps.optsPath() or file == nvimOps.lazyPath()
+		end
+		if cmd == "yazi" then
+			-- `kitty -e yazi <dir>`: el directorio de configuracion.
+			if n ~= 4 then return false end
+			return argv[4] == nvimOps.configDir()
+		end
+		return false
+	end
+	return false
+end
+
+function nvimOps.exec(argv: { string }, onDone: (any) -> ()): ()
+	if not nvimOps.allowedArgv(argv) then
+		noctalia.log("settings: argv de nvim fuera de la allowlist: " .. tostring(argv[1]))
+		onDone(nil)
+		return
+	end
+	noctalia.runAsync(argv, onDone, nvimOps.TIMEOUT_MS)
+end
+
+-- Los extras REALES: los ids de los `.lua` del directorio de extras.
+-- `find` los lista con la ruta completa; el modelo saca el id.
+function nvimOps.readExtras(onDone: (any) -> ()): ()
+	local dir = nvimOps.extrasDir()
+	if dir == "" then
+		onDone(nil)
+		return
+	end
+	nvimOps.exec({ "find", dir, "-name", "*.lua" }, function(result: any)
+		if result == nil then
+			onDone(nil)
+			return
+		end
+		if (result.exitCode or -1) ~= 0 then
+			onDone(nil)
+			return
+		end
+		local paths: { string } = {}
+		for line in string.gmatch(tostring(result.stdout or ""), "([^\n]+)") do
+			table.insert(paths, line)
+		end
+		onDone(neovimModel.listExtras(dir, paths))
+	end)
+end
+
+-- La version de nvim (`nvim --version`, primera linea).
+function nvimOps.readVersion(onDone: (string) -> ()): ()
+	nvimOps.exec({ "nvim", "--version" }, function(result: any)
+		if result == nil then
+			onDone("")
+			return
+		end
+		if (result.exitCode or -1) ~= 0 then
+			onDone("")
+			return
+		end
+		onDone(neovimModel.parseNvimVersion(result.stdout or ""))
+	end)
+end
+
+-- El lock: cuantos plugins y que commit de LazyVim.
+function nvimOps.readLock(): any
+	local path = nvimOps.lockPath()
+	if path == "" then return nil end
+	local okRead, text = pcall(noctalia.readFile, path)
+	if not okRead or type(text) ~= "string" then return nil end
+	return neovimModel.parseLock(text)
+end
+
+-- La lectura completa: `lazyvim.json` (host), `options.lua` (host),
+-- `lazy-lock.json` (host), los extras (`find`) y la version (`nvim`).
+function nvimOps.load(): ()
+	if S.paused then return end
+	nvimOps.publish("loading")
+	local lazyPath = nvimOps.lazyPath()
+	local optsPath = nvimOps.optsPath()
+	if lazyPath == "" or optsPath == "" then
+		nvimOps.publish("error", { error = T("nvim.error.noHome") })
+		return
+	end
+	local okLazy, lazyText = pcall(noctalia.readFile, lazyPath)
+	if not okLazy or type(lazyText) ~= "string" then
+		nvimOps.publish("error", { error = T("nvim.error.lazy") })
+		return
+	end
+	local parsed = neovimModel.parseLazyvim(lazyText)
+	if not parsed.ok then
+		nvimOps.publish("error", { error = T("nvim.error.lazy") })
+		return
+	end
+	nvimOps.data.active = parsed.extras
+	local okOpts, optsText = pcall(noctalia.readFile, optsPath)
+	if okOpts and type(optsText) == "string" then
+		local values = neovimModel.parseOptions(optsText)
+		nvimOps.data.options = values.values
+	else
+		nvimOps.data.options = {}
+	end
+	local lock = nvimOps.readLock()
+	if lock ~= nil then
+		nvimOps.data.plugins = lock.total
+		nvimOps.data.lazyvimSha = neovimModel.shortSha(lock.lazyvimSha)
+	end
+	nvimOps.readExtras(function(available: any)
+		if type(available) == "table" then
+			nvimOps.data.available = available
+		else
+			nvimOps.data.available = {}
+		end
+		nvimOps.readVersion(function(version: string)
+			nvimOps.data.nvimVersion = version
+			nvimOps.publish("ready")
+		end)
+	end)
+end
+
+-- Activa o desactiva un extra: valida el id contra la lista REAL, edita
+-- SOLO el array `extras` (preservando `version`, `install_version` y
+-- `news`), saca un backup con fecha, escribe a tmp y renombra.
+function nvimOps.toggleExtra(request: any): ()
+	if S.paused then return end
+	local id = tostring(request.id or "")
+	local enabled = request.enabled == true
+	if not neovimModel.validExtraId(id, nvimOps.data.available) then
+		noctalia.log("settings: extra de nvim fuera de la allowlist: " .. id)
+		nvimOps.publish("ready", { error = T("nvim.error.extra", { id = id }) })
+		return
+	end
+	local path = nvimOps.lazyPath()
+	local okRead, text = pcall(noctalia.readFile, path)
+	if not okRead or type(text) ~= "string" then
+		nvimOps.publish("ready", { error = T("nvim.error.lazy") })
+		return
+	end
+	local parsed = neovimModel.parseLazyvim(text)
+	if not parsed.ok then
+		nvimOps.publish("ready", { error = T("nvim.error.lazy") })
+		return
+	end
+	local doc, changed = neovimModel.setExtraEnabled(parsed.doc, id, enabled)
+	if not changed then
+		nvimOps.publish("ready", { result = T("nvim.result.extraUnchanged") })
+		return
+	end
+	local updated = neovimModel.serializeLazyvim(doc)
+	if updated == text then
+		nvimOps.publish("ready", { result = T("nvim.result.extraUnchanged") })
+		return
+	end
+	nvimOps.publish("saving", { saving = id })
+	local dir = nvimOps.configDir()
+	local stamp = tostring(math.floor(noctalia.nowMs()))
+	local backupPath = dir .. nvimOps.LAZY_FILE .. ".bak-" .. stamp
+	if noctalia.writeFile(backupPath, text) ~= true then
+		nvimOps.publish("ready", { error = T("nvim.error.write") })
+		return
+	end
+	local tmp = path .. ".tmp"
+	if noctalia.writeFile(tmp, updated) ~= true then
+		nvimOps.publish("ready", { error = T("nvim.error.write") })
+		return
+	end
+	local okMove, moveErr = noctalia.renameFile(tmp, path)
+	if okMove ~= true then
+		pcall(noctalia.removeFile, tmp)
+		noctalia.log("settings: no pude renombrar lazyvim.json: " .. tostring(moveErr))
+		nvimOps.publish("ready", { error = T("nvim.error.write") })
+		return
+	end
+	nvimOps.data.lastBackup = backupPath
+	nvimOps.load()
+	nvimOps.publish("ready", { saved = id, result = T("nvim.result.extraSaved") })
+end
+
+-- Escribe una de las doce opciones: valida contra el schema, edita la linea
+-- (preservando el resto del archivo), escribe a tmp, valida la sintaxis con
+-- `luac -p` y solo entonces renombra. Si `luac` falla, el archivo bueno
+-- sigue intacto.
+function nvimOps.setOption(request: any): ()
+	if S.paused then return end
+	local key = tostring(request.key or "")
+	if not neovimModel.isEditable(key) then
+		noctalia.log("settings: clave de nvim fuera de la allowlist: " .. key)
+		nvimOps.publish("ready", { error = T("nvim.error.key", { key = key }) })
+		return
+	end
+	local okValue, errKey, normalized = neovimModel.validateOption(key, request.value)
+	if not okValue then
+		nvimOps.publish("ready", { error = T("nvim.error.value", { key = key, reason = tostring(errKey) }) })
+		return
+	end
+	local path = nvimOps.optsPath()
+	local okRead, text = pcall(noctalia.readFile, path)
+	if not okRead or type(text) ~= "string" then
+		nvimOps.publish("ready", { error = T("nvim.error.opts") })
+		return
+	end
+	local updated = neovimModel.editOption(text, key, normalized)
+	if updated == text then
+		nvimOps.publish("ready", { result = T("nvim.result.saved") })
+		return
+	end
+	nvimOps.publish("saving", { saving = key })
+	local dir = nvimOps.configDir()
+	local stamp = tostring(math.floor(noctalia.nowMs()))
+	local backupPath = dir .. "options.lua.bak-" .. stamp
+	if noctalia.writeFile(backupPath, text) ~= true then
+		nvimOps.publish("ready", { error = T("nvim.error.write") })
+		return
+	end
+	-- El temporal va en el mismo directorio: el rename es atomico y el
+	-- backup queda al lado del archivo.
+	local tmp = path .. ".tmp"
+	if noctalia.writeFile(tmp, updated) ~= true then
+		nvimOps.publish("ready", { error = T("nvim.error.write") })
+		return
+	end
+	-- La sintaxis se valida ANTES del rename: si `luac` se queja, el
+	-- archivo bueno sigue en su lugar y el temporal se borra.
+	nvimOps.exec({ "luac", "-p", tmp }, function(result: any)
+		if result == nil then
+			pcall(noctalia.removeFile, tmp)
+			nvimOps.publish("ready", { error = T("nvim.error.write") })
+			return
+		end
+		if (result.exitCode or -1) ~= 0 then
+			pcall(noctalia.removeFile, tmp)
+			noctalia.log("settings: luac -p rechazo options.lua")
+			nvimOps.publish("ready", { error = T("nvim.error.syntax") })
+			return
+		end
+		local okMove, moveErr = noctalia.renameFile(tmp, path)
+		if okMove ~= true then
+			pcall(noctalia.removeFile, tmp)
+			noctalia.log("settings: no pude renombrar options.lua: " .. tostring(moveErr))
+			nvimOps.publish("ready", { error = T("nvim.error.write") })
+			return
+		end
+		nvimOps.data.lastBackup = backupPath
+		nvimOps.load()
+		nvimOps.publish("ready", { saved = key, result = T("nvim.result.saved") })
+	end)
+end
+
+-- Abrir nvim: el boton de la pagina.
+function nvimOps.open(): ()
+	if S.paused then return end
+	if not noctalia.commandExists("kitty") then
+		nvimOps.publish("ready", { error = T("nvim.error.open") })
+		return
+	end
+	nvimOps.exec({ "kitty", "-e", "nvim" }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: nvim salio con " .. tostring(code))
+		end
+	end)
+	nvimOps.publish("ready", { result = T("nvim.result.opened") })
+end
+
+-- Abrir la carpeta de configuracion: `kitty -e yazi <NVIM_DIR>`.
+function nvimOps.openDir(): ()
+	if S.paused then return end
+	if not noctalia.commandExists("kitty") then
+		nvimOps.publish("ready", { error = T("nvim.error.open") })
+		return
+	end
+	local dir = nvimOps.configDir()
+	if dir == "" then
+		nvimOps.publish("ready", { error = T("nvim.error.noHome") })
+		return
+	end
+	nvimOps.exec({ "kitty", "-e", "yazi", dir }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: yazi salio con " .. tostring(code))
+		end
+	end)
+	nvimOps.publish("ready", { result = T("nvim.result.dirOpened") })
+end
+
+-- Abrir un archivo de nvim (solo los dos de la allowlist).
+function nvimOps.openFile(request: any): ()
+	if S.paused then return end
+	if not noctalia.commandExists("kitty") then
+		nvimOps.publish("ready", { error = T("nvim.error.open") })
+		return
+	end
+	local file = tostring(request.file or "")
+	local path = ""
+	if file == "options.lua" then
+		path = nvimOps.optsPath()
+	elseif file == "lazyvim.json" then
+		path = nvimOps.lazyPath()
+	end
+	if path == "" then
+		nvimOps.publish("ready", { error = T("nvim.error.file") })
+		return
+	end
+	nvimOps.exec({ "kitty", "-e", "nvim", path }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			noctalia.log("settings: nvim salio con " .. tostring(code))
+		end
+	end)
+	nvimOps.publish("ready", { result = T("nvim.result.fileOpened") })
 end
 
 local function handle(request: any): ()

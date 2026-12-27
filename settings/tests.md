@@ -9,8 +9,23 @@ cd /home/b3low-z3r0/Documents/Github/Plugins/branches/settings
 bash settings/tests/run.sh
 ```
 
-Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 7723 ok, 0 fallas`
+Salida esperada: un `TOTAL` por chunk y el resumen `SUITE: 7976 ok, 0 fallas`
 y exit 0.
+**P9d**: la suite queda en **7976 ok, 0 fallas** (48 chunks): los tres chunks de
+Neovim (`spec_neovim_model` 88, `spec_neovim_page` 91, `spec_service_nvim` 91)
+suman **270 checks**. El modelo puro de Neovim parsea el `lazyvim.json` real
+(11 extras), verifica la ida y vuelta **byte a byte**, el toggle de extras
+preservando `version`/`install_version`/`news`, el `options.lua` real (las
+doce claves editables y las tres que quedan intactas), la edición línea a
+línea y el schema de las doce claves (bool, enum, int con rango). La página
+dibuja las doce opciones con su control (8 toggles, 1 select, 3 sliders), el
+estado real y la vista de extras con buscador local y paginador; cada control
+publica un pedido y el panel no lanza procesos. El service lee los tres
+archivos, lista los extras reales con `find`, valida el argv contra la
+allowlist, escribe con backup + temporal + `luac -p` antes del rename (si
+`luac` falla, el archivo bueno queda intacto y el temporal se borra) y abre
+Neovim, la carpeta o un archivo de la allowlist.
+
 **P9c**: la suite queda en **7723 ok, 0 fallas** (45 chunks): los tres presets
 shipped (`b3l0w`, `macos`, `windows-11`) se materializan, la lista y el
 detalle muestran el nombre legible (`macOS`, `Windows 11`) y la descripción

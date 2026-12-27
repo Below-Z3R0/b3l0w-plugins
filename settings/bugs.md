@@ -1153,3 +1153,47 @@ después).
   explícita del usuario.
 - **Click real en headless no verificable** (mismo límite que B1–P9b): la
   captura de la página se hace por IPC (`nav {"page":"presets"}`).
+
+## P9d — Editor/Neovim
+
+- **El cambio de opciones necesita reabrir Neovim**: la página escribe
+  `options.lua` y valida la sintaxis con `luac -p`, pero **no** recarga la
+  sesión de Neovim que esté corriendo (no hay un canal para eso). El valor
+  nuevo se ve al reabrir Neovim; la página lo avisa.
+- **Activar un extra no instala sus plugins**: la página edita `lazyvim.json`
+  y nada más. Los plugins del extra se instalan con `:Lazy sync` dentro de
+  Neovim. La página lo dice, y `lazy-lock.json` queda intacto a propósito.
+- **`noctalia.writeFile` deja los archivos en `0600` y `renameFile` no
+  conserva el modo**: el backup y el temporal se crean con el modo que pone
+  el host. El `options.lua` del usuario ya estaba en `0600`, así que no se
+  nota; si un usuario lo tuviera en `0644`, el archivo queda en `0600` después
+  de un cambio. El panel no tiene una API de `chmod`: queda documentado y no
+  se hace nada extra.
+- **El listado de extras depende de la instalación de LazyVim**: si el
+  directorio `~/.local/share/nvim/lazy/LazyVim/lua/lazyvim/plugins/extras`
+  no existe (LazyVim no instalado o movido), la lista de disponibles sale
+  vacía y **no se puede activar ni desactivar ningún extra** (la validación
+  del id contra la lista real lo rechaza). La página muestra el contador en
+  cero; el estado de Neovim y las opciones siguen funcionando.
+- **La lista de extras se lee con `find`**: el host no expone un listado
+  recursivo (`noctalia.listDir` es de un solo nivel), así que el service usa
+  `find <dir> -name '*.lua'` con argv fijo. Si `find` no está en el `PATH`,
+  la lista sale vacía.
+- **El valor de una opción sale del archivo, no de un default**: si la clave
+  no está en `options.lua`, la página muestra «(no fijado)» y el control
+  queda en su valor por defecto de la UI. Al guardar se **agrega** la línea
+  al final del archivo (con el prefijo que usa el archivo: `opt.` o
+  `vim.opt.`), así que el cambio es visible.
+- **El `init.lua` de un directorio es un id, no un archivo**: siguiendo la
+  regla de LazyVim (`util/extras.lua:68`), `lang/typescript/init.lua` es el
+  extra `lang.typescript` y **no** aparece como `lang.typescript.init`. Los
+  115 ids salen de los 115 `.lua` del directorio de extras, sin repetidos.
+- **`vscode.lua` está en la lista pero no se puede activar**: es un extra
+  compuesto que devuelve `{}` si `vim.g.vscode` no está activo. Aparece en
+  la lista (su id existe) pero activarlo no cambia nada en una sesión normal.
+- **El tema de Neovim lo maneja Noctalia**: el plugin no escribe
+  `~/.config/noctalia/templates/nvim.lua` ni toca los colores de Neovim; la
+  página lo avisa.
+- **El click real en headless no está verificado**: la captura de la página
+  se revisó en la sesión `wayland-1`; el arnés cubre el dibujo y los pedidos,
+  no el clic del host.

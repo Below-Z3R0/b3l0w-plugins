@@ -59,9 +59,13 @@ local M = {
 	-- Kitty (P9b): las dieciocho claves de `kitty.conf`, las fuentes reales
 	-- de `fc-list` y el aviso de fuente faltante.
 	kitty = "b3l0w_settings_kitty",
+	-- Editor (P9d): el estado de Neovim/LazyVim (la version, el commit
+	-- de LazyVim, los plugins del lock), los extras reales del
+	-- directorio de LazyVim y las doce opciones de `options.lua`.
+	nvim = "b3l0w_settings_nvim",
 	-- Navegacion por IPC: { page = "home"|"umbriel"|"structure"|"keybinds"|
 	-- "presets"|"backups"|"store"|"updates"|"noctalia"|"network"|"audio"|
-	-- "tailscale"|"sunshine"|"keyboard"|"kitty", query?, filter?, domain?, root?, tab?,
+	-- "tailscale"|"sunshine"|"keyboard"|"kitty"|"nvim", query?, filter?, domain?, root?, tab?,
 	-- section? }.
 	nav = "b3l0w_settings_nav",
 	-- Los muestra el footer del panel; la version viaja en el manifest y se
@@ -101,6 +105,10 @@ local M = {
 		-- Kitty (P9b): leer `kitty.conf` con sus fuentes reales, escribir una
 		-- de las dieciocho claves, deshacer el ultimo cambio y abrir kitty.
 		"kitty", "kitty-set", "kitty-undo", "kitty-open",
+		-- Neovim (P9d): leer el estado, activar o desactivar un extra,
+		-- escribir una de las doce opciones y abrir nvim o su carpeta.
+		"nvim-load", "nvim-toggle-extra", "nvim-set-option",
+		"nvim-open", "nvim-open-dir", "nvim-open-file",
 	},
 }
 

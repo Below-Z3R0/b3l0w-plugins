@@ -43,6 +43,8 @@ local kbModel = require("./keyboard_model.luau")
 local keyboardPage = require("./keyboard_page.luau")
 local kittyModel = require("./kitty_model.luau")
 local kittyPage = require("./kitty_page.luau")
+local neovimModel = require("./neovim_model.luau")
+local neovimPage = require("./neovim_page.luau")
 local labels = require("./umbriel/labels.luau")
 
 local T = noctalia.tr
@@ -66,6 +68,7 @@ local TS_KEY = keys.tailscale
 local SUN_KEY = keys.sunshine
 local KB_KEY = keys.keyboard
 local KT_KEY = keys.kitty
+local NV_KEY = keys.nvim
 local NAV_KEY = keys.nav
 local L = tokens.layout
 
@@ -310,6 +313,8 @@ local S = {
 	-- Terminal (P9b): lo que el service publica de `kitty.conf` (valores,
 	-- ocurrencias, fuentes instaladas y aviso de fuente faltante).
 	ktData = nil :: any,
+	-- Editor (P9d): el estado que publica el service.
+	nvData = nil :: any,
 	upd = {
 		open = false,
 		section = "check",
@@ -321,6 +326,32 @@ local S = {
 	},
 	-- Terminal (P9b): los valores de `kitty.conf`, las ocurrencias, las
 	-- fuentes instaladas de `fc-list` y el picker de fuentes.
+	-- Editor (P9d): el estado que publica el service (la version de nvim,
+	-- el commit de LazyVim, los plugins del lock), los extras reales y las
+	-- doce opciones de `options.lua`.
+	nvim = {
+		error = nil :: any,
+		result = nil :: any,
+		saved = nil :: any,
+		hasData = false,
+		nvimVersion = "",
+		lazyvimSha = "",
+		plugins = 0,
+		active = {},
+		available = {},
+		options = {},
+		activeMap = {},
+		entries = {},
+		-- La vista de extras: abierta, buscador e indice sobre la lista
+		-- filtrada (1-based).
+		picker = {
+			open = false,
+			query = "",
+			index = 1,
+			entries = {},
+			total = 0,
+		},
+	},
 	kitty = {
 		error = nil :: any,
 		result = nil :: any,
@@ -3411,6 +3442,150 @@ local function kittyContext(): any
 	}
 end
 
+
+-- ── Editor (P9d) ────────────────────────────────────────────────────────────
+--
+-- La pagina es LOCAL: el panel no lanza procesos, publica el pedido y lee el
+-- estado que el service publica en `keys.nvim`.
+
+local function openNvim(): ()
+	S.page = "nvim"
+	S.nvim.error = nil
+	S.nvim.result = nil
+	S.nvim.saved = nil
+	S.nvim.picker.open = false
+	S.nvim.picker.query = ""
+	S.nvim.picker.index = 1
+	publish("nvim-load")
+	render()
+end
+
+-- Los extras filtrados por el buscador. El filtro es LOCAL: el service
+-- manda la lista REAL y el buscador no vuelve a pedir nada.
+local function nvimEntries(): { string }
+	local out: { string } = {}
+	local query = string.lower(S.nvim.picker.query or "")
+	for _, id in ipairs(S.nvim.available or {}) do
+		if query == "" or string.find(string.lower(id), query, 1, true) ~= nil then
+			table.insert(out, id)
+		end
+	end
+	return out
+end
+
+local function nvimContext(): any
+	local value = S.nvData
+	local active: { string } = {}
+	local available: { string } = {}
+	local options: any = {}
+	if type(value) == "table" then
+		if type(value.active) == "table" then active = value.active end
+		if type(value.available) == "table" then available = value.available end
+		if type(value.options) == "table" then options = value.options end
+		if type(value.error) == "string" and value.error ~= "" then S.nvim.error = value.error end
+		if type(value.result) == "string" and value.result ~= "" then S.nvim.result = value.result end
+		if type(value.saved) == "string" and value.saved ~= "" then S.nvim.saved = value.saved end
+		S.nvim.nvimVersion = tostring(value.nvimVersion or "")
+		S.nvim.lazyvimSha = tostring(value.lazyvimSha or "")
+		S.nvim.plugins = tonumber(value.plugins) or 0
+	end
+	S.nvim.active = active
+	S.nvim.available = available
+	S.nvim.options = options
+	S.nvim.hasData = type(value) == "table" and value.status == "ready"
+	local activeMap: { [string]: boolean } = {}
+	for _, id in ipairs(active) do activeMap[id] = true end
+	S.nvim.activeMap = activeMap
+	if S.nvim.picker.open then
+		S.nvim.picker.entries = nvimEntries()
+		S.nvim.picker.total = #S.nvim.picker.entries
+		if S.nvim.picker.index > #S.nvim.picker.entries then S.nvim.picker.index = #S.nvim.picker.entries end
+		if S.nvim.picker.index < 1 then S.nvim.picker.index = 1 end
+	end
+	return {
+		tr = T,
+		theme = theme,
+		tokens = tokens,
+		layout = layout,
+		kit = kit,
+		model = neovimModel,
+		data = value,
+		state = S.nvim,
+		options = options,
+		onBack = function()
+			S.page = "home"
+			S.nvim.error = nil
+			S.nvim.result = nil
+			S.nvim.picker.open = false
+			render()
+		end,
+		onClose = function()
+			S.page = "home"
+			S.nvim.picker.open = false
+			render()
+		end,
+		onRefresh = function()
+			S.nvim.error = nil
+			S.nvim.result = nil
+			publish("nvim-load")
+			render()
+		end,
+		onOpen = function()
+			S.nvim.error = nil
+			S.nvim.result = nil
+			publish("nvim-open")
+			render()
+		end,
+		onOpenDir = function()
+			S.nvim.error = nil
+			S.nvim.result = nil
+			publish("nvim-open-dir")
+			render()
+		end,
+		onOpenFile = function(file: string)
+			S.nvim.error = nil
+			S.nvim.result = nil
+			publish("nvim-open-file", { file = file })
+			render()
+		end,
+		onSet = function(key: string, wanted: any)
+			S.nvim.error = nil
+			S.nvim.result = nil
+			publish("nvim-set-option", { key = key, value = wanted })
+			render()
+		end,
+		onToggleExtra = function(id: string, enabled: boolean)
+			S.nvim.error = nil
+			S.nvim.result = nil
+			publish("nvim-toggle-extra", { id = id, enabled = enabled })
+			render()
+		end,
+		onExtrasOpen = function()
+			S.nvim.picker.open = true
+			S.nvim.picker.query = ""
+			S.nvim.picker.index = 1
+			render()
+		end,
+		onExtrasClose = function()
+			S.nvim.picker.open = false
+			render()
+		end,
+		onQuery = function(text: string)
+			S.nvim.picker.query = text
+			S.nvim.picker.index = 1
+			render()
+		end,
+		onStep = function(delta: number)
+			local total = #S.nvim.picker.entries
+			local index = S.nvim.picker.index + delta
+			if index < 1 then index = 1 end
+			if total > 0 and index > total then index = total end
+			S.nvim.picker.index = index
+			render()
+		end,
+	}
+end
+
 local function activate(card: any): ()
 	-- La pagina de Umbriel y la tienda son locales: no hay proceso que lanzar.
 	if card.target == "umbriel" then
@@ -3445,6 +3620,12 @@ local function activate(card: any): ()
 		-- P9b: la tarjeta de kitty abre la pagina de Terminal; el boton
 		-- "Abrir Kitty" de la pagina es el que lanza el proceso.
 		openKitty()
+		return
+	end
+	if card.target == "nvim" then
+		-- P9d: la tarjeta de nvim abre la pagina de Editor; el boton "Abrir
+		-- Neovim" de la pagina es el que lanza el proceso.
+		openNvim()
 		return
 	end
 	publish("open", { target = card.target })
@@ -3547,6 +3728,15 @@ render = function(): ()
 			return
 		end
 		panel.render(page(kittyPage.header(ctx), kittyPage.body(ctx)))
+		return
+	end
+	if S.page == "nvim" then
+		local ctx = nvimContext()
+		if S.nvim.picker.open then
+			panel.render(page(neovimPage.header(ctx), neovimPage.extras(ctx)))
+			return
+		end
+		panel.render(page(neovimPage.header(ctx), neovimPage.body(ctx)))
 		return
 	end
 	if S.page == "structure" then
@@ -3861,6 +4051,11 @@ function M.open(_context: any, _mode: string?): ()
 	S.kitty.error = nil
 	S.kitty.result = nil
 	S.kitty.saved = nil
+	S.nvData = noctalia.state.get(NV_KEY)
+	S.nvim.error = nil
+	S.nvim.result = nil
+	S.nvim.saved = nil
+	S.nvim.picker.open = false
 	S.keyboard.saved = nil
 	S.keyboard.hasData = false
 	S.keyboard.picker.open = false
@@ -4088,12 +4283,23 @@ noctalia.state.watch(KT_KEY, function(value: any)
 	if S.open and S.page == "kitty" then render() end
 end)
 
+-- Editor (P9d): el service publica el estado de Neovim/LazyVim.
+noctalia.state.watch(NV_KEY, function(value: any)
+	if type(value) ~= "table" then return end
+	S.nvData = value
+	if S.open and S.page == "nvim" then render() end
+end)
+
 noctalia.state.watch(NAV_KEY, function(value: any)
 	if type(value) ~= "table" then return end
 	local page = tostring(value.page or "")
-	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" and page ~= "keyboard" and page ~= "kitty" then return end
+	if page ~= "umbriel" and page ~= "home" and page ~= "structure" and page ~= "keybinds" and page ~= "presets" and page ~= "backups" and page ~= "store" and page ~= "updates" and page ~= "noctalia" and page ~= "network" and page ~= "audio" and page ~= "tailscale" and page ~= "sunshine" and page ~= "keyboard" and page ~= "kitty" and page ~= "nvim" then return end
 	if page == "kitty" then
 		openKitty()
+		return
+	end
+	if page == "nvim" then
+		openNvim()
 		return
 	end
 	if page == "keyboard" then
