@@ -34,7 +34,7 @@
       },
       "nvim": {
         "title": "Editor",
-        "desc": "Neovim in Kitty"
+        "desc": "Neovim and LazyVim"
       },
       "easyeffects": {
         "title": "Audio",
@@ -1254,6 +1254,80 @@
       "write": "kitty.conf could not be written.",
       "noBackup": "There is no backup to restore.",
       "open": "Kitty is not installed."
+    }
+  },
+  "nvim": {
+    "title": "Editor (Neovim)",
+    "back": "Back",
+    "refresh": "Read again",
+    "saved": "Saved",
+    "open": "Open Neovim",
+    "openHint": "Opens Neovim in a kitty window",
+    "openDir": "Open folder",
+    "openDirHint": "Opens the Neovim configuration folder in yazi",
+    "value": {
+      "none": "(not set)",
+      "on": "on",
+      "off": "off"
+    },
+    "status": {
+      "nvim": "Neovim",
+      "lazyvim": "LazyVim",
+      "pluginsCount": "{count} plugins",
+      "extrasCount": "{active} of {total} extras"
+    },
+    "options": {
+      "title": "Options",
+      "hint": "The values are the ones written in options.lua; a change applies when Neovim is reopened."
+    },
+    "field": {
+      "number": "Line numbers",
+      "relativenumber": "Relative line numbers",
+      "cursorline": "Highlight current line",
+      "ignorecase": "Ignore case",
+      "smartcase": "Smart case",
+      "undofile": "Persistent undo",
+      "splitright": "Split to the right",
+      "splitbelow": "Split below",
+      "signcolumn": "Sign column",
+      "scrolloff": "Scroll offset",
+      "sidescrolloff": "Side scroll offset",
+      "updatetime": "Update time (ms)"
+    },
+    "extras": {
+      "title": "LazyVim extras",
+      "open": "Extras ({active} of {total})",
+      "openFile": "Open lazyvim.json",
+      "openFileHint": "Opens lazyvim.json in Neovim",
+      "search": "Search extras",
+      "count": "{count} shown, {active} active",
+      "empty": "No extra matches the search",
+      "back": "Back to the options",
+      "hint": "Activating an extra installs its plugins with :Lazy sync."
+    },
+    "theme": {
+      "note": "The colors come from Noctalia: the theme is not configured here."
+    },
+    "result": {
+      "saved": "Saved: reopen Neovim for it to apply",
+      "extraSaved": "Extra updated: run :Lazy sync to install its plugins",
+      "extraUnchanged": "The extra was already in that state",
+      "opened": "Neovim opened",
+      "dirOpened": "The configuration folder opened",
+      "fileOpened": "The file opened in Neovim"
+    },
+    "error": {
+      "title": "Neovim",
+      "noHome": "The home directory could not be read",
+      "lazy": "lazyvim.json could not be read",
+      "opts": "options.lua could not be read",
+      "extra": "{id} is not an available extra",
+      "key": "{key} is not an editable option",
+      "value": "{key} does not accept that value",
+      "syntax": "The change was not written: options.lua did not compile",
+      "write": "The file could not be written",
+      "open": "kitty is not installed",
+      "file": "That file cannot be opened"
     }
   }
 }

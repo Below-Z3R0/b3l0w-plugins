@@ -318,6 +318,67 @@ for clave in ("fontFamily", "boldFont", "italicFont", "fontSize",
     if k not in en or k not in es:
         sys.exit("i18n: falta el label de la clave de kitty " + clave)
 
+# Editor (P9d): la pagina, el modelo y los errores en los dos idiomas.
+claves_nvim = [
+    "nvim.title", "nvim.back", "nvim.refresh", "nvim.saved",
+    "nvim.open", "nvim.openHint", "nvim.openDir", "nvim.openDirHint",
+    "nvim.value.none", "nvim.value.on", "nvim.value.off",
+    "nvim.status.nvim", "nvim.status.lazyvim",
+    "nvim.status.pluginsCount", "nvim.status.extrasCount",
+    "nvim.options.title", "nvim.options.hint",
+    "nvim.field.number", "nvim.field.relativenumber", "nvim.field.cursorline",
+    "nvim.field.ignorecase", "nvim.field.smartcase", "nvim.field.undofile",
+    "nvim.field.splitright", "nvim.field.splitbelow", "nvim.field.signcolumn",
+    "nvim.field.scrolloff", "nvim.field.sidescrolloff", "nvim.field.updatetime",
+    "nvim.extras.title", "nvim.extras.open", "nvim.extras.openFile",
+    "nvim.extras.openFileHint", "nvim.extras.search", "nvim.extras.count",
+    "nvim.extras.empty", "nvim.extras.back", "nvim.extras.hint",
+    "nvim.theme.note",
+    "nvim.result.saved", "nvim.result.extraSaved", "nvim.result.extraUnchanged",
+    "nvim.result.opened", "nvim.result.dirOpened", "nvim.result.fileOpened",
+    "nvim.error.title", "nvim.error.noHome", "nvim.error.lazy",
+    "nvim.error.opts", "nvim.error.extra", "nvim.error.key",
+    "nvim.error.value", "nvim.error.syntax", "nvim.error.write",
+    "nvim.error.open", "nvim.error.file",
+]
+for clave in claves_nvim:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de Editor " + clave)
+# La paridad no prueba el idioma: el bloque de Editor esta en su idioma.
+if en.get("nvim.open") != "Open Neovim" or es.get("nvim.open") != "Abrir Neovim":
+    sys.exit("i18n: el bloque nvim no esta en su idioma")
+if en.get("nvim.value.none") == es.get("nvim.value.none"):
+    sys.exit("i18n: el bloque nvim no esta traducido")
+# Las doce opciones editables tienen label propio en los dos idiomas.
+for clave in ("number", "relativenumber", "cursorline", "ignorecase",
+              "smartcase", "undofile", "splitright", "splitbelow",
+              "signcolumn", "scrolloff", "sidescrolloff", "updatetime"):
+    k = "nvim.field." + clave
+    if k not in en or k not in es:
+        sys.exit("i18n: falta el label de la opcion de nvim " + clave)
+
+# La pagina de Editor no habla con el host ni ejecuta: el service es el
+# unico que llama a find, nvim, luac y kitty.
+for nombre in ("neovim_page.luau",):
+    page_src = (raiz / "lib" / nombre).read_text(encoding="utf-8")
+    for aguja in ("noctalia.run", "noctalia.state", "runAsync", "sh -c", "bash -c",
+                  '"find"', '"luac"', '"nvim"', '"kitty"'):
+        if aguja in page_src:
+            sys.exit(f"{nombre} no puede usar " + aguja)
+if re.search(r"#[0-9a-fA-F]{6}", (raiz / "lib/neovim_page.luau").read_text(encoding="utf-8")):
+    sys.exit("neovim_page.luau no puede tener colores literales")
+
+# El service de nvim usa argv separado y sin shell.
+nvim_service_src = (raiz / "service.luau").read_text(encoding="utf-8")
+for argv in ('{ "find", dir, "-name", "*.lua" }', '{ "nvim", "--version" }',
+             '{ "luac", "-p", tmp }', '{ "kitty", "-e", "nvim" }',
+             '{ "kitty", "-e", "yazi", dir }', '{ "kitty", "-e", "nvim", path }'):
+    if argv not in nvim_service_src:
+        sys.exit("service.luau: falta el argv de nvim " + argv)
+for prohibida in ('"find", "/"', '"luac", "-c"', '"nvim", "-c"', '"sh"', '"bash"'):
+    if prohibida in nvim_service_src:
+        sys.exit("service.luau: argv de nvim fuera de la allowlist: " + prohibida)
+
 # La pagina de Terminal no habla con el host ni ejecuta: el service es el
 # unico que llama a fc-list, fc-match, kitten y kitty.
 for nombre in ("kitty_page.luau",):
@@ -792,7 +853,8 @@ UMBRIEL = [("umbriel/pager", "pager"), ("umbriel/labels", "umbLabels"), ("umbrie
            ("tailscale_model", "tailscaleModel"), ("tailscale_page", "tailscalePage"),
            ("sunshine_model", "sunshineModel"), ("sunshine_page", "sunshinePage"),
            ("keyboard_model", "kbModel"), ("keyboard_page", "keyboardPage"),
-           ("kitty_model", "kittyModel"), ("kitty_page", "kittyPage")]
+           ("kitty_model", "kittyModel"), ("kitty_page", "kittyPage"),
+           ("neovim_model", "neovimModel"), ("neovim_page", "neovimPage")]
 
 FIXTURE = (raiz / "tests/umbriel_fixture.luau").read_text(encoding="utf-8")
 if 'umbFixture =' not in FIXTURE:
@@ -951,6 +1013,23 @@ chunk("spec_service_keyboard.luau",
       "service_keyboard_spec.luau",
       extra=inline_entry("service.luau"))
 
+# Neovim (P9d): modelo puro, pagina y service.
+chunk("spec_neovim_model.luau", [("neovim_model", "neovimModel")], "neovim_model_spec.luau",
+      extra='neovimModel = neovimModel\n')
+chunk("spec_neovim_page.luau", BASE + UMBRIEL + [("screen", "screen")], "neovim_page_spec.luau",
+      extra='structures = umbStructures\nactionList = umbActions\nmatches = umbMatches\n')
+chunk("spec_service_nvim.luau",
+      [("keys", "keys"), ("store", "store"), ("updates", "updates"),
+       ("umbriel/labels", "umbLabels"), ("umbriel/schema", "umbSchema"),
+       ("umbriel/structures", "umbStructures"),
+       ("umbriel/presets", "umbPresets"), ("umbriel/backups", "backups"),
+       ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"), ("umbriel/apps", "appsModel"),
+       ("noctalia/model", "noctaliaModel"), ("network_model", "netModel"),
+       ("audio_model", "audioModel"), ("keyboard_model", "kbModel"),
+       ("kitty_model", "kittyModel"), ("neovim_model", "neovimModel")],
+      "service_nvim_spec.luau",
+      extra=inline_entry("service.luau"))
+
 # Kitty (P9b): modelo puro, pagina y service.
 chunk("spec_kitty_model.luau", [("kitty_model", "kittyModel")], "kitty_model_spec.luau",
       extra='kittyModel = kittyModel\n')
@@ -972,7 +1051,7 @@ PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_keyboard_model spec_keyboard_page spec_service_keyboard spec_kitty_model spec_kitty_page spec_service_kitty spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_pager spec_schema spec_controls spec_page; do
+for spec in spec_home spec_keyboard_model spec_keyboard_page spec_service_keyboard spec_kitty_model spec_kitty_page spec_service_kitty spec_neovim_model spec_neovim_page spec_service_nvim spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_pager spec_schema spec_controls spec_page; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"

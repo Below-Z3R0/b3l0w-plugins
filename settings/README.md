@@ -8,7 +8,8 @@ catorce páginas: **home de 14 tarjetas**, **navegador de los escalares de Umbri
 (B2), **editor de estructuras de Umbriel** (B3a), **atajos** (B4), **presets**
 (B5), **backups** (B6), **tienda b3l0w**, **ventana de actualizaciones** (016),
 **huecos de Noctalia** (P1), **Red** (P2), **Audio** (P3), **Tailscale** (P7),
-**Sunshine** (P7), **Teclado** (P9a) y **Terminal/kitty** (P9b).
+**Sunshine** (P7), **Teclado** (P9a), **Terminal/kitty** (P9b) y
+**Editor/Neovim** (P9d).
 
 ## Qué hace
 
@@ -16,8 +17,9 @@ catorce páginas: **home de 14 tarjetas**, **navegador de los escalares de Umbri
   `shelly`, `sunshine`, `tailscale`, `btop`, ajustes de Noctalia, ajustes de
   Umbriel, **tienda b3l0w**, **Red**, **Audio** y **Teclado**). Cada click publica un pedido; el service
   valida el target contra su allowlist y ejecuta. La tienda, Umbriel, Red, Audio,
-  Tailscale, Sunshine, Teclado y Terminal son páginas locales (no lanzan proceso). Las tarjetas
-  `tailscale`, `sunshine`, `keyboard` y `kitty` abren sus páginas; se conservan las 14 tarjetas.
+  Tailscale, Sunshine, Teclado, Terminal y Editor son páginas locales (no lanzan proceso). Las
+  tarjetas `tailscale`, `sunshine`, `keyboard`, `kitty` y `nvim` abren sus páginas; se conservan
+  las 14 tarjetas.
 - **Terminal (P9b)**: la tarjeta `kitty` abre la **página de kitty.conf** con
   las dieciocho claves editables línea a línea, las **fuentes instaladas** de
   `fc-list` (con aviso si la del archivo no está), backup + **deshacer**,
@@ -552,8 +554,11 @@ app → id → chord).
 | target | acción |
 |---|---|
 | `kitty` | `kitty` |
+| `find` | `find <dir-de-extras> -name '*.lua'` (solo lista los extras reales de LazyVim) |
+| `nvim` | `nvim --version` (la versión; nunca `-c`) |
+| `luac` | `luac -p <temporal>` (valida la sintaxis antes del rename) |
 | `yazi` | `kitty -e yazi` |
-| `nvim` | `kitty -e nvim` |
+| `nvim` | página local `nvim` (P9d, sin proceso al abrir); el botón «Abrir Neovim» es el que hace `kitty -e nvim` |
 | `easyeffects` | `easyeffects` |
 | `shelly` | `shelly` |
 | `sunshine` | página local `sunshine` (P7, sin proceso al abrir; el manager web es `sunshine-open` → `xdg-open http://localhost:47990`) |
@@ -571,18 +576,20 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 4760 |
+| `service.luau` | 5238 |
 | `lib/home.luau` | 52 |
-| `lib/keys.luau` | 107 |
+| `lib/keys.luau` | 115 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 4203 |
+| `lib/screen.luau` | 4409 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 368 |
+| `lib/tokens.luau` | 390 |
 | `lib/ui.luau` | 157 |
 | `lib/keyboard_model.luau` | 538 | modelo puro: catálogo de XKB (`evdev.lst`), CSV de layout/variante, validacion de las ocho claves y composicion por posicion (P9a) |
 | `lib/keyboard_page.luau` | 584 | pagina de Teclado: las ocho claves, el picker con buscador y el boton de ciclar (P9a) |
 | `lib/kitty_model.luau` | 452 | modelo puro de kitty: parseo de `kitty.conf` (`clave valor`), edicion linea a linea, validacion de las dieciocho claves, `valueOf`/`rawValue` y parseo de `fc-list`/`fc-match` (P9b) |
+| `lib/neovim_model.luau` | 759 | modelo puro de Neovim: parseo de `lazyvim.json` (extras + `version`/`install_version`/`news`), edicion **en sitio** del array `extras`, parseo de `options.lua` (las doce claves editables, el resto intacto), edicion linea a linea, el schema de las doce claves y la regla de ids de LazyVim (el `init.lua` es el id del directorio) (P9d) |
+| `lib/neovim_page.luau` | 477 | pagina de Editor: el estado (version de nvim, commit de LazyVim, plugins del lock), las doce opciones con su control, la lista de extras con buscador y paginador, y los botones Abrir Neovim / Abrir carpeta (P9d) |
 | `lib/kitty_page.luau` | 580 | pagina de Terminal: las dieciocho claves de `kitty.conf`, el picker de fuentes instaladas y el boton de deshacer (P9b) |
 | `lib/backups_page.luau` | 454 |
 | `lib/presets_page.luau` | 589 |
@@ -608,9 +615,9 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 491 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 1259 |
-| `translations/es.json` | 1259 |
-| `tests/run.sh` | 997 |
+| `translations/en.json` | 1333 |
+| `translations/es.json` | 1333 |
+| `tests/run.sh` | 1076 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 187 |
 | `tests/keyboard_model_spec.luau` | 240 | modelo de Teclado: parseo del `evdev.lst`, CSV, validaciones y composicion (P9a) |
@@ -619,6 +626,9 @@ app → id → chord).
 | `tests/kitty_model_spec.luau` | 316 | modelo de kitty: parseo del `kitty.conf` real, edicion linea a linea, validaciones y `fc-list`/`fc-match` (P9b) |
 | `tests/kitty_page_spec.luau` | 352 | pagina de Terminal: las dieciocho claves, el aviso de fuente faltante, el picker y los pedidos (P9b) |
 | `tests/service_kitty_spec.luau` | 295 | service de Terminal: allowlist, lectura de fuentes, escritura con backup y recarga, undo y abrir kitty (P9b) |
+| `tests/neovim_model_spec.luau` | 273 | modelo de Neovim: el `lazyvim.json` real (11 extras), ida y vuelta byte a byte, el toggle de extras preservando `version`/`install_version`/`news`, el `options.lua` real, la edicion linea a linea y el schema de las doce claves (P9d) |
+| `tests/neovim_page_spec.luau` | 251 | pagina de Editor: las doce opciones con su control, el estado real, la vista de extras con buscador y paginador, y los pedidos que publica (P9d) |
+| `tests/service_nvim_spec.luau` | 263 | service de Neovim: la lectura completa, la allowlist de argv, el toggle de un extra con backup y rename, la escritura de una opcion con `luac -p` antes de renombrar y los botones de abrir (P9d) |
 | `tests/service_spec.luau` | 1054 |
 | `tests/umbriel_page_spec.luau` | 367 |
 | `tests/umbriel_fixture.luau` | 50 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
@@ -759,7 +769,7 @@ noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
-bash settings/tests/run.sh          # 39 chunks verdes: 6247 checks, spacing 0
+bash settings/tests/run.sh          # 44 chunks verdes: 7976 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 
@@ -1412,6 +1422,42 @@ instaladas** y un aviso cuando la `font_family` del archivo no lo está.
 | Página | Estado | Forma |
 |---|---|---|
 | Terminal (P9b) | `noctalia.state` → `b3l0w_settings_kitty` | `{ status = "loading"\|"ready"\|"saving"\|"error", values = { <clave> = <valor> }, occurrences = { <clave> = <n> }, fonts = { <familia> }, monoFonts = { <familia> }, fontMissing = <bool>, fontRequested = <familia>, fontResolved = <familia>, lastBackup = <ruta>, error?, result?, saved?, updatedAt }` |
+| Editor (P9d) | `noctalia.state` → `b3l0w_settings_nvim` | `{ status = "loading"\|"ready"\|"saving"\|"error", nvimVersion = <v>, lazyvimSha = <sha>, plugins = <n>, active = { <id> }, available = { <id> }, options = { <clave> = { value, raw, line } }, lastBackup = <ruta>, error?, result?, saved?, updatedAt }` |
 
 Acciones: `kitty` (leer), `kitty-set` (escribir una clave),
 `kitty-undo` (restaurar el backup) y `kitty-open` (lanzar kitty).
+
+## P9d — Editor/Neovim (LazyVim: extras y `options.lua`)
+
+La tarjeta `nvim` de la home abre la **página de Editor**: el estado real de
+Neovim/LazyVim y las dos cosas que se pueden tocar desde el panel, los
+**extras** de `lazyvim.json` y las **doce opciones** de `options.lua`.
+
+- **Estado (lectura)**: la versión de Neovim (`nvim --version`), el commit de
+  LazyVim que fija `lazy-lock.json` (`855de226…`), cuántos plugins bloquea el
+  lock (48), los extras activos (11) sobre los disponibles (**115**, medidos
+  del directorio real de extras de LazyVim) y el valor de cada opción.
+- **Extras**: la lista real sale de
+  `~/.local/share/nvim/lazy/LazyVim/lua/lazyvim/plugins/extras` (115 archivos
+  `.lua`). El id es la ruta relativa sin `.lua`, con `/` → `.` y el prefijo
+  `lazyvim.plugins.extras.`, **igual que LazyVim** (`util/extras.lua:68`): el
+  `init.lua` de un directorio es el id del **directorio**
+  (`lang/typescript/init.lua` → `lang.typescript`). La lista se filtra con un
+  buscador local (no vuelve a preguntar al service) y se pagina.
+- **Opciones**: las doce claves editables son `number`, `relativenumber`,
+  `cursorline`, `ignorecase`, `smartcase`, `undofile`, `splitright`,
+  `splitbelow`, `signcolumn`, `scrolloff`, `sidescrolloff` y `updatetime`. El
+  valor sale del **archivo**: si la clave no está en `options.lua`, la página
+  muestra «(no fijado)» y no inventa un default.
+- **Escritura segura**: el service saca un backup con fecha, escribe a un
+  temporal, valida la sintaxis con **`luac -p`** y recién ahí renombra. Si
+  `luac` se queja, el archivo bueno sigue intacto y el temporal se borra.
+  Para `lazyvim.json` se edita **en sitio** (se preservan `version`,
+  `install_version`, `news`, el orden, el indent y la ausencia de salto final).
+- **Botones**: «Abrir Neovim» (`kitty -e nvim`), «Abrir carpeta»
+  (`kitty -e yazi ~/.config/nvim`) y «Abrir lazyvim.json»/«Abrir
+  `options.lua`» (`kitty -e nvim <archivo>`).
+
+**Fuera de alcance**: `lazy-lock.json` (los plugins se instalan con
+`:Lazy sync`), los plugins, el LSP, los temas (los pone Noctalia), los keymaps
+y los formatters.

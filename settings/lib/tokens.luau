@@ -345,6 +345,28 @@ M.kitty = {
 	pickButtonW = 90,
 }
 
+-- Pagina de Editor (P9d): las doce opciones de `options.lua` y la lista
+-- paginada de los extras de LazyVim.
+M.nvim = {
+	rowH = 34,
+	noteH = 20,
+	chipH = 24,
+	chipW = 140,
+	savedChipW = 90,
+	errorChipW = 320,
+	labelW = 190,
+	controlW = 220,
+	valueW = 44,
+	-- Estado: version de nvim, commit de LazyVim, plugins y extras.
+	statusH = 26,
+	statusChipW = 230,
+	searchH = 30,
+	-- Extras: una fila por extra (toggle + id + grupo) y el paginador.
+	extraRowH = 26,
+	extraIdW = 320,
+	groupChipW = 90,
+}
+
 M.presets = {
 	listW = 300,
 	rowH = 34,
