@@ -93,10 +93,11 @@
   `#RRGGBB`/`#RRGGBBAA` en mayuscula (el snapshot usa mayuscula en `value` y
   minuscula en `default`; Umbriel acepta las dos) y avisa `onInvalid` si no es
   hex.
-- **El colorPicker inline ocupa el alto de la fila**: la API 56 no tiene un
-  modo compacto; se usa `inputs = "full"` como pide el encargo dentro de
-  `tokens.umbriel.controlW`. En la captura headless puede verse mas alto que
-  un toggle; no se recorta ningun dato.
+- **El colorPicker inline ocupaba el alto de la fila (resuelto en P12a)**: la
+  API 56 no tiene un modo compacto, asi que `inputs = "full"` medía ~170 px
+  dentro de una fila de 40 y los pickers se apilaban (`ux-colors.png`). Desde
+  P12a la fila es compacta (muestra + hex) y el picker vive en un overlay con
+  un solo control; ver la seccion P12a de este archivo.
 - **Picker de acciones de la pagina**: reusa la accion `actions` del service
   (la misma lista de B4c, cacheada en la VM) y el modulo `actions.luau`; la
   busqueda y el modo manual son locales. No ejecuta nada: elegir publica
@@ -1216,3 +1217,43 @@ después).
   no `animation` como con el orden alfabético; los specs viejos que asumían
   el orden anterior se actualizaron (no había usuarios con esa expectativa
   documentada).
+
+## P12a — picker de color
+
+- **La causa del bug era el alto variable del picker contra una fila de alto
+  fijo**: `ui.colorPicker` con `inputs = "full"` y `alpha = true` mide ~170 px
+  (el alto "sigue al contenido"), pero `pagesOf` (`lib/umbriel/page.luau`)
+  pagina con `U.rowH + U.colGap` (40 + 10). Los 8 pickers del dominio
+  `colors` se apilaban encima de las filas siguientes y tapaban el resto de la
+  tabla (`~/.hermes/profiles/coding/cache/scratch/p12-ux-capturas/ux-colors.png`).
+  Ahora la fila es compacta (`colorRow`, 30 px) y el picker grande se dibuja
+  solo, en un overlay.
+- **El overlay reemplaza la lista, no la tapa**: con el overlay abierto la
+  página de Umbriel muestra el `colorView` en vez de la lista de escalares
+  (mismo patrón que `pickerView`/`umb:pick`). No hay scroll ni solapamiento:
+  el picker mide ~170 px y entra en `layout.umbrielListH`.
+- **Los swatches dependen de que el host resuelva la paleta**: `theme.swatches()`
+  usa `noctalia.getColor` para los roles de la paleta y **descarta** los que no
+  devuelven un hex (el host avisa `ui tree: colorPicker keeps the first {} swatches`
+  con un swatch que no es color). Si el host no resuelve al menos dos hex, la
+  lista queda vacía y el picker se usa sin swatches: el control sigue siendo
+  usable (rueda + inputs).
+- **El color del snapshot manda en la muestra**: la muestra 18x18 usa el hex
+  **del dato** (`row.value`), no un rol del tema: el color configurado es un
+  valor, no una paleta. Si el valor no es hex, la muestra usa el rol
+  `surface_container_high` y el texto muestra `—`.
+- **Nada se escribe hasta Aplicar**: `onChange` sólo mueve el borrador
+  (`S.umb.color.value`); el `set` se publica en **Aplicar**. Un hex inválido
+  deja el banner `umbriel.error.invalid` y **no** cierra el overlay. Cancelar
+  descarta el borrador.
+- **El overlay se cierra solo**: al cambiar de dominio, al buscar, al filtrar,
+  al resetear una fila, al volver a la home y al abrir la página de Umbriel.
+  El botón de atrás del overlay (`umb:color:back`) también lo cierra.
+- **La fila de estructuras no cambió**: el editor de estructuras usa
+  `schemaControls = false` y sigue con su input de texto para los colores;
+  el picker es sólo de la página de Umbriel.
+- **Click real en headless no verificado** (mismo límite que B1-P9d): la
+  captura se hace por IPC (`nav {"page":"umbriel","domain":"colors"}`) y el
+  overlay se abre por el mismo canal; los callbacks (abrir, mover, aplicar,
+  cancelar, error) los cubren `tests/page_spec.luau` disparando el árbol
+  renderizado.

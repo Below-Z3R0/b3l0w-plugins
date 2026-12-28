@@ -581,9 +581,9 @@ app → id → chord).
 | `lib/keys.luau` | 115 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 4416 |
-| `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 395 |
+| `lib/screen.luau` | 4510 |
+| `lib/theme.luau` | 56 |
+| `lib/tokens.luau` | 401 |
 | `lib/ui.luau` | 157 |
 | `lib/keyboard_model.luau` | 538 | modelo puro: catálogo de XKB (`evdev.lst`), CSV de layout/variante, validacion de las ocho claves y composicion por posicion (P9a) |
 | `lib/keyboard_page.luau` | 584 | pagina de Teclado: las ocho claves, el picker con buscador y el boton de ciclar (P9a) |
@@ -597,8 +597,8 @@ app → id → chord).
 | `lib/umbriel/labels.luau` | 628 |
 | `lib/umbriel/taxonomy.luau` | 277 | taxonomia P11: 6 categorias, orden curado de los 16 dominios y de los subgrupos, solo lectura de `input.keyboard.*` y dominio de plantillas |
 | `lib/umbriel/pager.luau` | 203 | paginacion por alto y pager `< n / m >` compartidos (P8f) |
-| `lib/umbriel/controls.luau` | 345 |
-| `lib/umbriel/page.luau` | 849 |
+| `lib/umbriel/controls.luau` | 383 |
+| `lib/umbriel/page.luau` | 1063 |
 | `lib/umbriel/structures.luau` | 532 |
 | `lib/umbriel/structure_page.luau` | 1096 |
 | `lib/umbriel/keybinds.luau` | 438 |
@@ -616,9 +616,9 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 491 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 1366 |
-| `translations/es.json` | 1366 |
-| `tests/run.sh` | 1105 |
+| `translations/en.json` | 1375 |
+| `translations/es.json` | 1375 |
+| `tests/run.sh` | 1117 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 187 |
 | `tests/keyboard_model_spec.luau` | 240 | modelo de Teclado: parseo del `evdev.lst`, CSV, validaciones y composicion (P9a) |
@@ -631,14 +631,14 @@ app → id → chord).
 | `tests/neovim_page_spec.luau` | 251 | pagina de Editor: las doce opciones con su control, el estado real, la vista de extras con buscador y paginador, y los pedidos que publica (P9d) |
 | `tests/service_nvim_spec.luau` | 263 | service de Neovim: la lectura completa, la allowlist de argv, el toggle de un extra con backup y rename, la escritura de una opcion con `luac -p` antes de renombrar y los botones de abrir (P9d) |
 | `tests/service_spec.luau` | 1054 |
-| `tests/umbriel_page_spec.luau` | 367 |
+| `tests/umbriel_page_spec.luau` | 370 |
 | `tests/umbriel_fixture.luau` | 55 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
 | `tests/labels_spec.luau` | 69 | labels es/en, grupo padre y fallback (P8b) |
 | `tests/taxonomy_spec.luau` | 148 | taxonomia: categorias, los 16 dominios sin repetir, dominios del fixture presentes, claves i18n, orden curado de subgrupos y solo lectura del teclado (P11) |
 | `tests/pager_spec.luau` | 139 | paginacion y pager: paginas por alto, grupos, clamp y botones (P8f) |
 | `tests/schema_spec.luau` | 96 | campos nuevos, grupos y busqueda por etiqueta (P8b) |
-| `tests/controls_spec.luau` | 190 | control por tipo/formato del schema (P8b) |
-| `tests/page_spec.luau` | 300 | render con fixture real, grupos, breadcrumb y picker (P8b) |
+| `tests/controls_spec.luau` | 200 | control por tipo/formato del schema (P8b) + fila compacta de color (P12a) |
+| `tests/page_spec.luau` | 364 | render con fixture real, grupos, breadcrumb, picker y overlay de color (P8b/P12a) |
 | `tests/structures_spec.luau` | 318 |
 | `tests/structure_page_spec.luau` | 838 |
 | `tests/matches_spec.luau` | 217 | modelo de coincidencias y fuente viva (B3d) |
@@ -1507,3 +1507,39 @@ de los ids crudos. Diseño completo en
 - **Gate**: `run.sh` exige las claves i18n de categorías e intros y exime a
   `taxonomy.luau` y `labels.luau` del gate de «clave de Umbriel hardcodeada»
   (son la tabla de orden y el diccionario de nombres, no leen el schema).
+
+## P12a — picker de color usable (fila compacta + overlay)
+
+El dominio `colors` (37 filas) era inutilizable: cada fila dibujaba un
+`ui.colorPicker` de ~170 px dentro de una fila de 40 px, así que los pickers
+se apilaban encima de las filas siguientes (`ux-colors.png`). Ahora la fila
+es compacta y el picker vive en un **overlay** con un solo control.
+
+- **Fila compacta** (`lib/umbriel/controls.luau`, `colorRow`): `ui.row` de
+  `U.colorRowH` (30) con `key = "umb:color:<clave>"`, muestra `18×18`
+  (`U.colorSwatch`) con `fill` = **el hex del dato** (no un rol: el color
+  configurado es dato), el hex en `#RRGGBBAA` mayúsculas o `—`, y un glifo
+  `palette` de edición. Es clickeable (`C.onColorOpen(row)`) y su tooltip
+  lleva la clave + la descripción (`labels.description`).
+- **Overlay** (`lib/umbriel/page.luau`, `colorView`, patrón `pickerView`):
+  reemplaza la lista mientras está abierto. Encabezado con botón de volver,
+  nombre, clave y descripción; **un solo `ui.colorPicker`** de
+  `min(U.colorPickerW = 420, contentW)` con `alpha`, `inputs = "full"`,
+  `value` = borrador y `swatches` = los colores de la paleta ya resueltos
+  por el host (`theme.swatches()`, máximo 16, sin duplicados, `nil` si no
+  hay al menos dos hex); línea **Actual** / **Por defecto**; botones
+  **Aplicar** (`umb:color:apply`) y **Cancelar** (`umb:color:cancel`); y la
+  pista de uso (`umbriel.color.hint`).
+- **Nada se escribe hasta Aplicar**: `onChange` sólo mueve el borrador
+  (`S.umb.color.value`); `onColorApply` normaliza con `M.normalizeColor`, y
+  si el hex es inválido deja el banner `umbriel.error.invalid` **sin**
+  cerrar el overlay; si es válido publica `set` y cierra. Cancelar no
+  publica.
+- **El overlay se cierra** al cambiar de dominio, al buscar, al filtrar, al
+  resetear, al volver a la home y al abrir la página de Umbriel.
+- **La fila de estructuras no cambia**: `schemaControls = false` sigue con
+  su input de texto (el picker es sólo de la página de Umbriel).
+- **Tokens nuevos**: `colorRowH` 30, `colorSwatch` 18, `colorPickerW` 420
+  (`lib/tokens.luau`).
+- **i18n**: `umbriel.color.{title,edit,current,default,apply,cancel,hint}` en
+  es/en, con paridad exacta.

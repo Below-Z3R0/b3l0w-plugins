@@ -624,6 +624,216 @@ local function pickerView(C: any, errorH: number): any
 	return ui.column({ key = "umb:pick", width = width, height = listH, gap = tokens.space.sm, align = "start" }, body)
 end
 
+-- ── P12a: overlay del picker de color ───────────────────────────────────────
+--
+-- El `ui.colorPicker` inline de P8b medía ~170 px dentro de una fila de 40 y
+-- los pickers se apilaban encima de las filas siguientes (`ux-colors.png`).
+-- Ahora la fila compacta (controls.luau) abre este overlay con UN solo
+-- picker grande: muestra + hex, swatches de la paleta, Actual/Por defecto y
+-- Aplicar/Cancelar.
+
+-- Fila del esquema por clave: el overlay necesita el nombre, la descripción,
+-- el valor vigente y el default de la fila que se está editando.
+local function rowByKey(C: any, key: any): any?
+	if type(key) ~= "string" then return nil end
+	local index = C.index
+	if type(index) ~= "table" or type(index.domains) ~= "table" then return nil end
+	for _, domain in ipairs(index.order or {}) do
+		local bucket = index.domains[domain]
+		if bucket ~= nil then
+			for _, row in ipairs(bucket.rows or {}) do
+				if row.key == key then return row end
+			end
+		end
+	end
+	return nil
+end
+
+-- Texto de un color para mostrar: hex normalizado en mayúsculas o el guion.
+local function colorText(C: any, raw: any): string
+	local normalized = C.normalizeColor(raw)
+	if normalized == nil then return "—" end
+	return normalized
+end
+
+local function colorView(C: any, errorH: number): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local U = tokens.umbriel
+	local picker = C.colorPicker
+	local width = C.layout.umbrielContentW()
+	local listH = C.layout.umbrielListH(errorH)
+	local lang = langOf(C)
+	local key = tostring(picker.key or "")
+	local row = rowByKey(C, picker.key)
+	local name = labels.label(key, lang)
+	if name == "" then name = key end
+	local desc = labels.description(key, lang)
+	local children: { any } = {}
+	table.insert(children, ui.row({
+		key = "umb:color:head",
+		width = width,
+		height = U.pickHeadH,
+		paddingH = U.rowPadH,
+		gap = tokens.space.sm,
+		align = "center",
+	}, {
+		ui.button({
+			key = "umb:color:back",
+			glyph = "arrow-left",
+			controlSize = "sm",
+			variant = "ghost",
+			tooltip = C.tr("umbriel.color.cancel"),
+			onClick = function() C.onColorCancel() end,
+		}),
+		ui.label({
+			text = C.tr("umbriel.color.title"),
+			fontSize = tokens.font.micro,
+			fontWeight = "bold",
+			color = theme.muted(),
+			maxLines = 1,
+		}),
+		ui.label({
+			text = name,
+			fontSize = tokens.font.label,
+			fontWeight = "bold",
+			color = theme.text(),
+			maxWidth = width * 0.32,
+			maxLines = 1,
+		}),
+		ui.label({
+			text = key,
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = width * 0.28,
+			maxLines = 1,
+		}),
+	}))
+	if desc ~= nil and desc ~= "" then
+		table.insert(children, ui.row({
+			key = "umb:color:desc",
+			width = width,
+			height = U.pickHintH,
+			paddingH = U.rowPadH,
+			align = "center",
+		}, {
+			ui.label({
+				text = desc,
+				fontSize = tokens.font.small,
+				color = theme.muted(),
+				maxWidth = width - U.rowPadH * 2,
+				maxLines = 1,
+			}),
+		}))
+	end
+	if errorH > 0 and type(C.errorText) == "string" and C.errorText ~= "" then
+		table.insert(children, ui.row({
+			key = "umb:color:error",
+			width = width,
+			height = errorH,
+			paddingH = U.rowPadH,
+			gap = tokens.space.sm,
+			align = "center",
+			fill = theme.alpha("error", 0.16),
+			radius = tokens.radius.sm,
+		}, {
+			ui.glyph({ name = "alert-triangle", size = tokens.font.label, color = theme.danger() }),
+			ui.label({
+				text = C.errorText,
+				fontSize = tokens.font.small,
+				color = theme.danger(),
+				maxWidth = width - U.rowPadH * 2 - tokens.space.xxl,
+				maxLines = 1,
+			}),
+		}))
+	end
+	-- Un (1) solo picker: es el que estaba apilando las filas.
+	local props: any = {
+		key = "umb:color:picker:" .. key,
+		width = math.min(U.colorPickerW, width),
+		alpha = true,
+		inputs = "full",
+		onChange = function(value: any) C.onColorChange(value) end,
+		onChangeEnd = function(value: any) C.onColorChange(value) end,
+	}
+	local draft = tostring(picker.value or "")
+	if draft ~= "" then props.value = draft end
+	local swatches = theme.swatches()
+	if swatches ~= nil then props.swatches = swatches end
+	table.insert(children, ui.colorPicker(props))
+	-- Actual y Por defecto: el valor vigente del snapshot y su default.
+	local values: { any } = {}
+	if row ~= nil then
+		table.insert(values, ui.label({
+			text = C.tr("umbriel.color.current") .. ": " .. colorText(C, row.value),
+			fontSize = tokens.font.small,
+			color = theme.text(),
+			maxLines = 1,
+		}))
+		if row.default ~= nil then
+			table.insert(values, ui.label({
+				text = C.tr("umbriel.color.default") .. ": " .. colorText(C, row.default),
+				fontSize = tokens.font.small,
+				color = theme.muted(),
+				maxLines = 1,
+			}))
+		end
+	end
+	table.insert(children, ui.row({
+		key = "umb:color:values",
+		width = width,
+		height = U.pickSearchH,
+		paddingH = U.rowPadH,
+		gap = tokens.space.lg,
+		align = "center",
+	}, values))
+	table.insert(children, ui.row({
+		key = "umb:color:actions",
+		width = width,
+		height = U.pickSearchH,
+		paddingH = U.rowPadH,
+		gap = tokens.space.sm,
+		align = "center",
+	}, {
+		ui.button({
+			key = "umb:color:apply",
+			text = C.tr("umbriel.color.apply"),
+			controlSize = "sm",
+			variant = "secondary",
+			onClick = function() C.onColorApply() end,
+		}),
+		ui.button({
+			key = "umb:color:cancel",
+			text = C.tr("umbriel.color.cancel"),
+			controlSize = "sm",
+			variant = "ghost",
+			onClick = function() C.onColorCancel() end,
+		}),
+	}))
+	table.insert(children, ui.row({
+		key = "umb:color:hint",
+		width = width,
+		height = U.pickHintH,
+		paddingH = U.rowPadH,
+		align = "center",
+	}, {
+		ui.label({
+			text = C.tr("umbriel.color.hint"),
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = width - U.rowPadH * 2,
+			maxLines = 2,
+		}),
+	}))
+	return ui.column({
+		key = "umb:color",
+		width = width,
+		height = listH,
+		gap = tokens.space.sm,
+		align = "start",
+	}, children)
+end
+
 -- Rangos de pagina por alto: cada fila ocupa `rowStride` y cada subgrupo nuevo
 -- suma `headStride`. Devuelve { { first, last }, ... } con al menos una pagina.
 local function pagesOf(rows: { any }, available: number, rowStride: number, headStride: number, groupOf: (any) -> string): { any }
@@ -682,6 +892,10 @@ function M.body(C: any): any
 	local contentChildren: { any } = {}
 	if type(C.picker) == "table" and C.picker.open then
 		table.insert(contentChildren, pickerView(C, errorH))
+	elseif type(C.colorPicker) == "table" and C.colorPicker.open then
+		-- P12a: el overlay del color reemplaza la lista (un solo picker
+		-- grande en vez de un picker inline por fila).
+		table.insert(contentChildren, colorView(C, errorH))
 	else
 		local total = 0
 		if bucket ~= nil then total = #bucket.rows end

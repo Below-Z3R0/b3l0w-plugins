@@ -77,6 +77,12 @@ M.umbriel = {
 	pickSearchH = 30,
 	pickHeadH = 28,
 	pickHintH = 20,
+	-- P12a: fila compacta de color (muestra + hex) y overlay con UN solo
+	-- `ui.colorPicker` grande. El picker inline (P8b) medía ~170 px dentro de
+	-- una fila de 40 y tapaba las filas siguientes.
+	colorRowH = 30,
+	colorSwatch = 18,
+	colorPickerW = 420,
 }
 
 -- Editor de estructuras (B3a): tres columnas (raices, items, formulario). El

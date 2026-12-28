@@ -368,6 +368,15 @@
     },
     "keyboard": {
       "open": "Open Keyboard"
+    },
+    "color": {
+      "title": "Color",
+      "edit": "Edit color",
+      "current": "Current",
+      "default": "Default",
+      "apply": "Apply",
+      "cancel": "Cancel",
+      "hint": "Pick a color or type the hex (#RRGGBB or #RRGGBBAA)."
     }
   },
   "presets": {

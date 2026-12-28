@@ -24,6 +24,7 @@ end
 local sets = {}
 local invalids = {}
 local picks = {}
+local colorOpens = {}
 local C = {
 	tokens = tokens,
 	theme = theme,
@@ -33,6 +34,7 @@ local C = {
 	onSet = function(row, value) table.insert(sets, { key = row.key, value = value }) end,
 	onInvalid = function(row) table.insert(invalids, row.key) end,
 	onPickOpen = function(row) table.insert(picks, row.key) end,
+	onColorOpen = function(row) table.insert(colorOpens, row.key) end,
 }
 
 -- enum/values -> ui.select
@@ -53,20 +55,28 @@ local accelSelect = umbControls.build(C, accelRow)
 check("accel_profile con values -> select", accelSelect.__name == "select" and accelSelect.props.selectedIndex == 1)
 check("accel_profile options", #accelSelect.props.options == 2 and accelSelect.props.options[2] == "adaptive")
 
--- color -> ui.colorPicker
+-- P12a: color -> fila compacta (muestra + hex) que abre el overlay.
 local colorRow = rows["colors.accent_primary"]
-local colorPicker = umbControls.build(C, colorRow)
-check("color -> colorPicker", colorPicker.__name == "colorPicker", colorPicker.__name)
-check("colorPicker con alpha", colorPicker.props.alpha == true)
-check("colorPicker inputs full", colorPicker.props.inputs == "full", colorPicker.props.inputs)
-check("colorPicker siembra el color", colorPicker.props.value == "#EBBCBAFF", colorPicker.props.value)
+local colorControl = umbControls.build(C, colorRow)
+check("color -> fila compacta (no colorPicker inline)", colorControl.__name == "row", colorControl.__name)
+check("la fila de color tiene su key", colorControl.props.key == "umb:color:colors.accent_primary", tostring(colorControl.props.key))
+check("la fila de color es clickeable", type(colorControl.props.onClick) == "function")
+check("la fila de color mide 30 de alto", colorControl.props.height == tokens.umbriel.colorRowH, tostring(colorControl.props.height))
 local beforeColor = #sets
-colorPicker.props.onChangeEnd("#11223344")
-check("colorPicker escribe al soltar", #sets == beforeColor + 1 and sets[#sets].value == "#11223344", sets[#sets] and tostring(sets[#sets].value))
-local beforeInvalid = #invalids
-local badPicker = umbControls.build(C, { key = "x.color", type = "color", value = "#ffffff", schemaControls = true })
-badPicker.props.onChangeEnd("#zzzzzz")
-check("color invalido avisa sin escribir", #invalids == beforeInvalid + 1 and invalids[#invalids] == "x.color")
+check("la fila de color no escribe sola", #sets == beforeColor)
+colorControl.props.onClick()
+check("la fila de color abre el overlay", #colorOpens == 1 and colorOpens[1] == "colors.accent_primary", colorOpens[1] and colorOpens[1])
+check("abrir el overlay no escribe", #sets == beforeColor)
+-- La muestra usa el valor del dato (hex), no un rol.
+local swatch = colorControl.children[1].children[1]
+check("la muestra del color es 18x18", swatch.__name == "box" and swatch.props.width == tokens.umbriel.colorSwatch, swatch.__name)
+check("la muestra usa el hex del valor", swatch.props.fill == "#EBBCBAFF", tostring(swatch.props.fill))
+local hexLabel = colorControl.children[1].children[2]
+check("la fila muestra el hex", hexLabel.props.text == "#EBBCBAFF", tostring(hexLabel.props.text))
+-- Un color sin valor no rompe: muestra el rol y guion.
+local noColor = umbControls.build(C, { key = "x.color", type = "color", value = nil, schemaControls = true })
+check("un color sin valor usa el rol de fondo", noColor.children[1].children[1].props.fill == "surface_container_high", tostring(noColor.children[1].children[1].props.fill))
+check("un color sin valor muestra el guion", noColor.children[1].children[2].props.text == "—", tostring(noColor.children[1].children[2].props.text))
 check("normalizeColor expande #abc", umbControls.normalizeColor("#abc") == "#AABBCC", tostring(umbControls.normalizeColor("#abc")))
 check("normalizeColor expande #abcd", umbControls.normalizeColor("#abcd") == "#AABBCCDD", tostring(umbControls.normalizeColor("#abcd")))
 check("normalizeColor acepta 6 y 8", umbControls.normalizeColor("112233") == "#112233" and umbControls.normalizeColor("#11223344") == "#11223344")

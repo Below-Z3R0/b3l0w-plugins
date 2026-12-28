@@ -29,4 +29,28 @@ function M.accent(): string return role("primary") or "primary" end
 function M.ok(): string return role("primary") or "primary" end
 function M.warn(): string return role(M.warnRole()) or M.warnRole() end
 function M.danger(): string return role("error") or "error" end
+
+-- Swatches del picker de color (P12a): los colores que el host ya resolvió
+-- para los roles de la paleta. `ui.colorPicker` sólo acepta hex: un rol sin
+-- resolver ("primary", "on_surface") se descarta. Sin duplicados, con tope 16
+-- (límite del control) y nil si no quedan al menos dos.
+function M.swatches(): { string }?
+	local candidatos: { string } = {
+		M.accent(), M.text(), M.muted(), M.dim(),
+		M.warn(), M.danger(), M.ok(),
+	}
+	local out: { string } = {}
+	local seen: { [string]: boolean } = {}
+	for _, value in ipairs(candidatos) do
+		-- Sólo hex: el host descarta (y avisa) los swatches que no son color.
+		if type(value) == "string" and string.sub(value, 1, 1) == "#" and not seen[value] then
+			seen[value] = true
+			table.insert(out, value)
+		end
+		if #out >= 16 then break end
+	end
+	if #out < 2 then return nil end
+	return out
+end
+
 return M

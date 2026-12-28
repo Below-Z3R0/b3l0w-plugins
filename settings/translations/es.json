@@ -368,6 +368,15 @@
     },
     "keyboard": {
       "open": "Abrir Teclado"
+    },
+    "color": {
+      "title": "Color",
+      "edit": "Editar color",
+      "current": "Actual",
+      "default": "Por defecto",
+      "apply": "Aplicar",
+      "cancel": "Cancelar",
+      "hint": "Elegí un color o escribí el hex (#RRGGBB o #RRGGBBAA)."
     }
   },
   "presets": {
