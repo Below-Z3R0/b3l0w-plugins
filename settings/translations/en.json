@@ -128,7 +128,8 @@
     },
     "badge": {
       "orphan": "no schema",
-      "template": "template"
+      "template": "template",
+      "readonly": "read-only"
     },
     "loading": {
       "title": "Loading the schema…",
@@ -278,7 +279,7 @@
       "appearance": "Appearance",
       "colors": "Colors",
       "effects": "Effects",
-      "events": "Events",
+      "events": "Lid & events",
       "general": "General",
       "hot_corners": "Hot corners",
       "input": "Input",
@@ -289,7 +290,25 @@
       "window_rule": "Window rules",
       "layer_rule": "Layer rules",
       "scratchpad": "Scratchpads",
-      "workspace": "Workspace"
+      "workspace": "Workspace rules",
+      "intro": {
+        "general": "Compositor basics: modifier key, XWayland, dialogs and focus.",
+        "workspaces": "Workspace switching: back-and-forth, across outputs and empty workspaces.",
+        "events": "Actions when the lid closes and opens.",
+        "screencast": "Screen capture confirmation.",
+        "appearance": "Geometry and finish: radii, borders, blur, shadows, tab and title bars.",
+        "colors": "Compositor colors: accent, text, borders, overview, tabs and title bar.",
+        "effects": "Per-element effects (border, cursor, window, capture) and max FPS.",
+        "animation": "Enable, curve and duration for every compositor animation.",
+        "input": "Keyboard, mouse, touchpad, cursor, focus, tablet, touch and devices.",
+        "layout": "Tiling mode and variants: master, dwindle, scrolling, stacking, tabs and struts.",
+        "overview": "Overview: zoom, titles, close buttons, shortcuts and spread.",
+        "hot_corners": "Action, delay and enablement for each hot corner.",
+        "window_rule": "Per-window rule template: matching and defaults.",
+        "scratchpad": "Scratchpad template: name, size, capture and its own layout.",
+        "workspace": "Workspace template: name, output, order and own layout.",
+        "layer_rule": "Per-layer rule template: matching, blur, capture and dimming."
+      }
     },
     "actions": {
       "open": "Choose…",
@@ -335,7 +354,21 @@
       "choose": "Choose…",
       "none": "(none)"
     },
-    "noResults": "No item matches the search."
+    "noResults": "No item matches the search.",
+    "category": {
+      "general": "General",
+      "appearance": "Appearance",
+      "animation": "Animation",
+      "input": "Input",
+      "layout": "Layout",
+      "rules": {
+        "label": "Rules & templates",
+        "hint": "Read-only here: edit them in the structure editor"
+      }
+    },
+    "keyboard": {
+      "open": "Open Keyboard"
+    }
   },
   "presets": {
     "title": "Presets",

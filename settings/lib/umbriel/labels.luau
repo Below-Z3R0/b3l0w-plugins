@@ -17,6 +17,84 @@
 
 local M = {}
 
+-- Nombres curados de los subgrupos (P11). La clave es el camino COMPLETO del
+-- subgrupo (con el dominio) y el valor el nombre que se muestra. Cubren los
+-- grupos de la tabla de diseno donde el nombre de los segmentos, solos, no
+-- dicen nada ("Apilado · Acciones de zonas de soltar" vs "Zonas de arrastre").
+local GROUP_ES: { [string]: string } = {
+	["animation.windows_in"] = "Ventanas: entrada",
+	["animation.windows_out"] = "Ventanas: salida",
+	["animation.windows_minimize"] = "Minimizar",
+	["animation.windows_move"] = "Mover",
+	["animation.windows_resize"] = "Redimensionar",
+	["animation.windows_drag"] = "Arrastre",
+	["animation.windows_opacity"] = "Opacidad",
+	["colors.border"] = "Bordes",
+	["input.mouse.scroll_factor"] = "Ratón · Desplazamiento",
+	["input.touchpad.gestures.three_finger"] = "Touchpad · Gestos de 3 dedos",
+	["input.touchpad.gestures.four_finger"] = "Touchpad · Gestos de 4 dedos",
+	["input.touchpad.scroll_factor"] = "Touchpad · Desplazamiento",
+	["input.tablet"] = "Tablet",
+	["input.drag_edge_scroll"] = "Desplazamiento en bordes",
+	["input.device[]"] = "Dispositivos",
+	["layout.stacking.drop_zone_actions"] = "Zonas de arrastre",
+	["layout.struts"] = "Estruts",
+	["overview.spread"] = "Propagación",
+	["hot_corners.top_left"] = "Superior izquierda",
+	["hot_corners.top_right"] = "Superior derecha",
+	["hot_corners.bottom_left"] = "Inferior izquierda",
+	["hot_corners.bottom_right"] = "Inferior derecha",
+	["window_rule[].default_floating_size"] = "Tamaño flotante",
+	["window_rule[].default_floating_size_px"] = "Tamaño flotante en px",
+	["window_rule[].default_position"] = "Posición inicial",
+	["scratchpad[].layout"] = "Distribución",
+	["scratchpad[].layout.master"] = "Maestro",
+	["scratchpad[].layout.dwindle"] = "Dwindle",
+	["scratchpad[].layout.scrolling"] = "Desplazamiento",
+	["scratchpad[].layout.stacking"] = "Apilado",
+	["scratchpad[].layout.stacking.drop_zone_actions"] = "Zonas de arrastre",
+	["scratchpad[].layout.tabs"] = "Pestañas",
+	["scratchpad[].layout.struts"] = "Estruts",
+	["workspace[].layout"] = "Distribución",
+	["workspace[].layout.master"] = "Maestro",
+	["workspace[].layout.dwindle"] = "Dwindle",
+	["workspace[].layout.scrolling"] = "Desplazamiento",
+	["workspace[].layout.stacking"] = "Apilado",
+	["workspace[].layout.stacking.drop_zone_actions"] = "Zonas de arrastre",
+	["workspace[].layout.tabs"] = "Pestañas",
+	["workspace[].layout.struts"] = "Estruts",
+}
+
+local GROUP_EN: { [string]: string } = {
+	["colors.border"] = "Borders",
+	["input.mouse.scroll_factor"] = "Mouse · Scroll factor",
+	["input.touchpad.gestures.three_finger"] = "Touchpad · Three-finger gestures",
+	["input.touchpad.gestures.four_finger"] = "Touchpad · Four-finger gestures",
+	["input.touchpad.scroll_factor"] = "Touchpad · Scroll factor",
+	["input.tablet"] = "Tablet",
+	["input.drag_edge_scroll"] = "Edge scrolling",
+	["input.device[]"] = "Devices",
+	["layout.stacking.drop_zone_actions"] = "Drop zones",
+	["overview.spread"] = "Spread",
+	["window_rule[].default_floating_size"] = "Floating size",
+	["window_rule[].default_floating_size_px"] = "Floating size (px)",
+	["window_rule[].default_position"] = "Initial position",
+	["scratchpad[].layout.master"] = "Master",
+	["scratchpad[].layout.dwindle"] = "Dwindle",
+	["scratchpad[].layout.scrolling"] = "Scrolling",
+	["scratchpad[].layout.stacking"] = "Stacking",
+	["scratchpad[].layout.stacking.drop_zone_actions"] = "Drop zones",
+	["scratchpad[].layout.tabs"] = "Tabs",
+	["scratchpad[].layout.struts"] = "Struts",
+	["workspace[].layout.master"] = "Master",
+	["workspace[].layout.dwindle"] = "Dwindle",
+	["workspace[].layout.scrolling"] = "Scrolling",
+	["workspace[].layout.stacking"] = "Stacking",
+	["workspace[].layout.stacking.drop_zone_actions"] = "Drop zones",
+	["workspace[].layout.tabs"] = "Tabs",
+	["workspace[].layout.struts"] = "Struts",
+}
+
 -- Traducciones al espanol. El ingles cae a la humanizacion salvo matices
 -- (unidades, siglas) que estan en `EN`.
 local ES: { [string]: string } = {
@@ -436,11 +514,10 @@ local EN: { [string]: string } = {
 
 local function clean(segment: any): string
 	if type(segment) ~= "string" then return "" end
-	local out = string.gsub(segment, "%[%]$", "")
+	local out = string.gsub(segment, "%[%]%s*$", "")
 	out = string.gsub(out, "^<([^>]+)>$", "%1")
 	return out
 end
-
 -- `snake_case` -> palabras con mayuscula inicial (fallback).
 local function humanize(segment: string): string
 	local words = string.gsub(segment, "_", " ")
@@ -487,6 +564,23 @@ function M.label(path: any, lang: string?): string
 	local parts = split(path)
 	if #parts == 0 then return "" end
 	return M.segment(parts[#parts], lang)
+end
+
+-- Nombre del subgrupo (P11): el nombre curado si existe; si no, los
+-- segmentos del camino (menos el dominio) unidos con " · ".
+function M.groupLabel(group: any, lang: string?): string
+	local path = tostring(group or "")
+	if path == "" then return "" end
+	local dict = if lang == "es" then GROUP_ES else GROUP_EN
+	local curated = dict[path]
+	if curated ~= nil then return curated end
+	local parts = split(path)
+	local names: { string } = {}
+	for index = 2, #parts do
+		table.insert(names, M.segment(parts[index], lang))
+	end
+	if #names == 0 then return "" end
+	return table.concat(names, " · ")
 end
 
 -- Grupo + campo, para tooltip y busqueda amplia.

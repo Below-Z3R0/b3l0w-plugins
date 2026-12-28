@@ -53,7 +53,7 @@ M.layout = {
 -- control. La vista no repite ninguna de estas medidas.
 M.umbriel = {
 	sidebarW = 200,
-	sidebarRowH = 26,
+	sidebarRowH = 24,
 	sidebarHeadH = 20,
 	filterH = 30,
 	rowH = 40,
@@ -68,6 +68,11 @@ M.umbriel = {
 	pagerH = 28,
 	-- P8b: encabezado de subgrupo dentro de la lista y picker de acciones.
 	groupH = 22,
+	-- P11: caption de categoria en la barra lateral, descripcion del dominio
+	-- bajo el crumb y bajada de la categoria de plantillas.
+	sidebarCatH = 14,
+	domainDescH = 18,
+	categoryHintH = 18,
 	pickRowH = 26,
 	pickSearchH = 30,
 	pickHeadH = 28,

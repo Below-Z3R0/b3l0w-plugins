@@ -1226,3 +1226,16 @@ Diferencia contra `b3l0w.toml` (mismo conjunto de 429 hojas): **36 claves** en
 
 Ver `bugs.md` (P9c): la captura de la pagina de Presets con los tres presets
 y la limitacion de no aplicar un preset sobre la sesion real del usuario.
+
+## P11 — taxonomía de la página de Umbriel
+
+| Archivo | Qué prueba |
+|---|---|
+| `tests/taxonomy_spec.luau` (nuevo, 148 líneas) | 6 categorías en orden y sólo la de plantillas con bajada, `categories()` devuelve copia; los 16 dominios en el orden de la tabla, sin repetir y todos los del fixture presentes; `categoryOf`, `domainLabelKey`/`domainIntroKey` (quitan `[]`), `categoryLabelKey`/`categoryHintKey`; `isTemplateDomain`; `relativeGroup`; `groupOrder` curado y extra desconocido al final alfabético; `groupsOf`; `sortRows` (raíz → windows_in → border por clave; desconocido al final; no muta); `readOnlyKey` para `input.keyboard.*` |
+| `tests/schema_spec.luau` (+5) | `index.order` en orden de taxonomía, `animation.groups` curado (`windows_in,border,dialogs`), filas en orden curado y por clave dentro del grupo, grupos contiguos, `view` conserva el orden; fixture ahora 19 escalares (2 claves reales de `input.keyboard`) y `modified` 4 |
+| `tests/page_spec.luau` (+14) | primer dominio `appearance` (1 fila), captions `umb:category:appearance` y `umb:category:rules` en la sidebar, descripción `umb:desc:appearance`, sin bajada en dominio editable; click en `animation`: 7 filas, breadcrumb con `Windows in`, headers `Border`/`Dialogs`/`Windows in`; dominio plantilla muestra `umb:hint:window_rule[]`; en `input`: fila `input.keyboard.layout` visible, sin control, con badge `umbriel.badge.readonly` y botón `Abrir Teclado` que navega a la página Teclado y vuelve; búsqueda `border` da la fila de `colors`; limpiar vuelve a 1 fila |
+| `tests/run.sh` | exige las 27 claves i18n nuevas (6 categorías + hint, badge.readonly, keyboard.open y 16 intros) en en/es; exime `taxonomy.luau`/`labels.luau` del gate de claves hardcodeadas; chunks `spec_taxonomy` y `taxonomy` agregado a los bundles que incluyen `schema` |
+
+Suite: **8041 ok, 0 fallas** (8041 − 7976 = +65 checks). i18n: **1030** claves en
+paridad. README: filas nuevas `lib/umbriel/taxonomy.luau` y
+`tests/taxonomy_spec.luau`.

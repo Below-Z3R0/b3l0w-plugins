@@ -11,6 +11,7 @@
 
 local labels = require("./labels.luau")
 local pager = require("./pager.luau")
+local taxonomy = require("./taxonomy.luau")
 
 local M = {}
 
@@ -20,6 +21,15 @@ local function domainLabel(C: any, id: string): string
 	-- el id del dominio, que es dato del schema y no un literal del codigo.
 	if label == nil or label == "" or label == C.labelKey(id) then return id end
 	return label
+end
+
+-- Descripcion del dominio (una linea). Si la traduccion falta, se muestra el
+-- id: es dato del schema, no un literal del codigo.
+local function domainDesc(C: any, id: string): string
+	local key = taxonomy.domainIntroKey(id)
+	local text = C.tr(key)
+	if text == nil or text == "" or text == key then return id end
+	return text
 end
 
 local function badge(C: any, text: string, tone: string?): any
@@ -127,44 +137,82 @@ local function stateView(C: any, title: string, desc: string?, retry: boolean?):
 	}, children)
 end
 
+local function domainRow(C: any, domain: string, bucket: any, active: string): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local U = tokens.umbriel
+	local selected = domain == active
+	local desc = domainDesc(C, domain)
+	return ui.row({
+		key = "umb:domain:" .. domain,
+		width = U.sidebarW,
+		height = U.sidebarRowH,
+		paddingH = tokens.space.sm,
+		gap = tokens.space.xs,
+		align = "center",
+		fill = if selected then theme.alpha("primary", 0.14) else nil,
+		radius = tokens.radius.sm,
+		border = if selected then theme.alpha("primary", 0.35) else nil,
+		borderWidth = if selected then 1 else nil,
+		tooltip = desc,
+		onClick = function() C.onDomain(domain) end,
+	}, {
+		ui.label({
+			text = domainLabel(C, domain),
+			fontSize = tokens.font.small,
+			color = if selected then theme.accent() else theme.text(),
+			maxWidth = U.sidebarW - tokens.space.sm * 2 - tokens.space.xxl,
+			maxLines = 1,
+		}),
+		ui.spacer({ flexGrow = 1 }),
+		ui.label({
+			text = tostring(bucket.count),
+			fontSize = tokens.font.micro,
+			color = theme.muted(),
+			maxLines = 1,
+			textAlign = "end",
+		}),
+	})
+end
+
+-- Barra lateral por categoria (P11): el caption de la categoria arriba de sus
+-- dominios y los dominios en el orden de la taxonomia. Los dominios que la
+-- taxonomia no conoce (Umbriel nuevo) van al final, sin categoria.
 local function sidebar(C: any, view: any, active: string?): any
 	local tokens = C.tokens
 	local theme = C.theme
 	local U = tokens.umbriel
 	local rows: { any } = {}
+	local known: { [string]: boolean } = {}
+	for _, category in ipairs(taxonomy.categories()) do
+		local caption: any = nil
+		for _, domain in ipairs(category.domains) do
+			local bucket = view.domains[domain]
+			if bucket ~= nil then
+				known[domain] = true
+				if caption == nil then
+					caption = ui.label({
+						key = "umb:category:" .. category.id,
+						text = C.tr(category.labelKey),
+						fontSize = tokens.font.micro,
+						fontWeight = "bold",
+						color = theme.muted(),
+						height = U.sidebarCatH,
+						maxLines = 1,
+					})
+					table.insert(rows, caption)
+				end
+				table.insert(rows, domainRow(C, domain, bucket, active or ""))
+			end
+		end
+	end
 	for _, domain in ipairs(view.order) do
-		local bucket = view.domains[domain]
-		local selected = domain == active
-		table.insert(rows, ui.row({
-			key = "umb:domain:" .. domain,
-			width = U.sidebarW,
-			height = U.sidebarRowH,
-			paddingH = tokens.space.sm,
-			gap = tokens.space.xs,
-			align = "center",
-			fill = if selected then theme.alpha("primary", 0.14) else nil,
-			radius = tokens.radius.sm,
-			border = if selected then theme.alpha("primary", 0.35) else nil,
-			borderWidth = if selected then 1 else nil,
-			tooltip = domain,
-			onClick = function() C.onDomain(domain) end,
-		}, {
-			ui.label({
-				text = domainLabel(C, domain),
-				fontSize = tokens.font.small,
-				color = if selected then theme.accent() else theme.text(),
-				maxWidth = U.sidebarW - tokens.space.sm * 2 - tokens.space.xxl,
-				maxLines = 1,
-			}),
-			ui.spacer({ flexGrow = 1 }),
-			ui.label({
-				text = tostring(bucket.count),
-				fontSize = tokens.font.micro,
-				color = theme.muted(),
-				maxLines = 1,
-				textAlign = "end",
-			}),
-		}))
+		if not known[domain] then
+			local bucket = view.domains[domain]
+			if bucket ~= nil then
+				table.insert(rows, domainRow(C, domain, bucket, active or ""))
+			end
+		end
 	end
 	local listH = C.layout.bodyH() - U.sidebarHeadH - tokens.space.sm
 	return ui.column({ width = U.sidebarW, height = C.layout.bodyH(), gap = tokens.space.sm, align = "start" }, {
@@ -194,18 +242,21 @@ local function scalarRow(C: any, row: any): any
 	local theme = C.theme
 	local U = tokens.umbriel
 	local lang = langOf(C)
+	local readOnly = taxonomy.readOnlyKey(row.key)
 	local badgeSlot: any
 	if row.orphan then
 		badgeSlot = badge(C, C.tr("umbriel.badge.orphan"), "danger")
 	elseif row.template then
 		badgeSlot = badge(C, C.tr("umbriel.badge.template"), "muted")
+	elseif readOnly then
+		badgeSlot = badge(C, C.tr("umbriel.badge.readonly"), "muted")
 	elseif row.source ~= "default" then
 		badgeSlot = badge(C, row.source, "accent")
 	else
 		badgeSlot = ui.row({ width = U.badgeW }, {})
 	end
 	local resetSlot: any = ui.row({ width = U.resetW }, {})
-	if row.default ~= nil and not row.template then
+	if row.default ~= nil and not row.template and not readOnly then
 		resetSlot = ui.button({
 			key = "umb:reset:" .. row.key,
 			glyph = "refresh",
@@ -226,6 +277,17 @@ local function scalarRow(C: any, row: any): any
 			controlSize = "sm",
 			variant = "secondary",
 			onClick = function() C.onStructure(row.key) end,
+		})
+	end
+	-- El teclado se edita en la pagina Teclado (P9a): la fila de Umbriel se
+	-- ve pero no se escribe ni se resetea.
+	if readOnly and type(C.onKeyboard) == "function" then
+		controlSlot = ui.button({
+			key = "umb:keyboard:" .. row.key,
+			text = C.tr("umbriel.keyboard.open"),
+			controlSize = "sm",
+			variant = "secondary",
+			onClick = function() C.onKeyboard() end,
 		})
 	end
 	local name = labels.label(row.key, lang)
@@ -629,7 +691,21 @@ function M.body(C: any): any
 			if type(C.groupKey) == "function" then return tostring(C.groupKey(row.key) or "") end
 			return ""
 		end
-		local listH = C.layout.umbrielListH(errorH)
+		-- Descripcion del dominio (P11) y bajada de la categoria de plantillas:
+		-- dos lineas arriba de la lista que descuentan alto de la pagina.
+		local categoryId = taxonomy.categoryOf(active)
+		local descText = domainDesc(C, active)
+		local hintText: string? = nil
+		if categoryId ~= nil then
+			local hintKey = taxonomy.categoryHintKey(categoryId)
+			if hintKey ~= nil then
+				local tr = C.tr(hintKey)
+				if type(tr) == "string" and tr ~= "" then hintText = tr end
+			end
+		end
+		local extraH = U.domainDescH + tokens.space.sm
+		if hintText ~= nil then extraH += U.categoryHintH + tokens.space.sm end
+		local listH = C.layout.umbrielListH(errorH, extraH)
 		local ranges = pagesOf(bucket and bucket.rows or {}, listH, U.rowH + U.colGap, U.groupH + U.colGap, groupOf)
 		local pages = #ranges
 		local pageNumber = tonumber(C.state.page) or 1
@@ -643,10 +719,30 @@ function M.body(C: any): any
 		if bucket ~= nil then
 			local firstRow = bucket.rows[first]
 			if firstRow ~= nil and groupOf(firstRow) ~= "" then
-				groupText = labels.group(firstRow.key, lang)
+				groupText = labels.groupLabel(firstRow.group, lang)
 			end
 		end
 		table.insert(contentChildren, filtersRow(C, view, active, groupText))
+		table.insert(contentChildren, ui.label({
+			key = "umb:desc:" .. active,
+			text = descText,
+			fontSize = tokens.font.small,
+			color = theme.muted(),
+			maxWidth = C.layout.umbrielContentW(),
+			height = U.domainDescH,
+			maxLines = 1,
+		}))
+		if hintText ~= nil then
+			table.insert(contentChildren, ui.label({
+				key = "umb:hint:" .. active,
+				text = hintText,
+				fontSize = tokens.font.micro,
+				color = theme.dim(),
+				maxWidth = C.layout.umbrielContentW(),
+				height = U.categoryHintH,
+				maxLines = 1,
+			}))
+		end
 		if errorH > 0 then
 			table.insert(contentChildren, ui.row({
 				width = C.layout.umbrielContentW(),
@@ -688,7 +784,7 @@ function M.body(C: any): any
 				if row ~= nil then
 					local g = groupOf(row)
 					if g ~= "" and g ~= currentGroup then
-						local text = labels.group(row.key, lang)
+						local text = labels.groupLabel(g, lang)
 						if text == nil or text == "" then text = g end
 						table.insert(rows, groupHeader(C, g, text))
 						currentGroup = g

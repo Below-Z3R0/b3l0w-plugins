@@ -581,9 +581,9 @@ app → id → chord).
 | `lib/keys.luau` | 115 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 4409 |
+| `lib/screen.luau` | 4416 |
 | `lib/theme.luau` | 32 |
-| `lib/tokens.luau` | 390 |
+| `lib/tokens.luau` | 395 |
 | `lib/ui.luau` | 157 |
 | `lib/keyboard_model.luau` | 538 | modelo puro: catálogo de XKB (`evdev.lst`), CSV de layout/variante, validacion de las ocho claves y composicion por posicion (P9a) |
 | `lib/keyboard_page.luau` | 584 | pagina de Teclado: las ocho claves, el picker con buscador y el boton de ciclar (P9a) |
@@ -593,11 +593,12 @@ app → id → chord).
 | `lib/kitty_page.luau` | 580 | pagina de Terminal: las dieciocho claves de `kitty.conf`, el picker de fuentes instaladas y el boton de deshacer (P9b) |
 | `lib/backups_page.luau` | 454 |
 | `lib/presets_page.luau` | 589 |
-| `lib/umbriel/schema.luau` | 233 |
-| `lib/umbriel/labels.luau` | 534 |
+| `lib/umbriel/schema.luau` | 260 |
+| `lib/umbriel/labels.luau` | 628 |
+| `lib/umbriel/taxonomy.luau` | 277 | taxonomia P11: 6 categorias, orden curado de los 16 dominios y de los subgrupos, solo lectura de `input.keyboard.*` y dominio de plantillas |
 | `lib/umbriel/pager.luau` | 203 | paginacion por alto y pager `< n / m >` compartidos (P8f) |
 | `lib/umbriel/controls.luau` | 345 |
-| `lib/umbriel/page.luau` | 753 |
+| `lib/umbriel/page.luau` | 849 |
 | `lib/umbriel/structures.luau` | 532 |
 | `lib/umbriel/structure_page.luau` | 1096 |
 | `lib/umbriel/keybinds.luau` | 438 |
@@ -615,9 +616,9 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 491 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 1333 |
-| `translations/es.json` | 1333 |
-| `tests/run.sh` | 1076 |
+| `translations/en.json` | 1366 |
+| `translations/es.json` | 1366 |
+| `tests/run.sh` | 1105 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 187 |
 | `tests/keyboard_model_spec.luau` | 240 | modelo de Teclado: parseo del `evdev.lst`, CSV, validaciones y composicion (P9a) |
@@ -631,12 +632,13 @@ app → id → chord).
 | `tests/service_nvim_spec.luau` | 263 | service de Neovim: la lectura completa, la allowlist de argv, el toggle de un extra con backup y rename, la escritura de una opcion con `luac -p` antes de renombrar y los botones de abrir (P9d) |
 | `tests/service_spec.luau` | 1054 |
 | `tests/umbriel_page_spec.luau` | 367 |
-| `tests/umbriel_fixture.luau` | 50 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
+| `tests/umbriel_fixture.luau` | 55 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
 | `tests/labels_spec.luau` | 69 | labels es/en, grupo padre y fallback (P8b) |
+| `tests/taxonomy_spec.luau` | 148 | taxonomia: categorias, los 16 dominios sin repetir, dominios del fixture presentes, claves i18n, orden curado de subgrupos y solo lectura del teclado (P11) |
 | `tests/pager_spec.luau` | 139 | paginacion y pager: paginas por alto, grupos, clamp y botones (P8f) |
-| `tests/schema_spec.luau` | 88 | campos nuevos, grupos y busqueda por etiqueta (P8b) |
+| `tests/schema_spec.luau` | 96 | campos nuevos, grupos y busqueda por etiqueta (P8b) |
 | `tests/controls_spec.luau` | 190 | control por tipo/formato del schema (P8b) |
-| `tests/page_spec.luau` | 259 | render con fixture real, grupos, breadcrumb y picker (P8b) |
+| `tests/page_spec.luau` | 300 | render con fixture real, grupos, breadcrumb y picker (P8b) |
 | `tests/structures_spec.luau` | 318 |
 | `tests/structure_page_spec.luau` | 838 |
 | `tests/matches_spec.luau` | 217 | modelo de coincidencias y fuente viva (B3d) |
@@ -1461,3 +1463,47 @@ Neovim/LazyVim y las dos cosas que se pueden tocar desde el panel, los
 **Fuera de alcance**: `lazy-lock.json` (los plugins se instalan con
 `:Lazy sync`), los plugins, el LSP, los temas (los pone Noctalia), los keymaps
 y los formatters.
+
+
+## P11 — taxonomía de la página de Umbriel (producción)
+
+La página de Umbriel (494 escalares en 16 dominios) se organiza con una
+**taxonomía pura** (`lib/umbriel/taxonomy.luau`) en vez del orden alfabético
+de los ids crudos. Diseño completo en
+`docs/plans/p11-umbriel-settings-ia.md`.
+
+- **Sidebar con 6 categorías** (caption arriba de sus dominios):
+  **General** (`general`, `workspaces`, `events`, `screencast`), **Apariencia**
+  (`appearance`, `colors`, `effects`), **Animación** (`animation`), **Entrada**
+  (`input`), **Distribución** (`layout`, `overview`, `hot_corners`) y
+  **Reglas y plantillas** (`window_rule[]`, `scratchpad[]`, `workspace[]`,
+  `layer_rule[]`). El orden de dominios dentro de `index.order` es el de la
+  taxonomía; un dominio que la tabla no conoce va al final, por id.
+- **Nombres y descripciones**: cada dominio tiene nombre es/en
+  (`umbriel.domain.*`) y una línea de descripción
+  (`umbriel.domain.intro.*`) debajo del breadcrumb; las categorías llevan
+  `umbriel.category.*` y la de plantillas su bajada
+  (`umbriel.category.rules.hint`).
+- **Subgrupos con orden curado** (`GROUP_ORDER`, relativos al dominio): la
+  raíz primero, después el orden de la tabla (en `animation`: raíz →
+  `windows_in` → `windows_out` → … → `scratchpad`; en `input`: raíz → `focus`
+  → `cursor` → `mouse` → `touchpad` → … → `keyboard` → `device[]`; en
+  `hot_corners`: `top_left`, `top_right`, `bottom_left`, `bottom_right`); lo
+  que no está en la tabla cae alfabético al final. Dentro del subgrupo las
+  filas siguen por clave. Los encabezados usan `labels.groupLabel` con
+  nombres curados (29 es / 25 en) y fallback a los segmentos.
+- **Plantillas agrupadas** en la categoría final, con su badge y botón
+  `Editar` de siempre.
+- **`input.keyboard.*` es sólo lectura acá**: badge «sólo lectura», sin
+  control ni reset, y botón **Abrir Teclado** que salta a la página Teclado
+  (P9a), editor único de esas 8 claves (`C.onKeyboard` en `screen.luau`).
+  Las 494 filas siguen visibles y buscables.
+- **Alto**: la descripción (`domainDescH`) y la bajada (`categoryHintH`)
+  descuentan de `layout.umbrielListH(errorH, extraH)`; `sidebarRowH` 24 y
+  `sidebarCatH` 14 para que los 16 dominios + 6 captions entren también con
+  el banner del trial.
+- **Búsqueda y filtros** no cambian de motor (`matches.luau`); los resultados
+  conservan el orden de la taxonomía.
+- **Gate**: `run.sh` exige las claves i18n de categorías e intros y exime a
+  `taxonomy.luau` y `labels.luau` del gate de «clave de Umbriel hardcodeada»
+  (son la tabla de orden y el diccionario de nombres, no leen el schema).

@@ -128,7 +128,8 @@
     },
     "badge": {
       "orphan": "sin schema",
-      "template": "plantilla"
+      "template": "plantilla",
+      "readonly": "sólo lectura"
     },
     "loading": {
       "title": "Cargando el schema…",
@@ -278,18 +279,36 @@
       "appearance": "Apariencia",
       "colors": "Colores",
       "effects": "Efectos",
-      "events": "Eventos",
+      "events": "Tapa y eventos",
       "general": "General",
       "hot_corners": "Esquinas activas",
       "input": "Entrada",
-      "layout": "Layout",
+      "layout": "Distribución",
       "overview": "Vista general",
       "screencast": "Screencast",
       "workspaces": "Espacios de trabajo",
       "window_rule": "Reglas de ventana",
       "layer_rule": "Reglas de capas",
       "scratchpad": "Scratchpads",
-      "workspace": "Espacio de trabajo"
+      "workspace": "Espacios de trabajo (reglas)",
+      "intro": {
+        "general": "Comportamiento base del compositor: modificador, XWayland, diálogos y foco.",
+        "workspaces": "Cambio entre espacios de trabajo: ida y vuelta, entre salidas y espacios vacíos.",
+        "events": "Acciones al cerrar y abrir la tapa.",
+        "screencast": "Confirmación de captura de pantalla.",
+        "appearance": "Geometría y acabado: radios, bordes, desenfoque, sombras, barras de pestañas y de título.",
+        "colors": "Colores del compositor: acento, texto, bordes, vista general, pestañas y barra de título.",
+        "effects": "Efectos por elemento (borde, cursor, ventana, captura) y FPS máximos.",
+        "animation": "Activación, curva y duración de cada animación del compositor.",
+        "input": "Teclado, ratón, touchpad, cursor, foco, tablet, táctil y dispositivos.",
+        "layout": "Modo de mosaico y sus variantes: maestro, dwindle, desplazamiento, apilado, pestañas y struts.",
+        "overview": "Vista general: zoom, títulos, botones de cierre, atajos y propagación.",
+        "hot_corners": "Acción, retardo y activación de cada esquina activa.",
+        "window_rule": "Plantilla de regla por ventana: coincidencia y valores por defecto.",
+        "scratchpad": "Plantilla de scratchpad: nombre, tamaño, captura y su propia distribución.",
+        "workspace": "Plantilla de espacio de trabajo: nombre, salida, orden y distribución propia.",
+        "layer_rule": "Plantilla de regla por capa: coincidencia, blur, captura y atenuación."
+      }
     },
     "actions": {
       "open": "Elegir…",
@@ -335,7 +354,21 @@
       "choose": "Elegir…",
       "none": "(ninguno)"
     },
-    "noResults": "Ningún item coincide con la búsqueda."
+    "noResults": "Ningún item coincide con la búsqueda.",
+    "category": {
+      "general": "General",
+      "appearance": "Apariencia",
+      "animation": "Animación",
+      "input": "Entrada",
+      "layout": "Distribución",
+      "rules": {
+        "label": "Reglas y plantillas",
+        "hint": "Sólo lectura acá: se editan en el editor de estructuras"
+      }
+    },
+    "keyboard": {
+      "open": "Abrir Teclado"
+    }
   },
   "presets": {
     "title": "Presets",

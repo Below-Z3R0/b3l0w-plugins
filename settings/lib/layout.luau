@@ -70,9 +70,9 @@ function M.umbrielKeyW(): number
 end
 
 -- Alto de la lista: el cuerpo menos la fila de filtros y el paginador.
-function M.umbrielListH(errorH: number?): number
+function M.umbrielListH(errorH: number?, extraH: number?): number
 	local U = tokens.umbriel
-	local used = U.filterH + U.pagerH
+	local used = U.filterH + U.pagerH + (extraH or 0)
 	if errorH ~= nil and errorH > 0 then used += errorH + L.gap end
 	return M.bodyH() - used - L.gap * 2
 end
