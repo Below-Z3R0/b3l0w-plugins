@@ -186,6 +186,22 @@ for clave in claves_acciones:
 for clave in ("umbriel.lang", "umbriel.control.choose", "umbriel.control.none"):
     if clave not in en or clave not in es:
         sys.exit("i18n: falta la clave de P8b " + clave)
+# P12c: textos de buscador/contador, rango del slider, badge de origen y reset
+# con default; paridad y traduccion real en espanol.
+claves_p12c = ["umbriel.control.range", "umbriel.badge.source", "umbriel.resetDefault"]
+for clave in claves_p12c:
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de P12c " + clave)
+if en.get("umbriel.search") != "Search settings…" or es.get("umbriel.search") != "Buscar ajustes…":
+    sys.exit("i18n: umbriel.search no esta en su idioma")
+if en.get("umbriel.count") != "{count} settings" or es.get("umbriel.count") != "{count} ajustes":
+    sys.exit("i18n: umbriel.count no esta en su idioma")
+if "{min}" not in en.get("umbriel.control.range", "") or "Rango" not in es.get("umbriel.control.range", ""):
+    sys.exit("i18n: umbriel.control.range no tiene los placeholders o no esta traducida")
+if "Viene de {file}" != es.get("umbriel.badge.source") or "{file}" not in en.get("umbriel.badge.source", ""):
+    sys.exit("i18n: umbriel.badge.source no tiene el archivo o no esta traducida")
+if "{value}" not in es.get("umbriel.resetDefault", "") or "por defecto" not in es.get("umbriel.resetDefault", ""):
+    sys.exit("i18n: umbriel.resetDefault no incluye el default o no esta traducida")
 if en.get("umbriel.control.none") != "(none)" or es.get("umbriel.control.none") != "(ninguno)":
     sys.exit("i18n: umbriel.control.none no esta en su idioma")
 # La paridad no prueba el idioma: una copia cruzada pasaria el chequeo simetrico.
@@ -879,7 +895,7 @@ def inline_entry(nombre):
 
 BASE = [("keys", "keys"), ("tokens", "tokens"), ("theme", "theme"), ("layout", "layout"),
         ("ui", "kit"), ("prefs", "prefs"), ("home", "home")]
-UMBRIEL = [("umbriel/pager", "pager"), ("umbriel/help", "umbHelp"), ("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
+UMBRIEL = [("umbriel/pager", "pager"), ("umbriel/help", "umbHelp"), ("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/value_labels", "umbValueLabels"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
            ("umbriel/controls", "umbControls"), ("umbriel/page", "umbPage"),
            ("umbriel/structure_page", "structPage"), ("umbriel/keybinds", "umbKeybinds"),
            ("umbriel/chord", "chordMod"), ("umbriel/actions", "umbActions"),
@@ -916,6 +932,8 @@ def chunk(destino, modulos, spec, extra=""):
             alias += "taxonomy = umbTaxonomy\n"
         elif archivo == "umbriel/help":
             alias += "help = umbHelp\n"
+        elif archivo == "umbriel/value_labels":
+            alias += "valueLabels = umbValueLabels\n"
     if alias:
         extra = alias + extra
     if extra:
@@ -980,9 +998,11 @@ chunk("spec_schema.luau", [("umbriel/help", "umbHelp"), ("umbriel/labels", "umbL
       "schema_spec.luau", extra=FIXTURE)
 chunk("spec_help.luau", [("umbriel/help", "umbHelp")], "help_spec.luau",
       extra=(raiz / "tests/umbriel_keys.luau").read_text(encoding="utf-8") + '\nhelp = umbHelp\n')
+# P12c: etiquetas legibles de curvas y valores enum.
+chunk("spec_value_labels.luau", [("umbriel/value_labels", "umbValueLabels")], "value_labels_spec.luau")
 chunk("spec_controls.luau",
       [("tokens", "tokens"), ("theme", "theme"), ("umbriel/help", "umbHelp"), ("umbriel/labels", "umbLabels"),
-       ("umbriel/taxonomy", "umbTaxonomy"),
+       ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/value_labels", "umbValueLabels"),
        ("umbriel/chord", "chordMod"), ("umbriel/schema", "umbSchema"),
        ("umbriel/controls", "umbControls")],
       "controls_spec.luau", extra=FIXTURE)
@@ -1107,7 +1127,7 @@ PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_keyboard_model spec_keyboard_page spec_service_keyboard spec_kitty_model spec_kitty_page spec_service_kitty spec_neovim_model spec_neovim_page spec_service_nvim spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_taxonomy spec_pager spec_help spec_schema spec_controls spec_page; do
+for spec in spec_home spec_keyboard_model spec_keyboard_page spec_service_keyboard spec_kitty_model spec_kitty_page spec_service_kitty spec_neovim_model spec_neovim_page spec_service_nvim spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_taxonomy spec_pager spec_help spec_value_labels spec_schema spec_controls spec_page; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"

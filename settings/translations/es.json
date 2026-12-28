@@ -109,10 +109,11 @@
     },
     "title": "Umbriel",
     "back": "Volver a la home",
-    "count": "{count} escalares",
-    "search": "Buscar claves…",
+    "count": "{count} ajustes",
+    "search": "Buscar ajustes…",
     "rows": "{shown} de {total}",
     "reset": "Restablecer al default",
+    "resetDefault": "Restablecer al valor por defecto ({value})",
     "domains": {
       "title": "Dominios"
     },
@@ -129,7 +130,8 @@
     "badge": {
       "orphan": "sin schema",
       "template": "plantilla",
-      "readonly": "sólo lectura"
+      "readonly": "sólo lectura",
+      "source": "Viene de {file}"
     },
     "loading": {
       "title": "Cargando el schema…",
@@ -352,7 +354,8 @@
     "lang": "es",
     "control": {
       "choose": "Elegir…",
-      "none": "(ninguno)"
+      "none": "(ninguno)",
+      "range": "Rango: {min}–{max}"
     },
     "noResults": "Ningún item coincide con la búsqueda.",
     "category": {

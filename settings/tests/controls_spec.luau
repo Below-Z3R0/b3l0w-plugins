@@ -41,19 +41,24 @@ local C = {
 local styleRow = rows["animation.windows_in.style"]
 local styleSelect = umbControls.build(C, styleRow)
 check("enum con values -> select", styleSelect.__name == "select", styleSelect.__name)
-check("select trae las opciones del schema", #styleSelect.props.options == 5 and styleSelect.props.options[2] == "zoom", table.concat(styleSelect.props.options or {}, ","))
+-- P12c: el select muestra etiquetas legibles en vez del valor crudo.
+check("select trae las opciones del schema", #styleSelect.props.options == 5 and styleSelect.props.options[2] == "Zoom", table.concat(styleSelect.props.options or {}, ","))
+check("el enum muestra etiqueta legible", styleSelect.props.options[1] == "Pop in" and styleSelect.props.options[5] == "None", table.concat(styleSelect.props.options or {}, ","))
 check("selectedIndex indexa el valor actual", styleSelect.props.selectedIndex == 1, styleSelect.props.selectedIndex)
-styleSelect.props.onChange(2, "zoom")
-check("select escribe el valor de la opcion", sets[#sets].key == "animation.windows_in.style" and sets[#sets].value == "zoom", tostring(sets[#sets] and sets[#sets].value))
+styleSelect.props.onChange(2, "Zoom")
+check("select escribe el valor crudo de la opcion", sets[#sets].key == "animation.windows_in.style" and sets[#sets].value == "zoom", tostring(sets[#sets] and sets[#sets].value))
+-- Sin indice, el host manda la etiqueta visible: se busca y se escribe el crudo.
+styleSelect.props.onChange(nil, "Slide")
+check("sin indice escribe el crudo de la etiqueta", sets[#sets].value == "slide", tostring(sets[#sets] and sets[#sets].value))
 
 local customEnum = umbControls.build(C, { key = "x.enum", type = "enum", values = { "a", "b" }, value = "c", schemaControls = true })
-check("valor fuera de la lista se agrega", #customEnum.props.options == 3 and customEnum.props.options[3] == "c", table.concat(customEnum.props.options or {}, ","))
+check("valor fuera de la lista se agrega", #customEnum.props.options == 3 and customEnum.props.options[3] == "C", table.concat(customEnum.props.options or {}, ","))
 check("selectedIndex apunta al valor agregado", customEnum.props.selectedIndex == 3, customEnum.props.selectedIndex)
 
 local accelRow = { key = "input.device[].accel_profile", type = "string", format = "accel_profile", values = { "flat", "adaptive" }, value = "flat", schemaControls = true }
 local accelSelect = umbControls.build(C, accelRow)
 check("accel_profile con values -> select", accelSelect.__name == "select" and accelSelect.props.selectedIndex == 1)
-check("accel_profile options", #accelSelect.props.options == 2 and accelSelect.props.options[2] == "adaptive")
+check("accel_profile options", #accelSelect.props.options == 2 and accelSelect.props.options[2] == "Adaptive", table.concat(accelSelect.props.options or {}, ","))
 
 -- P12a: color -> fila compacta (muestra + hex) que abre el overlay.
 local colorRow = rows["colors.accent_primary"]
@@ -98,16 +103,20 @@ for _, name in ipairs(curveSelect.props.options) do
 	if seenCurve[name] then duplicate = true end
 	seenCurve[name] = true
 end
-check("opciones de curva unicas", duplicate == false)
-check("curvas incluyen linear y defaultspring", seenCurve["linear"] == true and seenCurve["defaultspring"] == true)
+check("opciones de curva unicas", duplicate == false and #curveSelect.props.options == #umbControls.CURVES)
+check("curvas muestran etiquetas legibles", seenCurve["Linear"] == true and seenCurve["Ease in · sine"] == true, table.concat(curveSelect.props.options or {}, ","))
 check("curva sin valor arranca en la primera", curveSelect.props.selectedIndex == 1, curveSelect.props.selectedIndex)
 local easeIndex = 1
-for i, name in ipairs(curveSelect.props.options) do if name == "easeoutsine" then easeIndex = i end end
-curveSelect.props.onChange(easeIndex, "easeoutsine")
-check("curve select escribe la curva", sets[#sets].key == "animation.border.curve" and sets[#sets].value == "easeoutsine", tostring(sets[#sets] and sets[#sets].value))
+for i, label in ipairs(curveSelect.props.options) do if label == "Out · sine" then easeIndex = i end end
+curveSelect.props.onChange(easeIndex, "Out · sine")
+check("curve select escribe la curva cruda", sets[#sets].key == "animation.border.curve" and sets[#sets].value == "easeoutsine", tostring(sets[#sets] and sets[#sets].value))
+curveSelect.props.onChange(nil, "Ease in · sine")
+check("curva sin indice escribe el crudo de la etiqueta", sets[#sets].value == "easeinsine", tostring(sets[#sets] and sets[#sets].value))
 local customCurve = umbControls.build(C, { key = "animation.border.curve", type = "string", format = "curve", value = "my_custom_curve", schemaControls = true })
-check("curva actual custom se agrega", customCurve.props.options[#customCurve.props.options] == "my_custom_curve", tostring(customCurve.props.options[#customCurve.props.options]))
+check("curva actual custom se agrega con prettify", customCurve.props.options[#customCurve.props.options] == "My custom curve", tostring(customCurve.props.options[#customCurve.props.options]))
 check("selectedIndex de curva custom", customCurve.props.selectedIndex == #customCurve.props.options)
+customCurve.props.onChange(nil, "My custom curve")
+check("curva custom escribe el valor crudo", sets[#sets].value == "my_custom_curve", tostring(sets[#sets] and sets[#sets].value))
 
 -- format effect -> select con (ninguno) + actual
 local effectRow = rows["animation.border.effect"]
@@ -127,6 +136,7 @@ local dimRow = rows["animation.dialogs.dim"]
 local slider = umbControls.build(C, dimRow)
 check("float con rango -> slider", slider.children[1].__name == "slider", slider.children[1].__name)
 check("slider toma min/max", slider.children[1].props.min == 0 and slider.children[1].props.max == 1)
+check("el row del slider explica el rango", slider.props.tooltip == "umbriel.control.range", tostring(slider.props.tooltip))
 check("step float del rango", umbControls.step(dimRow) == 0.01, umbControls.step(dimRow))
 local beforeSlider = #sets
 slider.children[1].props.onChange("0.8")

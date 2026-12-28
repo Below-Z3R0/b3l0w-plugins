@@ -109,10 +109,11 @@
     },
     "title": "Umbriel",
     "back": "Back to home",
-    "count": "{count} scalars",
-    "search": "Search keys…",
+    "count": "{count} settings",
+    "search": "Search settings…",
     "rows": "{shown} of {total}",
     "reset": "Reset to default",
+    "resetDefault": "Reset to the default ({value})",
     "domains": {
       "title": "Domains"
     },
@@ -129,7 +130,8 @@
     "badge": {
       "orphan": "no schema",
       "template": "template",
-      "readonly": "read-only"
+      "readonly": "read-only",
+      "source": "From {file}"
     },
     "loading": {
       "title": "Loading the schema…",
@@ -352,7 +354,8 @@
     "lang": "en",
     "control": {
       "choose": "Choose…",
-      "none": "(none)"
+      "none": "(none)",
+      "range": "Range: {min}–{max}"
     },
     "noResults": "No item matches the search.",
     "category": {

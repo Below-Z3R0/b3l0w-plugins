@@ -11,6 +11,7 @@
 local chordMod = require("./chord.luau")
 local help = require("./help.luau")
 local labels = require("./labels.luau")
+local valueLabels = require("./value_labels.luau")
 
 local M = {}
 
@@ -114,9 +115,10 @@ local function selectModel(C: any, row: any): any
 	else
 		current = nil
 	end
+	local lang = if C.lang == "es" then "es" else "en"
 	if row.format == "curve" then
-		for _, name in ipairs(M.CURVES) do add(name, name) end
-		if current ~= nil and current ~= "" then add(current, current) end
+		for _, name in ipairs(M.CURVES) do add(valueLabels.curve(name, lang), name) end
+		if current ~= nil and current ~= "" then add(valueLabels.curve(current, lang), current) end
 	elseif row.format == "effect" then
 		add(noneLabel(C), "")
 		if current ~= nil and current ~= "" then add(current, current) end
@@ -129,9 +131,9 @@ local function selectModel(C: any, row: any): any
 	elseif type(row.values) == "table" and #row.values > 0 then
 		for _, entry in ipairs(row.values) do
 			local text = tostring(entry)
-			add(text, text)
+			add(valueLabels.label(text, lang), text)
 		end
-		if current ~= nil and current ~= "" then add(current, current) end
+		if current ~= nil and current ~= "" then add(valueLabels.label(current, lang), current) end
 	else
 		return nil
 	end
@@ -165,6 +167,14 @@ local function selectControl(C: any, row: any, model: any): any
 			local position = tonumber(index)
 			local value: any = nil
 			if position ~= nil then value = model.values[position] end
+			if value == nil then
+				-- El host puede no mandar indice: buscar por la etiqueta visible
+				-- para no escribir jamas la etiqueta legible en vez del crudo.
+				local shown = tostring(text or "")
+				for at, label in ipairs(model.labels) do
+					if label == shown then value = model.values[at] break end
+				end
+			end
 			if value == nil then
 				value = tostring(text or "")
 				if row.format == "effect" and value == noneLabel(C) then value = "" end
@@ -293,7 +303,14 @@ function M.build(C: any, row: any): any
 		local draft: number? = nil
 		local value = tonumber(row.value)
 		if value == nil then value = tonumber(row.min) end
-		return ui.row({ width = width, gap = tokens.space.sm, align = "center" }, {
+		local minText = if type(C.format) == "function" then C.format(row.min) else tostring(row.min)
+		local maxText = if type(C.format) == "function" then C.format(row.max) else tostring(row.max)
+		return ui.row({
+			width = width,
+			gap = tokens.space.sm,
+			align = "center",
+			tooltip = C.tr("umbriel.control.range", { min = minText, max = maxText }),
+		}, {
 			ui.slider({
 				key = "umb:slider:" .. row.key,
 				width = width - tokens.umbriel.valueW,

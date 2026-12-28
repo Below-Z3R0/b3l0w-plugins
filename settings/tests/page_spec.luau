@@ -77,6 +77,9 @@ if card ~= nil then card.props.onClick() end
 -- P11: la barra lateral agrupa por categoria y el primer dominio es appearance
 -- (categoria Apariencia), no animation como con el orden alfabetico viejo.
 check("la pagina se dibuja con el fixture real", captured.tree ~= nil)
+-- P12c: textos de buscador y contador (el stub devuelve la clave).
+check("el buscador usa umbriel.search", nodeByKey("umb:search") ~= nil and nodeByKey("umb:search").props.placeholder == "umbriel.search", nodeByKey("umb:search") and tostring(nodeByKey("umb:search").props.placeholder))
+check("el contador usa umbriel.count", hasText("umbriel.count"))
 check("hay caption de categoria Apariencia en la sidebar", nodeByKey("umb:category:appearance") ~= nil)
 check("hay caption de categoria Reglas en la sidebar", nodeByKey("umb:category:rules") ~= nil)
 check("los dominios estan en orden de taxonomia en la sidebar", (function()
@@ -139,6 +142,10 @@ check("style muestra Style", styleRowNode ~= nil and styleRowNode.children[1].ch
 check("la fila curve dibuja select", nodeByKey("umb:select:animation.border.curve") ~= nil)
 check("la fila effect dibuja select", nodeByKey("umb:select:animation.border.effect") ~= nil)
 check("la fila enum dibuja select", nodeByKey("umb:select:animation.windows_in.style") ~= nil)
+local styleSelectNode = nodeByKey("umb:select:animation.windows_in.style")
+check("el select enum muestra etiquetas legibles", styleSelectNode ~= nil and styleSelectNode.props.options[1] == "Pop in", styleSelectNode and tostring(styleSelectNode.props.options and styleSelectNode.props.options[1]))
+local pageCurveSelect = nodeByKey("umb:select:animation.border.curve")
+check("el select de curva muestra etiquetas legibles", pageCurveSelect ~= nil and pageCurveSelect.props.options[1] == "Linear" and pageCurveSelect.props.options[2] == "Ease in · sine", pageCurveSelect and tostring(pageCurveSelect.props.options and pageCurveSelect.props.options[2]))
 check("la fila bool dibuja toggle", nodeByKey("umb:toggle:animation.border.enabled") ~= nil)
 local sliders = byName("slider")
 check("las filas con rango dibujan slider", #sliders == 3, #sliders)
@@ -166,6 +173,12 @@ check("color muestra Primary accent", hasText("Primary accent"))
 local colorRowNode = nodeByKey("umb:row:colors.background")
 check("color muestra la descripcion como detalle", colorRowNode ~= nil and colorRowNode.children[1].children[2].props.text == help.describe("colors.background", "en"), colorRowNode and colorRowNode.children[1].children[2].props.text)
 check("la fila de color muestra el hex", hasText("#26233AFF"))
+-- P12c: badge de origen con nombre corto y tooltip que conserva el archivo.
+local colorBadge = colorRowNode ~= nil and colorRowNode.children[2] or nil
+check("el badge de origen muestra el nombre corto", colorBadge ~= nil and colorBadge.children[1].props.text == "noctalia", colorBadge and tostring(colorBadge.children[1].props.text))
+check("el badge de origen explica la fuente en el tooltip", colorBadge ~= nil and colorBadge.props.tooltip == "umbriel.badge.source", colorBadge and tostring(colorBadge.props.tooltip))
+local colorReset = colorRowNode ~= nil and colorRowNode.children[4] or nil
+check("el reset explica el default en el tooltip", colorReset ~= nil and colorReset.props.tooltip == "umbriel.resetDefault", colorReset and tostring(colorReset.props.tooltip))
 
 -- El overlay: un solo ui.colorPicker grande con swatches y Actual/Por defecto.
 local beforeColor = #sent
@@ -239,6 +252,8 @@ if inputDomain ~= nil then inputDomain.props.onClick() end
 check("el teclado aparece en Umbriel", nodeByKey("umb:row:input.keyboard.layout") ~= nil)
 check("el teclado no dibuja control en Umbriel", nodeByKey("umb:select:input.keyboard.layout") == nil and nodeByKey("umb:toggle:input.keyboard.layout") == nil)
 check("el teclado lleva badge de solo lectura", hasText("umbriel.badge.readonly"))
+local kbBadge = nodeByKey("umb:row:input.keyboard.layout") ~= nil and nodeByKey("umb:row:input.keyboard.layout").children[2] or nil
+check("el badge de solo lectura conserva su tooltip por defecto", kbBadge ~= nil and kbBadge.props.tooltip == "umbriel.badge.readonly", kbBadge and tostring(kbBadge.props.tooltip))
 check("el teclado lleva boton Abrir Teclado", nodeByKey("umb:keyboard:input.keyboard.layout") ~= nil and hasText("umbriel.keyboard.open"))
 local kbButton = nodeByKey("umb:keyboard:input.keyboard.layout")
 if kbButton ~= nil then kbButton.props.onClick() end

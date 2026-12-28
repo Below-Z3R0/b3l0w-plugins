@@ -598,8 +598,9 @@ app → id → chord).
 | `lib/umbriel/help.luau` | 970 | catalogo de ayuda es/en: 301 claves escalares con descripcion propia (DESC_ES/DESC_EN), alias de plantilla y `bySuffix` para las 494 del snapshot; `description`/`bySuffix`/`describe` (P12b) |
 | `lib/umbriel/taxonomy.luau` | 277 | taxonomia P11: 6 categorias, orden curado de los 16 dominios y de los subgrupos, solo lectura de `input.keyboard.*` y dominio de plantillas |
 | `lib/umbriel/pager.luau` | 203 | paginacion por alto y pager `< n / m >` compartidos (P8f) |
-| `lib/umbriel/controls.luau` | 389 |
-| `lib/umbriel/page.luau` | 1118 | pagina de Umbriel: fila con nombre + **descripcion visible**, tooltip con clave + ayuda + Default/Rango/Opciones, overlay de color y picker de acciones (P12a/P12b) |
+| `lib/umbriel/value_labels.luau` | 404 | etiquetas legibles es/en de las 51 curvas (`CURVE_ES/EN`) y los 103 valores enum (`VALUE_ES/EN`), `prettify`, `label`, `curve` y `sourceBadge` (P12c) |
+| `lib/umbriel/controls.luau` | 406 | select con etiquetas legibles y valores crudos, slider con tooltip de rango, color compacto, toggles, inputs, action y chord (P8b/P12a/P12c) |
+| `lib/umbriel/page.luau` | 1120 | pagina de Umbriel: fila con nombre + **descripcion visible**, tooltip con clave + ayuda + Default/Rango/Opciones, badge de origen corto con tooltip, reset con default, overlay de color y picker de acciones (P12a/P12b/P12c) |
 | `lib/umbriel/structures.luau` | 532 |
 | `lib/umbriel/structure_page.luau` | 1096 |
 | `lib/umbriel/keybinds.luau` | 438 |
@@ -617,9 +618,9 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 491 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 1385 |
-| `translations/es.json` | 1385 |
-| `tests/run.sh` | 1132 |
+| `translations/en.json` | 1388 |
+| `translations/es.json` | 1388 |
+| `tests/run.sh` | 1152 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 187 |
 | `tests/keyboard_model_spec.luau` | 240 | modelo de Teclado: parseo del `evdev.lst`, CSV, validaciones y composicion (P9a) |
@@ -638,9 +639,10 @@ app → id → chord).
 | `tests/taxonomy_spec.luau` | 148 | taxonomia: categorias, los 16 dominios sin repetir, dominios del fixture presentes, claves i18n, orden curado de subgrupos y solo lectura del teclado (P11) |
 | `tests/pager_spec.luau` | 139 | paginacion y pager: paginas por alto, grupos, clamp y botones (P8f) |
 | `tests/schema_spec.luau` | 103 | campos nuevos, grupos, busqueda por etiqueta (P8b) y por descripcion de ayuda (P12b) |
-| `tests/controls_spec.luau` | 205 | control por tipo/formato del schema (P8b) + fila compacta de color y su tooltip con ayuda (P12a/P12b) |
-| `tests/page_spec.luau` | 405 | render con fixture real, grupos, breadcrumb, picker, overlay de color, descripcion en la fila, tooltip con Default/Rango/Opciones y fallback generico (P8b/P12a/P12b) |
+| `tests/controls_spec.luau` | 215 | control por tipo/formato del schema (P8b), selects con etiquetas legibles/escribe crudo y tooltip de rango del slider (P12c), fila compacta de color y su tooltip con ayuda (P12a/P12b) |
+| `tests/page_spec.luau` | 420 | render con fixture real, grupos, breadcrumb, picker, overlay de color, descripcion en la fila, tooltip con Default/Rango/Opciones, selects legibles, badge de origen corto + tooltip y reset con default (P8b/P12a/P12b/P12c) |
 | `tests/help_spec.luau` | 120 | cobertura de help.luau sobre las 494 claves reales: paridad es/en, no vacias y <=120 chars, alias/sufijo de plantillas y textos clave (P12b) |
+| `tests/value_labels_spec.luau` | 118 | paridad y cobertura de `CURVE_ES/EN` (51) y `VALUE_ES/EN` (los 103 valores enum medidos), `prettify`, `label`, `curve` y `sourceBadge` (P12c) |
 | `tests/umbriel_keys.luau` | 515 | fixture DATA: las 494 claves reales del snapshot (`umbKeys`) para la cobertura de ayuda (P12b) |
 | `tests/structures_spec.luau` | 318 |
 | `tests/structure_page_spec.luau` | 838 |
@@ -1591,3 +1593,36 @@ al tooltip.
   traducidas.
 - **Gate**: `help.luau` queda exento del gate de «clave de Umbriel
   hardcodeada» (es el diccionario de descripciones, igual que `labels`).
+
+## P12c — controles y valores intuitivos
+
+- **Módulo puro** (`lib/umbriel/value_labels.luau`): `CURVE_ES`/`CURVE_EN`
+  con las 51 curvas de `controls.M.CURVES` (`easeinsine` → «Entrada · seno» /
+  «Ease in · sine», `defaultspring` → «Resorte por defecto»), `VALUE_ES`/`VALUE_EN`
+  con los 103 valores enum medidos con `umbriel config schema --json`
+  (`forced` → «Forzado», `popin` → «Aparecer (pop-in)», `on_overflow` → «Al
+  desbordar»), `prettify` (fallback `snake_case`/`camelCase` → «On overflow»),
+  `label(value, lang)`, `curve(value, lang)` y `sourceBadge(source)` (basename
+  sin `.toml`: `b3l0w/input.toml` → `input`; `full` conserva el original).
+- **Selects** (`controls.luau`, `selectModel`): el label visible sale de
+  `valueLabels` en es/en; el valor que se escribe sigue siendo el crudo
+  (`model.values[index]`) y, si el host no manda índice, se busca por la
+  etiqueta visible. `effect` conserva los presets crudos + «(ninguno)».
+  `C.lang` decide el idioma; sin `lang` usa inglés.
+- **Slider**: el `ui.row` que envuelve slider + valor lleva
+  `tooltip = C.tr("umbriel.control.range", { min, max })`.
+- **Badge de origen** (`page.luau`, `badge`): tono y badge usan el nombre corto
+  (`noctalia`, `config`, `noctalia-shaders`, `input`) y el tooltip conserva el
+  archivo completo (`umbriel.badge.source`: «Viene de {file}» / «From {file}»).
+  Los badges sin fuente (huérfano/plantilla/solo lectura) mantienen su texto
+  como tooltip por defecto.
+- **Reset**: tooltip `umbriel.resetDefault` con el default formateado
+  («Restablecer al valor por defecto (0.3)»); el botón sólo aparece si hay
+  default y la fila no es plantilla/solo lectura.
+- **Textos**: `umbriel.search` → «Buscar ajustes…» / «Search settings…»;
+  `umbriel.count` → «{count} ajustes» / «{count} settings».
+- **Gate**: `value_labels.luau` entra en `UMBRIEL` y en el alias `valueLabels`
+  de `run.sh`; `run.sh` exige `umbriel.control.range`, `umbriel.badge.source`
+  y `umbriel.resetDefault` en paridad y con su idioma real.
+- **Captura**: sesión aislada `wayland-1` (ver `bugs.md`), dominios `animation`
+  y `general`.
