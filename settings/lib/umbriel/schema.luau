@@ -10,6 +10,7 @@
 -- sufijo `[]` marca una plantilla de array (un escalar que no se puede escribir
 -- suelto), no la clave de un elemento concreto.
 
+local help = require("./help.luau")
 local labels = require("./labels.luau")
 local taxonomy = require("./taxonomy.luau")
 
@@ -210,8 +211,8 @@ local function haystack(row: any): string
 		labels.label(key, "en"),
 		labels.group(key, "es") or "",
 		labels.group(key, "en") or "",
-		labels.description(key, "es") or "",
-		labels.description(key, "en") or "",
+		help.describe(key, "es") or "",
+		help.describe(key, "en") or "",
 	}
 	row.search = string.lower(table.concat(bits, " "))
 	return row.search

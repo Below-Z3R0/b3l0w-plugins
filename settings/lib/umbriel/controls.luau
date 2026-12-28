@@ -9,6 +9,7 @@
 -- basico de estructuras (input para enum) hasta su propio bloque de UX.
 
 local chordMod = require("./chord.luau")
+local help = require("./help.luau")
 local labels = require("./labels.luau")
 
 local M = {}
@@ -212,7 +213,12 @@ local function colorRow(C: any, row: any): any
 	local fill = seed or "surface_container_high"
 	local hex = seed or "—"
 	local tooltip = row.key
-	local desc = labels.description(row.key, C.lang)
+	local desc = help.describe(row.key, C.lang)
+	if (desc == nil or desc == "") then
+		local name = labels.label(row.key, C.lang)
+		if name == "" then name = row.key end
+		desc = C.tr("umbriel.help.color", { name = name })
+	end
 	if desc ~= nil and desc ~= "" then tooltip = row.key .. "\n" .. desc end
 	local editable = type(C.onColorOpen) == "function"
 	-- Sin `ui.spacer`: en una fila de ancho fijo el host no reparte con

@@ -1257,3 +1257,34 @@ después).
   overlay se abre por el mismo canal; los callbacks (abrir, mover, aplicar,
   cancelar, error) los cubren `tests/page_spec.luau` disparando el árbol
   renderizado.
+
+## P12b — límites de la ayuda de Umbriel
+
+- **Descripciones derivadas de las fuentes oficiales**: `config.toml` de
+  `/usr/share/umbriel` y `docs.noctalia.dev/umbriel/` (dump en
+  `docs/research/umbriel-docs/`, gitignored). El texto es una línea propia en
+  español e inglés, no una copia literal; lo que no tenía fuente quedó por
+  sufijo o por el fallback genérico.
+- **Claves sin texto en las fuentes usan el fallback genérico**: si una clave
+  nueva no está en `DESC_*` ni por alias/sufijo, la fila muestra
+  `umbriel.help.bool|number|enum|color|text` con el nombre del campo (nunca
+  vacío). `tests/help_spec.luau` exige que hoy las 494 resuelvan por catálogo;
+  si Umbriel agrega claves, el test lo marca y hay que sumarlas al catálogo o
+  al diccionario de sufijos.
+- **Tres claves de `input` no están en las tablas de docs**:
+  `client_window_drag`, `mod_right_double_click` y `window_drag_toggle` se
+  describieron desde su nombre, tipo y valores de enum del schema (boolean,
+  `none|maximize`, `none|floating|pinned`); conviene revisarlas si el
+  comportamiento real difiere.
+- **Texto en una sola línea**: la descripción de la fila usa `maxLines = 1` y
+  se recorta por el ancho de la columna; el texto completo se lee en el
+  tooltip, junto con la clave cruda y el detalle (`Default`/`Rango`/
+  `Opciones`).
+- **Tooltips largos en enums**: el tooltip de un enum con muchas opciones
+  (p. ej. `curves` de efecto) puede superar las cinco líneas; el host lo
+  recorta. No afecta a la fila.
+- **La búsqueda por descripción agrega resultados**: al sumar la ayuda al
+  haystack aparecen coincidencias por texto que antes no estaban (p. ej.
+  «curva» trae también `duration_ms` porque su texto habla de curvas no
+  spring). Es el comportamiento buscado; los specs se ajustaron a términos
+  precisos.

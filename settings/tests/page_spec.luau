@@ -102,7 +102,8 @@ check("hay encabezado de grupo Dialogs", nodeByKey("umb:group:animation.dialogs"
 check("hay encabezado de grupo Windows in", nodeByKey("umb:group:animation.windows_in") ~= nil)
 check("el grupo muestra su label legible", hasText("Windows in"))
 
--- La fila muestra el nombre descriptivo como principal y la clave como detalle.
+-- La fila muestra el nombre descriptivo como principal y la descripcion de la
+-- opcion como detalle (la clave cruda pasa al tooltip).
 local curveRowNode = nodeByKey("umb:row:animation.border.curve")
 check("la fila de curve existe", curveRowNode ~= nil)
 if curveRowNode ~= nil then
@@ -110,10 +111,26 @@ if curveRowNode ~= nil then
 	local main = column.children[1]
 	local detail = column.children[2]
 	check("la etiqueta principal es descriptiva", main.props.text == "Curve", main.props.text)
-	check("la clave cruda es el detalle secundario", detail.props.text == "animation.border.curve", detail.props.text)
+	check("el detalle es la descripcion (P12b)", detail.props.text == help.describe("animation.border.curve", "en"), detail.props.text)
+	check("el detalle no dibuja la clave cruda", detail.props.text ~= "animation.border.curve", detail.props.text)
 	check("la etiqueta principal no tiene puntos", string.find(main.props.text, ".", 1, true) == nil)
 	check("el tooltip trae la clave y la pista", type(curveRowNode.props.tooltip) == "string" and string.find(curveRowNode.props.tooltip, "animation.border.curve", 1, true) ~= nil)
 	check("el tooltip de curve explica la curva", string.find(curveRowNode.props.tooltip, "curve", 1, true) ~= nil or string.find(curveRowNode.props.tooltip, "Curva", 1, true) ~= nil)
+	check("el tooltip trae la descripcion en una linea aparte", string.find(curveRowNode.props.tooltip, help.describe("animation.border.curve", "en") or "-", 1, true) ~= nil)
+end
+-- Tooltip con Default / Rango / Opciones cuando la fila los trae del schema.
+local dimRowNode = nodeByKey("umb:row:animation.dialogs.dim")
+check("la fila con rango existe", dimRowNode ~= nil)
+if dimRowNode ~= nil then
+	local tip = tostring(dimRowNode.props.tooltip or "")
+	check("el tooltip trae el default", string.find(tip, "umbriel.help.default", 1, true) ~= nil, tip)
+	check("el tooltip trae el rango", string.find(tip, "umbriel.help.range", 1, true) ~= nil, tip)
+end
+local styleTipNode = nodeByKey("umb:row:animation.windows_in.style")
+check("la fila enum existe", styleTipNode ~= nil)
+if styleTipNode ~= nil then
+	local tip = tostring(styleTipNode.props.tooltip or "")
+	check("el tooltip del enum trae las opciones", string.find(tip, "umbriel.help.options", 1, true) ~= nil, tip)
 end
 local styleRowNode = nodeByKey("umb:row:animation.windows_in.style")
 check("style muestra Style", styleRowNode ~= nil and styleRowNode.children[1].children[1].props.text == "Style", styleRowNode and styleRowNode.children[1].children[1].props.text)
@@ -147,7 +164,7 @@ check("cada fila de color es compacta", nodeByKey("umb:color:colors.accent_prima
 	and nodeByKey("umb:color:colors.border.focused") ~= nil)
 check("color muestra Primary accent", hasText("Primary accent"))
 local colorRowNode = nodeByKey("umb:row:colors.background")
-check("color mantiene la clave como detalle", colorRowNode ~= nil and colorRowNode.children[1].children[2].props.text == "colors.background")
+check("color muestra la descripcion como detalle", colorRowNode ~= nil and colorRowNode.children[1].children[2].props.text == help.describe("colors.background", "en"), colorRowNode and colorRowNode.children[1].children[2].props.text)
 check("la fila de color muestra el hex", hasText("#26233AFF"))
 
 -- El overlay: un solo ui.colorPicker grande con swatches y Actual/Por defecto.
@@ -304,6 +321,30 @@ check("modo manual cierra el picker", nodeByKey("umb:pick") == nil)
 local back = nodeByKey("umb:back")
 if back ~= nil then back.props.onClick() end
 check("volver repinta la home", hasText("home.card.kitty.title"))
+
+-- ── P12b: fallback generico de la fila cuando la clave no tiene texto ───────
+-- Se inyecta una fila con una clave inventada (sin texto en help.luau ni por
+-- sufijo): la segunda linea usa `umbriel.help.bool` (T devuelve la clave en
+-- este arnes) y nunca queda vacia.
+local fallbackRow = {
+	key = "appearance.misterio_zzz", type = "bool", value = true, default = nil,
+	source = "default", orphan = false, template = false, group = "",
+}
+table.insert(index.domains["appearance"].rows, fallbackRow)
+index.domains["appearance"].count += 1
+ready.total += 1
+fire(keys.umbriel, ready)
+local umbCardBack = nodeByKey("card:umbriel")
+if umbCardBack ~= nil then umbCardBack.props.onClick() end
+fire(keys.nav, { page = "umbriel", domain = "appearance", query = "", filter = "all" })
+local fallbackNode = nodeByKey("umb:row:appearance.misterio_zzz")
+check("la fila sin texto se dibuja igual", fallbackNode ~= nil)
+if fallbackNode ~= nil then
+	local detail = fallbackNode.children[1].children[2]
+	check("la fila sin texto usa el fallback bool de i18n", detail.props.text == "umbriel.help.bool", detail.props.text)
+	check("el fallback no esta vacio", type(detail.props.text) == "string" and detail.props.text ~= "")
+end
+
 
 -- ── P8f: picker de acciones de Umbriel paginado (H-04, 194 acciones) ───────
 

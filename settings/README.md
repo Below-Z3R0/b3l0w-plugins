@@ -593,12 +593,13 @@ app → id → chord).
 | `lib/kitty_page.luau` | 580 | pagina de Terminal: las dieciocho claves de `kitty.conf`, el picker de fuentes instaladas y el boton de deshacer (P9b) |
 | `lib/backups_page.luau` | 454 |
 | `lib/presets_page.luau` | 589 |
-| `lib/umbriel/schema.luau` | 260 |
+| `lib/umbriel/schema.luau` | 261 |
 | `lib/umbriel/labels.luau` | 628 |
+| `lib/umbriel/help.luau` | 970 | catalogo de ayuda es/en: 301 claves escalares con descripcion propia (DESC_ES/DESC_EN), alias de plantilla y `bySuffix` para las 494 del snapshot; `description`/`bySuffix`/`describe` (P12b) |
 | `lib/umbriel/taxonomy.luau` | 277 | taxonomia P11: 6 categorias, orden curado de los 16 dominios y de los subgrupos, solo lectura de `input.keyboard.*` y dominio de plantillas |
 | `lib/umbriel/pager.luau` | 203 | paginacion por alto y pager `< n / m >` compartidos (P8f) |
-| `lib/umbriel/controls.luau` | 383 |
-| `lib/umbriel/page.luau` | 1063 |
+| `lib/umbriel/controls.luau` | 389 |
+| `lib/umbriel/page.luau` | 1118 | pagina de Umbriel: fila con nombre + **descripcion visible**, tooltip con clave + ayuda + Default/Rango/Opciones, overlay de color y picker de acciones (P12a/P12b) |
 | `lib/umbriel/structures.luau` | 532 |
 | `lib/umbriel/structure_page.luau` | 1096 |
 | `lib/umbriel/keybinds.luau` | 438 |
@@ -616,9 +617,9 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 491 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 1375 |
-| `translations/es.json` | 1375 |
-| `tests/run.sh` | 1117 |
+| `translations/en.json` | 1385 |
+| `translations/es.json` | 1385 |
+| `tests/run.sh` | 1132 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 187 |
 | `tests/keyboard_model_spec.luau` | 240 | modelo de Teclado: parseo del `evdev.lst`, CSV, validaciones y composicion (P9a) |
@@ -636,9 +637,11 @@ app → id → chord).
 | `tests/labels_spec.luau` | 69 | labels es/en, grupo padre y fallback (P8b) |
 | `tests/taxonomy_spec.luau` | 148 | taxonomia: categorias, los 16 dominios sin repetir, dominios del fixture presentes, claves i18n, orden curado de subgrupos y solo lectura del teclado (P11) |
 | `tests/pager_spec.luau` | 139 | paginacion y pager: paginas por alto, grupos, clamp y botones (P8f) |
-| `tests/schema_spec.luau` | 96 | campos nuevos, grupos y busqueda por etiqueta (P8b) |
-| `tests/controls_spec.luau` | 200 | control por tipo/formato del schema (P8b) + fila compacta de color (P12a) |
-| `tests/page_spec.luau` | 364 | render con fixture real, grupos, breadcrumb, picker y overlay de color (P8b/P12a) |
+| `tests/schema_spec.luau` | 103 | campos nuevos, grupos, busqueda por etiqueta (P8b) y por descripcion de ayuda (P12b) |
+| `tests/controls_spec.luau` | 205 | control por tipo/formato del schema (P8b) + fila compacta de color y su tooltip con ayuda (P12a/P12b) |
+| `tests/page_spec.luau` | 405 | render con fixture real, grupos, breadcrumb, picker, overlay de color, descripcion en la fila, tooltip con Default/Rango/Opciones y fallback generico (P8b/P12a/P12b) |
+| `tests/help_spec.luau` | 120 | cobertura de help.luau sobre las 494 claves reales: paridad es/en, no vacias y <=120 chars, alias/sufijo de plantillas y textos clave (P12b) |
+| `tests/umbriel_keys.luau` | 515 | fixture DATA: las 494 claves reales del snapshot (`umbKeys`) para la cobertura de ayuda (P12b) |
 | `tests/structures_spec.luau` | 318 |
 | `tests/structure_page_spec.luau` | 838 |
 | `tests/matches_spec.luau` | 217 | modelo de coincidencias y fuente viva (B3d) |
@@ -1543,3 +1546,48 @@ es compacta y el picker vive en un **overlay** con un solo control.
   (`lib/tokens.luau`).
 - **i18n**: `umbriel.color.{title,edit,current,default,apply,cancel,hint}` en
   es/en, con paridad exacta.
+
+## P12b — descripciones y ayuda para todas las settings de Umbriel
+
+Cada fila de la página de Umbriel dice **qué hace** la opción y no sólo su
+nombre: la segunda línea es una descripción de una línea, y la clave cruda pasó
+al tooltip.
+
+- **Catálogo** (`lib/umbriel/help.luau`, puro): `DESC_ES`/`DESC_EN` con
+  **301** claves escalares (todas las del snapshot sin `[]`), una línea cada
+  una (≤120 chars), en español e inglés con las mismas claves. Las **193** de
+  plantilla (`window_rule[]` 89, `scratchpad[]` 38, `workspace[]` 37,
+  `layer_rule[]` 8, `input.device[]` 21) se resuelven por **alias** (se quita
+  `dominio[].` y se busca la clave suelta: `workspace[].layout.gap` →
+  `layout.gap`) o por **sufijo** (`SUF_ES`/`SUF_EN`: `blur`, `default_*`,
+  `match.*`, `title_bar_*`). `description(key, lang)` busca exacta y cae al
+  otro idioma; `bySuffix(key, lang)` prueba el último segmento y los dos
+  últimos; `describe` = `description` o `bySuffix`.
+- **Fuentes (sin inventar)**: comentarios de `/usr/share/umbriel/config.toml`
+  y las tablas *Key / Default / Description* de
+  `https://docs.noctalia.dev/umbriel/` (appearance, animation, input,
+  layout*, pointer-and-focus, tab-groups, title-bars, window-rules*,
+  layer-rules, effects, configuration, scratchpads, workspaces*). El dump
+  quedó en `docs/research/umbriel-docs/` (gitignored).
+- **Fallback genérico** (`page.luau`, `helpText`): si `help.describe` es nil
+  se arma con `C.tr` según `row.type`: `umbriel.help.bool|number|enum|color|text`
+  con `{ name }`. Nunca vacío.
+- **Fila** (`page.luau`, `scalarRow`): línea 1 nombre descriptivo, línea 2
+  descripción (`tokens.font.micro`, `theme.muted()`, `maxLines = 1`); la clave
+  ya no se dibuja como línea. `rowTooltip` arma clave + descripción +
+  `Default: X` (`umbriel.help.default`), `Rango: min–max` (`.range`) y
+  `Opciones: a, b, c` (`.options`) según lo que traiga la fila del schema.
+- **Color**: `controls.luau` `colorRow` y `page.luau` `colorView` usan
+  `help.describe` (con fallback `umbriel.help.color`) en vez de
+  `labels.description`.
+- **Búsqueda por descripción**: `schema.luau` suma `help.describe(key, "es")`
+  y `help.describe(key, "en")` al haystack de `matches`, así que buscar
+  «desenfoque», «esquinas» o «retardo» encuentra filas aunque la etiqueta no
+  lo diga.
+- **Fixture**: `tests/umbriel_keys.luau` guarda las 494 claves reales del
+  snapshot (`b3l0w settings umbriel snapshot`, 2026-12-28) como DATA medida.
+- **i18n**: `umbriel.help.{bool,number,enum,color,text,default,range,options}`
+  en es/en; `run.sh` las exige y verifica que `.bool`/`.options` estén
+  traducidas.
+- **Gate**: `help.luau` queda exento del gate de «clave de Umbriel
+  hardcodeada» (es el diccionario de descripciones, igual que `labels`).

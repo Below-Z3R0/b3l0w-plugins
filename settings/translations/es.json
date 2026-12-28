@@ -377,6 +377,16 @@
       "apply": "Aplicar",
       "cancel": "Cancelar",
       "hint": "Elegí un color o escribí el hex (#RRGGBB o #RRGGBBAA)."
+    },
+    "help": {
+      "bool": "Activa o desactiva {name}.",
+      "number": "Valor numérico de {name}.",
+      "enum": "Elegí {name} entre las opciones.",
+      "color": "Color de {name} en formato #RRGGBBAA.",
+      "text": "Texto de {name}.",
+      "default": "Por defecto: {value}",
+      "range": "Rango: {min}–{max}",
+      "options": "Opciones: {list}"
     }
   },
   "presets": {

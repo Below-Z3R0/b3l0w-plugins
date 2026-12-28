@@ -9,6 +9,7 @@
 -- lanza nada: cada control delega en `C.onSet`/`C.onReset`, que publican un
 -- pedido al service.
 
+local help = require("./help.luau")
 local labels = require("./labels.luau")
 local pager = require("./pager.luau")
 local taxonomy = require("./taxonomy.luau")
@@ -233,6 +234,61 @@ local function langOf(C: any): string
 	return "en"
 end
 
+-- Texto de ayuda de una fila: catalogo es/en (help.describe) o, si la clave no
+-- tiene texto en las fuentes, el fallback generico por tipo del schema
+-- (i18n umbriel.help.*). Nunca vacio.
+local function helpText(C: any, key: any, name: string, kind: any): string
+	local lang = langOf(C)
+	local desc = help.describe(key, lang)
+	if type(desc) == "string" and desc ~= "" then return desc end
+	local kindText = tostring(kind or "string")
+	local i18nKey = "umbriel.help.text"
+	if kindText == "bool" then
+		i18nKey = "umbriel.help.bool"
+	elseif kindText == "enum" then
+		i18nKey = "umbriel.help.enum"
+	elseif kindText == "color" then
+		i18nKey = "umbriel.help.color"
+	elseif kindText == "int" or kindText == "float" or kindText == "number" then
+		i18nKey = "umbriel.help.number"
+	end
+	return C.tr(i18nKey, { name = name })
+end
+
+-- Valor de un default para el tooltip, con el mismo formato que los controls.
+local function defaultText(value: any): string
+	local kind = type(value)
+	if kind == "boolean" then
+		if value then return "true" end
+		return "false"
+	end
+	if kind == "number" then
+		if value % 1 == 0 and math.abs(value) < 1e15 then return string.format("%.0f", value) end
+		return string.format("%.4g", value)
+	end
+	if kind == "string" then return value end
+	return "—"
+end
+
+-- Tooltip de la fila: clave cruda + descripcion + Default / Rango / Opciones
+-- cuando la fila los trae del schema.
+local function rowTooltip(C: any, row: any, desc: string?): string
+	local lines: { string } = { tostring(row.key or "") }
+	if type(desc) == "string" and desc ~= "" then table.insert(lines, desc) end
+	if row.default ~= nil then
+		table.insert(lines, C.tr("umbriel.help.default", { value = defaultText(row.default) }))
+	end
+	if row.min ~= nil and row.max ~= nil then
+		table.insert(lines, C.tr("umbriel.help.range", { min = defaultText(row.min), max = defaultText(row.max) }))
+	end
+	if type(row.values) == "table" and #row.values > 0 then
+		local parts: { string } = {}
+		for _, value in ipairs(row.values) do table.insert(parts, tostring(value)) end
+		table.insert(lines, C.tr("umbriel.help.options", { list = table.concat(parts, ", ") }))
+	end
+	return table.concat(lines, "\n")
+end
+
 -- Fila de un escalar: nombre descriptivo + clave cruda como detalle, badge de
 -- origen, control y reset. Todas las columnas llevan ancho explicito: en una
 -- fila con `width` fija el host no reparte con `flexGrow` y un spacer empuja lo
@@ -292,9 +348,8 @@ local function scalarRow(C: any, row: any): any
 	end
 	local name = labels.label(row.key, lang)
 	if name == "" then name = row.key end
-	local desc = labels.description(row.key, lang)
-	local tooltip = row.key
-	if desc ~= nil and desc ~= "" then tooltip = row.key .. "\n" .. desc end
+	local desc = helpText(C, row.key, name, row.type)
+	local tooltip = rowTooltip(C, row, desc)
 	return ui.row({
 		key = "umb:row:" .. row.key,
 		width = C.layout.umbrielContentW(),
@@ -306,8 +361,8 @@ local function scalarRow(C: any, row: any): any
 		fill = if row.template then theme.alpha("surface_container", 0.25) else nil,
 		tooltip = tooltip,
 	}, {
-		-- Columna de ancho fijo: nombre descriptivo arriba y la clave cruda
-		-- diminuta abajo (nunca la clave como etiqueta principal).
+		-- Columna de ancho fijo: nombre descriptivo arriba y la descripcion de
+		-- la opcion abajo (la clave cruda y el detalle van en el tooltip).
 		ui.column({ width = C.layout.umbrielKeyW(), gap = tokens.space.hairline, align = "start" }, {
 			ui.label({
 				text = name,
@@ -317,9 +372,9 @@ local function scalarRow(C: any, row: any): any
 				maxLines = 1,
 			}),
 			ui.label({
-				text = row.key,
+				text = desc,
 				fontSize = tokens.font.micro,
-				color = theme.dim(),
+				color = theme.muted(),
 				maxWidth = C.layout.umbrielKeyW(),
 				maxLines = 1,
 			}),
@@ -668,7 +723,7 @@ local function colorView(C: any, errorH: number): any
 	local row = rowByKey(C, picker.key)
 	local name = labels.label(key, lang)
 	if name == "" then name = key end
-	local desc = labels.description(key, lang)
+	local desc = helpText(C, key, name, "color")
 	local children: { any } = {}
 	table.insert(children, ui.row({
 		key = "umb:color:head",
