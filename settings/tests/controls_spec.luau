@@ -73,10 +73,15 @@ check("la muestra del color es 18x18", swatch.__name == "box" and swatch.props.w
 check("la muestra usa el hex del valor", swatch.props.fill == "#EBBCBAFF", tostring(swatch.props.fill))
 local hexLabel = colorControl.children[1].children[2]
 check("la fila muestra el hex", hexLabel.props.text == "#EBBCBAFF", tostring(hexLabel.props.text))
+-- P12b: el tooltip del color usa el catalogo de ayuda (es/en) y no la clave sola.
+check("el tooltip del color trae la clave", string.find(tostring(colorControl.props.tooltip or ""), "colors.accent_primary", 1, true) ~= nil, tostring(colorControl.props.tooltip))
+check("el tooltip del color trae la descripcion de ayuda", string.find(tostring(colorControl.props.tooltip or ""), help.describe("colors.accent_primary", "en") or "-", 1, true) ~= nil, tostring(colorControl.props.tooltip))
 -- Un color sin valor no rompe: muestra el rol y guion.
 local noColor = umbControls.build(C, { key = "x.color", type = "color", value = nil, schemaControls = true })
 check("un color sin valor usa el rol de fondo", noColor.children[1].children[1].props.fill == "surface_container_high", tostring(noColor.children[1].children[1].props.fill))
 check("un color sin valor muestra el guion", noColor.children[1].children[2].props.text == "—", tostring(noColor.children[1].children[2].props.text))
+-- Un color sin texto en el catalogo cae al fallback generico de color.
+check("un color desconocido usa el fallback de color", string.find(tostring(noColor.props.tooltip or ""), "umbriel.help.color", 1, true) ~= nil, tostring(noColor.props.tooltip))
 check("normalizeColor expande #abc", umbControls.normalizeColor("#abc") == "#AABBCC", tostring(umbControls.normalizeColor("#abc")))
 check("normalizeColor expande #abcd", umbControls.normalizeColor("#abcd") == "#AABBCCDD", tostring(umbControls.normalizeColor("#abcd")))
 check("normalizeColor acepta 6 y 8", umbControls.normalizeColor("112233") == "#112233" and umbControls.normalizeColor("#11223344") == "#11223344")

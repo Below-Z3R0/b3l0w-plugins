@@ -110,6 +110,17 @@ if en.get("umbriel.color.apply") == es.get("umbriel.color.apply"):
 if en.get("umbriel.color.hint") == es.get("umbriel.color.hint"):
     sys.exit("i18n: umbriel.color.hint no esta traducida")
 
+# P12b: ayuda de cada fila (fallback generico por tipo + lineas del tooltip).
+for clave in ("umbriel.help.bool", "umbriel.help.number", "umbriel.help.enum",
+              "umbriel.help.color", "umbriel.help.text", "umbriel.help.default",
+              "umbriel.help.range", "umbriel.help.options"):
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave de ayuda " + clave)
+if en.get("umbriel.help.bool") == es.get("umbriel.help.bool"):
+    sys.exit("i18n: umbriel.help.bool no esta traducida")
+if en.get("umbriel.help.options") == es.get("umbriel.help.options"):
+    sys.exit("i18n: umbriel.help.options no esta traducida")
+
 for clave in ("umbriel.filter.all", "umbriel.filter.modified", "umbriel.filter.orphan",
               "umbriel.badge.orphan", "umbriel.badge.template", "umbriel.loading.title",
               "umbriel.empty.title", "umbriel.error.title", "umbriel.error.retry",
@@ -813,10 +824,10 @@ if re.search(r"#[0-9a-fA-F]{6}", backups_page_src):
 # Sólo literales citados: un comentario puede nombrar un dominio. `structures`
 # queda afuera porque declara el ALCANCE de raices (no campos): los campos, los
 # tipos y los rangos siguen saliendo del schema. `taxonomy` declara el orden de
-# los dominios y `labels` el diccionario de nombres de subgrupo (P11): tampoco
-# leen ni escriben valores del schema.
+# los dominios, `labels` el diccionario de nombres de subgrupo y `help` el
+# catalogo de descripciones (P11/P12b): tampoco leen ni escriben valores.
 prohibidas = ['"appearance.', '"window_rule', '"layer_rule', '"input.device', '"scratchpad']
-exentas = {"structures.luau", "taxonomy.luau", "labels.luau"}
+exentas = {"structures.luau", "taxonomy.luau", "labels.luau", "help.luau"}
 for archivo in sorted((raiz / "lib/umbriel").glob("*.luau")):
     if archivo.name in exentas:
         continue
@@ -868,7 +879,7 @@ def inline_entry(nombre):
 
 BASE = [("keys", "keys"), ("tokens", "tokens"), ("theme", "theme"), ("layout", "layout"),
         ("ui", "kit"), ("prefs", "prefs"), ("home", "home")]
-UMBRIEL = [("umbriel/pager", "pager"), ("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
+UMBRIEL = [("umbriel/pager", "pager"), ("umbriel/help", "umbHelp"), ("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/schema", "umbSchema"), ("umbriel/structures", "umbStructures"),
            ("umbriel/controls", "umbControls"), ("umbriel/page", "umbPage"),
            ("umbriel/structure_page", "structPage"), ("umbriel/keybinds", "umbKeybinds"),
            ("umbriel/chord", "chordMod"), ("umbriel/actions", "umbActions"),
@@ -903,6 +914,8 @@ def chunk(destino, modulos, spec, extra=""):
             alias += "labels = umbLabels\n"
         elif archivo == "umbriel/taxonomy":
             alias += "taxonomy = umbTaxonomy\n"
+        elif archivo == "umbriel/help":
+            alias += "help = umbHelp\n"
     if alias:
         extra = alias + extra
     if extra:
@@ -921,7 +934,7 @@ chunk("spec_structure_page.luau", BASE + UMBRIEL + [("screen", "screen")], "stru
       extra='structures = umbStructures\nactionList = umbActions\nmatches = umbMatches\n')
 chunk("spec_service.luau",
       [("keys", "keys"), ("store", "store"), ("updates", "updates"),
-       ("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/schema", "umbSchema"),
+       ("umbriel/help", "umbHelp"), ("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/schema", "umbSchema"),
        ("umbriel/structures", "umbStructures"),
        ("umbriel/presets", "presets"), ("umbriel/backups", "backups"),
        ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"), ("umbriel/apps", "appsModel"),
@@ -963,10 +976,12 @@ chunk("spec_labels.luau", [("umbriel/labels", "umbLabels")], "labels_spec.luau")
 chunk("spec_taxonomy.luau", [("umbriel/taxonomy", "umbTaxonomy")], "taxonomy_spec.luau",
       extra=FIXTURE + '\ntaxonomy = umbTaxonomy\n')
 chunk("spec_pager.luau", [("tokens", "tokens"), ("theme", "theme"), ("umbriel/pager", "pager")], "pager_spec.luau", extra=FIXTURE)
-chunk("spec_schema.luau", [("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/schema", "umbSchema")],
+chunk("spec_schema.luau", [("umbriel/help", "umbHelp"), ("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/schema", "umbSchema")],
       "schema_spec.luau", extra=FIXTURE)
+chunk("spec_help.luau", [("umbriel/help", "umbHelp")], "help_spec.luau",
+      extra=(raiz / "tests/umbriel_keys.luau").read_text(encoding="utf-8") + '\nhelp = umbHelp\n')
 chunk("spec_controls.luau",
-      [("tokens", "tokens"), ("theme", "theme"), ("umbriel/labels", "umbLabels"),
+      [("tokens", "tokens"), ("theme", "theme"), ("umbriel/help", "umbHelp"), ("umbriel/labels", "umbLabels"),
        ("umbriel/taxonomy", "umbTaxonomy"),
        ("umbriel/chord", "chordMod"), ("umbriel/schema", "umbSchema"),
        ("umbriel/controls", "umbControls")],
@@ -1045,7 +1060,7 @@ chunk("spec_keyboard_page.luau", BASE + UMBRIEL + [("screen", "screen")], "keybo
       extra='structures = umbStructures\nactionList = umbActions\nmatches = umbMatches\nkeyboardModel = kbModel\nkeyboardPage = keyboardPage\n')
 chunk("spec_service_keyboard.luau",
       [("keys", "keys"), ("store", "store"), ("updates", "updates"),
-       ("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/schema", "umbSchema"),
+       ("umbriel/help", "umbHelp"), ("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/schema", "umbSchema"),
        ("umbriel/structures", "umbStructures"),
        ("umbriel/presets", "presets"), ("umbriel/backups", "backups"),
        ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"), ("umbriel/apps", "appsModel"),
@@ -1061,7 +1076,7 @@ chunk("spec_neovim_page.luau", BASE + UMBRIEL + [("screen", "screen")], "neovim_
       extra='structures = umbStructures\nactionList = umbActions\nmatches = umbMatches\n')
 chunk("spec_service_nvim.luau",
       [("keys", "keys"), ("store", "store"), ("updates", "updates"),
-       ("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/schema", "umbSchema"),
+       ("umbriel/help", "umbHelp"), ("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/schema", "umbSchema"),
        ("umbriel/structures", "umbStructures"),
        ("umbriel/presets", "umbPresets"), ("umbriel/backups", "backups"),
        ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"), ("umbriel/apps", "appsModel"),
@@ -1078,7 +1093,7 @@ chunk("spec_kitty_page.luau", BASE + UMBRIEL + [("screen", "screen")], "kitty_pa
       extra='structures = umbStructures\nactionList = umbActions\nmatches = umbMatches\nkittyModel = kittyModel\nkittyPage = kittyPage\n')
 chunk("spec_service_kitty.luau",
       [("keys", "keys"), ("store", "store"), ("updates", "updates"),
-       ("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/schema", "umbSchema"),
+       ("umbriel/help", "umbHelp"), ("umbriel/labels", "umbLabels"), ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/schema", "umbSchema"),
        ("umbriel/structures", "umbStructures"),
        ("umbriel/presets", "umbPresets"), ("umbriel/backups", "backups"),
        ("umbriel/actions", "umbActions"), ("umbriel/matches", "umbMatches"), ("umbriel/apps", "appsModel"),
@@ -1092,7 +1107,7 @@ PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_keyboard_model spec_keyboard_page spec_service_keyboard spec_kitty_model spec_kitty_page spec_service_kitty spec_neovim_model spec_neovim_page spec_service_nvim spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_taxonomy spec_pager spec_schema spec_controls spec_page; do
+for spec in spec_home spec_keyboard_model spec_keyboard_page spec_service_keyboard spec_kitty_model spec_kitty_page spec_service_kitty spec_neovim_model spec_neovim_page spec_service_nvim spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_taxonomy spec_pager spec_help spec_schema spec_controls spec_page; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"

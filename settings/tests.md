@@ -1252,3 +1252,16 @@ paridad. README: filas nuevas `lib/umbriel/taxonomy.luau` y
 Suite: **8073 ok, 0 fallas** (8073 − 8041 = +32 checks). i18n: **1037** claves en
 paridad. README: filas de líneas al día + sección «P12a — picker de color
 usable».
+
+## P12b — descripciones y ayuda de Umbriel
+
+| Archivo | Qué prueba |
+|---|---|
+| `tests/help_spec.luau` (nuevo, 120 líneas) | el fixture `umbKeys` tiene las 494 claves y 301 escalares; paridad es/en de `DESC_ES`/`DESC_EN` (301 claves, mismas en ambos); ninguna descripción vacía ni >120 chars; las 494 claves resuelven `describe(key, "es")` y `describe(key, "en")`; toda clave escalar está en `DESC_ES` y `DESC_EN`; plantillas por alias (`workspace[].layout.gap` == `layout.gap`) o sufijo (`window_rule[].blur`, `window_rule[].match.is_dialog`); `description` cae al otro idioma y devuelve nil para claves vacías/desconocidas; `describe` cae a suffix; textos clave hablan de desenfoque/esquinas/milisegundos |
+| `tests/schema_spec.luau` (+4) | la búsqueda por descripción es/en (`velo`, `modal adjunto` → `animation.dialogs.dim`, `easing curve`); multi-término ajustado a descripción exacta |
+| `tests/page_spec.luau` (+12) | el detalle de la fila es `help.describe` (no la clave cruda); el tooltip trae clave + descripción; `Default:`/`Rango:`/`Opciones:` en `animation.dialogs.dim` (0.3, 0–1) y `animation.windows_in.style`; la fila de color muestra la descripción; fallback genérico en una fila inyectada sin texto (`appearance.misterio_zzz` → `umbriel.help.bool`, no vacío); specs de `umbriel_page_spec` actualizados a `nodeByKey` porque la clave ya no es texto visible |
+| `tests/controls_spec.luau` (+3) | el tooltip de la fila de color trae clave + descripción de help; un color sin texto cae a `umbriel.help.color` |
+| `tests/run.sh` | chunk `spec_help` (con `tests/umbriel_keys.luau` inlineado), `help` agregado a `UMBRIEL`, chunks de schema/controls/service y exención de `help.luau` del gate de claves hardcodeadas; exige las 8 claves `umbriel.help.*` y que `.bool`/`.options` estén traducidas |
+
+Suite: **8115 ok, 0 fallas** (8115 − 8073 = +42 checks). i18n: **1045** claves en
+paridad. Captura: sesión aislada `wayland-1` (ver `bugs.md`).

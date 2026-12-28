@@ -223,7 +223,7 @@ check("la sidebar lista los 4 dominios del fixture", #nodesWhere(function(node)
 end) == 4)
 check("el label del dominio cae al id sin traduccion", hasText("alpha"))
 check("el dominio activo es el primero del indice", #rows() == 3, #rows())
-check("la fila muestra la clave", hasText("alpha.accent"))
+check("la fila existe por su clave (P12b: la clave va al tooltip)", nodeByKey("umb:row:alpha.accent") ~= nil)
 check("la fila muestra el badge del archivo de origen", hasText("config.toml"))
 check("la fila con default tiene reset", nodeByKey("umb:reset:alpha.accent") ~= nil)
 check("la fila sin default no tiene reset", nodeByKey("umb:reset:alpha.mode") == nil)
@@ -232,7 +232,7 @@ check("la fila sin default no tiene reset", nodeByKey("umb:reset:alpha.mode") ==
 local beta = nodeByKey("umb:domain:beta")
 check("el dominio beta esta en la sidebar", beta ~= nil)
 if beta ~= nil then beta.props.onClick() end
-check("cambiar de dominio pinta sus filas", hasText("beta.blur.radius"))
+check("cambiar de dominio pinta sus filas", nodeByKey("umb:row:beta.blur.radius") ~= nil)
 check("el badge muestra el archivo que aporta el valor", hasText("noctalia.toml"))
 local renderToggle = byName("toggle")[1]
 check("la fila bool dibuja un toggle", renderToggle ~= nil)
@@ -270,7 +270,7 @@ check("el input de busqueda existe", search ~= nil)
 if search ~= nil then
 	search.props.onSubmit("legacy")
 	check("la busqueda deja solo las filas que coinciden", #rows() == 1, #rows())
-	check("la busqueda trae la clave huerfana", hasText("delta.legacy"))
+	check("la busqueda trae la clave huerfana", nodeByKey("umb:row:delta.legacy") ~= nil)
 	check("la busqueda achica la sidebar", #nodesWhere(function(node)
 		local key = node.props and node.props.key
 		return type(key) == "string" and string.sub(key, 1, 11) == "umb:domain:"
@@ -284,7 +284,7 @@ end
 local orphanChip = nodeByKey("umb:filter:orphan")
 if orphanChip ~= nil then
 	orphanChip.props.onClick()
-	check("el filtro huerfanos deja solo el huerfano", #rows() == 1 and hasText("delta.legacy"), #rows())
+	check("el filtro huerfanos deja solo el huerfano", #rows() == 1 and nodeByKey("umb:row:delta.legacy") ~= nil, #rows())
 	check("el huerfano lleva su badge", hasText("umbriel.badge.orphan"))
 end
 local modifiedChip = nodeByKey("umb:filter:modified")
@@ -352,7 +352,7 @@ end
 screen.open({}, "float")
 fire(keys.nav, { page = "umbriel", query = "legacy" })
 check("nav abre la pagina de Umbriel", hasText("umbriel.title"))
-check("nav aplica la busqueda", #rows() == 1 and hasText("delta.legacy"), #rows())
+check("nav aplica la busqueda", #rows() == 1 and nodeByKey("umb:row:delta.legacy") ~= nil, #rows())
 fire(keys.nav, { page = "umbriel", query = "", filter = "orphan" })
 check("nav aplica el filtro", #rows() == 1 and hasText("umbriel.badge.orphan"))
 fire(keys.nav, { page = "home" })

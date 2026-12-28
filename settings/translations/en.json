@@ -377,6 +377,16 @@
       "apply": "Apply",
       "cancel": "Cancel",
       "hint": "Pick a color or type the hex (#RRGGBB or #RRGGBBAA)."
+    },
+    "help": {
+      "bool": "Turn {name} on or off.",
+      "number": "Numeric value for {name}.",
+      "enum": "Pick {name} from the options.",
+      "color": "Color for {name} as #RRGGBBAA.",
+      "text": "Text for {name}.",
+      "default": "Default: {value}",
+      "range": "Range: {min}–{max}",
+      "options": "Options: {list}"
     }
   },
   "presets": {
