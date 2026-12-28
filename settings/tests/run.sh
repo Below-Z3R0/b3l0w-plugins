@@ -98,6 +98,18 @@ for clave in claves_p11:
     if clave not in en or clave not in es:
         sys.exit("i18n: falta la clave de la taxonomia " + clave)
 
+# P12a: el overlay del picker de color (fila compacta + overlay con un solo
+# `ui.colorPicker`) necesita sus siete claves en los dos idiomas.
+for clave in ("umbriel.color.title", "umbriel.color.edit", "umbriel.color.current",
+              "umbriel.color.default", "umbriel.color.apply", "umbriel.color.cancel",
+              "umbriel.color.hint"):
+    if clave not in en or clave not in es:
+        sys.exit("i18n: falta la clave del overlay de color " + clave)
+if en.get("umbriel.color.apply") == es.get("umbriel.color.apply"):
+    sys.exit("i18n: umbriel.color.apply no esta traducida")
+if en.get("umbriel.color.hint") == es.get("umbriel.color.hint"):
+    sys.exit("i18n: umbriel.color.hint no esta traducida")
+
 for clave in ("umbriel.filter.all", "umbriel.filter.modified", "umbriel.filter.orphan",
               "umbriel.badge.orphan", "umbriel.badge.template", "umbriel.loading.title",
               "umbriel.empty.title", "umbriel.error.title", "umbriel.error.retry",

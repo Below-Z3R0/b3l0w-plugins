@@ -33,6 +33,14 @@ local function hasText(text)
 	return #nodesWhere(function(node) return node.props and node.props.text == text end) > 0
 end
 
+-- Texto que CONTIENE una parte (los errores agregan la clave).
+local function hasTextWith(part)
+	return #nodesWhere(function(node)
+		return node.props and type(node.props.text) == "string"
+			and string.find(node.props.text, part, 1, true) ~= nil
+	end) > 0
+end
+
 local function nodeByKey(key)
 	return nodesWhere(function(node) return node.props and node.props.key == key end)[1]
 end
@@ -128,22 +136,78 @@ if curveSelect ~= nil then
 	check("curve select manda la curva", pedido.value.key == "animation.border.curve" and pedido.value.value == "easeoutsine", tostring(pedido.value.value))
 end
 
--- Dominio colors: colorPicker y labels.
+-- Dominio colors: fila compacta (P12a) + overlay con UN picker.
 local colorsDomain = nodeByKey("umb:domain:colors")
 check("el dominio colors esta en la sidebar", colorsDomain ~= nil)
 if colorsDomain ~= nil then colorsDomain.props.onClick() end
 check("colors pinta sus 3 filas", #rows() == 3, #rows())
-check("colors tiene tres colorPicker", #byName("colorPicker") == 3, #byName("colorPicker"))
-check("los colorPicker tienen alpha", byName("colorPicker")[1].props.alpha == true)
+check("colors no dibuja ningun colorPicker inline", #byName("colorPicker") == 0, #byName("colorPicker"))
+check("cada fila de color es compacta", nodeByKey("umb:color:colors.accent_primary") ~= nil
+	and nodeByKey("umb:color:colors.background") ~= nil
+	and nodeByKey("umb:color:colors.border.focused") ~= nil)
 check("color muestra Primary accent", hasText("Primary accent"))
 local colorRowNode = nodeByKey("umb:row:colors.background")
 check("color mantiene la clave como detalle", colorRowNode ~= nil and colorRowNode.children[1].children[2].props.text == "colors.background")
-local pickerNode = byName("colorPicker")[1]
+check("la fila de color muestra el hex", hasText("#26233AFF"))
+
+-- El overlay: un solo ui.colorPicker grande con swatches y Actual/Por defecto.
 local beforeColor = #sent
-pickerNode.props.onChangeEnd("#11223344")
+local colorEntry = nodeByKey("umb:color:colors.background")
+check("la fila de color es clickeable", colorEntry ~= nil and type(colorEntry.props.onClick) == "function")
+if colorEntry ~= nil then colorEntry.props.onClick() end
+local pickerNode = nodeByKey("umb:color:picker:colors.background")
+check("el overlay de color se abre", pickerNode ~= nil)
+check("el overlay tiene un solo colorPicker", #byName("colorPicker") == 1, #byName("colorPicker"))
+check("el picker del overlay es grande", pickerNode ~= nil and pickerNode.props.width == 420, pickerNode and tostring(pickerNode.props.width))
+check("el picker del overlay tiene alpha", pickerNode ~= nil and pickerNode.props.alpha == true)
+check("el picker del overlay tiene inputs full", pickerNode ~= nil and pickerNode.props.inputs == "full")
+check("el picker del overlay siembra el valor vigente", pickerNode ~= nil and pickerNode.props.value == "#26233AFF", pickerNode and tostring(pickerNode.props.value))
+check("el overlay tiene boton Aplicar", nodeByKey("umb:color:apply") ~= nil)
+check("el overlay tiene boton Cancelar", nodeByKey("umb:color:cancel") ~= nil)
+check("el overlay muestra Actual y Por defecto", hasText("umbriel.color.current: #26233AFF") and hasText("umbriel.color.default: #141419FF"))
+check("el overlay tiene la pista de uso", hasText("umbriel.color.hint"))
+check("abrir el overlay no escribe", #sent == beforeColor)
+
+-- onChange mueve el borrador; no escribe nada.
+pickerNode.props.onChange("#11223344")
+local afterDraft = nodeByKey("umb:color:picker:colors.background")
+check("el borrador del color se actualiza", afterDraft ~= nil and afterDraft.props.value == "#11223344", afterDraft and tostring(afterDraft.props.value))
+check("mover el color no publica", #sent == beforeColor)
+
+-- Aplicar publica el hex normalizado y cierra el overlay.
+local applyButton = nodeByKey("umb:color:apply")
+if applyButton ~= nil then applyButton.props.onClick() end
 local colorPedido = sent[#sent]
-check("colorPicker publica set al soltar", #sent == beforeColor + 1 and colorPedido.value.action == "set")
-check("colorPicker manda el color normalizado", colorPedido.value.value == "#11223344", tostring(colorPedido.value.value))
+check("aplicar el color publica set", #sent == beforeColor + 1 and colorPedido.value.action == "set")
+check("aplicar manda la clave del color", colorPedido.value.key == "colors.background", tostring(colorPedido.value.key))
+check("aplicar manda el color normalizado", colorPedido.value.value == "#11223344", tostring(colorPedido.value.value))
+check("aplicar cierra el overlay", nodeByKey("umb:color:picker:colors.background") == nil)
+
+-- Un color invalido deja error y no cierra el overlay.
+local entryAgain = nodeByKey("umb:color:colors.background")
+if entryAgain ~= nil then entryAgain.props.onClick() end
+local pickerAgain = nodeByKey("umb:color:picker:colors.background")
+if pickerAgain ~= nil then pickerAgain.props.onChange("#zzzzzz") end
+local beforeInvalid = #sent
+local applyInvalid = nodeByKey("umb:color:apply")
+if applyInvalid ~= nil then applyInvalid.props.onClick() end
+check("un color invalido no publica", #sent == beforeInvalid)
+check("un color invalido deja el overlay abierto", nodeByKey("umb:color:picker:colors.background") ~= nil)
+check("un color invalido muestra el error", hasTextWith("umbriel.error.invalid"))
+
+-- Cancelar no publica y cierra.
+local cancelButton = nodeByKey("umb:color:cancel")
+if cancelButton ~= nil then cancelButton.props.onClick() end
+check("cancelar no publica", #sent == beforeInvalid)
+check("cancelar cierra el overlay", nodeByKey("umb:color:picker:colors.background") == nil)
+
+-- Cambiar de dominio cierra el overlay.
+local entryThird = nodeByKey("umb:color:colors.border.focused")
+if entryThird ~= nil then entryThird.props.onClick() end
+check("el overlay se vuelve a abrir", nodeByKey("umb:color:picker:colors.border.focused") ~= nil)
+local otherDomain = nodeByKey("umb:domain:animation")
+if otherDomain ~= nil then otherDomain.props.onClick() end
+check("cambiar de dominio cierra el overlay", nodeByKey("umb:color:picker:colors.border.focused") == nil)
 
 -- P11: las plantillas van en la categoria Reglas y llevan la bajada.
 local ruleDomain = nodeByKey("umb:domain:window_rule[]")

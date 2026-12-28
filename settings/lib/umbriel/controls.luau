@@ -9,6 +9,7 @@
 -- basico de estructuras (input para enum) hasta su propio bloque de UX.
 
 local chordMod = require("./chord.luau")
+local labels = require("./labels.luau")
 
 local M = {}
 
@@ -196,6 +197,60 @@ local function actionControl(C: any, row: any): any
 	})
 end
 
+-- Fila compacta de color (P12a): una muestra 18x18 + el hex + un glifo de
+-- edicion. El `ui.colorPicker` inline de P8b medía ~170 px dentro de una
+-- fila de 40 y tapaba las filas siguientes (`ux-colors.png`): ahora el
+-- picker grande vive en un overlay (page.luau, `colorView`) y la fila solo
+-- muestra el valor. `C.onColorOpen(row)` abre ese overlay.
+local function colorRow(C: any, row: any): any
+	local tokens = C.tokens
+	local theme = C.theme
+	local U = tokens.umbriel
+	local width = U.controlW
+	local seed = M.normalizeColor(row.value)
+	-- El hex es DATO (viene del snapshot), no un color literal del tema.
+	local fill = seed or "surface_container_high"
+	local hex = seed or "—"
+	local tooltip = row.key
+	local desc = labels.description(row.key, C.lang)
+	if desc ~= nil and desc ~= "" then tooltip = row.key .. "\n" .. desc end
+	local editable = type(C.onColorOpen) == "function"
+	-- Sin `ui.spacer`: en una fila de ancho fijo el host no reparte con
+	-- `flexGrow` y el spacer empuja lo de atras fuera del clip (page.luau).
+	-- `space_between` pone el glifo contra el borde sin cortar el hex.
+	return ui.row({
+		key = "umb:color:" .. row.key,
+		width = width,
+		height = U.colorRowH,
+		paddingH = tokens.space.xs,
+		gap = tokens.space.sm,
+		align = "center",
+		justify = "space_between",
+		radius = tokens.radius.sm,
+		border = theme.alpha("outline_variant", 0.55),
+		tooltip = tooltip,
+		onClick = if editable then function() C.onColorOpen(row) end else nil,
+	}, {
+		ui.row({ gap = tokens.space.sm, align = "center" }, {
+			ui.box({
+				width = U.colorSwatch,
+				height = U.colorSwatch,
+				radius = tokens.radius.sm,
+				fill = fill,
+				border = theme.alpha("outline_variant", 0.55),
+			}),
+			ui.label({
+				text = hex,
+				fontSize = tokens.font.small,
+				color = theme.text(),
+				maxWidth = width - U.colorSwatch - tokens.space.sm * 3,
+				maxLines = 1,
+			}),
+		}),
+		ui.glyph({ name = "palette", size = tokens.font.small, color = theme.dim() }),
+	})
+end
+
 -- Control de la fila. `C` trae tokens/theme/traductor/format y los callbacks
 -- (`onSet`, `onInvalid`, `onPickOpen`). El ancho lo fija la columna del control.
 function M.build(C: any, row: any): any
@@ -268,27 +323,10 @@ function M.build(C: any, row: any): any
 	-- formulario de estructuras sigue con sus inputs hasta su bloque propio.
 	if C.schemaControls ~= false then
 		if row.type == "color" or row.format == "color" then
-			local seed = M.normalizeColor(row.value)
-			local draft: string? = nil
-			local props: any = {
-				key = "umb:color:" .. row.key,
-				width = width,
-				alpha = true,
-				inputs = "full",
-				onChange = function(value: any)
-					draft = tostring(value or "")
-				end,
-				onChangeEnd = function(value: any)
-					local normalized = M.normalizeColor(value or draft or row.value)
-					if normalized == nil then
-						C.onInvalid(row)
-						return
-					end
-					C.onSet(row, normalized)
-				end,
-			}
-			if seed ~= nil then props.value = seed end
-			return ui.colorPicker(props)
+			-- P12a: fila compacta (muestra + hex). El picker inline medía
+			-- ~170 px y tapaba las filas siguientes; ahora vive en un
+			-- overlay con un solo picker grande.
+			return colorRow(C, row)
 		end
 		if row.format == "action" and type(C.onPickOpen) == "function" then
 			return actionControl(C, row)

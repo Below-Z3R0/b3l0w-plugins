@@ -97,6 +97,13 @@ local S = {
 			manual = false,
 			requested = false,
 		},
+		-- P12a: overlay del picker de color. `value` es el borrador que el
+		-- usuario está moviendo; `key` es la clave del escalar.
+		color = {
+			open = false,
+			key = nil :: any,
+			value = "",
+		},
 	},
 	-- editor de estructuras (B3a): raiz activa, item seleccionado, borrador
 	-- local y su estado. `dirty` es la unica fuente del aviso sin guardar.
@@ -460,6 +467,10 @@ local function openUmbriel(): ()
 	S.umb.picker.query = ""
 	S.umb.picker.index = 1
 	S.umb.picker.manual = false
+	-- P12a: el overlay del color se cierra al abrir la pagina.
+	S.umb.color.open = false
+	S.umb.color.key = nil
+	S.umb.color.value = ""
 	-- El service cachea: si ya tiene el snapshot responde al toque.
 	publish("schema")
 	render()
@@ -1072,6 +1083,30 @@ local function closeUmbPicker(): ()
 	picker.manual = false
 end
 
+-- Cierra el overlay del color (P12a): vuelve a la lista de escalares.
+local function closeUmbColor(): ()
+	S.umb.color.open = false
+	S.umb.color.key = nil
+	S.umb.color.value = ""
+end
+
+-- Fila del índice por clave (P12a): el overlay del color aplica sobre la fila
+-- vigente del snapshot, no sobre una copia del click.
+local function umbRowByKey(key: any): any?
+	if type(key) ~= "string" then return nil end
+	local index = umbrielIndex()
+	if index == nil then return nil end
+	for _, domain in ipairs(index.order or {}) do
+		local bucket = index.domains[domain]
+		if bucket ~= nil then
+			for _, row in ipairs(bucket.rows or {}) do
+				if row.key == key then return row end
+			end
+		end
+	end
+	return nil
+end
+
 local function chooseUmbAction(action: any): ()
 	local key = S.umb.picker.key
 	if type(key) ~= "string" then return end
@@ -1149,6 +1184,14 @@ local function umbrielContext(): any
 		state = S.umb,
 		errorText = umbrielError(),
 		trailing = trailing,
+		-- P12a: overlay del picker de color. Un solo `ui.colorPicker` grande
+		-- (el inline de P8b apilaba las filas: `ux-colors.png`).
+		colorPicker = {
+			open = S.umb.color.open,
+			key = S.umb.color.key,
+			value = S.umb.color.value,
+		},
+		normalizeColor = umbControls.normalizeColor,
 		onBack = function()
 			S.page = "home"
 			S.umb.error = nil
@@ -1157,23 +1200,27 @@ local function umbrielContext(): any
 			S.umb.picker.query = ""
 			S.umb.picker.index = 1
 			S.umb.picker.manual = false
+			closeUmbColor()
 			render()
 		end,
 		onSearch = function(query: string, submit: boolean?)
 			S.umb.query = query
 			if submit then S.umb.domain = nil end
 			S.umb.page = 1
+			closeUmbColor()
 			render()
 		end,
 		onFilter = function(mode: string)
 			S.umb.filter = umbSchema.clampMode(mode)
 			S.umb.domain = nil
 			S.umb.page = 1
+			closeUmbColor()
 			render()
 		end,
 		onDomain = function(id: string)
 			S.umb.domain = id
 			S.umb.page = 1
+			closeUmbColor()
 			render()
 		end,
 		onPage = function(delta: number)
@@ -1187,6 +1234,7 @@ local function umbrielContext(): any
 		end,
 		onReset = function(row: any)
 			S.umb.error = nil
+			closeUmbColor()
 			publish("reset", { key = row.key })
 		end,
 		onRetry = function()
@@ -1266,6 +1314,52 @@ local function umbrielContext(): any
 			S.actData = nil
 			S.umb.picker.requested = true
 			publish("actions")
+			render()
+		end,
+		-- ── P12a: overlay del color ───────────────────────────────────────
+		-- La fila compacta de color abre este overlay. Nada se escribe hasta
+		-- `Aplicar`: el picker sólo mueve el borrador.
+		onColorOpen = function(row: any)
+			local normalized = umbControls.normalizeColor(row.value)
+			S.umb.color.open = true
+			S.umb.color.key = row.key
+			S.umb.color.value = normalized or ""
+			S.umb.error = nil
+			render()
+		end,
+		onColorChange = function(value: any)
+			-- El borrador viaja como texto: el host puede mandar "#RRGGBB" o
+			-- "#RRGGBBAA" y el color se normaliza al aplicar.
+			S.umb.color.value = tostring(value or "")
+			render()
+		end,
+		onColorCancel = function()
+			closeUmbColor()
+			S.umb.error = nil
+			render()
+		end,
+		onColorApply = function()
+			local key = S.umb.color.key
+			if type(key) ~= "string" then return end
+			local normalized = umbControls.normalizeColor(S.umb.color.value)
+			if normalized == nil then
+				S.umb.error = T("umbriel.error.invalid", { key = key })
+				render()
+				return
+			end
+			-- La fila tiene que seguir en el snapshot: si el service la
+			-- recargó mientras el overlay estaba abierto, el valor no se
+			-- escribe sobre una clave que ya no existe.
+			local row = umbRowByKey(key)
+			if row == nil then
+				closeUmbColor()
+				S.umb.error = T("umbriel.error.unknown", { key = key })
+				render()
+				return
+			end
+			closeUmbColor()
+			S.umb.error = nil
+			publish("set", { key = key, value = normalized })
 			render()
 		end,
 	}

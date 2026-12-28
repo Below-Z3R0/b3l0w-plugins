@@ -1239,3 +1239,16 @@ y la limitacion de no aplicar un preset sobre la sesion real del usuario.
 Suite: **8041 ok, 0 fallas** (8041 − 7976 = +65 checks). i18n: **1030** claves en
 paridad. README: filas nuevas `lib/umbriel/taxonomy.luau` y
 `tests/taxonomy_spec.luau`.
+
+## P12a — picker de color (fila compacta + overlay)
+
+| Archivo | Qué prueba |
+|---|---|
+| `tests/controls_spec.luau` (+6) | la fila de color es un `ui.row` (no un `ui.colorPicker`) con `key = "umb:color:<clave>"`, alto `U.colorRowH` (30), clickeable; el click llama `onColorOpen` **una** vez y **no** escribe; la muestra 18x18 usa el hex del valor (`#EBBCBAFF`) y el texto muestra el hex; un color sin valor usa el rol `surface_container_high` y el guion `—`; `normalizeColor` sigue expandiendo `#abc`/`#abcd` y rechazando basura |
+| `tests/page_spec.luau` (+24) | el dominio `colors` **no** dibuja ningún `ui.colorPicker` inline; las tres filas son compactas (`umb:color:colors.*`); al click se abre el overlay con **un** `ui.colorPicker` (`umb:color:picker:colors.background`, width 420, alpha, inputs full, valor sembrado); el overlay tiene **Aplicar** (`umb:color:apply`), **Cancelar** (`umb:color:cancel`), la línea Actual/Por defecto y la pista; abrir y mover el color **no** publica; **Aplicar** publica `set` con `#11223344` normalizado y cierra; un hex inválido **no** publica, deja el overlay abierto y muestra `umbriel.error.invalid`; **Cancelar** no publica y cierra; cambiar de dominio cierra el overlay |
+| `tests/umbriel_page_spec.luau` (+2) | la fila de color del fixture `alpha` es compacta con su `key`, muestra el hex efectivo y **no** es clickeable sin `onColorOpen` (el editor de estructuras conserva su input) |
+| `tests/run.sh` | exige las 7 claves `umbriel.color.*` en en/es y que `.apply` y `.hint` estén traducidas |
+
+Suite: **8073 ok, 0 fallas** (8073 − 8041 = +32 checks). i18n: **1037** claves en
+paridad. README: filas de líneas al día + sección «P12a — picker de color
+usable».

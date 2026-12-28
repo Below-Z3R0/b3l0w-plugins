@@ -167,15 +167,18 @@ check("mientras se arrastra no escribe", #llamadas == 1, #llamadas)
 sliderRow.children[1].props.onDragEnd()
 check("al soltar escribe el valor arrastrado", #llamadas == 2 and llamadas[2].value == 0.75, llamadas[2] and tostring(llamadas[2].value))
 
+-- P12a: la fila de color es compacta (muestra + hex) y abre el overlay;
+-- ya no hay un `ui.colorPicker` inline que apile las filas.
 local colorRow = umbControls.build(C, index.domains["alpha"].rows[1])
-check("color -> colorPicker (P8b)", colorRow.__name == "colorPicker", colorRow.__name)
-check("el colorPicker siembra el valor efectivo", colorRow.props.value == "#AABBCC", colorRow.props.value)
-colorRow.props.onChangeEnd("#112233")
-check("soltar el colorPicker escribe el texto", #llamadas == 3 and llamadas[3].value == "#112233", llamadas[3] and tostring(llamadas[3].value))
+check("color -> fila compacta (no colorPicker inline)", colorRow.__name == "row", colorRow.__name)
+check("la fila de color tiene su key", colorRow.props.key == "umb:color:alpha.accent", tostring(colorRow.props.key))
+check("la fila de color muestra el hex efectivo", colorRow.children[1].children[2].props.text == "#AABBCC", colorRow.children[1].children[2].props.text)
+check("la muestra usa el hex del valor", colorRow.children[1].children[1].props.fill == "#AABBCC", tostring(colorRow.children[1].children[1].props.fill))
+check("sin onColorOpen la fila no es clickeable", colorRow.props.onClick == nil)
 
 local htmlRow = umbControls.build(C, index.domains["alpha"].rows[2])
 htmlRow.props.onSubmit("tiling")
-check("string -> input escribe texto", llamadas[4].value == "tiling")
+check("string -> input escribe texto", llamadas[3].value == "tiling", llamadas[3] and tostring(llamadas[3].value))
 
 local modeRow = umbControls.build(C, index.domains["alpha"].rows[3])
 check("enum -> input (sin lista de valores en el schema)", modeRow.__name == "input")
