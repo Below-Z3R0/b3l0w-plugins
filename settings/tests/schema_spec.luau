@@ -22,8 +22,9 @@ for _, domain in ipairs(index.order) do
 	for _, row in ipairs(index.domains[domain].rows) do rowsByKey[row.key] = row end
 end
 
-check("el fixture real cuenta 17 escalares", index.total == 17, index.total)
-check("los dominios salen ordenados", table.concat(index.order, ",") == "animation,appearance,colors,effects,hot_corners,input,scratchpad[],window_rule[]", table.concat(index.order, ","))
+check("el fixture real cuenta 19 escalares", index.total == 19, index.total)
+-- P11: el orden es el de la taxonomia (categorias), no el alfabetico.
+check("los dominios salen en orden de taxonomia", table.concat(index.order, ",") == "appearance,colors,effects,animation,input,hot_corners,window_rule[],scratchpad[]", table.concat(index.order, ","))
 check("animation tiene 7 filas", animation.count == 7, animation.count)
 
 -- Campos copiados del schema a la fila.
@@ -52,17 +53,24 @@ check("groupOf de clave con subgrupo", umbSchema.groupOf("animation.border.curve
 check("groupOf de clave sin subgrupo", umbSchema.groupOf("colors.accent_primary") == "")
 check("groupOf profundo", umbSchema.groupOf("scratchpad[].layout.dwindle.preserve_split") == "scratchpad[].layout.dwindle")
 
--- Agrupacion por subgrupo sin romper el orden estable.
-check("animation.groups en orden estable", table.concat(animation.groups, ",") == "animation.border,animation.dialogs,animation.windows_in", table.concat(animation.groups or {}, ","))
-local sorted = true
-local prev = ""
-for _, row in ipairs(animation.rows) do
-	if row.key < prev then sorted = false end
-	prev = row.key
+-- Agrupacion por subgrupo: orden curado de la taxonomia (P11) y, dentro del
+-- grupo, clave alfabetica. En animation el curado es windows_in primero,
+-- despues border y dialogs (el alfabetico los ponia border, dialogs, windows_in).
+check("animation.groups en orden curado", table.concat(animation.groups, ",") == "animation.windows_in,animation.border,animation.dialogs", table.concat(animation.groups or {}, ","))
+local expectKeys = {
+	"animation.windows_in.style",
+	"animation.border.curve", "animation.border.duration_ms", "animation.border.effect", "animation.border.enabled",
+	"animation.dialogs.dim", "animation.dialogs.duration_ms",
+}
+local sameOrder = #animation.rows == #expectKeys
+if sameOrder then
+	for i, key in ipairs(expectKeys) do
+		if animation.rows[i].key ~= key then sameOrder = false end
+	end
 end
-check("las filas siguen ordenadas por clave", sorted)
-check("las filas de un grupo son contiguas", animation.rows[1].group == "animation.border" and animation.rows[4].group == "animation.border" and animation.rows[5].group == "animation.dialogs")
-check("view conserva group y order", umbSchema.view(index, nil, "all").domains["animation"].rows[1].group == "animation.border")
+check("las filas siguen el orden curado y por clave dentro del grupo", sameOrder)
+check("las filas de un grupo son contiguas", animation.rows[1].group == "animation.windows_in" and animation.rows[2].group == "animation.border" and animation.rows[5].group == "animation.border" and animation.rows[6].group == "animation.dialogs")
+check("view conserva group y order", umbSchema.view(index, nil, "all").domains["animation"].rows[1].group == "animation.windows_in")
 
 -- Busqueda por etiqueta descriptiva (es/en), grupo y clave; varios terminos.
 local byEs = umbSchema.view(index, "acento primario", "all")
@@ -79,7 +87,7 @@ local byDesc = umbSchema.view(index, "preset de efecto", "all")
 check("la descripcion tambien busca", byDesc.total >= 1 and byDesc.domains["animation"] ~= nil, byDesc.total)
 local noHit = umbSchema.view(index, "zzzz", "all")
 check("sin coincidencias queda vacio", noHit.total == 0)
-check("filtro modified sigue andando", umbSchema.view(index, nil, "modified").total == 3, umbSchema.view(index, nil, "modified").total)
+check("filtro modified sigue andando", umbSchema.view(index, nil, "modified").total == 4, umbSchema.view(index, nil, "modified").total)
 check("filtro orphan sigue andando", umbSchema.view(index, nil, "orphan").total == 0)
 
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))

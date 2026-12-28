@@ -19,6 +19,9 @@ snapshot = {
 			["appearance.tab_bar.font"] = { value = "sans 10", type = "string", default = "sans 10", source = "default" },
 			["input.device[].accel_profile"] = { value = nil, type = "string", source = "default" },
 			["input.touchpad.accel_profile"] = { value = nil, type = "string", source = "default" },
+			-- P11: claves reales del teclado (medidas de `b3l0w settings umbriel snapshot`).
+			["input.keyboard.layout"] = { value = "latam,gb", type = "string", default = "", source = "b3l0w/input.toml" },
+			["input.keyboard.track_layout"] = { value = "global", type = "enum", default = "global", source = "default" },
 			["effects.border"] = { value = "", type = "string", default = "", source = "default" },
 			["window_rule[].blur"] = { value = nil, type = "bool", source = "default" },
 			["scratchpad[].layout.gap"] = { value = nil, type = "int", source = "default" },
@@ -42,6 +45,8 @@ snapshot = {
 			{ path = "appearance.tab_bar.font", type = "string", default = "sans 10" },
 			{ path = "input.device[].accel_profile", type = "string", values = { "flat", "adaptive" }, format = "accel_profile" },
 			{ path = "input.touchpad.accel_profile", type = "string", values = { "flat", "adaptive" }, format = "accel_profile" },
+			{ path = "input.keyboard.layout", type = "string", default = "" },
+			{ path = "input.keyboard.track_layout", type = "enum", values = { "global", "window" }, default = "global" },
 			{ path = "effects.border", type = "string", format = "effect", default = "" },
 			{ path = "window_rule[].blur", type = "bool" },
 			{ path = "scratchpad[].layout.gap", type = "int", min = 0, max = 500 },

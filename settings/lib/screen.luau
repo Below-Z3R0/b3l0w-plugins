@@ -391,6 +391,8 @@ local openKeybinds: () -> () = function() end
 local openPresets: () -> () = function() end
 -- `openBackups` lo llama la cabecera de la home: misma razon que arriba.
 local openBackups: () -> () = function() end
+-- P11: desde la fila de teclado de Umbriel se salta a la pagina Teclado.
+local openKeyboard: () -> () = function() end
 -- Tienda y actualizaciones (016): la cabecera de la home y la tienda las abren.
 local openStore: (string?) -> () = function() end
 local openUpdates: (string?) -> () = function() end
@@ -1201,6 +1203,11 @@ local function umbrielContext(): any
 		-- editor de su raiz. El panel traduce la clave a raiz y nada mas.
 		onStructure = function(key: string)
 			openStructure(structures.rootOfKey(key))
+		end,
+		-- El teclado se edita en su pagina (P9a): la fila de Umbriel es de
+		-- solo lectura y este boton la abre.
+		onKeyboard = function()
+			openKeyboard()
 		end,
 		-- Picker de acciones (P8b): abre sobre la lista, filtra y elige el nombre
 		-- de la accion; "Escribir a mano" deja el input para acciones con args.
@@ -3124,7 +3131,7 @@ end
 -- La pagina es LOCAL: el panel no lanza procesos, publica el pedido y lee el
 -- estado que el service publica en `keys.keyboard`.
 
-local function openKeyboard(): ()
+openKeyboard = function(): ()
 	S.page = "keyboard"
 	S.keyboard.error = nil
 	S.keyboard.result = nil

@@ -1197,3 +1197,22 @@ después).
 - **El click real en headless no está verificado**: la captura de la página
   se revisó en la sesión `wayland-1`; el arnés cubre el dibujo y los pedidos,
   no el clic del host.
+
+## P11 — taxonomía de Umbriel
+
+- **`input.keyboard.*` ya no se edita desde la página de Umbriel**: se ve
+  (badge «sólo lectura») con botón **Abrir Teclado**; el editor único es la
+  página Teclado (P9a). Si se necesita cambiar un valor, se hace allá; el
+  backend de Umbriel es el mismo en las dos.
+- **Los encabezados de subgrupo usan nombres curados** (`labels.groupLabel`):
+  si el schema nuevo de Umbriel agrega un subgrupo que no está en
+  `GROUP_ORDER` ni en `GROUP_ES/GROUP_EN`, cae al final del dominio y al
+  nombre compuesto por segmentos; no se omite ninguna fila.
+- **El sidebar entra justo**: 16 dominios (24 px) + 6 captions (14 px) + gaps
+  = 510 px contra 520 px disponibles con el banner del trial (564 sin banner).
+  Si se agrega un dominio nuevo al schema, la barra pasa a scroll; medir de
+  nuevo y sumar el alto al `ui.scroll` de la sidebar.
+- **El dominio activo al abrir es el primero de la taxonomía** (`appearance`),
+  no `animation` como con el orden alfabético; los specs viejos que asumían
+  el orden anterior se actualizaron (no había usuarios con esa expectativa
+  documentada).

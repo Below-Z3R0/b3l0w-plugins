@@ -66,11 +66,29 @@ local card = nodeByKey("card:umbriel")
 check("la home tiene la tarjeta de Umbriel", card ~= nil)
 if card ~= nil then card.props.onClick() end
 
--- Dominio animation (primero ordenado): labels en ingles + grupos.
+-- P11: la barra lateral agrupa por categoria y el primer dominio es appearance
+-- (categoria Apariencia), no animation como con el orden alfabetico viejo.
 check("la pagina se dibuja con el fixture real", captured.tree ~= nil)
+check("hay caption de categoria Apariencia en la sidebar", nodeByKey("umb:category:appearance") ~= nil)
+check("hay caption de categoria Reglas en la sidebar", nodeByKey("umb:category:rules") ~= nil)
+check("los dominios estan en orden de taxonomia en la sidebar", (function()
+	local order = {}
+	for _, domain in ipairs(index.order) do table.insert(order, domain) end
+	return table.concat(order, ",") == "appearance,colors,effects,animation,input,hot_corners,window_rule[],scratchpad[]"
+end)())
+check("el dominio activo es appearance (primero de la taxonomia)", #rows() == 1, #rows())
+check("el breadcrumb muestra el dominio", nodeByKey("umb:crumb") ~= nil and string.find(nodeByKey("umb:crumb").props.text, "appearance", 1, true) ~= nil, nodeByKey("umb:crumb") and nodeByKey("umb:crumb").props.text)
+check("la descripcion del dominio se dibuja", nodeByKey("umb:desc:appearance") ~= nil)
+check("el toast de plantillas no aparece en un dominio editable", nodeByKey("umb:hint:appearance") == nil)
+
+-- Dominio animation (categoria Animacion): labels en ingles + grupos curados.
+local animDomain = nodeByKey("umb:domain:animation")
+check("el dominio animation esta en la sidebar", animDomain ~= nil)
+if animDomain ~= nil then animDomain.props.onClick() end
 check("el dominio activo es animation", #rows() == 7, #rows())
-check("el breadcrumb muestra el dominio", nodeByKey("umb:crumb") ~= nil and string.find(nodeByKey("umb:crumb").props.text, "animation", 1, true) ~= nil, nodeByKey("umb:crumb") and nodeByKey("umb:crumb").props.text)
-check("el breadcrumb muestra el subgrupo unico", string.find(nodeByKey("umb:crumb").props.text, "Border", 1, true) ~= nil, nodeByKey("umb:crumb") and nodeByKey("umb:crumb").props.text)
+animDomain = nil
+check("el breadcrumb muestra el dominio animation", nodeByKey("umb:crumb") ~= nil and string.find(nodeByKey("umb:crumb").props.text, "animation", 1, true) ~= nil, nodeByKey("umb:crumb") and nodeByKey("umb:crumb").props.text)
+check("el breadcrumb muestra el subgrupo de la primera fila (Windows in)", string.find(nodeByKey("umb:crumb").props.text, "Windows in", 1, true) ~= nil, nodeByKey("umb:crumb") and nodeByKey("umb:crumb").props.text)
 check("hay encabezado de grupo Border", nodeByKey("umb:group:animation.border") ~= nil)
 check("hay encabezado de grupo Dialogs", nodeByKey("umb:group:animation.dialogs") ~= nil)
 check("hay encabezado de grupo Windows in", nodeByKey("umb:group:animation.windows_in") ~= nil)
@@ -127,6 +145,28 @@ local colorPedido = sent[#sent]
 check("colorPicker publica set al soltar", #sent == beforeColor + 1 and colorPedido.value.action == "set")
 check("colorPicker manda el color normalizado", colorPedido.value.value == "#11223344", tostring(colorPedido.value.value))
 
+-- P11: las plantillas van en la categoria Reglas y llevan la bajada.
+local ruleDomain = nodeByKey("umb:domain:window_rule[]")
+check("el dominio plantilla esta en la sidebar", ruleDomain ~= nil)
+if ruleDomain ~= nil then ruleDomain.props.onClick() end
+check("la categoria de plantillas muestra su bajada", nodeByKey("umb:hint:window_rule[]") ~= nil)
+
+-- P11: input.keyboard.* se ve pero no se escribe (editor unico: pagina Teclado).
+local inputDomain = nodeByKey("umb:domain:input")
+check("el dominio input esta en la sidebar", inputDomain ~= nil)
+if inputDomain ~= nil then inputDomain.props.onClick() end
+check("el teclado aparece en Umbriel", nodeByKey("umb:row:input.keyboard.layout") ~= nil)
+check("el teclado no dibuja control en Umbriel", nodeByKey("umb:select:input.keyboard.layout") == nil and nodeByKey("umb:toggle:input.keyboard.layout") == nil)
+check("el teclado lleva badge de solo lectura", hasText("umbriel.badge.readonly"))
+check("el teclado lleva boton Abrir Teclado", nodeByKey("umb:keyboard:input.keyboard.layout") ~= nil and hasText("umbriel.keyboard.open"))
+local kbButton = nodeByKey("umb:keyboard:input.keyboard.layout")
+if kbButton ~= nil then kbButton.props.onClick() end
+check("Abrir Teclado navega a la pagina Teclado", hasText("keyboard.title"))
+local kbBack = nodeByKey("kb:back")
+if kbBack ~= nil then kbBack.props.onClick() end
+local umbCardBack = nodeByKey("card:umbriel")
+if umbCardBack ~= nil then umbCardBack.props.onClick() end
+
 -- Busqueda por etiqueta (en y es) ademas de la clave.
 local search = nodeByKey("umb:search")
 if search ~= nil then
@@ -146,10 +186,11 @@ if search ~= nil then
 	check("buscar por etiqueta es deja solo el color", #rows() == 1 and hasText("Primary accent"), #rows())
 	again = nodeByKey("umb:search")
 	again.props.onSubmit("border")
-	check("buscar por subgrupo trae las filas de borde", #rows() >= 3, #rows())
+	-- Con la taxonomia, el primer dominio con resultados es colors (1 fila: border.focused).
+	check("buscar por subgrupo trae las filas de borde", #rows() == 1 and nodeByKey("umb:row:colors.border.focused") ~= nil, #rows())
 	again = nodeByKey("umb:search")
 	again.props.onChange("")
-	check("limpiar la busqueda vuelve al primer dominio", #rows() == 7, #rows())
+	check("limpiar la busqueda vuelve al primer dominio", #rows() == 1, #rows())
 end
 
 -- Picker de acciones (format action) en hot_corners.

@@ -11,6 +11,7 @@
 -- suelto), no la clave de un elemento concreto.
 
 local labels = require("./labels.luau")
+local taxonomy = require("./taxonomy.luau")
 
 local M = {}
 
@@ -133,17 +134,43 @@ function M.build(snapshot: any, schemaDoc: any?): any
 			if bucket == nil then
 				bucket = { id = domain, rows = {}, count = 0, groups = {} }
 				domains[domain] = bucket
-				table.insert(order, domain)
 			end
 			table.insert(bucket.rows, row)
-			if row.group ~= "" and bucket.groups[#bucket.groups] ~= row.group then
-				table.insert(bucket.groups, row.group)
-			end
 			bucket.count += 1
 			total += 1
 		end
 	end
-	table.sort(order)
+	-- Orden de dominios: el de la taxonomia primero; los que no esten en la
+	-- tabla (Umbriel nuevo o el fixture de los tests) van al final, por id.
+	local known: { [string]: boolean } = {}
+	for _, domain in ipairs(taxonomy.domainOrder()) do
+		if domains[domain] ~= nil then
+			table.insert(order, domain)
+			known[domain] = true
+		end
+	end
+	local extra: { string } = {}
+	for domain in pairs(domains) do
+		if not known[domain] then
+			table.insert(extra, domain)
+		end
+	end
+	table.sort(extra)
+	for _, domain in ipairs(extra) do
+		table.insert(order, domain)
+	end
+	-- Filas: subgrupo curado y, dentro del subgrupo, clave.
+	for _, domain in ipairs(order) do
+		local bucket = domains[domain]
+		bucket.rows = taxonomy.sortRows(domain, bucket.rows)
+		local groups: { string } = {}
+		for _, row in ipairs(bucket.rows) do
+			if row.group ~= "" and groups[#groups] ~= row.group then
+				table.insert(groups, row.group)
+			end
+		end
+		bucket.groups = groups
+	end
 	return {
 		order = order,
 		domains = domains,
