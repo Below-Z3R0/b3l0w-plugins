@@ -1265,3 +1265,18 @@ usable».
 
 Suite: **8115 ok, 0 fallas** (8115 − 8073 = +42 checks). i18n: **1045** claves en
 paridad. Captura: sesión aislada `wayland-1` (ver `bugs.md`).
+
+## P12c — controles y valores intuitivos
+
+| Archivo | Qué prueba |
+|---|---|
+| `tests/value_labels_spec.luau` (nuevo, 118 líneas) | paridad es/en de `CURVE_ES`/`CURVE_EN` (51, igual a `M.CURVES`) y `VALUE_ES`/`VALUE_EN` (103 valores medidos con `umbriel config schema --json`); toda curva y todo valor enum tiene etiqueta no vacía; `easeinsine` → «Entrada · seno» / «Ease in · sine»; `label` (diccionario y fallback), `prettify` (`on_overflow`, `someCamelCase`, vacío/nil), `curve` (dict y fallback), `sourceBadge` (`noctalia.toml`, `b3l0w/input.toml`, `noctalia-shaders.toml`, `config.toml`, vacío) |
+| `tests/controls_spec.luau` (+8) | enum muestra «Pop in»/«Zoom»/«None» y escribe el crudo (`zoom`, `slide`) con índice o con la etiqueta visible; `accel_profile` muestra «Adaptive»; curvas muestran «Linear»/«Ease in · sine»/«Out · sine» sin duplicados y escriben el crudo (`easeoutsine`, `easeinsine`); curva custom cae a prettify («My custom curve») y escribe `my_custom_curve`; el row del slider lleva tooltip `umbriel.control.range` |
+| `tests/page_spec.luau` (+9) | buscador `umbriel.search` y contador `umbriel.count`; selects de enum y curva legibles en la página; badge de origen `noctalia` con tooltip `umbriel.badge.source`; reset con tooltip `umbriel.resetDefault`; badge de solo lectura conserva su tooltip por defecto |
+| `tests/umbriel_page_spec.luau` (±2) | el badge de origen ahora muestra el nombre corto (`config`, `noctalia`) |
+| `tests/structure_page_spec.luau` (±3) | los selects de enum de estructuras muestran etiquetas legibles (`Center`, `Top left`, `Dwindle`) |
+| `tests/run.sh` | chunk `spec_value_labels` y `value_labels` en `UMBRIEL`/alias/chunk de controls; exige `umbriel.control.range`, `umbriel.badge.source` y `umbriel.resetDefault` en en/es y verifica `umbriel.search`/`umbriel.count` traducidos |
+
+Suite: **8152 ok, 0 fallas** (8152 − 8115 = +37 checks). i18n: **1048** claves en
+paridad. README: filas nuevas `lib/umbriel/value_labels.luau` y
+`tests/value_labels_spec.luau` + líneas al día.

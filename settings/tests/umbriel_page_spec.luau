@@ -224,7 +224,7 @@ end) == 4)
 check("el label del dominio cae al id sin traduccion", hasText("alpha"))
 check("el dominio activo es el primero del indice", #rows() == 3, #rows())
 check("la fila existe por su clave (P12b: la clave va al tooltip)", nodeByKey("umb:row:alpha.accent") ~= nil)
-check("la fila muestra el badge del archivo de origen", hasText("config.toml"))
+check("la fila muestra el badge del archivo de origen", hasText("config"))
 check("la fila con default tiene reset", nodeByKey("umb:reset:alpha.accent") ~= nil)
 check("la fila sin default no tiene reset", nodeByKey("umb:reset:alpha.mode") == nil)
 
@@ -233,7 +233,7 @@ local beta = nodeByKey("umb:domain:beta")
 check("el dominio beta esta en la sidebar", beta ~= nil)
 if beta ~= nil then beta.props.onClick() end
 check("cambiar de dominio pinta sus filas", nodeByKey("umb:row:beta.blur.radius") ~= nil)
-check("el badge muestra el archivo que aporta el valor", hasText("noctalia.toml"))
+check("el badge muestra el archivo que aporta el valor", hasText("noctalia"))
 local renderToggle = byName("toggle")[1]
 check("la fila bool dibuja un toggle", renderToggle ~= nil)
 if renderToggle ~= nil then

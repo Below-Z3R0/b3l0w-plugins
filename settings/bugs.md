@@ -1288,3 +1288,25 @@ después).
   «curva» trae también `duration_ms` porque su texto habla de curvas no
   spring). Es el comportamiento buscado; los specs se ajustaron a términos
   precisos.
+
+## P12c — límites de etiquetas legibles y badge
+
+- **Las etiquetas son sólo de display**: el valor que viaja al schema y se
+  escribe sigue siendo el crudo (`model.values[index]`), también cuando el host
+  no manda índice (se busca por la etiqueta visible). Los tests de controls y
+  page cubren escribir `zoom`, `slide`, `easeoutsine`, `easeinsine` y
+  `my_custom_curve` desde la etiqueta.
+- **Valores nuevos del schema caen a prettify**: si Umbriel suma un enum o una
+  curva que no está en `VALUE_*`/`CURVE_*`, se muestra con inicial mayúscula y
+  separadores convertidos («on_overflow» → «On overflow»). El gate no falla;
+  conviene sumarlo al diccionario cuando aparezca.
+- **El badge corto pierde extensión pero no información**: `noctalia.toml` →
+  `noctalia`, `b3l0w/input.toml` → `input`; el tooltip conserva el archivo
+  completo (`Viene de b3l0w/input.toml`). Si el host no dibuja tooltips (barra),
+  el badge sigue siendo legible por el nombre corto.
+- **Reset con default**: el tooltip usa el mismo formato que el resto
+  (`defaultText`): enteros sin decimales, floats con `%.4g`, booleanos
+  `true`/`false`, strings tal cual.
+- **Captura**: sesión aislada `wayland-1` con `nav {"page":"umbriel","domain":"animation"}`
+  y `general`; el clique real sobre el select no se prueba en headless (los
+  callbacks los cubre `tests/controls_spec.luau`).

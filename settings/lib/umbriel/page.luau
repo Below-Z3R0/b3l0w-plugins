@@ -13,6 +13,7 @@ local help = require("./help.luau")
 local labels = require("./labels.luau")
 local pager = require("./pager.luau")
 local taxonomy = require("./taxonomy.luau")
+local valueLabels = require("./value_labels.luau")
 
 local M = {}
 
@@ -33,7 +34,7 @@ local function domainDesc(C: any, id: string): string
 	return text
 end
 
-local function badge(C: any, text: string, tone: string?): any
+local function badge(C: any, text: string, tone: string?, tooltip: string?): any
 	local tokens = C.tokens
 	local theme = C.theme
 	local color = theme.muted()
@@ -48,7 +49,7 @@ local function badge(C: any, text: string, tone: string?): any
 		justify = "center",
 		fill = theme.alpha("surface_container_high", 0.55),
 		radius = tokens.radius.pill,
-		tooltip = text,
+		tooltip = tooltip or text,
 	}, {
 		ui.label({ text = text, fontSize = tokens.font.micro, color = color, maxWidth = width - tokens.space.sm * 2, maxLines = 1 }),
 	})
@@ -307,7 +308,8 @@ local function scalarRow(C: any, row: any): any
 	elseif readOnly then
 		badgeSlot = badge(C, C.tr("umbriel.badge.readonly"), "muted")
 	elseif row.source ~= "default" then
-		badgeSlot = badge(C, row.source, "accent")
+		local source = valueLabels.sourceBadge(row.source)
+		badgeSlot = badge(C, source.short, "accent", C.tr("umbriel.badge.source", { file = source.full }))
 	else
 		badgeSlot = ui.row({ width = U.badgeW }, {})
 	end
@@ -319,7 +321,7 @@ local function scalarRow(C: any, row: any): any
 			width = U.resetW,
 			controlSize = "sm",
 			variant = "ghost",
-			tooltip = C.tr("umbriel.reset"),
+			tooltip = C.tr("umbriel.resetDefault", { value = defaultText(row.default) }),
 			onClick = function() C.onReset(row) end,
 		})
 	end

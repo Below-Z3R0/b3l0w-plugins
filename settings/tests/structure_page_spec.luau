@@ -200,7 +200,7 @@ check("el campo de enum ausente es select con su default", (function()
 	for _, select in ipairs(selects) do
 		local key = select.props.key or ""
 		if string.find(key, "default_position.anchor", 1, true) ~= nil then
-			return select.props.selectedIndex == 1 and select.props.options[1] == "center"
+			return select.props.selectedIndex == 1 and select.props.options[1] == "Center"
 		end
 	end
 	return false
@@ -241,7 +241,7 @@ check("el select de enum trae las opciones del schema", (function()
 		local key = tostring(select.props.key or "")
 		if string.find(key, "default_position.anchor", 1, true) ~= nil then found = select end
 	end
-	return found ~= nil and #(found.props.options or {}) == 2 and found.props.options[1] == "center" and found.props.options[2] == "top_left"
+	return found ~= nil and #(found.props.options or {}) == 2 and found.props.options[1] == "Center" and found.props.options[2] == "Top left"
 end)())
 
 -- ── 3. editar no escribe: solo marca el borrador ───────────────────────────
@@ -651,7 +651,7 @@ check("scratchpad[].layout.mode es select", (function()
 	for _, select in ipairs(byName("select")) do
 		local key = tostring(select.props.key or "")
 		if string.find(key, "scratchpad[].layout.mode", 1, true) ~= nil then
-			return #(select.props.options or {}) == 2 and select.props.options[2] == "dwindle" and select.props.selectedIndex == 2
+			return #(select.props.options or {}) == 2 and select.props.options[2] == "Dwindle" and select.props.selectedIndex == 2
 		end
 	end
 	return false
