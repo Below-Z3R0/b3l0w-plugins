@@ -7,8 +7,9 @@
 -- unico que llama a `umbriel` y al backend.
 --
 -- Reglas de la pagina:
---   * `layout` y `variant` son CSV: la posicion 1 es el layout principal y
---     la 2 el alterno; la variante va en la MISMA posicion que su layout;
+--   * H-08 (P13b): `layout` y `variant` son UN id cada uno: Umbriel aplica
+--     solo el primero de una lista, asi que la pagina NUNCA escribe un CSV
+--     de layouts (la variante de ESE layout va a `input.keyboard.variant`);
 --   * el catalogo de XKB es real (viene del `evdev.lst` del sistema): los
 --     pickers de layout y de opciones muestran el id y la descripcion;
 --   * las listas largas (99 layouts, 247 opciones) se paginan con el pager
@@ -82,13 +83,10 @@ local function valueText(C: any, key: string, raw: any): string
 	if type(value) == "number" then return tostring(value) end
 	if value == "" then return C.tr("keyboard.value.none") end
 	if key == "layout" then
-		local parts = model.splitCsv(value)
-		local out: { string } = {}
-		for _, id in ipairs(parts) do
-			table.insert(out, model.describeLayout(id, C.catalog))
-		end
-		if #out == 0 then return C.tr("keyboard.value.none") end
-		return table.concat(out, " / ")
+		-- H-08 (P13b): un solo layout (el compositor aplica solo el primero).
+		local id = model.singleId(value)
+		if id == "" then return C.tr("keyboard.value.none") end
+		return model.describeLayout(id, C.catalog)
 	end
 	return tostring(value)
 end
@@ -443,22 +441,18 @@ function M.body(C: any): any
 		align = "center",
 	}, stateChildren)
 
-	-- Layout principal y alterno: el valor es un CSV de ids.
-	local layouts = model.splitCsv(current.layout or "")
-	local mainLayout = layouts[1] or ""
-	local altLayout = layouts[2] or ""
+	-- H-08 (P13b): el layout es UN id (el compositor aplica solo el primero
+	-- de una lista) y su variante va a `input.keyboard.variant`. No hay un
+	-- segundo slot: Umbriel no tiene una clave de layout alterno.
+	local mainLayout = model.singleId(current.layout or "")
 	local layoutRows: { any } = {
 		fieldRow(C, C.tr("keyboard.field.layout"), pickButton(C, "layout", valueText(C, "layout", mainLayout), function()
 			C.onPickOpen("layout", 1)
 		end), C.state.saved == "layout"),
-		fieldRow(C, C.tr("keyboard.field.layoutAlt"), pickButton(C, "layoutAlt", valueText(C, "layout", altLayout), function()
-			C.onPickOpen("layout", 2)
-		end), C.state.saved == "layout"),
 	}
 
-	-- Variante: la del layout principal (mas la del alterno si hay).
-	local variants = model.splitCsv(current.variant or "")
-	local mainVariant = variants[1] or ""
+	-- Variante: la del layout configurado (una sola).
+	local mainVariant = model.singleId(current.variant or "")
 	local variantOptions: { string } = { "" }
 	for _, item in ipairs(model.variantsFor(C.catalog, mainLayout)) do
 		table.insert(variantOptions, item.id)
@@ -466,11 +460,25 @@ function M.body(C: any): any
 	table.insert(layoutRows, fieldRow(C, C.tr("keyboard.field.variant"), selectControl(C, "variant", variantOptions, mainVariant, function(value: string)
 		C.onVariant(value)
 	end), C.state.saved == "variant"))
-	if altLayout ~= "" and (variants[2] or "") == "" then
-		-- El alterno sin variante: aviso explicito (la variante va por posicion).
+
+	-- Pista: como se agrega un segundo layout (opciones XKB de grupo).
+	table.insert(layoutRows, ui.row({ width = width, height = T.noteH, align = "center" }, {
+		ui.label({
+			text = C.tr("keyboard.hint.singleLayout"),
+			fontSize = tokens.font.micro,
+			color = theme.muted(),
+			maxWidth = width,
+			maxLines = 1,
+		}),
+	}))
+
+	-- H-08: la config guardada traia una lista de layouts. Se avisa que solo
+	-- aplica el primero y que al guardar queda uno solo.
+	local extra = C.layoutExtra or {}
+	if #extra > 0 then
 		table.insert(layoutRows, ui.row({ width = width, height = T.noteH, align = "center" }, {
 			ui.label({
-				text = C.tr("keyboard.warn.altNoVariant"),
+				text = C.tr("keyboard.warn.layoutExtra", { list = table.concat(extra, ", ") }),
 				fontSize = tokens.font.micro,
 				color = theme.warn(),
 				maxWidth = width,

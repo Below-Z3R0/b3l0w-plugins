@@ -576,17 +576,17 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 5249 |
+| `service.luau` | 5312 |
 | `lib/home.luau` | 52 |
 | `lib/keys.luau` | 115 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 4527 |
+| `lib/screen.luau` | 4529 |
 | `lib/theme.luau` | 56 |
 | `lib/tokens.luau` | 429 |
 | `lib/ui.luau` | 157 |
-| `lib/keyboard_model.luau` | 538 | modelo puro: catálogo de XKB (`evdev.lst`), CSV de layout/variante, validacion de las ocho claves y composicion por posicion (P9a) |
-| `lib/keyboard_page.luau` | 588 | pagina de Teclado: las ocho claves, el picker con buscador y el boton de ciclar (P9a) |
+| `lib/keyboard_model.luau` | 512 | modelo puro: catálogo de XKB (`evdev.lst`), CSV de layout/variante, validacion de las ocho claves y composicion por posicion (P9a) |
+| `lib/keyboard_page.luau` | 596 | pagina de Teclado: las ocho claves, el picker con buscador y el boton de ciclar (P9a) |
 | `lib/kitty_model.luau` | 452 | modelo puro de kitty: parseo de `kitty.conf` (`clave valor`), edicion linea a linea, validacion de las dieciocho claves, `valueOf`/`rawValue` y parseo de `fc-list`/`fc-match` (P9b) |
 | `lib/kitty_help.luau` | 294 | catalogo de ayuda de la pagina de Terminal: descripcion es/en de las dieciocho claves de `kitty.conf` (de `/usr/share/doc/kitty/kitty.conf` y `man 5 kitty.conf`) y etiqueta legible de cada enum, `description`/`label`/`prettify`/`tooltip` (P12d-2) |
 | `lib/neovim_help.luau` | 155 | catalogo de ayuda de la pagina de Editor: descripcion es/en de las doce opciones de `options.lua` (de `/usr/share/nvim/runtime/doc/options.txt`) y etiqueta legible de `signcolumn`, `description`/`label`/`prettify`/`tooltip` (P12d-2) |
@@ -621,14 +621,14 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 518 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 272 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 1394 |
-| `translations/es.json` | 1394 |
-| `tests/run.sh` | 1166 |
+| `translations/en.json` | 1398 |
+| `translations/es.json` | 1398 |
+| `tests/run.sh` | 1173 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 187 |
-| `tests/keyboard_model_spec.luau` | 240 | modelo de Teclado: parseo del `evdev.lst`, CSV, validaciones y composicion (P9a) |
-| `tests/keyboard_page_spec.luau` | 282 | pagina de Teclado: las ocho claves, el picker y los pedidos (P9a) |
-| `tests/service_keyboard_spec.luau` | 248 | service de Teclado: allowlist, lectura, escritura por el backend y ciclo (P9a) |
+| `tests/keyboard_model_spec.luau` | 260 | modelo de Teclado: parseo del `evdev.lst`, CSV, validaciones y composicion (P9a) |
+| `tests/keyboard_page_spec.luau` | 303 | pagina de Teclado: las ocho claves, el picker y los pedidos (P9a) |
+| `tests/service_keyboard_spec.luau` | 258 | service de Teclado: allowlist, lectura, escritura por el backend y ciclo (P9a) |
 | `tests/kitty_model_spec.luau` | 316 | modelo de kitty: parseo del `kitty.conf` real, edicion linea a linea, validaciones y `fc-list`/`fc-match` (P9b) |
 | `tests/kitty_page_spec.luau` | 483 | pagina de Terminal: las dieciocho claves, el aviso de fuente faltante, el picker y los pedidos (P9b), la **descripcion de cada fila** y el select con **etiqueta legible** que escribe el valor crudo (P12d-2) |
 | `tests/kitty_help_spec.luau` | 121 | catalogo de ayuda de Terminal: paridad es/en de las dieciocho claves, una linea y <=120 caracteres, cobertura de cada enum del schema con su etiqueta legible, `description`/`label`/`prettify`/`tooltip` (P12d-2) |
@@ -637,7 +637,7 @@ app → id → chord).
 | `tests/neovim_page_spec.luau` | 401 | pagina de Editor: las doce opciones con su control, el estado real, la vista de extras con buscador y paginador, y los pedidos que publica (P9d), la **descripcion de cada fila** y el select de `signcolumn` con **etiqueta legible** que escribe el valor crudo (P12d-2) |
 | `tests/neovim_help_spec.luau` | 90 | catalogo de ayuda de Editor: paridad es/en de las doce opciones, una linea y <=120 caracteres, etiqueta legible de `signcolumn`, `description`/`label`/`prettify`/`tooltip` (P12d-2) |
 | `tests/service_nvim_spec.luau` | 263 | service de Neovim: la lectura completa, la allowlist de argv, el toggle de un extra con backup y rename, la escritura de una opcion con `luac -p` antes de renombrar y los botones de abrir (P9d) |
-| `tests/service_spec.luau` | 1054 |
+| `tests/service_spec.luau` | 1115 |
 | `tests/umbriel_page_spec.luau` | 370 |
 | `tests/umbriel_fixture.luau` | 55 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
 | `tests/labels_spec.luau` | 69 | labels es/en, grupo padre y fallback (P8b) |
@@ -1803,4 +1803,33 @@ legible de `signcolumn` queda cubierto por `tests/neovim_page_spec.luau`
 `check_spacing` (`OK: spacing`), `check_i18n` (**1054** claves en paridad),
 `check_readme_table` (**118 filas**), `luau-compile` y `noctalia plugins lint`
 (0 errores, 0 warnings).
+
+## P13b — recarga avisada y layout de teclado de a uno (2026-12-30)
+
+Arreglos del plugin salidos de la auditoría funcional P13
+(`docs/research/p13-funcional-umbriel.md` §5): el panel decía «guardado»
+aunque Umbriel no hubiera recargado, y el layout de teclado se escribía como
+CSV cuando el compositor aplica un solo id.
+
+- **H-07 — recarga fallida visible** (`service.luau`): el handler de
+  `umbriel set` mira `reloaded:false`; si el backend no recargó, reintenta
+  `umbriel msg config-reload` y, si vuelve a fallar, publica el aviso
+  `umbriel.error.reloadFailed` (el valor ya quedó escrito). El `kbOps.write`
+  del teclado hace lo mismo con `keyboard.error.reload`.
+- **H-08 — un layout por vez** (`lib/keyboard_model.luau`,
+  `lib/keyboard_page.luau`): `input.keyboard.layout` se escribe con un solo
+  id (sin CSV); la variante va en `input.keyboard.variant`. Un valor viejo en
+  CSV (`"latam,gb"`) se lee normalizando al primero (`M.singleId`), se
+  listan los que sobran (`M.extraIds`) y la página avisa
+  `keyboard.warn.layoutExtra`. `validateField` rechaza comas en
+  `layout`/`variant` (`layout-csv`/`variant-csv`). Se quitó el slot «Layout
+  alterno» (`keyboard.field.layoutAlt`); para alternar se sugiere una opción
+  XKB de grupo (`grp:…`) en `keyboard.hint.singleLayout`.
+- **Claves i18n**: `umbriel.error.reloadFailed`,
+  `keyboard.error.reload`, `keyboard.warn.layoutExtra` y
+  `keyboard.hint.singleLayout` (se van `keyboard.field.layoutAlt` y
+  `keyboard.warn.altNoVariant`).
+- **Gates**: suite **8808 ok, 0 fallas** (56 chunks) tras mergear P12d-2;
+  i18n **1056** claves en paridad; README **118 filas**; `luau-compile` y
+  `noctalia plugins lint` limpios.
 

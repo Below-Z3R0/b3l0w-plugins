@@ -130,7 +130,9 @@ for clave in ("umbriel.filter.all", "umbriel.filter.modified", "umbriel.filter.o
               "umbriel.structure.countOne", "umbriel.structure.trial.label",
               "umbriel.structure.trial.keep", "umbriel.structure.trial.revert",
               "umbriel.structure.discard.title", "umbriel.structure.discard.desc",
-              "umbriel.structure.discard.cancel", "umbriel.structure.discard.confirm"):
+              "umbriel.structure.discard.cancel", "umbriel.structure.discard.confirm",
+              # H-07 (P13b): el backend puede escribir y no recargar.
+              "umbriel.error.reloadFailed"):
     if clave not in en or clave not in es:
         sys.exit("i18n: falta la clave de la pagina " + clave)
 
@@ -296,10 +298,11 @@ claves_keyboard = [
     "keyboard.layouts.title",
     "keyboard.options.title", "keyboard.options.none", "keyboard.options.edit",
     "keyboard.repeat.title", "keyboard.behavior.title",
-    "keyboard.field.layout", "keyboard.field.layoutAlt", "keyboard.field.variant",
+    "keyboard.field.layout", "keyboard.field.variant",
     "keyboard.field.model", "keyboard.field.rate", "keyboard.field.delay",
     "keyboard.field.numlock", "keyboard.field.track",
-    "keyboard.track.hint", "keyboard.warn.altNoVariant",
+    "keyboard.track.hint", "keyboard.hint.singleLayout",
+    "keyboard.warn.layoutExtra",
     "keyboard.picker.layout", "keyboard.picker.options", "keyboard.picker.search",
     "keyboard.picker.count", "keyboard.picker.empty", "keyboard.picker.choose",
     "keyboard.picker.mark", "keyboard.picker.apply", "keyboard.picker.back",
@@ -307,7 +310,7 @@ claves_keyboard = [
     "keyboard.result.next",
     "keyboard.error.title", "keyboard.error.catalog", "keyboard.error.key",
     "keyboard.error.value", "keyboard.error.invalid", "keyboard.error.encode",
-    "keyboard.error.backend", "keyboard.error.next",
+    "keyboard.error.backend", "keyboard.error.next", "keyboard.error.reload",
     "home.card.keyboard.title", "home.card.keyboard.desc",
 ]
 for clave in claves_keyboard:
@@ -316,8 +319,12 @@ for clave in claves_keyboard:
 # La paridad no prueba el idioma: el bloque de Teclado esta en su idioma.
 if en.get("keyboard.state.next") != "Cycle layout now" or es.get("keyboard.state.next") != "Ciclar layout ahora":
     sys.exit("i18n: el bloque keyboard no esta en su idioma")
-if en.get("keyboard.field.layoutAlt") != "Alternate layout" or es.get("keyboard.field.layoutAlt") != "Layout alterno":
+if en.get("keyboard.hint.singleLayout") == es.get("keyboard.hint.singleLayout"):
     sys.exit("i18n: el bloque keyboard no esta en su idioma")
+if en.get("umbriel.error.reloadFailed") is None or es.get("umbriel.error.reloadFailed") is None:
+    sys.exit("i18n: falta el aviso de recarga fallida")
+if en.get("umbriel.error.reloadFailed") == es.get("umbriel.error.reloadFailed"):
+    sys.exit("i18n: el aviso de recarga fallida no esta traducido")
 
 # La pagina de Teclado no habla con el host ni ejecuta: el service es el
 # unico que llama a `umbriel` y al backend.

@@ -2,6 +2,13 @@
 -- Teclado de Umbriel (P9a): modelo PURO de las ocho claves de
 -- `input.keyboard` y del catalogo real de XKB.
 --
+-- H-08 (P13b): `input.keyboard.layout` es un string SIMPLE y el compositor
+-- aplica SOLO el primero de una lista: un CSV ("latam,gb") se pierde en
+-- silencio. Por eso el layout se escribe con UN id y la variante (de ese
+-- layout) va a `input.keyboard.variant`. `splitCsv` queda para LEER una
+-- config vieja en CSV: se normaliza al primero y se avisa que habia mas de
+-- uno.
+--
 -- Modulo puro: no habla con el host, no ejecuta nada. Recibe el texto de
 -- `/usr/share/X11/xkb/rules/evdev.lst` y devuelve el catalogo; recibe el
 -- valor de una clave y decide si se puede escribir.
@@ -103,6 +110,24 @@ function M.joinCsv(list: any): string
 		if text ~= "" then table.insert(out, text) end
 	end
 	return table.concat(out, ",")
+end
+
+-- El PRIMER id de un texto: normaliza una config vieja en CSV al valor que
+-- el compositor aplica de verdad (H-08).
+function M.singleId(text: any): string
+	local list = M.splitCsv(text)
+	return list[1] or ""
+end
+
+-- Los ids que sobran de un texto en CSV: lo que se descarta al guardar
+-- (H-08). Vacio cuando el valor ya es uno solo.
+function M.extraIds(text: any): { string }
+	local out: { string } = {}
+	local list = M.splitCsv(text)
+	for index = 2, #list do
+		table.insert(out, list[index])
+	end
+	return out
 end
 
 -- Separa el texto en lineas (para los tests y para el parseo sin tramos).
@@ -325,32 +350,37 @@ function M.validateField(key: string, raw: any, catalog: any, context: any?): an
 	local ctx = context or {}
 	if key == "layout" then
 		local list = M.splitCsv(value)
+		-- H-08: el compositor aplica solo el primero de una lista: un CSV
+		-- se pierde en silencio, asi que no se acepta.
+		if #list > 1 then return { ok = false, reason = "layout-csv" } end
 		if #list == 0 then return { ok = true } end
-		for _, id in ipairs(list) do
-			if M.find(catalog and catalog.layouts or {}, id) == nil then
-				return { ok = false, reason = "layout:" .. id }
-			end
+		local id = list[1]
+		if M.find(catalog and catalog.layouts or {}, id) == nil then
+			return { ok = false, reason = "layout:" .. id }
 		end
 		return { ok = true }
 	end
 	if key == "variant" then
 		local list = M.splitCsv(value)
+		-- H-08: la variante va con el layout (que es uno solo): un CSV
+		-- tambien se perderia en silencio.
+		if #list > 1 then return { ok = false, reason = "variant-csv" } end
 		if #list == 0 then return { ok = true } end
-		local layouts = M.splitCsv(ctx.layout or "")
-		for index, id in ipairs(list) do
-			if id == "" then continue end
-			local layout = layouts[index]
-			if layout == nil then
-				return { ok = false, reason = "variant-extra:" .. id }
-			end
-			local bucket = catalog and catalog.variantsByLayout or {}
-			local known = false
-			for _, item in ipairs(bucket[layout] or {}) do
-				if item.id == id then known = true break end
-			end
-			if not known then
-				return { ok = false, reason = "variant:" .. layout .. ":" .. id }
-			end
+		local id = list[1]
+		if id == "" then return { ok = true } end
+		-- El layout de contexto puede venir de una config vieja en CSV: se
+		-- normaliza al primero (el que aplica el compositor).
+		local layout = M.singleId(ctx.layout or "")
+		if layout == "" then
+			return { ok = false, reason = "variant-extra:" .. id }
+		end
+		local bucket = catalog and catalog.variantsByLayout or {}
+		local known = false
+		for _, item in ipairs(bucket[layout] or {}) do
+			if item.id == id then known = true break end
+		end
+		if not known then
+			return { ok = false, reason = "variant:" .. layout .. ":" .. id }
 		end
 		return { ok = true }
 	end
@@ -457,82 +487,26 @@ function M.toggleOption(list: any, id: string): { string }
 	return out
 end
 
--- ── composicion de layout y variante ───────────────────────────────────────
+-- ── layout y variante: UN id cada uno (H-08) ───────────────────────────────
 --
--- Umbriel guarda `layout` y `variant` como CSV y la variante va en la misma
--- posicion que su layout (`us,de` + `intl,nodeadkeys`). Estas funciones
--- arman los dos CSV a partir de una eleccion puntual.
+-- `input.keyboard.layout` es un string SIMPLE y el compositor aplica SOLO el
+-- primero de una lista: un CSV ("latam,gb") se pierde en silencio (medido:
+-- `umbriel config get input.keyboard.layout` -> `latam`). Por eso el layout
+-- se escribe con UN id y la variante (de ese layout) va a
+-- `input.keyboard.variant`. `options` SI es una lista: sus ids se siguen
+-- escribiendo en CSV.
 
--- Las variantes de un layout en una lista de variantes (por posicion).
-local function variantAt(catalog: any, layout: string, variants: { string }, position: number): string
-	local value = variants[position] or ""
-	if value == "" then return "" end
+-- La variante que corresponde a un layout: vacia si no existe en el catalogo
+-- (una variante de `latam` no aplica a un layout `us`).
+function M.variantFor(layout: any, variant: any, catalog: any): string
+	local lay = M.singleId(layout)
+	local id = M.singleId(variant)
+	if lay == "" or id == "" then return "" end
 	local bucket = catalog and catalog.variantsByLayout or {}
-	for _, item in ipairs(bucket[layout] or {}) do
-		if item.id == value then return value end
+	for _, item in ipairs(bucket[lay] or {}) do
+		if item.id == id then return id end
 	end
 	return ""
-end
-
--- Las variantes que ya NO corresponden a su layout: se vacian (Umbriel las
--- ignora, asi que conviene no dejar basura) y se recortan al numero de
--- layouts.
-function M.reconcileVariants(layouts: { string }, variants: { string }, catalog: any): { string }
-	local out: { string } = {}
-	for index, layout in ipairs(layouts) do
-		local value = variants[index] or ""
-		if value ~= "" and variantAt(catalog, layout, variants, index) == "" then
-			value = ""
-		end
-		table.insert(out, value)
-	end
-	return out
-end
-
--- El CSV de layouts con un id nuevo en la posicion `position` (1 = principal,
--- 2 = alterno). Con `position = 2` y `id = ""` se saca el alterno.
-function M.layoutsWith(layouts: { string }, position: number, id: string): { string }
-	local out: { string } = {}
-	for index, value in ipairs(layouts) do
-		if index <= 2 then table.insert(out, value) end
-	end
-	while #out < 2 do table.insert(out, "") end
-	if position == 1 then
-		out[1] = id
-	elseif position == 2 then
-		out[2] = id
-	else
-		out[1] = id
-	end
-	if out[1] == "" then
-		-- Sin layout principal no hay nada que configurar.
-		return { "" }
-	end
-	if out[2] == "" then
-		return { out[1] }
-	end
-	return out
-end
-
--- El CSV de variantes con un id nuevo en la posicion `position`.
-function M.variantsWith(variants: { string }, position: number, id: string): { string }
-	local out: { string } = {}
-	for index, value in ipairs(variants) do
-		if index <= 2 then table.insert(out, value) end
-	end
-	while #out < 2 do table.insert(out, "") end
-	if position == 1 then
-		out[1] = id
-	elseif position == 2 then
-		out[2] = id
-	end
-	if out[1] == "" then
-		return { "" }
-	end
-	if out[2] == "" then
-		return { out[1] }
-	end
-	return out
 end
 
 return M

@@ -107,6 +107,8 @@ values[keys.keyboard] = {
 		track_layout = "global",
 	},
 	active = { names = { "Spanish (Latin American)" }, active = 1, count = 1 },
+	-- H-08: una config vieja con CSV deja sobrantes que se avisan.
+	layoutExtra = { "gb" },
 	updatedAt = 0,
 }
 
@@ -145,11 +147,12 @@ check("la pagina muestra su titulo", hasText("keyboard.title"))
 check("la pagina tiene volver", #byKey("kb:back") == 1)
 check("la pagina tiene refrescar", #byKey("kb:refresh") == 1)
 
--- Layout principal y alterno: el valor muestra el id con su descripcion.
-check("el layout principal se muestra", hasText("latam — Spanish (Latin American)"))
-check("el layout alterno se muestra como (ninguno)", hasText("keyboard.value.none"))
-check("la etiqueta del layout principal esta", hasText("keyboard.field.layout"))
-check("la etiqueta del layout alterno esta", hasText("keyboard.field.layoutAlt"))
+-- H-08 (P13b): UN layout (el compositor aplica solo el primero de una lista)
+-- y su variante. No hay un slot de layout alterno.
+check("el layout se muestra", hasText("latam — Spanish (Latin American)"))
+check("la etiqueta del layout esta", hasText("keyboard.field.layout"))
+check("no hay un slot de layout alterno", not hasText("keyboard.field.layoutAlt"))
+check("la pista de un solo layout esta", hasText("keyboard.hint.singleLayout"))
 check("la etiqueta de la variante esta", hasText("keyboard.field.variant"))
 check("la etiqueta del modelo esta", hasText("keyboard.field.model"))
 check("la etiqueta de la velocidad esta", hasText("keyboard.field.rate"))
@@ -172,6 +175,9 @@ end)(), byKey("kb:track-hint")[1] and tostring(byKey("kb:track-hint")[1].props.m
 
 -- Con layout configurado NO aparece el texto de herencia del keymap.
 check("con layout no se avisa del keymap del sistema", not hasText("keyboard.inherit"))
+
+-- H-08: se avisa de los layouts que sobran de una config vieja en CSV.
+check("se avisa del layout que sobra", hasText("keyboard.warn.layoutExtra"))
 
 -- ── 4. los controles publican pedidos ──────────────────────────────────────
 
@@ -245,8 +251,23 @@ if choose ~= nil then
 	local last = setReq[#setReq]
 	check("elegir un layout publica keyboard-set", last ~= nil and last.key == "layout", last and last.key)
 	check("elegir un layout publica el id", last ~= nil and last.value == "us", last and tostring(last.value))
+	check("elegir un layout no publica un CSV",
+		last ~= nil and not string.find(tostring(last.value), ",", 1, true), last and tostring(last.value))
 end
 
+
+-- H-08: la variante se publica como un id solo (no CSV).
+local selectVariant = byKey("kb:select:variant")[1]
+check("el select de variante existe", selectVariant ~= nil)
+if selectVariant ~= nil then
+	selectVariant.props.onChange(2, "nodeadkeys")
+	local setReq = requestsOf("keyboard-set")
+	local last = setReq[#setReq]
+	check("la variante publica keyboard-set", last ~= nil and last.key == "variant", last and last.key)
+	check("la variante publica un id solo", last ~= nil and last.value == "nodeadkeys", last and tostring(last.value))
+	check("la variante no publica un CSV",
+		last ~= nil and not string.find(tostring(last.value), ",", 1, true), last and tostring(last.value))
+end
 
 -- ── 6. el multiselect de opciones ───────────────────────────────────────────
 

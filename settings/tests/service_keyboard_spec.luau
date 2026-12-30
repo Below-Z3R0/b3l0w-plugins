@@ -101,6 +101,10 @@ reset_replies()
 -- de parsearse (en el primer `update()`), asi que las respuestas van antes.
 replyCurrent()
 reply_run({ exitCode = 0, stdout = "* Spanish (Latin American)\n" })
+-- H-08 (P13b): el valor GUARDADO del layout se lee del backend (puede ser un
+-- CSV de una config vieja). El decode devuelve el valor crudo.
+reply_run({ exitCode = 0, stdout = '{"key":"input.keyboard.layout","value":"latam,gb"}' })
+reply_decode({ key = "input.keyboard.layout", value = "latam,gb", type = "string" })
 
 local antes = #commands
 request({ action = "keyboard", nonce = "kb1" })
@@ -134,6 +138,12 @@ check("la velocidad efectiva se publica", kb ~= nil and kb.current.repeat_rate =
 check("el track efectivo se publica", kb ~= nil and kb.current.track_layout == "global", kb and kb.current and kb.current.track_layout)
 check("el layout activo se publica", kb ~= nil and kb.active ~= nil and kb.active.active == 1, kb and kb.active and kb.active.active)
 check("la lectura no publica error", kb ~= nil and kb.error == nil, kb and kb.error)
+-- H-08: el valor guardado se lee del backend (no del compositor) para saber
+-- si la config vieja tiene un CSV.
+check("el layout guardado se lee del backend", #cmdsWith("b3l0w", "settings", "umbriel", "get", "input.keyboard.layout") == 1,
+	#cmdsWith("b3l0w", "settings", "umbriel", "get", "input.keyboard.layout"))
+check("los sobrantes del CSV guardado se publican", kb ~= nil and kb.layoutExtra ~= nil and #kb.layoutExtra == 1
+	and kb.layoutExtra[1] == "gb", kb and kb.layoutExtra)
 
 -- El timeout de lectura es de 10 s.
 local getCmd = cmdsWith("umbriel", "config", "get")[1]

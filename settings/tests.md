@@ -1371,3 +1371,22 @@ otra función (`service.luau:1499`).
 claves en paridad, README **112 filas** alineadas con `wc -l`, `luau-compile`
 limpio sobre los 40 `.luau` (sin `types/`) y `noctalia plugins lint` con
 **0 errores, 0 warnings**.
+
+## P13b — recarga avisada y layout de teclado de a uno (2026-12-30)
+
+- `service_spec.luau` (+61 líneas): `umbriel set` con `reloaded:false` y el
+  reintento de `umbriel msg config-reload` fallando → se publica
+  `umbriel.error.reloadFailed`; con `reloaded:true` no hay aviso; reintento
+  OK → sin aviso.
+- `keyboard_model_spec.luau`: `singleId`/`extraIds` (CSV viejo se normaliza
+  al primero), `validateField` rechaza comas en `layout` y `variant`
+  (`layout-csv`, `variant-csv`), composición con un solo id.
+- `keyboard_page_spec.luau`: se escribe un solo layout; aviso
+  `keyboard.warn.layoutExtra` cuando el archivo tenía CSV; sin slot «Layout
+  alterno».
+- `service_keyboard_spec.luau`: `kbOps.write` con `reloaded:false` →
+  `keyboard.error.reload`.
+- `run.sh`: sin cambios de arnés; 56 chunks tras mergear P12d-2.
+- **Gates**: suite **8808 ok, 0 fallas** (56 chunks), i18n **1056** claves en
+  paridad, README **118 filas** alineadas con `wc -l`, `luau-compile` limpio,
+  `noctalia plugins lint` 0 errores / 0 warnings.

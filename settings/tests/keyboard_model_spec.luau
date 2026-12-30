@@ -131,20 +131,29 @@ check("una salida vacia no rompe", M.parseLayouts("").count == 0)
 
 -- ── 4. las validaciones de las ocho claves ──────────────────────────────────
 
--- Layout: cada id tiene que existir en el catalogo.
+-- Layout: UN id del catalogo. Un CSV NO se acepta (H-08).
 check("un layout del catalogo es valido", M.validateField("layout", "latam", catalogo).ok == true)
-check("un layout con dos ids es valido", M.validateField("layout", "latam,us", catalogo).ok == true)
+check("un layout con dos ids se rechaza", M.validateField("layout", "latam,us", catalogo).ok == false)
+check("el motivo del layout CSV es layout-csv", M.validateField("layout", "latam,us", catalogo).reason == "layout-csv",
+	M.validateField("layout", "latam,us", catalogo).reason)
 check("un layout inexistente se rechaza", M.validateField("layout", "zzz", catalogo).ok == false)
 check("el motivo del layout dice el id", M.validateField("layout", "zzz", catalogo).reason == "layout:zzz", M.validateField("layout", "zzz", catalogo).reason)
 check("un layout vacio es valido", M.validateField("layout", "", catalogo).ok == true)
 
--- Variante: una por layout, en la MISMA posicion.
-check("la variante del layout principal es valida", M.validateField("variant", "nodeadkeys", catalogo, { layout = "latam" }).ok == true)
-check("la variante de la posicion 2 usa el layout 2", M.validateField("variant", "nodeadkeys", catalogo, { layout = "us,latam" }).ok == true)
+-- Variante: UN id, del layout configurado.
+check("la variante del layout es valida", M.validateField("variant", "nodeadkeys", catalogo, { layout = "latam" }).ok == true)
 check("la variante de otro layout se rechaza", M.validateField("variant", "dvorak", catalogo, { layout = "us" }).ok == false)
 check("el motivo de la variante dice el layout", M.validateField("variant", "dvorak", catalogo, { layout = "us" }).reason == "variant:us:dvorak", M.validateField("variant", "dvorak", catalogo, { layout = "us" }).reason)
-check("una variante de mas se rechaza", M.validateField("variant", "nodeadkeys,nodeadkeys", catalogo, { layout = "latam" }).ok == false)
+check("una variante CSV se rechaza", M.validateField("variant", "nodeadkeys,nodeadkeys", catalogo, { layout = "latam" }).ok == false)
+check("el motivo de la variante CSV es variant-csv", M.validateField("variant", "nodeadkeys,dvorak", catalogo, { layout = "latam" }).reason == "variant-csv",
+	M.validateField("variant", "nodeadkeys,dvorak", catalogo, { layout = "latam" }).reason)
 check("una variante vacia es valida", M.validateField("variant", "", catalogo, { layout = "latam" }).ok == true)
+check("el layout de contexto en CSV se normaliza al primero",
+	M.validateField("variant", "nodeadkeys", catalogo, { layout = "latam,us" }).ok == true,
+	M.validateField("variant", "nodeadkeys", catalogo, { layout = "latam,us" }).reason)
+check("el layout de contexto en CSV no toma el segundo",
+	M.validateField("variant", "dvorak", catalogo, { layout = "us,latam" }).ok == false,
+	M.validateField("variant", "dvorak", catalogo, { layout = "us,latam" }).reason)
 
 -- Opciones: cada id tiene que existir en el catalogo.
 check("una opcion del catalogo es valida", M.validateField("options", "grp:alt_shift_toggle", catalogo).ok == true)
@@ -193,23 +202,34 @@ check("el texto de un string se recorta", M.parseValue("layout", " latam ") == "
 check("un numero no entero se conserva (la validacion lo rechaza)", M.parseValue("repeat_rate", "25.9") == 25.9, M.parseValue("repeat_rate", "25.9"))
 check("un texto que no es numero no se inventa", M.parseValue("repeat_rate", "abc") == nil)
 
--- ── 5. la composicion de layout y variante ─────────────────────────────────
+-- ── 5. H-08: layout y variante son UN id cada uno ──────────────────────────
+--
+-- `input.keyboard.layout` es un string SIMPLE en el schema de Umbriel y el
+-- compositor aplica SOLO el primero de una lista: un CSV ("latam,gb") pierde
+-- el segundo en silencio. El modelo lee un CSV viejo (para avisar) pero
+-- NUNCA escribe uno.
 
-local layouts = M.splitCsv("latam,us")
-local variants = M.splitCsv("nodeadkeys,dvorak")
-check("el layout principal se cambia", M.joinCsv(M.layoutsWith(layouts, 1, "de")) == "de,us", M.joinCsv(M.layoutsWith(layouts, 1, "de")))
-check("el layout alterno se cambia", M.joinCsv(M.layoutsWith(layouts, 2, "de")) == "latam,de", M.joinCsv(M.layoutsWith(layouts, 2, "de")))
-check("el layout alterno se saca", M.joinCsv(M.layoutsWith(layouts, 2, "")) == "latam", M.joinCsv(M.layoutsWith(layouts, 2, "")))
-check("sin layout principal no queda nada", M.joinCsv(M.layoutsWith(layouts, 1, "")) == "", M.joinCsv(M.layoutsWith(layouts, 1, "")))
-check("la variante principal se cambia", M.joinCsv(M.variantsWith(variants, 1, "dvorak")) == "dvorak,dvorak", M.joinCsv(M.variantsWith(variants, 1, "dvorak")))
-check("la variante alterna se cambia", M.joinCsv(M.variantsWith(variants, 2, "nodeadkeys")) == "nodeadkeys,nodeadkeys", M.joinCsv(M.variantsWith(variants, 2, "nodeadkeys")))
+check("el primer id de un CSV es el que aplica", M.singleId("latam,gb") == "latam", M.singleId("latam,gb"))
+check("un id solo queda igual", M.singleId("latam") == "latam", M.singleId("latam"))
+check("un valor vacio no da id", M.singleId("") == "", M.singleId(""))
+check("un valor que no es texto no da id", M.singleId(nil) == "", M.singleId(nil))
+check("el CSV se normaliza con espacios", M.singleId(" latam , gb ") == "latam", M.singleId(" latam , gb "))
 
--- La reconciliacion vacia la variante que ya no corresponde a su layout.
-local rec = M.reconcileVariants({ "us", "latam" }, { "dvorak", "nodeadkeys" }, catalogo)
-check("la variante que no corresponde se vacia", rec[1] == "", rec[1])
-check("la variante que corresponde se conserva", rec[2] == "nodeadkeys", rec[2])
-local rec2 = M.reconcileVariants({ "latam" }, { "nodeadkeys" }, catalogo)
-check("la variante valida se conserva", rec2[1] == "nodeadkeys", rec2[1])
+check("un CSV de layouts no deja sobrantes", #M.extraIds("latam") == 0, #M.extraIds("latam"))
+check("un CSV de layouts deja el que sobra", #M.extraIds("latam,gb") == 1, #M.extraIds("latam,gb"))
+check("el sobrante es el segundo id", M.extraIds("latam,gb")[1] == "gb", M.extraIds("latam,gb")[1])
+check("los sobrantes son todos menos el primero", #M.extraIds("latam,gb,de") == 2, #M.extraIds("latam,gb,de"))
+check("un valor vacio no deja sobrantes", #M.extraIds("") == 0, #M.extraIds(""))
+
+-- La variante que corresponde a un layout (o vacia si no corresponde).
+check("la variante del layout se conserva", M.variantFor("latam", "nodeadkeys", catalogo) == "nodeadkeys",
+	M.variantFor("latam", "nodeadkeys", catalogo))
+check("la variante de otro layout se vacia", M.variantFor("us", "dvorak", catalogo) == "",
+	M.variantFor("us", "dvorak", catalogo))
+check("sin layout la variante se vacia", M.variantFor("", "nodeadkeys", catalogo) == "",
+	M.variantFor("", "nodeadkeys", catalogo))
+check("sin variante queda vacia", M.variantFor("latam", "", catalogo) == "",
+	M.variantFor("latam", "", catalogo))
 
 -- ── 6. el filtro del picker ────────────────────────────────────────────────
 
