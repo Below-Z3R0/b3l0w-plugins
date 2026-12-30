@@ -220,7 +220,8 @@
         "tabs": "Tabs",
         "struts": "Struts",
         "drop_zone_actions": "Drop zone actions"
-      }
+      },
+      "itemN": "Item {n}"
     },
     "keybinds": {
       "title": "Keybinds",
@@ -274,7 +275,8 @@
       "capture": "Capture",
       "captureCancel": "Cancel",
       "capturing": "Press the combination… (Escape cancels)",
-      "releaseNone": "(none)"
+      "releaseNone": "(none)",
+      "cooldownHint": "Wait before this shortcut can fire again; 0 disables it."
     },
     "domain": {
       "animation": "Animation",
@@ -451,7 +453,11 @@
       "delete": "Could not delete the preset"
     },
     "diffMore": "+{count} more keys (not listed)",
-    "diffPending": "Computing changes…"
+    "diffPending": "Computing changes…",
+    "savePlaceholder": "Preset name",
+    "saveNameLabel": "Name",
+    "applyHint": "Apply this preset to Noctalia's settings",
+    "diffError": "Could not compute the changes: {error}"
   },
   "trial": {
     "keep": "Keep",

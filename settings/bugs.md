@@ -1310,3 +1310,57 @@ después).
 - **Captura**: sesión aislada `wayland-1` con `nav {"page":"umbriel","domain":"animation"}`
   y `general`; el clique real sobre el select no se prueba en headless (los
   callbacks los cubre `tests/controls_spec.luau`).
+
+## P12d-1 — límites que quedaron de la revisión visual
+
+- **La paginación por alto es una estimación, no el layout real del host.**
+  `pager.splitBlocks`/`paginateRows` reparten con las alturas declaradas por
+  cada página (secciones de kitty, filas de nvim). Como el host no recorta los
+  hijos de `ui.scroll`, la aritmética es conservadora: una sección queda entera
+  en una página y nunca se parte a la mitad, pero puede quedar **una sección
+  sola al pie** si el alto disponible no alcanza. Es el mismo límite que ya
+  está anotado para los pagers de Tailscale/Sunshine.
+- **La descripción de un campo de Estructuras sale de `help.luau`, y el
+  catálogo no cubre todas las claves de plantilla.** Para las claves que no
+  tienen entrada (`description` ni `bySuffix`) la página cae al **label
+  humanizado** («App ID», «Escala») como descripción: es legible, pero **no
+  es una explicación**. Con P12d-1 se agregó `match.app_id` al catálogo; si
+  Umbriel agrega claves de plantilla nuevas, hay que sumar su entrada al
+  `help.luau` (o el texto vuelve a ser el label).
+- **El tooltip de la descripción es la única copia del texto completo.** El
+  label de la descripción se dibuja con `maxLines = 1` (una línea, como el
+  resto de las filas) y el ancho de la columna de la etiqueta recorta: el
+  texto largo se lee entero en el tooltip, no en la fila.
+- **La ayuda de nvim, noctalia, teclado y keybinds va en 2 líneas, no en 3.**
+  Con el texto actual (es/en) entra en dos líneas al ancho del panel; si una
+  traducción crece, se recorta y el texto completo queda en el tooltip.
+- **El diff de presets puede quedar en «Computing changes…» si el service
+  muere.** El `pcall` (`service.luau:5156-5163`) cubre el error del cálculo
+  del diff, pero si la VM del service **no llega al tick** (se cuelga el
+  callback del backend), la página sigue mostrando el estado de carga: no
+  hay timeout del lado del panel. Con el error publicado, en cambio, la
+  página muestra el mensaje y el botón Reintentar.
+- **El botón Reintentar del diff llama `C.onRetry()`**: vuelve a pedir el
+  diff al service; no vuelve a exportar la config de Noctalia (eso lo hace
+  el service al recibir el pedido).
+- **Click real en headless no verificable** (mismo límite que B1–P9d): las
+  capturas de esta revisión se hacen por IPC (`nav {"page":"…"}`) con el
+  plugin cargado desde este worktree; la interacción (paginadores, banner,
+  placeholders) la cubren los specs disparando los callbacks del árbol
+  renderizado.
+- **El arnés no reproduce el layout del host real.** El stub arma los nodos con
+  `__name` y reparte anchos de otra forma: por eso la paginación de kitty, el
+  corte de la nota de Noctalia y el solape de las descripciones de Estructuras
+  **pasaban la suite** y se encontraron recién con las capturas de
+  `wayland-1`. Los specs no pueden afirmar geometría del host; hay que
+  medirla (como se hizo acá con `node.type` y el alto real de etiqueta).
+- **Dentro de un `ui.scroll` el host recorta las etiquetas largas** a ~250 px
+  (medido en `wayland-1`), aunque el label lleve `width` explícito. Por eso
+  la nota de la pestaña de Noctalia se dibuja fuera del scroll del cuerpo: un
+  texto largo dentro de un scroll se lee en el tooltip, no en la fila.
+- **El panel se deshabilita a sí mismo ante errores de runtime.** Dos callbacks
+  que morían (`theme` global inexistente en `actionsView`, y
+  `PR_DIFF_TICK_MS` leído de otro scope) dejaron la página de Presets colgada
+  en «Reading presets» y el host terminó con «plugin disabled: hit too many
+  errors». El log del host (`noctalia.log`) es el único lugar donde aparecen:
+  el arnés no ejecuta esos callbacks.

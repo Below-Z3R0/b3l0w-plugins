@@ -81,8 +81,16 @@ function M.nodeHeight(node: any, tokens: any): number
 	if type(node) ~= "table" then return 0 end
 	local props = node.props or {}
 	if type(props.height) == "number" then return props.height end
-	local name = node.__name
-	if name == "label" then return (props.fontSize or tokens.font.small) + tokens.space.xs end
+	-- P12d-1: el host real expone el tipo del nodo en `type`; `__name` solo
+	-- existe en el stub de los tests. Medido en `wayland-1`: con `__name` la
+	-- medicion daba 40 px para todo y las secciones no se paginaban.
+	local name = node.type or node.__name
+	if name == "label" then
+		-- P12d-1: alto real de una etiqueta, medido en `wayland-1` (6
+		-- etiquetas apiladas sin gap): 13 -> 20, 11 -> 17, 10 -> 15.
+		local size = props.fontSize or tokens.font.small
+		return math.floor(size * 1.55)
+	end
 	local children = node.children or {}
 	if name == "column" or name == "row" then
 		local gap = props.gap or tokens.gap.section

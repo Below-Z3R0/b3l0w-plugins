@@ -97,6 +97,10 @@ M.structure = {
 	nameH = 30,
 	groupH = 22,
 	fieldH = 28,
+	-- P12d-1: la fila de campo lleva el nombre (11 px) y abajo la descripcion
+	-- (10 px): con 28 px la descripcion se solapaba con el nombre del campo
+	-- siguiente (medido en `wayland-1`). 17 + 15 + 4 de aire = 36.
+	fieldRowH = 36,
 	controlW = 200,
 	valueW = 40,
 	padH = 10,
@@ -144,6 +148,8 @@ M.keybinds = {
 	-- Paginador de la lista de atajos (P8c): reemplaza el scroll que el host
 	-- no recorta/dibuja barra; la pagina muestra filas que caben en el alto.
 	pagerH = 22,
+	-- P12d: la ayuda inferior del formulario va en 2 lineas con alto propio.
+	hintH = 30,
 }
 
 -- Pagina de presets (B5): lista a la izquierda, detalle y diff a la derecha.
@@ -215,6 +221,8 @@ M.noctalia = {
 	confirmH = 34,
 	labelW = 260,
 	controlW = 320,
+	-- P12d: altura de la descripcion de pestana (2 lineas de micro).
+	descH = 30,
 }
 
 -- Pagina de Red (P2): una columna con scroll; la lista de redes o de
@@ -318,6 +326,8 @@ M.keyboard = {
 	valueW = 44,
 	noteH = 20,
 	trackHintW = 220,
+	-- P12d: la ayuda de Track layout va en 2 lineas con alto propio.
+	trackRowH = 44,
 	-- Picker de layouts y de opciones: buscador, fila de entrada y paginador.
 	pickIdW = 140,
 	pickDescW = 420,
@@ -368,6 +378,8 @@ M.nvim = {
 	labelW = 190,
 	controlW = 220,
 	valueW = 44,
+	-- P12d: notas de la pagina en 2 lineas con alto propio.
+	note2H = 34,
 	-- Estado: version de nvim, commit de LazyVim, plugins y extras.
 	statusH = 26,
 	statusChipW = 230,
@@ -392,6 +404,8 @@ M.presets = {
 	valueW = 300,
 	-- Caja de nombre para "guardar actual".
 	fieldH = 30,
+	-- P12d: etiqueta del input de nombre (Nombre / Name).
+	nameLabelW = 54,
 	-- Fila de confirmacion (aplicar/borrar): dos botones y el aviso.
 	confirmH = 32,
 	chipH = 24,

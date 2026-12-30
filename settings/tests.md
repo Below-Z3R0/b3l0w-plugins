@@ -1280,3 +1280,51 @@ paridad. Captura: sesión aislada `wayland-1` (ver `bugs.md`).
 Suite: **8152 ok, 0 fallas** (8152 − 8115 = +37 checks). i18n: **1048** claves en
 paridad. README: filas nuevas `lib/umbriel/value_labels.luau` y
 `tests/value_labels_spec.luau` + líneas al día.
+
+## P12d-1 — revisión visual de páginas (specs tocados)
+
+La suite queda en **8177 ok, 0 fallas** (51 chunks); contra la base
+`882b476` (P12c) son **+25 checks** repartidos en los siete specs de abajo
+(el resto del bloque ya venía en el WIP). Los specs de esta revisión
+no cubren «pinta bonito»: cubren que **el control esté en alguna página**,
+que **la página entre en su alto** y que **el texto no se corte**.
+
+| Spec | Checks nuevos / qué cubre |
+|---|---|
+| `tests/kitty_page_spec.luau` (+5) | la página **pagina por alto**: el helper `resetPages`/`findOnPage` vuelve a la primera página y recorre con los botones del paginador (`kt:prev`/`kt:next`), como el usuario; se verifica que las **18 claves son alcanzables en las páginas** (no sólo en la primera), que **hay más de una página** (antes todo se apilaba sobre el pie) y que **cada página entra en el alto de `kt:list`** (suma de las alturas de sus secciones contra el alto del contenedor); el aviso de fuente faltante es un **banner con glifo** (`kt:banner` + `kt:banner-label`), no texto plano; el botón de deshacer, el picker de fuentes, el select de `cursor_shape`, el toggle de opacidad y el slider de `font_size` se buscan **recorriendo las páginas** |
+| `tests/neovim_page_spec.luau` (+5) | las doce opciones se paginan por alto: el spec recorre las páginas juntando los controles y verifica que **las doce están entre todas las páginas** (8 toggles, 1 select, 3 sliders), que **cada página entra en el alto de `nv:options`** y que el paginador existe; los **ocho toggles se buscan recorriendo las páginas** (antes se buscaban sólo en la primera, así que el check era falso cuando el toggle caía en la página 2); las dos notas (`nvim.options.hint`, `nvim.theme.note`) van con `maxLines = 2` y tooltip |
+| `tests/structure_page_spec.luau` (+3) | el formulario **muestra la descripción del campo** (que sale de `help.luau`) y no la clave cruda; la clave cruda queda en el **tooltip**; la descripción de `match.app_id` sale del catálogo de ayuda (más de 8 caracteres, no «App ID»); los **strings vacíos llevan placeholder «(ninguno)»** (probado con `scratchpad[].spawn_when_empty`); el input de nombre del mapa tiene **etiqueta** (`st:name-label`); el item sin nombre ni `app_id` se lista como «Elemento N» |
+| `tests/noctalia_page_spec.luau` (+1) | la descripción de la pestaña activa va en **2 líneas con alto propio** (`nc:tab-desc` + `nc:tab-desc-label`) y con tooltip |
+| `tests/keyboard_page_spec.luau` (+1) | la ayuda de «Track layout» va en **2 líneas** con tooltip y la fila tiene alto propio (`kb:track-hint`) |
+| `tests/keybinds_page_spec.luau` (+3) | el input «Cooldown (ms)» tiene **placeholder `0`** y tooltip de ayuda; la ayuda inferior va en **2 líneas con alto propio** (`kb:hint-row`/`kb:hint`) y tooltip |
+| `tests/presets_page_spec.luau` (+7) | el input de nombre tiene **placeholder y tooltip**, «Apply» tiene tooltip, la descripción de cada preset vive en el tooltip de la fila y el **error del diff** se muestra con el texto i18n y un botón **Reintentar** (`pr:diff-retry`) |
+| `tests/help_spec.luau` | sin checks nuevos: el catálogo sigue con **paridad es/en** y las 494 claves del snapshot resuelven por `describe()` (la entrada nueva `match.app_id` es de las dos del idioma) |
+
+Los dos checks que fallaban al retomar el WIP (los ocho toggles de nvim y la
+descripción de `match.app_id`) se arreglaron **sin bajar cobertura**: el spec de
+nvim ahora recorre las páginas (el control tiene que estar en **alguna**) y el
+de estructuras verifica que la descripción **sale de `help.luau`** (más de 8
+caracteres), no del fallback del label.
+
+### Qué NO cubren los specs (y encontró la sesión real)
+
+Los specs corren contra el **stub** del host (`tests/host_stub.luau:66`), que
+arma los nodos con `__name`; el host real los arma con `type`. Los tres
+defectos de la revisión visual **pasaban la suite** y solo se veían en la
+captura:
+
+| Defecto | Por qué el spec no lo veía | Dónde vive el fix |
+|---|---|---|
+| Kitty: las 5 secciones en una página | `pager.nodeHeight` leía `node.__name` (nil en el host real) y midía 40 px todo | `lib/umbriel/pager.luau:87` (`node.type or node.__name`) y `:92` (alto real de etiqueta) |
+| Noctalia: nota cortada en «Keys No» | el stub reparte anchos como el host real en un `ui.scroll`; el corte es de layout | `lib/noctalia_page.luau:484-495` (la nota sale del scroll) |
+| Estructuras: descripción sobre el nombre siguiente | el stub no mide el alto de dos etiquetas apiladas | `tokens.structure.fieldRowH = 36` (`lib/umbriel/structure_page.luau:486`) |
+
+Los dos **errores de runtime** que deshabilitaban el panel tampoco los ve el
+arns (el stub no ejecuta callbacks de `state watch`): `theme` global inexistente
+en `actionsView` (`lib/presets_page.luau:394`) y `PR_DIFF_TICK_MS` declarado en
+otra función (`service.luau:1499`).
+
+**Gates de esta vuelta**: suite **8177 ok, 0 fallas** (51 chunks), i18n **1054**
+claves en paridad, README **112 filas** alineadas con `wc -l`, `luau-compile`
+limpio sobre los 40 `.luau` (sin `types/`) y `noctalia plugins lint` con
+**0 errores, 0 warnings**.

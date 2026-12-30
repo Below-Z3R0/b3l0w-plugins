@@ -288,29 +288,67 @@ function M.body(C: any): any
 		ui.spacer({ flexGrow = 1 }),
 	})
 
+	-- P12d: las doce opciones se paginan por alto medido; el estado, las dos
+	-- notas (2 lineas) y el boton de Extras quedan siempre dentro del cuerpo.
+	local pagerH = tokens.umbriel.pagerH
+	local gapS = tokens.gap.section
+	local fixedH = T.statusH + T.rowH + T.note2H * 2 + gapS * 4
+	local optionsH = C.layout.bodyH() - fixedH
+	local titleH = tokens.font.label + tokens.space.xs
+	local listH = optionsH - titleH - pagerH - gapS * 2
+	if listH < T.rowH then listH = T.rowH end
+	local pages = pager.paginateRows(optionRows, listH, T.rowH, T.rowH, gapS)
+	local pageNumber = pager.clamp(C.state.page or 1, #pages)
+	local pageRows: { any } = pages[pageNumber] or {}
+	local optionsChildren: { any } = {
+		ui.row({ width = width, height = titleH, align = "center" }, {
+			ui.label({ text = C.tr("nvim.options.title"), fontSize = tokens.font.label, fontWeight = "bold", color = theme.text(), maxLines = 1 }),
+		}),
+		ui.column({ key = "nv:options", width = width, height = listH, gap = gapS, align = "start" }, pageRows),
+		pager.row({
+			tokens = tokens,
+			theme = theme,
+			tr = C.tr,
+			width = width,
+			height = pagerH,
+			page = pageNumber,
+			pages = #pages,
+			keyPrefix = "nv",
+			prevKey = "nv:prev",
+			nextKey = "nv:next",
+			labelNodeKey = "nv:page-label",
+			pagerKey = "nv:pager",
+			onPage = C.onPage,
+		}),
+	}
+
 	local children: { any } = {}
 	table.insert(children, ui.row({ key = "nv:status", width = width, height = T.statusH, gap = tokens.gap.row, align = "center" }, statusRow))
-	table.insert(children, C.kit.section(C.tr("nvim.options.title"), optionRows, { width = width }))
-	table.insert(children, ui.row({ width = width, height = T.noteH, gap = tokens.gap.row, align = "center" }, {
+	table.insert(children, ui.column({ key = "nv:options-area", width = width, height = optionsH, gap = gapS, align = "start" }, optionsChildren))
+	table.insert(children, ui.row({ width = width, height = T.note2H, gap = tokens.gap.row, align = "start" }, {
 		ui.label({
+			key = "nv:options-hint",
 			text = C.tr("nvim.options.hint"),
 			fontSize = tokens.font.micro,
 			color = theme.dim(),
 			maxWidth = width,
-			maxLines = 1,
+			maxLines = 2,
+			tooltip = C.tr("nvim.options.hint"),
 		}),
 	}))
 	table.insert(children, extrasButton)
-	table.insert(children, ui.row({ width = width, height = T.noteH, gap = tokens.gap.row, align = "center" }, {
+	table.insert(children, ui.row({ width = width, height = T.note2H, gap = tokens.gap.row, align = "start" }, {
 		ui.label({
+			key = "nv:theme-note",
 			text = C.tr("nvim.theme.note"),
 			fontSize = tokens.font.micro,
 			color = theme.dim(),
 			maxWidth = width,
-			maxLines = 1,
+			maxLines = 2,
+			tooltip = C.tr("nvim.theme.note"),
 		}),
 	}))
-	return ui.column({ key = "nv:body", width = width, height = C.layout.bodyH(), gap = tokens.gap.section, align = "start" }, children)
+	return ui.column({ key = "nv:body", width = width, height = C.layout.bodyH(), gap = gapS, align = "start" }, children)
 end
 
 -- ── lista de extras ─────────────────────────────────────────────────────────

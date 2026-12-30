@@ -160,6 +160,13 @@ calls = {}
 render(fixture({ section = "plantillas" }))
 check("la seccion de plantillas dibuja las dos plantillas", nodeByKey("nc:tpl:nvim") ~= nil
 	and nodeByKey("nc:tpl:seanime") ~= nil)
+-- P12d: la descripcion de la pestana va en 2 lineas con alto propio.
+check("la descripcion de la pestana tiene 2 lineas y alto", (function()
+	local desc = nodeByKey("nc:tab-desc")
+	local label = nodeByKey("nc:tab-desc-label")
+	return desc ~= nil and desc.props.height ~= nil and label ~= nil and label.props.maxLines == 2
+		and type(desc.props.tooltip) == "string"
+end)())
 check("la plantilla tiene su toggle de enabled", nodeByKey("nc:tpltoggle:nvim:enabled") ~= nil)
 check("la plantilla tiene su input de input_path", nodeByKey("nc:tplinput:nvim:input_path") ~= nil)
 check("la plantilla tiene su input de output_path", nodeByKey("nc:tplinput:nvim:output_path") ~= nil)

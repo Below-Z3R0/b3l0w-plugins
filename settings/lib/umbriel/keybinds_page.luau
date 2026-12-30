@@ -435,7 +435,7 @@ local function fieldRow(C: any, key: string, text: string, control: any): any
 	})
 end
 
-local function input(C: any, key: string, value: string, onChange: (any) -> (), submitOnEnter: boolean?): any
+local function input(C: any, key: string, value: string, onChange: (any) -> (), submitOnEnter: boolean?, placeholder: string?, tooltip: string?): any
 	local tokens = C.tokens
 	local K = tokens.keybinds
 	return ui.input({
@@ -444,6 +444,8 @@ local function input(C: any, key: string, value: string, onChange: (any) -> (), 
 		controlSize = "sm",
 		fontSize = tokens.font.small,
 		value = value,
+		placeholder = placeholder,
+		tooltip = tooltip,
 		submitOnEnter = submitOnEnter == true,
 		onChange = function(text: any) onChange(tostring(text or "")) end,
 		onSubmit = function(text: any) onChange(tostring(text or "")) end,
@@ -941,10 +943,16 @@ local function flagRows(C: any): { any }
 		elseif flag.kind == "int" then
 			local text = ""
 			if type(value) == "number" and value > 0 then text = string.format("%.0f", value) end
+			local placeholder: string? = nil
+			local tooltip: string? = nil
+			if flag.key == "cooldown_ms" then
+				placeholder = "0"
+				tooltip = C.tr("umbriel.keybinds.cooldownHint")
+			end
 			control = input(C, "flag:" .. flag.key, text, function(raw: string)
 				local number = tonumber(raw)
 				C.onFlag(flag.key, number or 0)
-			end)
+			end, false, placeholder, tooltip)
 		elseif flag.key == "release" then
 			-- `release` es una accion (format = action): select sobre el mismo
 			-- inventario del picker, con "(ninguno)" para limpiarla.
@@ -1004,15 +1012,18 @@ local function keybindForm(C: any): any
 	local children: { any } = {}
 	if C.conflict ~= nil then table.insert(children, bannerView(C)) end
 	table.insert(children, chordRow(C, "chord", label(C, "umbriel.keybinds.field.chord", "Chord"), "chord", C.draft.chord, function(text: string) C.onChord(text) end))
-if capturing(C, "chord") then table.insert(children, captureHint(C)) end
+	if capturing(C, "chord") then table.insert(children, captureHint(C)) end
 	table.insert(children, actionRow(C))
 	if C.picker.manual then table.insert(children, manualHint(C)) end
 	table.insert(children, fieldRow(C, "submap", label(C, "umbriel.keybinds.field.submap", "Submap"), input(C, "submap", C.draft.submap, function(text: string) C.onSubmap(text) end)))
 	table.insert(children, submapChips(C))
 	for _, row in ipairs(flagRows(C)) do table.insert(children, row) end
-	table.insert(children, ui.column({ width = width, gap = tokens.space.xxs, paddingH = K.padH, align = "start" }, {
+	-- P12d: la ayuda inferior va en 2 lineas con alto propio y tooltip.
+	local hintText = C.tr("umbriel.keybinds.hint")
+	table.insert(children, ui.row({ key = "kb:hint-row", width = width, height = K.hintH, paddingH = K.padH, align = "center", tooltip = hintText }, {
 		ui.label({
-			text = C.tr("umbriel.keybinds.hint"),
+			key = "kb:hint",
+			text = hintText,
 			fontSize = tokens.font.micro,
 			color = theme.dim(),
 			maxWidth = width - K.padH * 2,
@@ -1039,9 +1050,11 @@ local function globalForm(C: any): any
 	table.insert(children, fieldRow(C, "id", label(C, "umbriel.keybinds.field.id", "ID"), input(C, "gid", C.draft.id, function(text: string) C.onGlobalField("id", text) end)))
 	table.insert(children, chordRow(C, "gchord", label(C, "umbriel.keybinds.field.chord", "Chord"), "gchord", C.draft.chord, function(text: string) C.onGlobalField("chord", text) end))
 if capturing(C, "gchord") then table.insert(children, captureHint(C)) end
-	table.insert(children, ui.column({ width = width, gap = tokens.space.xxs, paddingH = K.padH, align = "start" }, {
+	local globalHintText = C.tr("umbriel.keybinds.globalHint")
+	table.insert(children, ui.row({ key = "kb:global-hint-row", width = width, height = K.hintH, paddingH = K.padH, align = "center", tooltip = globalHintText }, {
 		ui.label({
-			text = C.tr("umbriel.keybinds.globalHint"),
+			key = "kb:global-hint",
+			text = globalHintText,
 			fontSize = tokens.font.micro,
 			color = theme.dim(),
 			maxWidth = width - K.padH * 2,

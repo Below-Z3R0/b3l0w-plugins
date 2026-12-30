@@ -318,6 +318,12 @@ calls = {}
 local saveC = fixture({ data = readyData(), entry = SHIPPED, state = { name = "mi rice" } })
 render(saveC)
 check("hay una caja de nombre", nodeByKey("pr:name") ~= nil)
+check("el input de nombre tiene label", nodeByKey("pr:name-label") ~= nil)
+check("el input de nombre tiene placeholder y tooltip", (function()
+	local node = nodeByKey("pr:name")
+	return node ~= nil and node.props.placeholder == "presets.savePlaceholder"
+		and node.props.tooltip == "presets.saveHint"
+end)())
 nodeByKey("pr:name").props.onChange("otro")
 check("tipear el nombre sale por su callback", (function()
 	local call = lastCall("name")
@@ -382,7 +388,28 @@ check("las filas que no entran se avisan", hasText("presets.diffMore"))
 
 local noDiffC = fixture({ data = readyData(), entry = SHIPPED, diffError = "sin export" })
 render(noDiffC)
-check("un export fallido se ve en el diff", hasText("sin export"))
+check("un export fallido se ve en el diff", hasText("presets.diffError"))
+check("el error del diff ofrece reintentar", nodeByKey("pr:diff-retry") ~= nil)
+check("el tooltip del error lleva el detalle", (function()
+	local chip = nodeByKey("pr:diff-retry")
+	return chip ~= nil and type(chip.props.tooltip) == "string"
+end)())
+
+-- P12d: aplicar tiene tooltip y el boton de reintentar del diff sale por retry.
+check("aplicar tiene tooltip", (function()
+	local apply = nodeByKey("pr:apply")
+	return apply ~= nil and type(apply.props.tooltip) == "string" and apply.props.tooltip ~= ""
+end)())
+check("reintentar el diff sale por su callback", (function()
+	calls = {}
+	render(noDiffC)
+	nodeByKey("pr:diff-retry").props.onClick()
+	return lastCall("retry") ~= nil
+end)())
+check("la descripcion de la lista trae tooltip", (function()
+	local row = nodeByKey("pr:row:macos") or nodeByKey("pr:row:b3l0w")
+	return row ~= nil and type(row.props.tooltip) == "string" and #row.props.tooltip > 0
+end)())
 
 local pageSource = nil
 

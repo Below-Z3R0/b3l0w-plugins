@@ -57,6 +57,38 @@ local function controlsOf(prefix)
 	end)
 end
 
+local function byKey(key)
+	return nodesWhere(function(node) return node.props and node.props.key == key end)[1]
+end
+
+-- P12d: la pagina paginada por alto. Vuelve a la primera pagina y navega con
+-- los botones del paginador (como el usuario).
+local function resetPages(prevKey)
+	local guard = 0
+	while guard < 30 do
+		local prev = byKey(prevKey)
+		if prev == nil or prev.props.enabled ~= true then break end
+		prev.props.onClick()
+		guard += 1
+	end
+end
+
+local function findOnPage(key, prevKey, nextKey)
+	local node = byKey(key)
+	if node ~= nil then return node end
+	resetPages(prevKey)
+	local guard = 0
+	while guard < 30 do
+		node = byKey(key)
+		if node ~= nil then return node end
+		local nxt = byKey(nextKey)
+		if nxt == nil or nxt.props.enabled ~= true then break end
+		nxt.props.onClick()
+		guard += 1
+	end
+	return byKey(key)
+end
+
 -- ── 1. el estado que el service publica ─────────────────────────────────────
 
 values[keys.snapshot] = {
@@ -117,18 +149,69 @@ check("la tarjeta pide la lectura de kitty", pedido ~= nil and pedido.value.acti
 check("el pedido lleva el nonce", pedido ~= nil and type(pedido.value.nonce) == "string" and pedido.value.nonce ~= "")
 check("la pagina no lanza procesos", #sent == antes + 1, #sent - antes)
 
--- La pagina dibuja las dieciocho claves.
+-- La pagina dibuja las dieciocho claves, repartidas en paginas por alto.
+local seenControls = {}
+local visitedPages = 0
+local pagesFit = true
+local fitDetail = ""
+local guard = 0
+resetPages("kt:prev")
+while true do
+	guard += 1
+	if guard > 30 then break end
+	visitedPages += 1
+	for _, node in ipairs(nodesWhere(function(n)
+		local key = n.props and n.props.key
+		if type(key) ~= "string" then return false end
+		return string.find(key, "kt:select:", 1, true) == 1
+			or string.find(key, "kt:slider:", 1, true) == 1
+			or string.find(key, "kt:toggle:", 1, true) == 1
+			or string.find(key, "kt:input:", 1, true) == 1
+			or string.find(key, "kt:pick-open:", 1, true) == 1
+	end)) do
+		seenControls[node.props.key] = true
+	end
+	local listNode = byKey("kt:list")
+	if listNode ~= nil then
+		local used = 0
+		local children = listNode.children or {}
+		for index, child in ipairs(children) do
+			local h = pager.nodeHeight(child, tokens)
+			used += h
+			if index > 1 then used += tokens.gap.section end
+		end
+		if used > listNode.props.height then
+			pagesFit = false
+			fitDetail = tostring(used) .. ">" .. tostring(listNode.props.height)
+		end
+	end
+	local nextBtn = byKey("kt:next")
+	if nextBtn == nil or nextBtn.props.enabled ~= true then break end
+	nextBtn.props.onClick()
+end
+resetPages("kt:prev")
+local totalControls = 0
+for _ in pairs(seenControls) do totalControls += 1 end
+check("la pagina tiene paginador", byKey("kt:pager") ~= nil)
+check("hay mas de una pagina (antes todo se apilaba sobre el pie)", visitedPages >= 2, visitedPages)
+check("las 18 claves son alcanzables en las paginas", totalControls == 18, totalControls)
+check("cada pagina entra en el alto del contenedor", pagesFit, fitDetail)
 local selects = controlsOf("kt:select:")
 local sliders = controlsOf("kt:slider:")
 local toggles = controlsOf("kt:toggle:")
-check("la pagina dibuja los selects", #selects >= 8, #selects)
-check("la pagina dibuja los sliders", #sliders >= 5, #sliders)
-check("la pagina dibuja el toggle", #toggles >= 1, #toggles)
+check("la pagina dibuja selects", #selects >= 4, #selects)
+check("la pagina dibuja sliders", #sliders >= 1, #sliders)
+local toggleNode = findOnPage("kt:toggle:dynamic_background_opacity", "kt:prev", "kt:next")
+check("la pagina dibuja el toggle", toggleNode ~= nil)
+-- El banner de fuente faltante es un banner con glifo, no texto plano.
+local banner = byKey("kt:banner")
+check("el aviso de fuente es un banner con glifo", banner ~= nil and byKey("kt:banner-label") ~= nil)
+resetPages("kt:prev")
 
 -- El boton de abrir kitty y el de volver.
-local openButton = nodesWhere(function(node) return node.props and node.props.key == "kt:open" end)[1]
+local openButton = byKey("kt:open")
 check("la pagina tiene el boton de abrir kitty", openButton ~= nil)
-local back = nodesWhere(function(node) return node.props and node.props.key == "kt:back" end)[1]
+local back = byKey("kt:back")
 check("la pagina tiene volver", back ~= nil)
 
 -- ── 3. el aviso de fuente faltante ──────────────────────────────────────────
@@ -171,7 +254,7 @@ values[keys.kitty].monoFonts = { "Adwaita Mono", "Noto Sans Mono", "Noto Serif B
 fire(keys.kitty, values[keys.kitty])
 
 -- El boton de la fuente principal abre el picker.
-local pickButton = nodesWhere(function(node) return node.props and node.props.key == "kt:pick-open:font_family" end)[1]
+local pickButton = findOnPage("kt:pick-open:font_family", "kt:prev", "kt:next")
 check("la fuente principal tiene boton de picker", pickButton ~= nil)
 if pickButton ~= nil then
 	pickButton.props.onClick()
@@ -220,7 +303,7 @@ local function ultimoPedido()
 end
 
 -- Un select publica el pedido con la clave y el valor.
-local cursorSelect = nodesWhere(function(node) return node.props and node.props.key == "kt:select:cursor_shape" end)[1]
+local cursorSelect = findOnPage("kt:select:cursor_shape", "kt:prev", "kt:next")
 check("el cursor tiene select", cursorSelect ~= nil)
 if cursorSelect ~= nil then
 	cursorSelect.props.onChange(3, "underline")
@@ -241,6 +324,7 @@ local shapeSelect
 for _, node in ipairs(selectNodes) do
 	if node.props.key == "kt:select:cursor_shape" then shapeSelect = node end
 end
+shapeSelect = findOnPage("kt:select:cursor_shape", "kt:prev", "kt:next")
 check("el select de cursor_shape existe", shapeSelect ~= nil)
 if shapeSelect ~= nil then
 	-- options: block|beam|underline. Se fija el valor vigente en "underline"
@@ -248,9 +332,7 @@ if shapeSelect ~= nil then
 	values[keys.kitty].values = values[keys.kitty].values or {}
 	values[keys.kitty].values.cursor_shape = "underline"
 	fire(keys.kitty, values[keys.kitty])
-	shapeSelect = nodesWhere(function(node)
-		return node.props and node.props.key == "kt:select:cursor_shape"
-	end)[1]
+	shapeSelect = byKey("kt:select:cursor_shape")
 	local options = shapeSelect.props.options or {}
 	local found = 0
 	for index, option in ipairs(options) do
@@ -269,7 +351,7 @@ if shapeSelect ~= nil then
 end
 
 -- El toggle publica "yes"/"no".
-local dynamicToggle = nodesWhere(function(node) return node.props and node.props.key == "kt:toggle:dynamic_background_opacity" end)[1]
+local dynamicToggle = findOnPage("kt:toggle:dynamic_background_opacity", "kt:prev", "kt:next")
 check("la opacidad dinamica tiene toggle", dynamicToggle ~= nil)
 if dynamicToggle ~= nil then
 	dynamicToggle.props.onChange("false")
@@ -278,7 +360,7 @@ if dynamicToggle ~= nil then
 end
 
 -- El slider publica al soltar (onDragEnd), no en cada movimiento.
-local sizeSlider = nodesWhere(function(node) return node.props and node.props.key == "kt:slider:font_size" end)[1]
+local sizeSlider = findOnPage("kt:slider:font_size", "kt:prev", "kt:next")
 check("el tamano tiene slider", sizeSlider ~= nil)
 if sizeSlider ~= nil then
 	local antesSlider = #sent
@@ -291,7 +373,7 @@ if sizeSlider ~= nil then
 end
 
 -- El boton de abrir kitty.
-local openKitty = nodesWhere(function(node) return node.props and node.props.key == "kt:open" end)[1]
+local openKitty = byKey("kt:open")
 if openKitty ~= nil then
 	openKitty.props.onClick()
 	local p = ultimoPedido()
@@ -299,7 +381,7 @@ if openKitty ~= nil then
 end
 
 -- Volver a la home.
-local backHome = nodesWhere(function(node) return node.props and node.props.key == "kt:back" end)[1]
+local backHome = byKey("kt:back")
 if backHome ~= nil then
 	backHome.props.onClick()
 	check("volver repinta la home", hasText("home.card.kitty.title"))
@@ -335,10 +417,10 @@ values[keys.kitty] = {
 fire(keys.kitty, values[keys.kitty])
 check("sin backup no hay boton de deshacer", #nodesWhere(function(node) return node.props and node.props.key == "kt:undo" end) == 0)
 
--- Con backup aparece.
+-- Con backup aparece (puede quedar en la primera o segunda pagina).
 values[keys.kitty].lastBackup = "/home/usuario/.config/kitty/kitty.conf.bak-123"
 fire(keys.kitty, values[keys.kitty])
-local undo = nodesWhere(function(node) return node.props and node.props.key == "kt:undo" end)[1]
+local undo = findOnPage("kt:undo", "kt:prev", "kt:next")
 check("con backup hay boton de deshacer", undo ~= nil)
 if undo ~= nil then
 	undo.props.onClick()

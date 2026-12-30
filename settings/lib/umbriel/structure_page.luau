@@ -10,6 +10,7 @@
 local M = {}
 
 local pager = require("./pager.luau")
+local help = require("./help.luau")
 
 local function label(C: any, key: string, fallback: string): string
 	local text = C.tr(key)
@@ -225,24 +226,33 @@ local function itemsView(C: any, items: any): any
 	local rows: { any } = {}
 	for _, entry in ipairs(items) do
 		local selected = C.state.key == entry.key
-		table.insert(rows, ui.row({
-			key = "st:item:" .. entry.key,
-			width = S.itemW,
-			height = S.itemRowH,
-			paddingH = tokens.space.sm,
-			align = "center",
-			fill = if selected then theme.alpha("surface_container_high", 0.7) else theme.alpha("surface_container", 0.25),
-			radius = tokens.radius.sm,
-			onClick = function() C.onSelect(entry.key) end,
-		}, {
-			ui.label({
-				text = C.structures.label(C.rootInfo or {}, entry.item, entry.key),
-				fontSize = tokens.font.small,
-				color = if selected then theme.text() else theme.muted(),
-				maxWidth = S.itemW - tokens.space.sm * 2,
-				maxLines = 1,
-			}),
-		}))
+		table.insert(rows, (function()
+			local text = C.structures.label(C.rootInfo or {}, entry.item, entry.key)
+			-- Un item sin nombre ni app_id cae al indice crudo ("1"): se muestra
+			-- como "Item 1" / "Elemento 1" (P12d).
+			if text == entry.key and tonumber(entry.key) ~= nil then
+				text = C.tr("umbriel.structure.itemN", { n = tostring(entry.key) })
+			end
+			return ui.row({
+				key = "st:item:" .. entry.key,
+				width = S.itemW,
+				height = S.itemRowH,
+				paddingH = tokens.space.sm,
+				align = "center",
+				tooltip = entry.key,
+				fill = if selected then theme.alpha("surface_container_high", 0.7) else theme.alpha("surface_container", 0.25),
+				radius = tokens.radius.sm,
+				onClick = function() C.onSelect(entry.key) end,
+			}, {
+				ui.label({
+					text = text,
+					fontSize = tokens.font.small,
+					color = if selected then theme.text() else theme.muted(),
+					maxWidth = S.itemW - tokens.space.sm * 2,
+					maxLines = 1,
+				}),
+			})
+		end)())
 	end
 	local confirm = C.state.confirm ~= nil and C.state.confirm == C.state.key
 	local deleteText = C.tr("umbriel.structure.delete")
@@ -384,6 +394,21 @@ local function fieldLabelText(C: any, path: string): string
 	return string.upper(string.sub(words, 1, 1)) .. string.sub(words, 2)
 end
 
+-- Descripcion del campo para la linea de abajo (P12d): usa el catalogo
+-- `help.luau` por clave completa y por path relativo; si no hay texto,
+-- muestra el label humanizado (nunca la clave cruda con snake_case).
+local function fieldDescriptionText(C: any, field: any, path: string): string
+	local lang = tostring(C.lang or "en")
+	if type(help) == "table" and type(help.describe) == "function" then
+		local fullKey = if type(field) == "table" and type(field.key) == "string" then field.key else path
+		local text = help.describe(fullKey, lang)
+		if type(text) == "string" and text ~= "" then return text end
+		text = help.describe(path, lang)
+		if type(text) == "string" and text ~= "" then return text end
+	end
+	return fieldLabelText(C, path)
+end
+
 local function fieldRow(C: any, field: any, draft: any): any
 	local tokens = C.tokens
 	local theme = C.theme
@@ -424,6 +449,8 @@ local function fieldRow(C: any, field: any, draft: any): any
 				controlSize = "sm",
 				fontSize = tokens.font.small,
 				value = text,
+				placeholder = if text == "" then noneText(C) else nil,
+				tooltip = field.path,
 				submitOnEnter = false,
 				onChange = function(next: any) C.onSet(row, tostring(next or "")) end,
 				onSubmit = function(next: any) C.onSet(row, tostring(next or "")) end,
@@ -444,12 +471,19 @@ local function fieldRow(C: any, field: any, draft: any): any
 			}),
 		})
 	else
+		-- Placeholder de vacio (P12d): "(ninguno)" en los campos de texto.
+		if field.type == "string" or field.type == "string_or_string_array" then
+			row.placeholder = noneText(C)
+		end
 		control = C.control(row)
 	end
+	-- P12d: la clave cruda pasa al tooltip; debajo del nombre va la
+	-- descripcion del campo (help.luau) y nunca el path crudo.
+	local description = fieldDescriptionText(C, field, field.path)
 	return ui.row({
 		key = "st:field:" .. field.key,
 		width = C.layout.structureFormW(),
-		height = S.fieldH,
+		height = S.fieldRowH,
 		paddingH = S.padH,
 		gap = S.gap,
 		align = "center",
@@ -465,13 +499,13 @@ local function fieldRow(C: any, field: any, draft: any): any
 				tooltip = field.path,
 			}),
 			ui.label({
-				key = "st:field-path:" .. field.key,
-				text = field.path,
+				key = "st:field-desc:" .. field.key,
+				text = description,
 				fontSize = tokens.font.micro,
 				color = theme.dim(),
 				maxWidth = C.layout.structureFieldLabelW(),
 				maxLines = 1,
-				tooltip = field.path,
+				tooltip = description .. "\n" .. field.path,
 			}),
 		}),
 		ui.row({ width = S.controlW, justify = "end", align = "center" }, { control }),
@@ -961,7 +995,7 @@ local function formView(C: any): any
 			gap = S.gap,
 			align = "center",
 		}, {
-			ui.label({ text = C.tr("umbriel.structure.name"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = C.layout.structureFieldLabelW(), maxLines = 1 }),
+			ui.label({ key = "st:name-label", text = C.tr("umbriel.structure.name"), fontSize = tokens.font.small, color = theme.muted(), maxWidth = C.layout.structureFieldLabelW(), maxLines = 1, tooltip = C.tr("umbriel.structure.name") }),
 			ui.row({ width = S.controlW, justify = "end", align = "center" }, {
 				ui.input({
 					key = "st:name",
@@ -969,6 +1003,8 @@ local function formView(C: any): any
 					controlSize = "sm",
 					fontSize = tokens.font.small,
 					value = C.state.name,
+					placeholder = C.tr("umbriel.structure.name"),
+					tooltip = C.tr("umbriel.structure.name"),
 					submitOnEnter = false,
 					onChange = function(text: any) C.onName(tostring(text or "")) end,
 				}),
@@ -992,7 +1028,7 @@ local function formView(C: any): any
 		end
 	end
 	local pagerH = tokens.umbriel.pagerH
-	local stride = S.fieldH + 2
+	local stride = S.fieldRowH + 2
 	local perPage = math.floor((formH - pagerH) / stride)
 	if perPage < 1 then perPage = 1 end
 	local pages = math.max(1, math.ceil(#entries / perPage))

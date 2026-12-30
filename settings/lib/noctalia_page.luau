@@ -321,19 +321,32 @@ local function templateCard(C: any, template: any): any
 	return C.kit.card(children, { key = "nc:tpl:" .. template.id, width = C.layout.innerW() })
 end
 
-local function templatesView(C: any): any
+-- P12d-1: la nota de la pestana va FUERA del `ui.scroll` del cuerpo. Dentro
+-- de un scroll el host reparte el ancho a su gusto y recorta la etiqueta a
+-- ~250 px (medido en `wayland-1`): el texto se cortaba en "Keys No". Afuera
+-- del scroll se lee entero.
+local function templatesNote(C: any): any
 	local tokens = C.tokens
 	local theme = C.theme
-	-- La nota va PRIMERO: al final de un scroll queda cortada por el borde.
-	local children: { any } = {
+	local noteText = C.tr("noctalia.note.plantillas")
+	return ui.row({ key = "nc:tab-desc", width = C.layout.innerW(), height = tokens.noctalia.descH, align = "start", tooltip = noteText }, {
 		ui.label({
-			text = C.tr("noctalia.note.plantillas"),
+			key = "nc:tab-desc-label",
+			text = noteText,
 			fontSize = tokens.font.micro,
 			color = theme.dim(),
 			maxWidth = C.layout.innerW(),
-			maxLines = 3,
+			maxLines = 2,
 		}),
-	}
+	})
+end
+
+local function templatesView(C: any): any
+	local tokens = C.tokens
+	local theme = C.theme
+	-- La nota va PRIMERO y con alto propio de 2 lineas (P12d): el host la
+	-- recortaba a una linea y el texto completo queda en el tooltip.
+	local children: { any } = {}
 	if #C.templates == 0 then
 		table.insert(children, ui.label({
 			text = C.tr("noctalia.empty.templates"),
@@ -351,15 +364,17 @@ end
 
 -- ── secciones simples ──────────────────────────────────────────────────────
 
-local function noteView(C: any, text: string): any
+local function noteView(C: any, text: string, key: string?): any
 	local tokens = C.tokens
 	local theme = C.theme
-	return ui.label({
-		text = text,
-		fontSize = tokens.font.micro,
-		color = theme.dim(),
-		maxWidth = C.layout.innerW(),
-		maxLines = 4,
+	return ui.row({ key = key or "nc:note", width = C.layout.innerW(), height = tokens.noctalia.descH, align = "start", tooltip = text }, {
+		ui.label({
+			text = text,
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = C.layout.innerW(),
+			maxLines = 2,
+		}),
 	})
 end
 
@@ -375,6 +390,13 @@ local function nativeButton(C: any, section: string): any
 	})
 end
 
+-- La nota de una seccion simple: tambien fuera del scroll (mismo motivo que
+-- `templatesNote`).
+local function simpleNote(C: any, sectionId: string): any
+	local noteKey = "noctalia.note." .. sectionId
+	return noteView(C, C.tr(noteKey), "nc:note-" .. sectionId)
+end
+
 local function simpleView(C: any, sectionId: string): any
 	local tokens = C.tokens
 	local theme = C.theme
@@ -383,8 +405,6 @@ local function simpleView(C: any, sectionId: string): any
 	for _, descriptor in ipairs(C.model.keysFor(sectionId)) do
 		table.insert(children, keyRow(C, descriptor))
 	end
-	local noteKey = "noctalia.note." .. sectionId
-	table.insert(children, noteView(C, C.tr(noteKey)))
 	if section ~= nil and type(section.native) == "string" then
 		table.insert(children, ui.row({
 			key = "nc:native-row:" .. section.native,
@@ -459,22 +479,29 @@ function M.body(C: any): any
 	end
 	local pagerH = tokens.umbriel.pagerH
 	local listH = C.layout.bodyH()
-	local contentH = listH - pagerH - tokens.gap.section
+	local note: any
+	if C.section == "plantillas" then
+		note = templatesNote(C)
+	else
+		note = simpleNote(C, C.section)
+	end
+	local contentH = listH - pagerH - tokens.gap.section - tokens.noctalia.descH - tokens.gap.section
 	if contentH < tokens.noctalia.rowH then contentH = tokens.noctalia.rowH end
 	local pages = pager.splitBlocks(children, contentH, tokens.gap.section, function(node: any)
 		return pager.nodeHeight(node, tokens)
 	end)
 	local pageNumber = pager.clamp(C.state.page or 1, #pages)
 	local nodes: { any } = pages[pageNumber] or {}
-	return ui.column({ key = "nc:body-col", width = C.layout.innerW(), height = listH, gap = tokens.gap.section, align = "start" }, {
-		ui.scroll({
-			key = "nc:body",
-			width = C.layout.innerW(),
-			height = contentH,
-			gap = tokens.gap.section,
-			align = "start",
-		}, nodes),
-		pager.row({
+	local body: { any } = {}
+	table.insert(body, note)
+	table.insert(body, ui.scroll({
+		key = "nc:body",
+		width = C.layout.innerW(),
+		height = contentH,
+		gap = tokens.gap.section,
+		align = "start",
+	}, nodes))
+	table.insert(body, pager.row({
 			tokens = tokens,
 			theme = C.theme,
 			tr = C.tr,
@@ -484,8 +511,8 @@ function M.body(C: any): any
 			pages = #pages,
 			keyPrefix = "nc",
 			onPage = C.onPage,
-		}),
-	})
+		}))
+	return ui.column({ key = "nc:body-col", width = C.layout.innerW(), height = listH, gap = tokens.gap.section, align = "start" }, body)
 end
 
 return M

@@ -349,6 +349,8 @@ local S = {
 		options = {},
 		activeMap = {},
 		entries = {},
+		-- P12d: pagina de las doce opciones (se reinicia al abrir).
+		page = 1,
 		-- La vista de extras: abierta, buscador e indice sobre la lista
 		-- filtrada (1-based).
 		picker = {
@@ -372,6 +374,8 @@ local S = {
 		occurrences = {},
 		values = {},
 		lastBackup = "",
+		-- P12d: pagina de la lista de secciones (se reinicia al abrir).
+		page = 1,
 		-- Picker de fuentes: abierto, buscador e indice sobre la lista
 		-- filtrada (1-based).
 		picker = {
@@ -3400,6 +3404,7 @@ end
 
 local function openKitty(): ()
 	S.page = "kitty"
+	S.kitty.page = 1
 	S.kitty.error = nil
 	S.kitty.result = nil
 	S.kitty.saved = nil
@@ -3473,6 +3478,10 @@ local function kittyContext(): any
 			S.kitty.error = nil
 			S.kitty.result = nil
 			S.kitty.picker.open = false
+			render()
+		end,
+		onPage = function(pageNumber: number)
+			S.kitty.page = pageNumber
 			render()
 		end,
 		onClose = function()
@@ -3551,6 +3560,7 @@ end
 
 local function openNvim(): ()
 	S.page = "nvim"
+	S.nvim.page = 1
 	S.nvim.error = nil
 	S.nvim.result = nil
 	S.nvim.saved = nil
@@ -3618,6 +3628,10 @@ local function nvimContext(): any
 			S.nvim.error = nil
 			S.nvim.result = nil
 			S.nvim.picker.open = false
+			render()
+		end,
+		onPage = function(pageNumber: number)
+			S.nvim.page = pageNumber
 			render()
 		end,
 		onClose = function()

@@ -528,7 +528,9 @@ function M.body(C: any): any
 		end,
 	}), C.state.saved == "numlock_toggle")
 
-	-- Track layout: `global` o `window` (con la explicacion al lado).
+	-- Track layout: `global` o `window` (con la explicacion al lado, en 2
+	-- lineas con alto propio y tooltip; P12d).
+	local trackHint = C.tr("keyboard.track.hint")
 	local trackChildren: { any } = {
 		ui.label({
 			text = C.tr("keyboard.field.track"),
@@ -539,11 +541,13 @@ function M.body(C: any): any
 		}),
 		ui.spacer({ flexGrow = 1 }),
 		ui.label({
-			text = C.tr("keyboard.track.hint"),
+			key = "kb:track-hint",
+			text = trackHint,
 			fontSize = tokens.font.micro,
 			color = theme.muted(),
 			maxWidth = T.trackHintW,
-			maxLines = 1,
+			maxLines = 2,
+			tooltip = trackHint,
 		}),
 		selectControl(C, "track_layout", { "global", "window" }, current.track_layout or "global", function(value: string)
 			C.onSet("track_layout", value)
@@ -551,7 +555,7 @@ function M.body(C: any): any
 	}
 	local trackRow = ui.row({
 		width = width,
-		height = T.rowH,
+		height = T.trackRowH,
 		gap = tokens.gap.row,
 		align = "center",
 	}, trackChildren)

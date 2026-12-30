@@ -173,6 +173,7 @@ local function listRow(C: any, entry: any): any
 			color = theme.dim(),
 			maxWidth = nameW,
 			maxLines = 1,
+			tooltip = desc,
 		}))
 	end
 	local children: { any } = {
@@ -203,7 +204,7 @@ local function listRow(C: any, entry: any): any
 		radius = tokens.radius.sm,
 		border = if selected then theme.alpha(C.theme.warnRole(), 0.35) else nil,
 		borderWidth = if selected then 1 else nil,
-		tooltip = name .. " · " .. kindText,
+		tooltip = if desc ~= nil then name .. " · " .. kindText .. " — " .. desc else name .. " · " .. kindText,
 		onClick = function() C.onSelect(entry.id) end,
 	}, children)
 end
@@ -390,6 +391,7 @@ end
 -- derecha; antes se armaba a mano y el gap no coincidia entre paginas.
 local function actionsView(C: any, entry: any): any
 	local tokens = C.tokens
+	local theme = C.theme
 	local kit = C.kit
 	local P = tokens.presets
 	local width = C.layout.presetsDetailW()
@@ -398,15 +400,25 @@ local function actionsView(C: any, entry: any): any
 	-- Dos gaps de toolbar (aplicar | spacer | acciones) mas los del bloque de
 	-- acciones: el ancho del input se descuenta de esos gaps, no de un numero.
 	local gaps = tokens.gap.row * 2 + tokens.gap.inline * (if deletable then 3 else 2)
-	local nameW = width - P.pathW - P.padH * 2 - gaps - P.buttonH * 2
+	local nameW = width - P.pathW - P.padH * 2 - gaps - P.buttonH * 2 - P.nameLabelW - tokens.gap.inline
 	if nameW < 120 then nameW = 120 end
 	local right: { any } = {
+		ui.label({
+			key = "pr:name-label",
+			text = C.tr("presets.saveNameLabel"),
+			fontSize = tokens.font.small,
+			color = theme.muted(),
+			maxWidth = P.nameLabelW,
+			maxLines = 1,
+		}),
 		ui.input({
 			key = "pr:name",
 			width = nameW,
 			controlSize = "sm",
 			fontSize = tokens.font.small,
 			value = C.state.name,
+			placeholder = C.tr("presets.savePlaceholder"),
+			tooltip = C.tr("presets.saveHint"),
 			onChange = function(text: any) C.onName(tostring(text or "")) end,
 			onSubmit = function(text: any) C.onSave(tostring(text or "")) end,
 		}),
@@ -436,6 +448,7 @@ local function actionsView(C: any, entry: any): any
 			text = C.tr("presets.apply"),
 			controlSize = "sm",
 			variant = "secondary",
+			tooltip = C.tr("presets.applyHint"),
 			enabled = not busy,
 			onClick = function() C.onConfirm("apply", entry.id) end,
 		}),
@@ -501,9 +514,10 @@ local function diffView(C: any): any
 	-- hay un instante con `show` y sin `diff` que no es "todo igual".
 	local pending = type(diff) ~= "table" and C.show ~= nil
 		and not (type(C.diffError) == "string" and C.diffError ~= "")
+	local hasDiffError = type(C.diffError) == "string" and C.diffError ~= ""
 	if pending then summary = C.tr("presets.diffPending") end
-	if type(C.diffError) == "string" and C.diffError ~= "" then
-		summary = C.diffError
+	if hasDiffError then
+		summary = C.tr("presets.diffError", { error = tostring(C.diffError) })
 	elseif type(diff) == "table" then
 		summary = C.tr("presets.diffSummary", {
 			total = tostring(diff.total or 0),
@@ -520,8 +534,21 @@ local function diffView(C: any): any
 	end
 	local headChildren: { any } = {
 		ui.label({ text = C.tr("presets.diffTitle"), fontSize = tokens.font.micro, fontWeight = "bold", color = theme.muted(), maxLines = 1 }),
-		chip(C, summary, (if type(C.diffError) == "string" and C.diffError ~= "" then "danger" else "muted"), summaryW),
+		chip(C, summary, (if hasDiffError then "danger" else "muted"), summaryW),
 	}
+	if hasDiffError then
+		local retryW = 96
+		local retryText = C.tr("presets.retry")
+		table.insert(headChildren, ui.button({
+			key = "pr:diff-retry",
+			text = retryText,
+			width = retryW,
+			controlSize = "sm",
+			variant = "secondary",
+			tooltip = C.tr("presets.diffError", { error = tostring(C.diffError) }),
+			onClick = function() C.onRetry() end,
+		}))
+	end
 	if more > 0 then
 		table.insert(headChildren, chip(C, C.tr("presets.diffMore", { count = tostring(more) }), "warn", P.pathW))
 	end

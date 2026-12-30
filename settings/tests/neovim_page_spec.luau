@@ -60,6 +60,33 @@ local function nodeWithKey(key)
 	return nodesWhere(function(node) return node.props and node.props.key == key end)[1]
 end
 
+-- P12d: las doce opciones se paginan por alto. Navegacion con el paginador.
+local function resetPages(prevKey)
+	local guard = 0
+	while guard < 30 do
+		local prev = nodeWithKey(prevKey)
+		if prev == nil or prev.props.enabled ~= true then break end
+		prev.props.onClick()
+		guard += 1
+	end
+end
+
+local function findOnPage(key, prevKey, nextKey)
+	local node = nodeWithKey(key)
+	if node ~= nil then return node end
+	resetPages(prevKey)
+	local guard = 0
+	while guard < 30 do
+		node = nodeWithKey(key)
+		if node ~= nil then return node end
+		local nxt = nodeWithKey(nextKey)
+		if nxt == nil or nxt.props.enabled ~= true then break end
+		nxt.props.onClick()
+		guard += 1
+	end
+	return nodeWithKey(key)
+end
+
 -- Un control del host dispara `onClick` (botones) o `onChange` (toggles,
 -- selects, sliders y el buscador): el spec llama el que corresponda.
 local function clickKey(key, valor)
@@ -151,28 +178,85 @@ check("la pagina muestra los extras activos sobre los disponibles", hasText("nvi
 check("la pagina avisa que el tema lo maneja Noctalia", hasText("nvim.theme.note"))
 check("la pagina avisa que hay que reabrir nvim", hasText("nvim.options.hint"))
 
--- ── 5. las doce opciones ────────────────────────────────────────────────────
+-- ── 5. las doce opciones (paginadas por alto) ───────────────────────────────
 
-local toggles = countKey("nv:toggle:")
-local selects = countKey("nv:select:")
-local sliders = countKey("nv:slider:")
-check("la pagina dibuja las doce opciones", toggles + selects + sliders == 12, toggles + selects + sliders)
-check("la pagina dibuja los toggles", toggles == 8, toggles)
-check("la pagina dibuja el select", selects == 1, selects)
-check("la pagina dibuja los sliders", sliders == 3, sliders)
+-- Recorre las paginas juntando los controles y verifica que cada pagina entra
+-- en el alto del contenedor.
+local seen = {}
+local visited = 0
+local fits = true
+local fitDetail = ""
+resetPages("nv:prev")
+local guard = 0
+while true do
+	guard += 1
+	if guard > 20 then break end
+	visited += 1
+	for _, node in ipairs(nodesWhere(function(n)
+		local key = n.props and n.props.key
+		if type(key) ~= "string" then return false end
+		return string.find(key, "nv:toggle:", 1, true) == 1
+			or string.find(key, "nv:select:", 1, true) == 1
+			or string.find(key, "nv:slider:", 1, true) == 1
+	end)) do
+		seen[node.props.key] = true
+	end
+	local listNode = nodeWithKey("nv:options")
+	if listNode ~= nil then
+		local used = 0
+		local children = listNode.children or {}
+		for index, child in ipairs(children) do
+			used += tonumber(child.props and child.props.height) or 0
+			if index > 1 then used += tokens.gap.section end
+		end
+		if used > listNode.props.height then
+			fits = false
+			fitDetail = tostring(used) .. ">" .. tostring(listNode.props.height)
+		end
+	end
+	local nxt = nodeWithKey("nv:next")
+	if nxt == nil or nxt.props.enabled ~= true then break end
+	nxt.props.onClick()
+end
+resetPages("nv:prev")
+local totalControls = 0
+for _ in pairs(seen) do totalControls += 1 end
+check("la pagina tiene paginador", nodeWithKey("nv:pager") ~= nil)
+check("las opciones se reparten en mas de una pagina", visited >= 2, visited)
+check("la pagina dibuja las doce opciones en las paginas", totalControls == 12, totalControls)
+check("cada pagina de opciones entra en su alto", fits, fitDetail)
+local togglesTotal = 0
+for key in pairs(seen) do
+	if string.find(key, "nv:toggle:", 1, true) == 1 then togglesTotal += 1 end
+end
+check("la pagina dibuja los ocho toggles", togglesTotal == 8, togglesTotal)
+check("el select queda alcanzable", findOnPage("nv:select:signcolumn", "nv:prev", "nv:next") ~= nil)
+local slidersTotal = 0
+for key in pairs(seen) do
+	if string.find(key, "nv:slider:", 1, true) == 1 then slidersTotal += 1 end
+end
+check("la pagina dibuja los tres sliders", slidersTotal == 3, slidersTotal)
 
-check("la pagina tiene el control de number", nodeWithKey("nv:toggle:number") ~= nil)
-check("la pagina tiene el control de relativenumber", nodeWithKey("nv:toggle:relativenumber") ~= nil)
-check("la pagina tiene el control de cursorline", nodeWithKey("nv:toggle:cursorline") ~= nil)
-check("la pagina tiene el control de ignorecase", nodeWithKey("nv:toggle:ignorecase") ~= nil)
-check("la pagina tiene el control de smartcase", nodeWithKey("nv:toggle:smartcase") ~= nil)
-check("la pagina tiene el control de undofile", nodeWithKey("nv:toggle:undofile") ~= nil)
-check("la pagina tiene el control de splitright", nodeWithKey("nv:toggle:splitright") ~= nil)
-check("la pagina tiene el control de splitbelow", nodeWithKey("nv:toggle:splitbelow") ~= nil)
-check("la pagina tiene el control de signcolumn", nodeWithKey("nv:select:signcolumn") ~= nil)
-check("la pagina tiene el control de scrolloff", nodeWithKey("nv:slider:scrolloff") ~= nil)
-check("la pagina tiene el control de sidescrolloff", nodeWithKey("nv:slider:sidescrolloff") ~= nil)
-check("la pagina tiene el control de updatetime", nodeWithKey("nv:slider:updatetime") ~= nil)
+-- Los ocho booleanos: se buscan recorriendo las paginas (P12d); el
+-- control tiene que estar en ALGUNA pagina, no solo en la primera.
+for _, option in ipairs({ "number", "relativenumber", "cursorline", "ignorecase",
+	"smartcase", "undofile", "splitright", "splitbelow" }) do
+	check("la pagina tiene el control de " .. option, findOnPage("nv:toggle:" .. option, "nv:prev", "nv:next") ~= nil)
+end
+check("la pagina tiene el control de signcolumn", findOnPage("nv:select:signcolumn", "nv:prev", "nv:next") ~= nil)
+check("la pagina tiene el control de scrolloff", findOnPage("nv:slider:scrolloff", "nv:prev", "nv:next") ~= nil)
+check("la pagina tiene el control de sidescrolloff", findOnPage("nv:slider:sidescrolloff", "nv:prev", "nv:next") ~= nil)
+check("la pagina tiene el control de updatetime", findOnPage("nv:slider:updatetime", "nv:prev", "nv:next") ~= nil)
+-- Las notas van en 2 lineas con alto propio y tooltip (P12d).
+check("la nota de opciones esta con maxLines 2", (function()
+	local node = nodeWithKey("nv:options-hint")
+	return node ~= nil and node.props.maxLines == 2 and type(node.props.tooltip) == "string"
+end)())
+check("la nota del tema esta con maxLines 2", (function()
+	local node = nodeWithKey("nv:theme-note")
+	return node ~= nil and node.props.maxLines == 2 and type(node.props.tooltip) == "string"
+end)())
+resetPages("nv:prev")
 
 -- El valor del toggle sale del ARCHIVO (no de un default inventado).
 local toggleNumber = nodeWithKey("nv:toggle:number")
