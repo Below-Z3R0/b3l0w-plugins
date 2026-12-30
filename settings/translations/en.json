@@ -149,7 +149,8 @@
       "backend": "b3l0w settings is not installed",
       "unknown": "{key} is not in the snapshot",
       "template": "{key} is an array template",
-      "encode": "The value could not be encoded"
+      "encode": "The value could not be encoded",
+      "reloadFailed": "The value was saved, but Umbriel did not reload the configuration. Try `umbriel msg config-reload`."
     },
     "structure": {
       "title": "Structures",
@@ -1189,7 +1190,6 @@
     },
     "field": {
       "layout": "Main layout",
-      "layoutAlt": "Alternate layout",
       "variant": "Variant",
       "options": "XKB options",
       "model": "Keyboard model",
@@ -1202,7 +1202,7 @@
       "hint": "global follows the window; window changes per window"
     },
     "warn": {
-      "altNoVariant": "The alternate layout has no variant: set one so it applies by position."
+      "layoutExtra": "The saved file had several layouts ({list}): only the first one is kept. Save again to normalize it."
     },
     "picker": {
       "layout": "Choose a layout",
@@ -1227,7 +1227,11 @@
       "invalid": "Invalid value for {key}: {reason}",
       "encode": "The value could not be encoded.",
       "backend": "The backend refused the change: {message}",
-      "next": "The layout could not be cycled: {message}"
+      "next": "The layout could not be cycled: {message}",
+      "reload": "The value was saved, but Umbriel did not reload the configuration. Try `umbriel msg config-reload`."
+    },
+    "hint": {
+      "singleLayout": "The plugin writes one layout at a time. To switch layouts, add an XKB group option (grp:…) in Options."
     }
   },
   "kitty": {

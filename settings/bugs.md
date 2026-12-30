@@ -1420,3 +1420,15 @@ después).
   en «Reading presets» y el host terminó con «plugin disabled: hit too many
   errors». El log del host (`noctalia.log`) es el único lugar donde aparecen:
   el arnés no ejecuta esos callbacks.
+- **P13 (auditoría funcional)**: el backend escribía `colors.*` en
+  `b3l0w/appearance.toml`, pero `noctalia.toml` estaba después en
+  `[include.optional]` y en Umbriel gana el último include → 36 escrituras
+  quedaban tapadas aunque el `set` devolviera `ok:true`. Arreglado en
+  `b3l0w-cli` (P13a: el include del plugin va al final). El plugin ahora
+  avisa si `reloaded:false` (H-07) y escribe un solo layout de teclado
+  (H-08): un CSV viejo (`"latam,gb"`) se normaliza al primero y la página
+  avisa cuáles se descartan; el `validateField` rechaza comas. Capturado en
+  `wayland-1`: la página Teclado muestra un solo slot «Main layout», el hint
+  `keyboard.hint.singleLayout` y el aviso `keyboard.warn.layoutExtra` con el
+  CSV viejo («The saved file had several layouts (gb): only the first one is
+  kept…»), sin solapes con el pie.

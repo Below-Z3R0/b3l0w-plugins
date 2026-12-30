@@ -149,7 +149,8 @@
       "backend": "b3l0w settings no está instalado",
       "unknown": "{key} no está en el snapshot",
       "template": "{key} es una plantilla de array",
-      "encode": "No se pudo codificar el valor"
+      "encode": "No se pudo codificar el valor",
+      "reloadFailed": "Se guardó el valor, pero Umbriel no recargó la configuración. Probá `umbriel msg config-reload`."
     },
     "structure": {
       "title": "Estructuras",
@@ -1189,7 +1190,6 @@
     },
     "field": {
       "layout": "Layout principal",
-      "layoutAlt": "Layout alterno",
       "variant": "Variante",
       "options": "Opciones XKB",
       "model": "Modelo de teclado",
@@ -1202,7 +1202,7 @@
       "hint": "global sigue a la ventana; window cambia por ventana"
     },
     "warn": {
-      "altNoVariant": "El layout alterno no tiene variante: poné una para que aplique por posición."
+      "layoutExtra": "El archivo guardado tenía varios layouts ({list}): queda solo el primero. Guardá de nuevo para normalizarlo."
     },
     "picker": {
       "layout": "Elegí un layout",
@@ -1227,7 +1227,11 @@
       "invalid": "Valor inválido para {key}: {reason}",
       "encode": "No se pudo codificar el valor.",
       "backend": "El backend rechazó el cambio: {message}",
-      "next": "No se pudo ciclar el layout: {message}"
+      "next": "No se pudo ciclar el layout: {message}",
+      "reload": "Se guardó el valor, pero Umbriel no recargó la configuración. Probá `umbriel msg config-reload`."
+    },
+    "hint": {
+      "singleLayout": "El plugin escribe un layout por vez. Para alternar, agregá una opción XKB de grupo (grp:…) en Opciones."
     }
   },
   "kitty": {

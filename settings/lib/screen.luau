@@ -3259,12 +3259,14 @@ local function keyboardContext(): any
 	local catalog: any = { layouts = {}, variants = {}, options = {}, models = {}, variantsByLayout = {} }
 	local current: any = {}
 	local activeName = nil
+	local layoutExtra: { string } = {}
 	if type(value) == "table" then
 		if type(value.catalog) == "table" then catalog = value.catalog end
 		if type(value.current) == "table" then current = value.current end
 		if type(value.error) == "string" and value.error ~= "" then S.keyboard.error = value.error end
 		if type(value.result) == "string" and value.result ~= "" then S.keyboard.result = value.result end
 		if type(value.saved) == "string" and value.saved ~= "" then S.keyboard.saved = value.saved end
+		if type(value.layoutExtra) == "table" then layoutExtra = value.layoutExtra end
 		local active = value.active
 		if type(active) == "table" and type(active.names) == "table" then
 			local index = tonumber(active.active)
@@ -3293,6 +3295,8 @@ local function keyboardContext(): any
 		catalog = catalog,
 		current = current,
 		activeName = activeName,
+		-- H-08: los ids de layout que sobran de una config vieja en CSV.
+		layoutExtra = layoutExtra,
 		onBack = function()
 			S.page = "home"
 			S.keyboard.error = nil
@@ -3323,13 +3327,11 @@ local function keyboardContext(): any
 			publish("keyboard-set", { key = key, value = wanted })
 			render()
 		end,
-		-- La variante va por POSICION: la 1 es la del layout principal.
+		-- H-08 (P13b): la variante es UN id (la del layout configurado).
 		onVariant = function(value: string)
-			local variants = kbModel.splitCsv(current.variant or "")
-			local list = kbModel.variantsWith(variants, 1, value)
 			S.keyboard.error = nil
 			S.keyboard.result = nil
-			publish("keyboard-set", { key = "variant", value = kbModel.joinCsv(list) })
+			publish("keyboard-set", { key = "variant", value = kbModel.singleId(value) })
 			render()
 		end,
 		onPickOpen = function(kind: string, position: number)
@@ -3387,12 +3389,12 @@ local function keyboardContext(): any
 		end,
 		onPickChoose = function(id: string)
 			if S.keyboard.picker.kind ~= "layout" then return end
-			local layouts = kbModel.splitCsv(current.layout or "")
-			local list = kbModel.layoutsWith(layouts, S.keyboard.picker.position, id)
+			-- H-08 (P13b): se escribe UN id. El compositor aplica solo el
+			-- primero de una lista: un CSV perderia el resto en silencio.
 			S.keyboard.picker.open = false
 			S.keyboard.error = nil
 			S.keyboard.result = nil
-			publish("keyboard-set", { key = "layout", value = kbModel.joinCsv(list) })
+			publish("keyboard-set", { key = "layout", value = kbModel.singleId(id) })
 			render()
 		end,
 	}

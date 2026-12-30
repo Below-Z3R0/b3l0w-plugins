@@ -689,13 +689,34 @@ writeValue = function(request: any, value: any): ()
 		local code = result and result.exitCode or -1
 		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
 		local message = ""
+		-- H-07 (P13b): el backend escribe el TOML y RECARGA el compositor. Si
+		-- esa recarga falla responde `ok:true` con `reloaded:false`: el valor
+		-- quedo escrito pero el compositor no lo tomo.
+		local reloaded = true
 		if ok and type(decoded) == "table" then
 			if decoded.ok == false then message = tostring(decoded.error or "") end
+			if decoded.reloaded == false then reloaded = false end
 		end
 		if code ~= 0 or message ~= "" then
 			if message == "" then message = "exit " .. tostring(code) end
 			noctalia.log("settings: set " .. key .. " fallo: " .. message)
 			fail(key, message)
+			return
+		end
+		if not reloaded then
+			-- H-07: se reintenta la recarga UNA vez desde el service (argv
+			-- separado, mismo timeout). Si tampoco funciona se publica un aviso
+			-- visible: el valor quedo escrito, solo falta que el compositor lo
+			-- tome.
+			noctalia.runAsync({ UMBRIEL_BIN, "msg", "config-reload" }, function(reload: any)
+				local rcode = reload and reload.exitCode or -1
+				if rcode == 0 then
+					loadSnapshot(nil)
+					return
+				end
+				noctalia.log("settings: umbriel no recargo la config tras set " .. key)
+				loadSnapshot({ key = key, message = T("umbriel.error.reloadFailed") })
+			end, WRITE_TIMEOUT_MS)
 			return
 		end
 		-- Después de escribir se re-lee el snapshot: el panel muestra el valor
@@ -4082,6 +4103,9 @@ kbOps.data = {
 	catalog = { layouts = {}, variants = {}, options = {}, models = {}, variantsByLayout = {} },
 	current = {},
 	active = {},
+	-- H-08 (P13b): los ids de layout que sobran de una config vieja escrita
+	-- en CSV (el compositor solo aplica el primero).
+	layoutExtra = {},
 }
 -- El parseo del catalogo en curso (texto, posicion y estado del modelo).
 kbOps.parse = nil
@@ -4100,6 +4124,7 @@ function kbOps.publish(status: string, extra: any?): ()
 		catalog = kbOps.data.catalog,
 		current = kbOps.data.current,
 		active = kbOps.data.active,
+		layoutExtra = kbOps.data.layoutExtra,
 		updatedAt = noctalia.nowMs(),
 	}
 	if type(extra) == "table" then
@@ -4153,13 +4178,36 @@ function kbOps.readActive(done: (any) -> ()): ()
 	end, kbOps.TIMEOUT_MS)
 end
 
+-- El valor GUARDADO del layout (no el efectivo): el compositor aplica solo
+-- el primero de una lista, asi que una config vieja con CSV ("latam,gb")
+-- pierde el segundo en silencio. El backend es la fuente de verdad del
+-- archivo: `umbriel get` devuelve el valor tal cual esta escrito.
+function kbOps.readStored(done: (any) -> ()): ()
+	noctalia.runAsync({ BIN, "settings", "umbriel", "get", kbOps.PREFIX .. "layout" }, function(result: any)
+		local code = result and result.exitCode or -1
+		if code ~= 0 then
+			done(nil)
+			return
+		end
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		if ok and type(decoded) == "table" and type(decoded.value) == "string" then
+			done(decoded.value)
+			return
+		end
+		done(nil)
+	end, kbOps.TIMEOUT_MS)
+end
+
 -- Publica el estado cuando ya estan el catalogo y los valores.
 function kbOps.publishReady(extra: any?): ()
 	kbOps.readAllCurrent(function(values: any)
 		kbOps.data.current = values
 		kbOps.readActive(function(active: any)
 			kbOps.data.active = active
-			kbOps.publish("ready", extra)
+			kbOps.readStored(function(stored: any)
+				kbOps.data.layoutExtra = kbModel.extraIds(stored or "")
+				kbOps.publish("ready", extra)
+			end)
 		end)
 	end)
 end
@@ -4233,12 +4281,23 @@ function kbOps.write(key: string, value: any, onDone: (boolean) -> ()): ()
 			return
 		end
 		-- El backend escribe el TOML del dominio; el compositor necesita el
-		-- reload para tomarlo.
-		noctalia.runAsync({ UMBRIEL_BIN, "msg", "config-reload" }, function(_reload: any)
+		-- reload para tomarlo. Este reload es tambien el reintento de H-07: si
+		-- el backend respondio `reloaded:false`, el valor quedo escrito pero
+		-- sin aplicar.
+		noctalia.runAsync({ UMBRIEL_BIN, "msg", "config-reload" }, function(reload: any)
+			local rcode = reload and reload.exitCode or -1
 			kbOps.readAllCurrent(function(values: any)
 				kbOps.data.current = values
 				kbOps.readActive(function(active: any)
 					kbOps.data.active = active
+					if rcode ~= 0 then
+						noctalia.log("settings: umbriel no recargo la config tras set " .. kbOps.PREFIX .. key)
+						-- H-07: el valor quedo escrito; el compositor no lo tomo.
+						-- Se avisa sin perder el guardado.
+						kbOps.publish("ready", { saved = key, error = T("keyboard.error.reload") })
+						onDone(false)
+						return
+					end
 					onDone(true)
 				end)
 			end)
@@ -4264,22 +4323,26 @@ function kbOps.set(request: any): ()
 		kbOps.publish("ready", { error = T("keyboard.error.value") })
 		return
 	end
-	local previousVariants = kbModel.splitCsv(kbOps.data.current.variant or "")
+	local previousVariant = kbModel.singleId(kbOps.data.current.variant or "")
 	kbOps.write(key, value, function(ok: boolean)
 		if not ok then return end
 		if key ~= "layout" then
 			kbOps.publish("ready", { saved = key })
 			return
 		end
-		-- El layout cambio: la variante se reconcilia con el catalogo.
-		local newLayouts = kbModel.splitCsv(kbOps.data.current.layout or "")
-		local reconciled = kbModel.reconcileVariants(newLayouts, previousVariants, kbOps.data.catalog)
-		local text = kbModel.joinCsv(reconciled)
-		if text == kbModel.joinCsv(previousVariants) then
+		-- H-08 (P13b): el layout es UN id, asi que el archivo queda con una
+		-- sola lista: se descarta el resto de la config vieja en CSV.
+		kbOps.data.layoutExtra = {}
+		-- El layout cambio: la variante es de ESE layout. Si ya no corresponde
+		-- (una variante de `latam` con un layout `us`), se vacia para no dejar
+		-- basura en el archivo.
+		local newLayout = kbModel.singleId(kbOps.data.current.layout or "")
+		local valid = kbModel.variantFor(newLayout, previousVariant, kbOps.data.catalog)
+		if valid == previousVariant then
 			kbOps.publish("ready", { saved = key })
 			return
 		end
-		kbOps.write("variant", text, function(variantOk: boolean)
+		kbOps.write("variant", valid, function(variantOk: boolean)
 			if not variantOk then return end
 			kbOps.publish("ready", { saved = key })
 		end)

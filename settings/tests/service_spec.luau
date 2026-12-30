@@ -193,6 +193,67 @@ antes = #commands
 request({ action = "set", key = "alpha.class", value = "y", nonce = "s4" })
 check("un nonce repetido no se ejecuta dos veces", #commands == antes, #commands - antes)
 
+-- ── 8b. H-07 (P13b): `reloaded:false` reintenta la recarga y avisa ────────
+--
+-- El backend escribe el TOML y recarga el compositor. Si la recarga falla
+-- responde `ok:true` con `reloaded:false`: el valor quedo escrito pero el
+-- compositor no lo tomo. El service reintenta UNA vez la recarga y, si
+-- tampoco funciona, publica un aviso visible (sin perder el snapshot).
+
+-- Cuantos `umbriel msg config-reload` seuurieron (delta, no total).
+local function reloadsCount()
+	local n = 0
+	for _, cmd in ipairs(commands) do
+		if cmd.argv[1] == "umbriel" and cmd.argv[2] == "msg" and cmd.argv[3] == "config-reload" then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- El backend escribe pero no recarga; el reintento del service funciona.
+reset_replies()
+reply_run(OK)
+reply_decode({ ok = true, reloaded = false })
+reply_run({ exitCode = 0, stdout = "" })
+reply_run(OK)
+reply_decode(fixture)
+antes = #commands
+local reloadsAntes = reloadsCount()
+request({ action = "set", key = "alpha.class", value = "tiling", nonce = "h7-1" })
+check("H-07: se reintenta la recarga del compositor", reloadsCount() == reloadsAntes + 1, reloadsCount() - reloadsAntes)
+check("H-07: con la recarga ok no hay aviso", lastPublished().error == nil, lastPublished().error)
+check("H-07: el valor se guardo igual", lastPublished().status == "ready" and lastPublished().total == 8)
+
+-- El backend escribe y NO recarga; el reintento del service tambien falla.
+reset_replies()
+reply_run(OK)
+reply_decode({ ok = true, reloaded = false })
+reply_run({ exitCode = 1, stdout = "" })
+reply_run(OK)
+reply_decode(fixture)
+antes = #commands
+reloadsAntes = reloadsCount()
+request({ action = "set", key = "alpha.class", value = "tiling", nonce = "h7-2" })
+check("H-07: se reintenta la recarga una vez", reloadsCount() == reloadsAntes + 1, reloadsCount() - reloadsAntes)
+check("H-07: si la recarga falla se avisa",
+	lastPublished().error ~= nil and lastPublished().error.message == "umbriel.error.reloadFailed",
+	lastPublished().error and lastPublished().error.message)
+check("H-07: el aviso no rompe la lista", lastPublished().status == "ready" and lastPublished().total == 8,
+	lastPublished().status)
+
+-- El backend recarga bien: no hay reintento ni aviso.
+reset_replies()
+reply_run(OK)
+reply_decode({ ok = true, reloaded = true })
+reply_run(OK)
+reply_decode(fixture)
+antes = #commands
+reloadsAntes = reloadsCount()
+request({ action = "set", key = "alpha.class", value = "tiling", nonce = "h7-3" })
+check("H-07: con reloaded:true no se reintenta", reloadsCount() == reloadsAntes, reloadsCount() - reloadsAntes)
+check("H-07: con reloaded:true no hay aviso", lastPublished().error == nil, lastPublished().error)
+
 -- navegación por IPC: valida el destino y publica, sin procesos
 local function lastNav()
 	local out = nil
