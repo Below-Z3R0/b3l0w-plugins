@@ -173,7 +173,12 @@ local itemRows = nodesWhere(function(node)
 	return type(key) == "string" and string.sub(key, 1, 8) == "st:item:"
 end)
 check("la lista tiene los dos items", #itemRows == 2, #itemRows)
-check("el formulario muestra la clave del campo", hasText("match.app_id"))
+check("el formulario muestra la descripcion del campo", (function()
+	local desc = nodeByKey("st:field-desc:window_rule[].match.app_id")
+	return desc ~= nil and type(desc.props.text) == "string" and desc.props.text ~= ""
+		and desc.props.text ~= "match.app_id"
+		and type(desc.props.tooltip) == "string" and string.find(desc.props.tooltip, "match.app_id", 1, true) ~= nil
+end)(), nodeByKey("st:field-desc:window_rule[].match.app_id") and nodeByKey("st:field-desc:window_rule[].match.app_id").props.text)
 check("el formulario agrupa por tabla", hasText("match"))
 check("el formulario muestra el grupo general", hasText("general"))
 check("el input siembra el valor del item", (function()
@@ -345,7 +350,11 @@ check("el mapa edita la clave como nombre", (function()
 	local name = nodeByKey("st:name")
 	return name ~= nil and name.props.value == "HDMI-A-1"
 end)())
-check("el mapa muestra el campo del item", hasText("scale"))
+check("el mapa muestra el campo del item", (function()
+	local desc = nodeByKey("st:field-desc:output.<name>.scale")
+	return desc ~= nil and type(desc.props.text) == "string" and desc.props.text ~= "" and desc.props.text ~= "scale"
+end)(), nodeByKey("st:field-desc:output.<name>.scale") and nodeByKey("st:field-desc:output.<name>.scale").props.text)
+check("el input de nombre del mapa tiene label", nodeByKey("st:name-label") ~= nil)
 local nameInput = nodeByKey("st:name")
 if nameInput ~= nil then nameInput.props.onChange("DP-2") end
 check("renombrar marca cambios", hasText("umbriel.structure.dirty"))
@@ -722,11 +731,16 @@ screen.open({}, "float")
 fire(keys.nav, { page = "structure", root = "window_rule" })
 fire(keys.structures, payload("window_rule", "array", windowFields, windowValue))
 local appLabel = nodeByKey("st:field-label:window_rule[].match.app_id")
-local appPath = nodeByKey("st:field-path:window_rule[].match.app_id")
+local appDesc = nodeByKey("st:field-desc:window_rule[].match.app_id")
 check("H-01 match.app_id tiene label descriptivo, no el path", appLabel ~= nil
 	and appLabel.props.text ~= "window_rule[].match.app_id" and appLabel.props.text ~= ""
 	and string.find(tostring(appLabel.props.text), "match.app_id", 1, true) == nil, appLabel and appLabel.props.text)
-check("H-01 el path queda como micro texto", appPath ~= nil and appPath.props.text == "match.app_id", appPath and appPath.props.text)
+check("P12d el path crudo queda en el tooltip, no como micro texto", appDesc ~= nil
+	and appDesc.props.text ~= "match.app_id"
+	and type(appDesc.props.tooltip) == "string" and string.find(appDesc.props.tooltip, "match.app_id", 1, true) ~= nil,
+	appDesc and appDesc.props.text)
+check("P12d la descripcion sale de help.luau", appDesc ~= nil and type(appDesc.props.text) == "string" and #appDesc.props.text > 8,
+	appDesc and appDesc.props.text)
 local sizeLabel = nodeByKey("st:field-label:window_rule[].default_floating_size")
 check("H-01 default_floating_size se humaniza si el diccionario no trae EN", sizeLabel ~= nil
 	and sizeLabel.props.text ~= "window_rule[].default_floating_size"
@@ -734,6 +748,21 @@ check("H-01 default_floating_size se humaniza si el diccionario no trae EN", siz
 check("H-01 labels es/en cubren ambos campos", labels.label("window_rule[].match.app_id", "es") == "ID de aplicación"
 	and labels.label("window_rule[].match.app_id", "en") == "App ID"
 	and labels.label("window_rule[].default_floating_size", "es") == "Tamaño flotante por defecto")
+
+-- P12d: placeholder "(ninguno)" en strings vacios (el picker de apps incluido).
+check("P12d un string vacio lleva placeholder (ninguno)", (function()
+	screen.open({}, "float")
+	fire(keys.nav, { page = "structure", root = "scratchpad" })
+	local scratchInfo = umbStructures.rootById(roots, "scratchpad")
+	local scratchFields = umbStructures.fields(schema, scratchInfo)
+	fire(keys.structures, payload("scratchpad", "array", scratchFields, { { name = "notes", spawn_when_empty = "" } }))
+	local input = nodeByKey("st:field-input:scratchpad[].spawn_when_empty")
+	local ok = input ~= nil and input.props.placeholder == "(ninguno)"
+	-- Volver a la raiz de window_rule para el resto de las pruebas.
+	fire(keys.nav, { page = "structure", root = "window_rule" })
+	fire(keys.structures, payload("window_rule", "array", windowFields, windowValue))
+	return ok
+end)())
 
 -- Picker de match paginado con 40 coincidencias en dos grupos.
 local openMatchLong = nodeByKey("st:pick:window_rule[].match.app_id")

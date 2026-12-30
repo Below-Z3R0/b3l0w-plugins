@@ -129,6 +129,16 @@ check("el toggle de repeat arranca como el schema (true)", (function()
 	return toggle ~= nil and toggle.props.checked == true
 end)())
 check("el cooldown arranca vacio", input("flag:cooldown_ms") ~= nil and input("flag:cooldown_ms").props.value == "")
+-- P12d: placeholder "0" y tooltip de ayuda en Cooldown (ms).
+check("el cooldown tiene placeholder 0", input("flag:cooldown_ms") ~= nil and input("flag:cooldown_ms").props.placeholder == "0")
+check("el cooldown tiene tooltip de ayuda", input("flag:cooldown_ms") ~= nil and type(input("flag:cooldown_ms").props.tooltip) == "string" and input("flag:cooldown_ms").props.tooltip ~= "")
+-- P12d: la ayuda inferior va en 2 lineas con alto propio y tooltip.
+check("la ayuda inferior de keybinds esta en 2 lineas", (function()
+	local row = nodeByKey("kb:hint-row")
+	local hint = nodeByKey("kb:hint")
+	return row ~= nil and row.props.height ~= nil and hint ~= nil and hint.props.maxLines == 2
+		and type(hint.props.text) == "string" and type(row.props.tooltip) == "string"
+end)())
 check("el release es un select de acciones", (function()
 	local select = nodeByKey("kb:select:flag:release")
 	if select == nil or select.__name ~= "select" then return false end

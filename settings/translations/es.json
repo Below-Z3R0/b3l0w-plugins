@@ -220,7 +220,8 @@
         "tabs": "Pestañas",
         "struts": "Struts",
         "drop_zone_actions": "Acciones de zona de drop"
-      }
+      },
+      "itemN": "Elemento {n}"
     },
     "keybinds": {
       "title": "Atajos",
@@ -274,7 +275,8 @@
       "capture": "Capturar",
       "captureCancel": "Cancelar",
       "capturing": "Presioná la combinación… (Escape cancela)",
-      "releaseNone": "(ninguno)"
+      "releaseNone": "(ninguno)",
+      "cooldownHint": "Espera antes de que este atajo vuelva a dispararse; 0 lo desactiva."
     },
     "domain": {
       "animation": "Animación",
@@ -451,7 +453,11 @@
       "delete": "No se pudo borrar el preset"
     },
     "diffMore": "+{count} claves más (sin listar)",
-    "diffPending": "Calculando los cambios…"
+    "diffPending": "Calculando los cambios…",
+    "savePlaceholder": "Nombre del preset",
+    "saveNameLabel": "Nombre",
+    "applyHint": "Aplicar este preset a los ajustes de Noctalia",
+    "diffError": "No se pudieron calcular los cambios: {error}"
   },
   "trial": {
     "keep": "Mantener",

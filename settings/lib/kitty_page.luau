@@ -392,20 +392,36 @@ function M.body(C: any): any
 	local width = C.layout.innerW()
 
 	-- Aviso de fuente faltante: kitty dibuja con otra y el usuario no lo
-	-- sabe. Se muestra la resolucion de `fc-match`.
+	-- sabe. Se muestra como banner con glifo (P12d), fijo arriba de la lista.
 	local warn: any = nil
 	if C.state.fontMissing == true then
 		local wanted = tostring(C.state.fontRequested or "")
 		local resolved = tostring(C.state.fontResolved or "")
 		local text = C.tr("kitty.fonts.missing", { font = wanted })
 		if resolved ~= "" then text = C.tr("kitty.fonts.missingResolved", { font = wanted, resolved = resolved }) end
-		warn = ui.row({ width = width, height = T.noteH, gap = tokens.gap.row, align = "center" }, {
+		local labelW = width - tokens.space.md * 2 - tokens.font.label - tokens.space.sm
+		if labelW < 0 then labelW = 0 end
+		warn = ui.row({
+			key = "kt:banner",
+			width = width,
+			height = tokens.layout.bannerH,
+			paddingH = tokens.space.md,
+			gap = tokens.space.sm,
+			align = "center",
+			fill = theme.alpha(C.theme.warnRole(), 0.15),
+			radius = tokens.radius.sm,
+			border = theme.alpha(C.theme.warnRole(), 0.4),
+			borderWidth = 1,
+			tooltip = text,
+		}, {
+			ui.glyph({ name = "alert-triangle", size = tokens.font.label, color = theme.warn() }),
 			ui.label({
+				key = "kt:banner-label",
 				text = text,
 				fontSize = tokens.font.micro,
-				color = theme.warn(),
-				maxWidth = width,
-				maxLines = 1,
+				color = theme.text(),
+				maxWidth = labelW,
+				maxLines = 2,
 			}),
 		})
 	end
@@ -564,16 +580,42 @@ function M.body(C: any): any
 	end
 
 	-- El aviso de fuente y el deshacer van PRIMERO: son lo que el usuario
-	-- tiene que ver sin scrollear (el aviso explica por que la fuente no se
-	-- ve igual, el deshacer es la accion del ultimo cambio).
+	-- tiene que ver sin scrollear. Las secciones se paginan por alto medido:
+	-- una seccion entera no se corta y nada pasa de `bodyH()` (P12d).
+	local pagerH = tokens.umbriel.pagerH
+	local blocks: { any } = {}
+	if undo ~= nil then table.insert(blocks, undo) end
+	table.insert(blocks, C.kit.section(C.tr("kitty.fonts.title"), fontRows, { width = width }))
+	table.insert(blocks, C.kit.section(C.tr("kitty.cursor.title"), cursorRows, { width = width }))
+	table.insert(blocks, C.kit.section(C.tr("kitty.window.title"), windowRows, { width = width }))
+	table.insert(blocks, C.kit.section(C.tr("kitty.tabs.title"), tabsRows, { width = width }))
+	table.insert(blocks, C.kit.section(C.tr("kitty.advanced.title"), advancedRows, { width = width }))
+	local contentH = C.layout.bodyH() - pagerH - tokens.gap.section
+	if warn ~= nil then contentH = contentH - tokens.layout.bannerH - tokens.gap.section end
+	if contentH < T.rowH then contentH = T.rowH end
+	local pages = pager.splitBlocks(blocks, contentH, tokens.gap.section, function(node: any)
+		return pager.nodeHeight(node, tokens)
+	end)
+	local pageNumber = pager.clamp(C.state.page or 1, #pages)
+	local nodes: { any } = pages[pageNumber] or {}
 	local children: { any } = {}
 	if warn ~= nil then table.insert(children, warn) end
-	if undo ~= nil then table.insert(children, undo) end
-	table.insert(children, C.kit.section(C.tr("kitty.fonts.title"), fontRows, { width = width }))
-	table.insert(children, C.kit.section(C.tr("kitty.cursor.title"), cursorRows, { width = width }))
-	table.insert(children, C.kit.section(C.tr("kitty.window.title"), windowRows, { width = width }))
-	table.insert(children, C.kit.section(C.tr("kitty.tabs.title"), tabsRows, { width = width }))
-	table.insert(children, C.kit.section(C.tr("kitty.advanced.title"), advancedRows, { width = width }))
+	table.insert(children, ui.column({ key = "kt:list", width = width, height = contentH, gap = tokens.gap.section, align = "start" }, nodes))
+	table.insert(children, pager.row({
+		tokens = tokens,
+		theme = theme,
+		tr = C.tr,
+		width = width,
+		height = pagerH,
+		page = pageNumber,
+		pages = #pages,
+		keyPrefix = "kt",
+		prevKey = "kt:prev",
+		nextKey = "kt:next",
+		labelNodeKey = "kt:page-label",
+		pagerKey = "kt:pager",
+		onPage = C.onPage,
+	}))
 	return ui.column({ key = "kt:body", width = width, height = C.layout.bodyH(), gap = tokens.gap.section, align = "start" }, children)
 end
 

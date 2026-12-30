@@ -386,6 +386,8 @@ function M.build(C: any, row: any): any
 		controlSize = "sm",
 		fontSize = tokens.font.small,
 		value = seed,
+		placeholder = row.placeholder,
+		tooltip = row.tooltip,
 		submitOnEnter = true,
 		onSubmit = function(text: any)
 			local raw = tostring(text or "")

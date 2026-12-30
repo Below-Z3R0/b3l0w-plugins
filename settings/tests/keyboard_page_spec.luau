@@ -164,6 +164,11 @@ check("la seccion de repeticion esta", hasText("keyboard.repeat.title"))
 check("la seccion de comportamiento esta", hasText("keyboard.behavior.title"))
 check("la opcion elegida se muestra como chip", hasText("grp"))
 check("el track layout muestra su explicacion", hasText("keyboard.track.hint"))
+check("P12d la ayuda de track va en 2 lineas con tooltip", (function()
+	local node = byKey("kb:track-hint")[1]
+	return node ~= nil and node.props.maxLines == 2 and type(node.props.tooltip) == "string"
+		and node.props.tooltip == "keyboard.track.hint"
+end)(), byKey("kb:track-hint")[1] and tostring(byKey("kb:track-hint")[1].props.maxLines))
 
 -- Con layout configurado NO aparece el texto de herencia del keymap.
 check("con layout no se avisa del keymap del sistema", not hasText("keyboard.inherit"))

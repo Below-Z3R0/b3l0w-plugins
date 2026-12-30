@@ -1492,9 +1492,14 @@ end
 -- Los tres se materializan (b3l0w, macos, windows-11). Uno que falta o que
 -- falla no impide a los otros: el error se acumula y se avisa al final. El
 -- `mkdir -p` es UNO solo para los tres (el directorio es el mismo).
+-- P12d-1: el tick del diff de presets vive ACÁ del scope que lo usa: antes
+-- estaba declarado dentro de `installShipped` y `showPreset` (otra funcion)
+-- lo leia como `nil`, y `setUpdateInterval(nil)` era un error en runtime que
+-- terminaba deshabilitando el panel.
+local PR_DIFF_TICK_MS = 250
+
 local function installShipped(onDone: () -> ()): ()
 	local INSTALL_TIMEOUT_MS = 5000
-	local PR_DIFF_TICK_MS = 250
 	-- Los tres presets shipped (P9c): b3l0w, macos y windows-11.
 	local SHIPPED_IDS = { "b3l0w", "macos", "windows-11" }
 	local dir = S.stateDir
@@ -5153,8 +5158,14 @@ function update(): ()
 		S.prPending = nil
 		noctalia.setUpdateInterval(REFRESH_MS)
 		if S.prID == pending.id then
-			S.prDiff = presets.diff(pending.toml, pending.config)
-			S.prDiffError = nil
+			local ok, computed = pcall(presets.diff, pending.toml, pending.config)
+			if ok and type(computed) == "table" then
+				S.prDiff = computed
+				S.prDiffError = nil
+			else
+				S.prDiff = nil
+				S.prDiffError = "diff: " .. tostring(computed)
+			end
 			publishPresets(S.prShow ~= nil and "ready" or "error")
 		end
 		return

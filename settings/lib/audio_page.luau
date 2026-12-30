@@ -508,7 +508,8 @@ local function nodeHeight(node: any, tokens: any): number
 	if type(node) ~= "table" then return 0 end
 	local props = node.props or {}
 	if type(props.height) == "number" then return props.height end
-	local name = node.__name
+	-- P12d-1: el host real expone el tipo en `type` (ver `pager.nodeHeight`).
+	local name = node.type or node.__name
 	if name == "label" then return (props.fontSize or tokens.font.small) + tokens.space.xs end
 	local children = node.children or {}
 	if name == "column" or name == "row" then

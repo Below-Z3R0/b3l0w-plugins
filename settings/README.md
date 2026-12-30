@@ -576,61 +576,61 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 5238 |
+| `service.luau` | 5249 |
 | `lib/home.luau` | 52 |
 | `lib/keys.luau` | 115 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 4510 |
+| `lib/screen.luau` | 4524 |
 | `lib/theme.luau` | 56 |
-| `lib/tokens.luau` | 401 |
+| `lib/tokens.luau` | 415 |
 | `lib/ui.luau` | 157 |
 | `lib/keyboard_model.luau` | 538 | modelo puro: catálogo de XKB (`evdev.lst`), CSV de layout/variante, validacion de las ocho claves y composicion por posicion (P9a) |
-| `lib/keyboard_page.luau` | 584 | pagina de Teclado: las ocho claves, el picker con buscador y el boton de ciclar (P9a) |
+| `lib/keyboard_page.luau` | 588 | pagina de Teclado: las ocho claves, el picker con buscador y el boton de ciclar (P9a) |
 | `lib/kitty_model.luau` | 452 | modelo puro de kitty: parseo de `kitty.conf` (`clave valor`), edicion linea a linea, validacion de las dieciocho claves, `valueOf`/`rawValue` y parseo de `fc-list`/`fc-match` (P9b) |
 | `lib/neovim_model.luau` | 759 | modelo puro de Neovim: parseo de `lazyvim.json` (extras + `version`/`install_version`/`news`), edicion **en sitio** del array `extras`, parseo de `options.lua` (las doce claves editables, el resto intacto), edicion linea a linea, el schema de las doce claves y la regla de ids de LazyVim (el `init.lua` es el id del directorio) (P9d) |
-| `lib/neovim_page.luau` | 477 | pagina de Editor: el estado (version de nvim, commit de LazyVim, plugins del lock), las doce opciones con su control, la lista de extras con buscador y paginador, y los botones Abrir Neovim / Abrir carpeta (P9d) |
-| `lib/kitty_page.luau` | 580 | pagina de Terminal: las dieciocho claves de `kitty.conf`, el picker de fuentes instaladas y el boton de deshacer (P9b) |
+| `lib/neovim_page.luau` | 515 | pagina de Editor: el estado (version de nvim, commit de LazyVim, plugins del lock), las doce opciones **paginadas por alto** con su control, las notas en 2 lineas, la lista de extras con buscador y paginador, y los botones Abrir Neovim / Abrir carpeta (P9d/P12d-1) |
+| `lib/kitty_page.luau` | 622 | pagina de Terminal: las dieciocho claves de `kitty.conf` **paginadas por alto**, el aviso de fuente faltante como **banner**, el picker de fuentes instaladas y el boton de deshacer (P9b/P12d-1) |
 | `lib/backups_page.luau` | 454 |
-| `lib/presets_page.luau` | 589 |
+| `lib/presets_page.luau` | 616 | pagina de Presets con el input de nombre etiquetado (placeholder + tooltip), tooltip de la descripcion de cada preset y estado de error del diff con Reintentar (P12d-1) |
 | `lib/umbriel/schema.luau` | 261 |
 | `lib/umbriel/labels.luau` | 628 |
-| `lib/umbriel/help.luau` | 970 | catalogo de ayuda es/en: 301 claves escalares con descripcion propia (DESC_ES/DESC_EN), alias de plantilla y `bySuffix` para las 494 del snapshot; `description`/`bySuffix`/`describe` (P12b) |
+| `lib/umbriel/help.luau` | 972 | catalogo de ayuda es/en: 301 claves escalares con descripcion propia (DESC_ES/DESC_EN), alias de plantilla y `bySuffix` para las 494 del snapshot; `description`/`bySuffix`/`describe` (P12b/P12d-1) |
 | `lib/umbriel/taxonomy.luau` | 277 | taxonomia P11: 6 categorias, orden curado de los 16 dominios y de los subgrupos, solo lectura de `input.keyboard.*` y dominio de plantillas |
-| `lib/umbriel/pager.luau` | 203 | paginacion por alto y pager `< n / m >` compartidos (P8f) |
+| `lib/umbriel/pager.luau` | 211 | paginacion por alto y pager `< n / m >` compartidos (P8f) |
 | `lib/umbriel/value_labels.luau` | 404 | etiquetas legibles es/en de las 51 curvas (`CURVE_ES/EN`) y los 103 valores enum (`VALUE_ES/EN`), `prettify`, `label`, `curve` y `sourceBadge` (P12c) |
-| `lib/umbriel/controls.luau` | 406 | select con etiquetas legibles y valores crudos, slider con tooltip de rango, color compacto, toggles, inputs, action y chord (P8b/P12a/P12c) |
+| `lib/umbriel/controls.luau` | 408 | select con etiquetas legibles y valores crudos, slider con tooltip de rango, color compacto, toggles, inputs, action y chord (P8b/P12a/P12c) |
 | `lib/umbriel/page.luau` | 1120 | pagina de Umbriel: fila con nombre + **descripcion visible**, tooltip con clave + ayuda + Default/Rango/Opciones, badge de origen corto con tooltip, reset con default, overlay de color y picker de acciones (P12a/P12b/P12c) |
 | `lib/umbriel/structures.luau` | 532 |
-| `lib/umbriel/structure_page.luau` | 1096 |
+| `lib/umbriel/structure_page.luau` | 1132 | editor de estructuras: los campos muestran la **descripcion de help.luau** (la clave cruda queda en el tooltip), placeholder «(ninguno)» en los strings vacios, etiqueta del input de nombre y «Elemento N» para items sin nombre (P12d-1) |
 | `lib/umbriel/keybinds.luau` | 438 |
 | `lib/umbriel/chord.luau` | 199 |
 | `lib/umbriel/actions.luau` | 217 | parseo del help de `umbriel msg` + filtro y parseo por tramos (B4c) |
 | `lib/umbriel/matches.luau` | 296 | coincidencias existentes + ventanas vivas de `umbriel windows --json` (B3d) |
 | `lib/umbriel/apps.luau` | 186 | parseo de `.desktop` para el picker de `spawn_when_empty` (P8c) |
-| `lib/umbriel/keybinds_page.luau` | 1084 |
+| `lib/umbriel/keybinds_page.luau` | 1097 |
 | `lib/umbriel/presets.luau` | 424 | modelo puro de los presets: lista ordenada, saneo de secretos, aplanado, diff y etiquetas de los shipped (P9c) |
 | `lib/umbriel/backups.luau` | 120 |
 | `presets/noctalia/b3l0w.toml` | 715 | preset shipped de referencia: la config de referencia del OS, saneada (B5) |
 | `presets/noctalia/macos.toml` | 718 | preset shipped `macOS`: barra arriba, Dock flotante, tema oscuro (P9c) |
 | `presets/noctalia/windows-11.toml` | 719 | preset shipped `Windows 11`: taskbar centrada abajo, tema claro (P9c) |
 | `lib/noctalia/model.luau` | 368 | modelo puro: secciones, allowlist de claves, parseo del bloque de plantillas y codificacion de valores (P1) |
-| `lib/noctalia_page.luau` | 491 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
+| `lib/noctalia_page.luau` | 518 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
-| `tests/noctalia_page_spec.luau` | 265 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 1388 |
-| `translations/es.json` | 1388 |
+| `tests/noctalia_page_spec.luau` | 272 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
+| `translations/en.json` | 1394 |
+| `translations/es.json` | 1394 |
 | `tests/run.sh` | 1152 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 187 |
 | `tests/keyboard_model_spec.luau` | 240 | modelo de Teclado: parseo del `evdev.lst`, CSV, validaciones y composicion (P9a) |
-| `tests/keyboard_page_spec.luau` | 277 | pagina de Teclado: las ocho claves, el picker y los pedidos (P9a) |
+| `tests/keyboard_page_spec.luau` | 282 | pagina de Teclado: las ocho claves, el picker y los pedidos (P9a) |
 | `tests/service_keyboard_spec.luau` | 248 | service de Teclado: allowlist, lectura, escritura por el backend y ciclo (P9a) |
 | `tests/kitty_model_spec.luau` | 316 | modelo de kitty: parseo del `kitty.conf` real, edicion linea a linea, validaciones y `fc-list`/`fc-match` (P9b) |
-| `tests/kitty_page_spec.luau` | 352 | pagina de Terminal: las dieciocho claves, el aviso de fuente faltante, el picker y los pedidos (P9b) |
+| `tests/kitty_page_spec.luau` | 434 | pagina de Terminal: las dieciocho claves, el aviso de fuente faltante, el picker y los pedidos (P9b) |
 | `tests/service_kitty_spec.luau` | 295 | service de Terminal: allowlist, lectura de fuentes, escritura con backup y recarga, undo y abrir kitty (P9b) |
 | `tests/neovim_model_spec.luau` | 273 | modelo de Neovim: el `lazyvim.json` real (11 extras), ida y vuelta byte a byte, el toggle de extras preservando `version`/`install_version`/`news`, el `options.lua` real, la edicion linea a linea y el schema de las doce claves (P9d) |
-| `tests/neovim_page_spec.luau` | 251 | pagina de Editor: las doce opciones con su control, el estado real, la vista de extras con buscador y paginador, y los pedidos que publica (P9d) |
+| `tests/neovim_page_spec.luau` | 335 | pagina de Editor: las doce opciones con su control, el estado real, la vista de extras con buscador y paginador, y los pedidos que publica (P9d) |
 | `tests/service_nvim_spec.luau` | 263 | service de Neovim: la lectura completa, la allowlist de argv, el toggle de un extra con backup y rename, la escritura de una opcion con `luac -p` antes de renombrar y los botones de abrir (P9d) |
 | `tests/service_spec.luau` | 1054 |
 | `tests/umbriel_page_spec.luau` | 370 |
@@ -645,13 +645,13 @@ app → id → chord).
 | `tests/value_labels_spec.luau` | 118 | paridad y cobertura de `CURVE_ES/EN` (51) y `VALUE_ES/EN` (los 103 valores enum medidos), `prettify`, `label`, `curve` y `sourceBadge` (P12c) |
 | `tests/umbriel_keys.luau` | 515 | fixture DATA: las 494 claves reales del snapshot (`umbKeys`) para la cobertura de ayuda (P12b) |
 | `tests/structures_spec.luau` | 318 |
-| `tests/structure_page_spec.luau` | 838 |
+| `tests/structure_page_spec.luau` | 867 |
 | `tests/matches_spec.luau` | 217 | modelo de coincidencias y fuente viva (B3d) |
 | `tests/apps_spec.luau` | 132 | parseo `.desktop`, dedupe, tope y filtro del picker de apps (P8c) |
 | `tests/keybinds_spec.luau` | 227 |
-| `tests/keybinds_page_spec.luau` | 762 |
+| `tests/keybinds_page_spec.luau` | 772 |
 | `tests/presets_spec.luau` | 219 |
-| `tests/presets_page_spec.luau` | 395 |
+| `tests/presets_page_spec.luau` | 422 |
 | `tests/backups_spec.luau` | 110 |
 | `tests/backups_page_spec.luau` | 226 |
 | `tests/trial_banner_spec.luau` | 159 |
@@ -663,7 +663,7 @@ app → id → chord).
 | `tests/network_page_spec.luau` | 339 | pagina de Red: pestanas, contrasena enmascarada y firewall read-only (P2) |
 | `tests/service_network_spec.luau` | 335 | service de Red: allowlist, argv, timeouts y contrasena por archivo (P2) |
 | `lib/audio_model.luau` | 462 | modelo puro de Audio: parseo de wpctl/pactl/pw-dump/easyeffects y validaciones (P3) |
-| `lib/audio_page.luau` | 605 | pagina de Audio: dispositivos, codecs y EasyEffects (P3) |
+| `lib/audio_page.luau` | 606 | pagina de Audio: dispositivos, codecs y EasyEffects (P3) |
 | `tests/audio_model_spec.luau` | 291 | modelo puro de Audio con las salidas reales medidas (P3) |
 | `tests/audio_page_spec.luau` | 268 | pagina de Audio: pestanas, volumen/mute/default y EasyEffects (P3) |
 | `tests/service_audio_spec.luau` | 271 | service de Audio: allowlist, argv y timeouts (P3) |
@@ -776,7 +776,7 @@ noctalia plugins lint settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_i18n.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_readme_table.py settings/
 python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py settings/
-bash settings/tests/run.sh          # 44 chunks verdes: 7976 checks, spacing 0
+bash settings/tests/run.sh          # 51 chunks verdes: 8177 checks, spacing 0
 b3l0w plugins build --registry "$PWD"
 ```
 
@@ -1626,3 +1626,108 @@ al tooltip.
   y `umbriel.resetDefault` en paridad y con su idioma real.
 - **Captura**: sesión aislada `wayland-1` (ver `bugs.md`), dominios `animation`
   y `general`.
+
+## P12d-1 — revisión visual de páginas (sólape con el pie, textos cortados y campos crudos)
+
+La revisión visual (capturas de `wayland-1` en
+`~/.hermes/profiles/coding/cache/scratch/p12-ux-capturas/`) encontró siete
+páginas con el mismo tipo de problema: **contenido que se pasa del alto del
+cuerpo**, **textos de ayuda cortados a una línea** y **el formulario de
+Estructuras mostrando la clave cruda**. Este bloque lo cierra sin tocar el
+backend.
+
+- **Terminal (kitty)**: las cinco secciones (18 claves) colgaban de una columna
+  con `height = bodyH()` y la última («Scrollbar, history and tabs») se
+  dibujaba **encima del pie**. Ahora las secciones se reparten por alto
+  medido con `pager.splitBlocks` (`lib/kitty_page.luau:596`) y el pager
+  `‹ n / m ›` va al final; **una sección no se parte a la mitad**. La medición
+  era el problema de fondo: `pager.nodeHeight` leía `node.__name`, un campo
+  que **solo existe en el stub de los tests**; el host real expone el tipo en
+  `node.type` (`lib/umbriel/pager.luau:87`), así que cada bloque medía 40 px
+  y las cinco secciones caían en una sola página. Además el alto de una
+  etiqueta no es `fontSize + 4` sino **la línea real del host**, medida en
+  `wayland-1` (13 → 20, 11 → 17, 10 → 15 px):
+  `lib/umbriel/pager.luau:92`. El aviso de
+  fuente faltante pasó de texto plano a **banner con glifo** (`kt:banner` +
+  `kt:banner-label`, `lib/kitty_page.luau:396-427`) y queda arriba de todo, con
+  el texto completo en el tooltip. El botón de deshacer sigue primero.
+- **Editor (nvim)**: las doce opciones, las dos notas y el botón de Extras
+  colgaban de una sola columna y abajo se solapaban con la nota del tema y con
+  el pie. Ahora las doce opciones se paginan por alto medido
+  (`lib/neovim_page.luau:291-327`) y las **dos notas van en 2 líneas con alto
+  propio** (`nvim.options.hint`, `nvim.theme.note`, `tokens.nvim.note2H = 34`)
+  con el texto completo en el tooltip. Nada pasa de `bodyH()`.
+- **Noctalia**: la descripción de la pestaña activa se cortaba («Your templates
+  are edited one key at a time. Keys No…»). Va en **2 líneas con alto propio**
+  (`nc:tab-desc`, `lib/noctalia_page.luau:328`,
+  `tokens.noctalia.descH = 30`) y tooltip; las notas de cada
+  sección usan el mismo alto. El corte **no era del alto**: dentro de un
+  `ui.scroll` el host recorta la etiqueta a ~250 px (medido en `wayland-1`),
+  así que la nota se dibuja **fuera del scroll del cuerpo**
+  (`lib/noctalia_page.luau:484-495`) y se lee entera.
+- **Teclado**: la ayuda de «Track layout» («global follows the window, window
+  changes…») se cortaba al lado del select. Ahora va en **2 líneas con alto
+  propio** (`kb:track-hint`, `lib/keyboard_page.luau:541-559`,
+  `tokens.keyboard.trackRowH = 44`) y tooltip con el
+  texto completo.
+- **Atajos de Umbriel**: la ayuda inferior («Chord: Mod+T, Mod+Shift+S…») se
+  cortaba con `maxLines = 1`; va en **2 líneas con alto propio** (`kb:hint-row`
+  / `kb:hint`, `lib/umbriel/keybinds_page.luau:1021-1035`,
+  `tokens.keybinds.hintH = 30`) y tooltip. El input «Cooldown
+  (ms)» ahora tiene **placeholder `0`** y el tooltip
+  `umbriel.keybinds.cooldownHint`.
+- **Presets**: el input de nombre para «Save current» era un rectángulo vacío
+  sin pista: ahora tiene **etiqueta** (`presets.saveNameLabel` → «Nombre» /
+  «Name»), **placeholder** (`presets.savePlaceholder`) y tooltip; «Apply» lleva
+  el tooltip `presets.applyHint`; la descripción de la lista de presets vive en
+  el **tooltip** de la fila. El estado «Computing changes…» **ya no queda
+  colgado**: el service envuelve el diff en `pcall` (`service.luau:5156-5163`)
+  y, si falla, publica el error; la página lo muestra con el texto
+  `presets.diffError` y un botón **Reintentar** (`pr:diff-retry`, `lib/presets_page.luau:536-548`).
+- **Estructuras**: los campos del formulario mostraban la **clave cruda**
+  (`allow_shortcuts_inhibit`, `backdrop_effect`, `blur_client_requests`). Ahora
+  la línea de abajo muestra la **descripción del catálogo de ayuda**
+  (`help.luau`,
+  `st:field-desc:<clave>`, `lib/umbriel/structure_page.luau:396-410` y
+  `480-512`) y la clave cruda pasa al **tooltip**. La fila del campo creció a
+  **36 px** (`tokens.structure.fieldRowH`,
+  `lib/umbriel/structure_page.luau:486`): con 28 px la descripción se solapaba
+  con el nombre del campo siguiente.
+  Los strings vacíos («Backdrop effect») llevan el placeholder **«(ninguno)»**,
+  el input de nombre del item/mapa tiene etiqueta (`st:name-label`) y un item
+  sin nombre ni `app_id` se lista como «Elemento N» (`umbriel.structure.itemN`,
+  `lib/umbriel/structure_page.luau:226-240`)
+  en vez del índice crudo.
+- **Ayuda**: `help.luau` suma la entrada `match.app_id` en es/en (la que faltaba
+  para que la descripción de ese campo saliera del catálogo y no del fallback).
+- **Dos errores de runtime que deshabilitaban el panel** (los encontró la
+  sesión real, no los specs):
+  - `presets_page.luau:409` usaba `theme.muted()` sin declarar `theme` en esa
+    función: el global no existe y el callback del `state watch` moría con
+    «attempt to index nil with 'muted'». Ahora `actionsView` declara
+    `local theme = C.theme` (`lib/presets_page.luau:394`).
+  - `PR_DIFF_TICK_MS` estaba declarado **dentro** de `installShipped` y lo usaba
+    `showPreset`, otra función: leía `nil` y
+    `noctalia.setUpdateInterval(nil)` era un error en runtime
+    (`service.luau:1652`). La constante ahora vive a nivel de módulo
+    (`service.luau:1499`).
+  Con los dos errores, el host «plugin disabled: hit too many errors» y la
+  página de Presets se quedaba en «Reading presets» para siempre.
+
+### Claves i18n nuevas
+
+| Clave | es | en |
+|---|---|---|
+| `umbriel.structure.itemN` | «Elemento {n}» | «Item {n}» |
+| `umbriel.keybinds.cooldownHint` | «Espera antes de que este atajo vuelva a dispararse; 0 lo desactiva.» | «Wait before this shortcut can fire again; 0 disables it.» |
+| `presets.savePlaceholder` | «Nombre del preset» | «Preset name» |
+| `presets.saveNameLabel` | «Nombre» | «Name» |
+| `presets.applyHint` | «Aplicar este preset a los ajustes de Noctalia» | «Apply this preset to Noctalia's settings» |
+| `presets.diffError` | «No se pudieron calcular los cambios: {error}» | «Could not compute the changes: {error}» |
+
+### Gates
+
+`bash settings/tests/run.sh` → **8177 ok, 0 fallas** (51 chunks);
+`check_spacing` (`OK: spacing`), `check_i18n` (**1054** claves en paridad),
+`check_readme_table` (112 filas), `luau-compile` y `noctalia plugins lint`
+(0 errores, 0 warnings).
