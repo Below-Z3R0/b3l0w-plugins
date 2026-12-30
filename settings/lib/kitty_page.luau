@@ -19,10 +19,19 @@
 --   * el boton "Abrir Kitty" es el unico que lanza el proceso.
 
 local pager = require("./umbriel/pager.luau")
+local kittyHelp = require("./kitty_help.luau")
 
 local M = {}
 
 -- ── helpers ─────────────────────────────────────────────────────────────────
+
+-- El idioma sale del servicio de traduccion del host: `umbriel.lang` vale
+-- "es" o "en" segun el archivo de traduccion que esta cargado.
+local function langOf(C: any): string
+	if C.lang == "es" then return "es" end
+	if type(C.tr) == "function" and C.tr("umbriel.lang") == "es" then return "es" end
+	return "en"
+end
 
 local function chip(C: any, text: string, tone: string?, width: number?): any
 	local tokens = C.tokens
@@ -45,18 +54,33 @@ local function chip(C: any, text: string, tone: string?, width: number?): any
 	})
 end
 
--- Una fila de la pagina: etiqueta a la izquierda, control a la derecha.
-local function fieldRow(C: any, label: string, control: any, saved: boolean?, occurrences: number?): any
+-- Una fila de la pagina: nombre + descripcion (micro) a la izquierda, control
+-- a la derecha. La descripcion sale de `kitty_help` (fuente oficial) y el
+-- tooltip lleva la clave cruda con el default, el rango y las opciones.
+local function fieldRow(C: any, key: string, label: string, control: any, saved: boolean?, occurrences: number?): any
 	local tokens = C.tokens
 	local theme = C.theme
 	local T = tokens.kitty
+	local lang = langOf(C)
+	local desc = kittyHelp.description(key, lang) or ""
+	local tooltip = kittyHelp.tooltip(key, lang, C.model.SCHEMA[key])
 	local children: { any } = {
-		ui.label({
-			text = label,
-			fontSize = tokens.font.small,
-			color = theme.text(),
-			maxWidth = T.labelW,
-			maxLines = 1,
+		ui.column({ width = T.descW, gap = tokens.space.hairline, align = "start" }, {
+			ui.label({
+				text = label,
+				fontSize = tokens.font.small,
+				color = theme.text(),
+				maxWidth = T.descW,
+				maxLines = 1,
+			}),
+			ui.label({
+				key = "kt:field-desc:" .. key,
+				text = desc,
+				fontSize = tokens.font.micro,
+				color = theme.dim(),
+				maxWidth = T.descW,
+				maxLines = 1,
+			}),
 		}),
 	}
 	if occurrences ~= nil and occurrences > 1 then
@@ -69,9 +93,10 @@ local function fieldRow(C: any, label: string, control: any, saved: boolean?, oc
 	table.insert(children, control)
 	return ui.row({
 		width = C.layout.innerW(),
-		height = T.rowH,
+		height = T.fieldRowH,
 		gap = tokens.gap.row,
 		align = "center",
+		tooltip = tooltip,
 	}, children)
 end
 
@@ -140,22 +165,38 @@ end
 -- ── controles ───────────────────────────────────────────────────────────────
 
 -- Un control de seleccion con un valor concreto.
-local function selectControl(C: any, key: string, options: { string }, selected: string, onPick: (string) -> ()): any
+--
+-- `options` son los valores CRUDOS del schema. Si `enumKey` viene, el control
+-- MUESTRA la etiqueta legible (`kitty_help.label`) y sigue ESCRIBIENDO el
+-- valor crudo: el host manda el indice 0-based, asi que se resuelve por la
+-- posicion y, si no viene, por la etiqueta visible.
+local function selectControl(
+	C: any,
+	key: string,
+	options: { string },
+	selected: string,
+	onPick: (string) -> (),
+	enumKey: string?
+): any
 	local tokens = C.tokens
 	local T = tokens.kitty
-	local labels: { string } = {}
+	local lang = langOf(C)
 	local values: { string } = {}
+	local labels: { string } = {}
 	for _, option in ipairs(options) do
 		table.insert(values, option)
-		table.insert(labels, option)
+		if enumKey ~= nil then
+			table.insert(labels, kittyHelp.label(enumKey, option, lang))
+		else
+			table.insert(labels, option)
+		end
 	end
 	local selectedIndex = 1
 	for index, value in ipairs(values) do
 		if value == selected then selectedIndex = index end
 	end
 	-- `selectedIndex` del host es 0-based (indice Lua - 1) y `onChange`
-	-- entrega ese mismo indice: se resuelve por `text` y, si falta, por la
-	-- posicion + 1.
+	-- entrega ese mismo indice: se resuelve por la posicion + 1.
 	return ui.select({
 		key = "kt:select:" .. key,
 		width = T.controlW,
@@ -164,9 +205,23 @@ local function selectControl(C: any, key: string, options: { string }, selected:
 		selectedIndex = selectedIndex - 1,
 		onChange = function(index: any, text: any)
 			local position = tonumber(index)
-			local value = tostring(text or "")
-			if position ~= nil and values[position + 1] ~= nil then value = values[position + 1] end
-			if value ~= "" then onPick(value) end
+			local value: string? = nil
+			if position ~= nil then value = values[position + 1] end
+			if value == nil then
+				-- El host puede no mandar indice: se busca por la etiqueta
+				-- visible para no escribir jamas la etiqueta legible.
+				local shown = tostring(text or "")
+				for at, label in ipairs(labels) do
+					if label == shown then value = values[at] break end
+				end
+				-- Si el host manda el valor crudo, se escribe tal cual.
+				if value == nil then
+					for _, raw in ipairs(values) do
+						if raw == shown then value = raw break end
+					end
+				end
+			end
+			if value ~= nil and value ~= "" then onPick(value) end
 		end,
 	})
 end
@@ -438,7 +493,7 @@ function M.body(C: any): any
 	local boldValue = model.valueOf(C.values, "bold_font")
 	local italicValue = model.valueOf(C.values, "italic_font")
 	local fontRows: { any } = {
-		fieldRow(C, C.tr("kitty.field.fontFamily"), pickButton(C, "font_family", familyValue), saved == "font_family", occurrences.font_family),
+		fieldRow(C, "font_family", C.tr("kitty.field.fontFamily"), pickButton(C, "font_family", familyValue), saved == "font_family", occurrences.font_family),
 	}
 	-- `bold_font` e `italic_font`: `auto` mas las familias instaladas. La
 	-- lista es larga: se ofrece solo la parte monoespaciada mas el valor
@@ -459,29 +514,29 @@ function M.body(C: any): any
 			table.insert(fontOptions, family)
 		end
 	end
-	table.insert(fontRows, fieldRow(C, C.tr("kitty.field.boldFont"), selectControl(C, "bold_font", fontOptions, boldValue, function(value: string)
+	table.insert(fontRows, fieldRow(C, "bold_font", C.tr("kitty.field.boldFont"), selectControl(C, "bold_font", fontOptions, boldValue, function(value: string)
 		C.onSet("bold_font", value)
 	end), saved == "bold_font", occurrences.bold_font))
-	table.insert(fontRows, fieldRow(C, C.tr("kitty.field.italicFont"), selectControl(C, "italic_font", fontOptions, italicValue, function(value: string)
+	table.insert(fontRows, fieldRow(C, "italic_font", C.tr("kitty.field.italicFont"), selectControl(C, "italic_font", fontOptions, italicValue, function(value: string)
 		C.onSet("italic_font", value)
 	end), saved == "italic_font", occurrences.italic_font))
-	table.insert(fontRows, fieldRow(C, C.tr("kitty.field.fontSize"), sliderControl(C, "font_size", 6.0, 24.0, 0.5, tonumber(model.valueOf(C.values, "font_size")) or 11.0), saved == "font_size"))
+	table.insert(fontRows, fieldRow(C, "font_size", C.tr("kitty.field.fontSize"), sliderControl(C, "font_size", 6.0, 24.0, 0.5, tonumber(model.valueOf(C.values, "font_size")) or 11.0), saved == "font_size"))
 
 	-- Cursor y ligaduras.
 	local cursorRows: { any } = {
-		fieldRow(C, C.tr("kitty.field.cursorShape"), selectControl(C, "cursor_shape", model.SCHEMA.cursor_shape.choices, model.valueOf(C.values, "cursor_shape"), function(value: string)
+		fieldRow(C, "cursor_shape", C.tr("kitty.field.cursorShape"), selectControl(C, "cursor_shape", model.SCHEMA.cursor_shape.choices, model.valueOf(C.values, "cursor_shape"), function(value: string)
 			C.onSet("cursor_shape", value)
-		end), saved == "cursor_shape", occurrences.cursor_shape),
-		fieldRow(C, C.tr("kitty.field.cursorBlink"), sliderControl(C, "cursor_blink_interval", 0.0, 1.0, 0.05, tonumber(model.valueOf(C.values, "cursor_blink_interval")) or 0.0), saved == "cursor_blink_interval", occurrences.cursor_blink_interval),
-		fieldRow(C, C.tr("kitty.field.ligatures"), selectControl(C, "disable_ligatures", model.SCHEMA.disable_ligatures.choices, model.valueOf(C.values, "disable_ligatures"), function(value: string)
+		end, "cursor_shape"), saved == "cursor_shape", occurrences.cursor_shape),
+		fieldRow(C, "cursor_blink_interval", C.tr("kitty.field.cursorBlink"), sliderControl(C, "cursor_blink_interval", 0.0, 1.0, 0.05, tonumber(model.valueOf(C.values, "cursor_blink_interval")) or 0.0), saved == "cursor_blink_interval", occurrences.cursor_blink_interval),
+		fieldRow(C, "disable_ligatures", C.tr("kitty.field.ligatures"), selectControl(C, "disable_ligatures", model.SCHEMA.disable_ligatures.choices, model.valueOf(C.values, "disable_ligatures"), function(value: string)
 			C.onSet("disable_ligatures", value)
-		end), saved == "disable_ligatures", occurrences.disable_ligatures),
+		end, "disable_ligatures"), saved == "disable_ligatures", occurrences.disable_ligatures),
 	}
 
 	-- Ventana: opacidad, relleno y decoraciones.
 	local windowRows: { any } = {
-		fieldRow(C, C.tr("kitty.field.opacity"), sliderControl(C, "background_opacity", 0.0, 1.0, 0.05, tonumber(model.valueOf(C.values, "background_opacity")) or 1.0), saved == "background_opacity", occurrences.background_opacity),
-		fieldRow(C, C.tr("kitty.field.dynamicOpacity"), ui.toggle({
+		fieldRow(C, "background_opacity", C.tr("kitty.field.opacity"), sliderControl(C, "background_opacity", 0.0, 1.0, 0.05, tonumber(model.valueOf(C.values, "background_opacity")) or 1.0), saved == "background_opacity", occurrences.background_opacity),
+		fieldRow(C, "dynamic_background_opacity", C.tr("kitty.field.dynamicOpacity"), ui.toggle({
 			key = "kt:toggle:dynamic_background_opacity",
 			checked = model.valueOf(C.values, "dynamic_background_opacity") == "yes",
 			onChange = function(value: any)
@@ -490,24 +545,24 @@ function M.body(C: any): any
 				C.onSet("dynamic_background_opacity", wanted == true and "yes" or "no")
 			end,
 		}), saved == "dynamic_background_opacity", occurrences.dynamic_background_opacity),
-		fieldRow(C, C.tr("kitty.field.padding"), sliderControl(C, "window_padding_width", 0, 24, 1, tonumber(model.valueOf(C.values, "window_padding_width")) or 0), saved == "window_padding_width", occurrences.window_padding_width),
-		fieldRow(C, C.tr("kitty.field.decorations"), selectControl(C, "hide_window_decorations", model.SCHEMA.hide_window_decorations.choices, model.valueOf(C.values, "hide_window_decorations"), function(value: string)
+		fieldRow(C, "window_padding_width", C.tr("kitty.field.padding"), sliderControl(C, "window_padding_width", 0, 24, 1, tonumber(model.valueOf(C.values, "window_padding_width")) or 0), saved == "window_padding_width", occurrences.window_padding_width),
+		fieldRow(C, "hide_window_decorations", C.tr("kitty.field.decorations"), selectControl(C, "hide_window_decorations", model.SCHEMA.hide_window_decorations.choices, model.valueOf(C.values, "hide_window_decorations"), function(value: string)
 			C.onSet("hide_window_decorations", value)
-		end), saved == "hide_window_decorations", occurrences.hide_window_decorations),
+		end, "hide_window_decorations"), saved == "hide_window_decorations", occurrences.hide_window_decorations),
 	}
 
 	-- Barra de scroll, historial y pestañas.
 	local tabsRows: { any } = {
-		fieldRow(C, C.tr("kitty.field.scrollbar"), selectControl(C, "scrollbar", model.SCHEMA.scrollbar.choices, model.valueOf(C.values, "scrollbar"), function(value: string)
+		fieldRow(C, "scrollbar", C.tr("kitty.field.scrollbar"), selectControl(C, "scrollbar", model.SCHEMA.scrollbar.choices, model.valueOf(C.values, "scrollbar"), function(value: string)
 			C.onSet("scrollbar", value)
-		end), saved == "scrollbar", occurrences.scrollbar),
-		fieldRow(C, C.tr("kitty.field.scrollback"), sliderControl(C, "scrollback_lines", 0, 200000, 100, tonumber(model.valueOf(C.values, "scrollback_lines")) or 2000), saved == "scrollback_lines", occurrences.scrollback_lines),
-		fieldRow(C, C.tr("kitty.field.tabStyle"), selectControl(C, "tab_bar_style", model.SCHEMA.tab_bar_style.choices, model.valueOf(C.values, "tab_bar_style"), function(value: string)
+		end, "scrollbar"), saved == "scrollbar", occurrences.scrollbar),
+		fieldRow(C, "scrollback_lines", C.tr("kitty.field.scrollback"), sliderControl(C, "scrollback_lines", 0, 200000, 100, tonumber(model.valueOf(C.values, "scrollback_lines")) or 2000), saved == "scrollback_lines", occurrences.scrollback_lines),
+		fieldRow(C, "tab_bar_style", C.tr("kitty.field.tabStyle"), selectControl(C, "tab_bar_style", model.SCHEMA.tab_bar_style.choices, model.valueOf(C.values, "tab_bar_style"), function(value: string)
 			C.onSet("tab_bar_style", value)
-		end), saved == "tab_bar_style", occurrences.tab_bar_style),
-		fieldRow(C, C.tr("kitty.field.tabEdge"), selectControl(C, "tab_bar_edge", model.SCHEMA.tab_bar_edge.choices, model.valueOf(C.values, "tab_bar_edge"), function(value: string)
+		end, "tab_bar_style"), saved == "tab_bar_style", occurrences.tab_bar_style),
+		fieldRow(C, "tab_bar_edge", C.tr("kitty.field.tabEdge"), selectControl(C, "tab_bar_edge", model.SCHEMA.tab_bar_edge.choices, model.valueOf(C.values, "tab_bar_edge"), function(value: string)
 			C.onSet("tab_bar_edge", value)
-		end), saved == "tab_bar_edge", occurrences.tab_bar_edge),
+		end, "tab_bar_edge"), saved == "tab_bar_edge", occurrences.tab_bar_edge),
 	}
 
 	-- Confirmacion de cierre: `-1` (nunca), `0` (siempre), `1` (con una
@@ -541,11 +596,11 @@ function M.body(C: any): any
 
 	-- Avanzado: el resto de las claves.
 	local advancedRows: { any } = {
-		fieldRow(C, C.tr("kitty.field.confirmClose"), confirmControl, saved == "confirm_os_window_close", occurrences.confirm_os_window_close),
-		fieldRow(C, C.tr("kitty.field.urlStyle"), selectControl(C, "url_style", model.SCHEMA.url_style.choices, model.valueOf(C.values, "url_style"), function(value: string)
+		fieldRow(C, "confirm_os_window_close", C.tr("kitty.field.confirmClose"), confirmControl, saved == "confirm_os_window_close", occurrences.confirm_os_window_close),
+		fieldRow(C, "url_style", C.tr("kitty.field.urlStyle"), selectControl(C, "url_style", model.SCHEMA.url_style.choices, model.valueOf(C.values, "url_style"), function(value: string)
 			C.onSet("url_style", value)
-		end), saved == "url_style", occurrences.url_style),
-		fieldRow(C, C.tr("kitty.field.openUrl"), ui.input({
+		end, "url_style"), saved == "url_style", occurrences.url_style),
+		fieldRow(C, "open_url_with", C.tr("kitty.field.openUrl"), ui.input({
 			key = "kt:input:open_url_with",
 			width = T.controlW,
 			controlSize = "sm",

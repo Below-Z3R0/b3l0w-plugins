@@ -139,6 +139,52 @@ check("la ayuda inferior de keybinds esta en 2 lineas", (function()
 	return row ~= nil and row.props.height ~= nil and hint ~= nil and hint.props.maxLines == 2
 		and type(hint.props.text) == "string" and type(row.props.tooltip) == "string"
 end)())
+-- ── P12d-2: la descripcion de cada campo del formulario ──────────────────
+--
+-- Cada campo lleva el nombre arriba y la descripcion debajo (micro, una
+-- linea); el tooltip lleva el texto completo y la clave del campo.
+local descFields = {
+	["kb:field-desc:chord"] = "chord",
+	["kb:field-desc:action"] = "action",
+	["kb:field-desc:submap"] = "submap",
+	["kb:field-desc:repeat"] = "repeat",
+	["kb:field-desc:release"] = "release",
+	["kb:field-desc:cooldown_ms"] = "cooldown_ms",
+	["kb:field-desc:allow_when_inhibited"] = "allow_when_inhibited",
+	["kb:field-desc:allow_when_locked"] = "allow_when_locked",
+}
+local descCount = 0
+for nodeKey, field in pairs(descFields) do
+	local node = nodeByKey(nodeKey)
+	check("el campo " .. field .. " muestra su descripcion", node ~= nil, nodeKey)
+	if node ~= nil then
+		descCount += 1
+		local text = tostring(node.props.text)
+		check("la descripcion de " .. field .. " no esta vacia", text ~= "", text)
+		check("la descripcion de " .. field .. " viene del catalogo",
+			text == keybindsHelp.description(field, "en"), text)
+		check("la descripcion de " .. field .. " es de una linea",
+			string.find(text, "\n", 1, true) == nil, text)
+	end
+end
+check("los ocho campos del formulario muestran descripcion", descCount == 8, descCount)
+
+-- El tooltip de la fila lleva la descripcion y la clave del campo.
+check("el tooltip del campo chord lleva la descripcion y la clave", (function()
+	local row = nodeByKey("kb:field:chord")
+	if row == nil then return false end
+	local tip = tostring(row.props.tooltip)
+	return string.find(tip, keybindsHelp.description("chord", "en") or "-", 1, true) ~= nil
+		and string.find(tip, "chord", 1, true) ~= nil
+end)())
+
+-- El alto de la fila no cambio: la columna de texto entra en los 44 px del
+-- control y el formulario sigue entrando en su alto.
+check("el alto de la fila del formulario no cambio", (function()
+	local row = nodeByKey("kb:field:chord")
+	return row ~= nil and row.props.height == tokens.keybinds.formRowH
+end)())
+
 check("el release es un select de acciones", (function()
 	local select = nodeByKey("kb:select:flag:release")
 	if select == nil or select.__name ~= "select" then return false end
