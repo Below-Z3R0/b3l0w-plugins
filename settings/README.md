@@ -581,16 +581,18 @@ app → id → chord).
 | `lib/keys.luau` | 115 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 4524 |
+| `lib/screen.luau` | 4527 |
 | `lib/theme.luau` | 56 |
-| `lib/tokens.luau` | 415 |
+| `lib/tokens.luau` | 429 |
 | `lib/ui.luau` | 157 |
 | `lib/keyboard_model.luau` | 538 | modelo puro: catálogo de XKB (`evdev.lst`), CSV de layout/variante, validacion de las ocho claves y composicion por posicion (P9a) |
 | `lib/keyboard_page.luau` | 588 | pagina de Teclado: las ocho claves, el picker con buscador y el boton de ciclar (P9a) |
 | `lib/kitty_model.luau` | 452 | modelo puro de kitty: parseo de `kitty.conf` (`clave valor`), edicion linea a linea, validacion de las dieciocho claves, `valueOf`/`rawValue` y parseo de `fc-list`/`fc-match` (P9b) |
+| `lib/kitty_help.luau` | 294 | catalogo de ayuda de la pagina de Terminal: descripcion es/en de las dieciocho claves de `kitty.conf` (de `/usr/share/doc/kitty/kitty.conf` y `man 5 kitty.conf`) y etiqueta legible de cada enum, `description`/`label`/`prettify`/`tooltip` (P12d-2) |
+| `lib/neovim_help.luau` | 155 | catalogo de ayuda de la pagina de Editor: descripcion es/en de las doce opciones de `options.lua` (de `/usr/share/nvim/runtime/doc/options.txt`) y etiqueta legible de `signcolumn`, `description`/`label`/`prettify`/`tooltip` (P12d-2) |
 | `lib/neovim_model.luau` | 759 | modelo puro de Neovim: parseo de `lazyvim.json` (extras + `version`/`install_version`/`news`), edicion **en sitio** del array `extras`, parseo de `options.lua` (las doce claves editables, el resto intacto), edicion linea a linea, el schema de las doce claves y la regla de ids de LazyVim (el `init.lua` es el id del directorio) (P9d) |
-| `lib/neovim_page.luau` | 515 | pagina de Editor: el estado (version de nvim, commit de LazyVim, plugins del lock), las doce opciones **paginadas por alto** con su control, las notas en 2 lineas, la lista de extras con buscador y paginador, y los botones Abrir Neovim / Abrir carpeta (P9d/P12d-1) |
-| `lib/kitty_page.luau` | 622 | pagina de Terminal: las dieciocho claves de `kitty.conf` **paginadas por alto**, el aviso de fuente faltante como **banner**, el picker de fuentes instaladas y el boton de deshacer (P9b/P12d-1) |
+| `lib/neovim_page.luau` | 570 | pagina de Editor: el estado (version de nvim, commit de LazyVim, plugins del lock), las doce opciones **paginadas por alto** con su control, las notas en 2 lineas, la lista de extras con buscador y paginador, y los botones Abrir Neovim / Abrir carpeta (P9d/P12d-1) |
+| `lib/kitty_page.luau` | 677 | pagina de Terminal: las dieciocho claves de `kitty.conf` **paginadas por alto**, el aviso de fuente faltante como **banner**, el picker de fuentes instaladas y el boton de deshacer (P9b/P12d-1) |
 | `lib/backups_page.luau` | 454 |
 | `lib/presets_page.luau` | 616 | pagina de Presets con el input de nombre etiquetado (placeholder + tooltip), tooltip de la descripcion de cada preset y estado de error del diff con Reintentar (P12d-1) |
 | `lib/umbriel/schema.luau` | 261 |
@@ -608,7 +610,8 @@ app → id → chord).
 | `lib/umbriel/actions.luau` | 217 | parseo del help de `umbriel msg` + filtro y parseo por tramos (B4c) |
 | `lib/umbriel/matches.luau` | 296 | coincidencias existentes + ventanas vivas de `umbriel windows --json` (B3d) |
 | `lib/umbriel/apps.luau` | 186 | parseo de `.desktop` para el picker de `spawn_when_empty` (P8c) |
-| `lib/umbriel/keybinds_page.luau` | 1097 |
+| `lib/umbriel/keybinds_page.luau` | 1141 | pagina de Atajos: el formulario con la **descripcion de cada campo** debajo del nombre, el tooltip con el texto completo y la clave, y el paginador de la lista (P12d-2) |
+| `lib/umbriel/keybinds_help.luau` | 64 | catalogo de ayuda de la pagina de Atajos: descripcion es/en de los diez campos del formulario (de la documentacion oficial de Umbriel), `description` (P12d-2) |
 | `lib/umbriel/presets.luau` | 424 | modelo puro de los presets: lista ordenada, saneo de secretos, aplanado, diff y etiquetas de los shipped (P9c) |
 | `lib/umbriel/backups.luau` | 120 |
 | `presets/noctalia/b3l0w.toml` | 715 | preset shipped de referencia: la config de referencia del OS, saneada (B5) |
@@ -620,17 +623,19 @@ app → id → chord).
 | `tests/noctalia_page_spec.luau` | 272 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
 | `translations/en.json` | 1394 |
 | `translations/es.json` | 1394 |
-| `tests/run.sh` | 1152 |
+| `tests/run.sh` | 1166 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 187 |
 | `tests/keyboard_model_spec.luau` | 240 | modelo de Teclado: parseo del `evdev.lst`, CSV, validaciones y composicion (P9a) |
 | `tests/keyboard_page_spec.luau` | 282 | pagina de Teclado: las ocho claves, el picker y los pedidos (P9a) |
 | `tests/service_keyboard_spec.luau` | 248 | service de Teclado: allowlist, lectura, escritura por el backend y ciclo (P9a) |
 | `tests/kitty_model_spec.luau` | 316 | modelo de kitty: parseo del `kitty.conf` real, edicion linea a linea, validaciones y `fc-list`/`fc-match` (P9b) |
-| `tests/kitty_page_spec.luau` | 434 | pagina de Terminal: las dieciocho claves, el aviso de fuente faltante, el picker y los pedidos (P9b) |
+| `tests/kitty_page_spec.luau` | 483 | pagina de Terminal: las dieciocho claves, el aviso de fuente faltante, el picker y los pedidos (P9b), la **descripcion de cada fila** y el select con **etiqueta legible** que escribe el valor crudo (P12d-2) |
+| `tests/kitty_help_spec.luau` | 121 | catalogo de ayuda de Terminal: paridad es/en de las dieciocho claves, una linea y <=120 caracteres, cobertura de cada enum del schema con su etiqueta legible, `description`/`label`/`prettify`/`tooltip` (P12d-2) |
 | `tests/service_kitty_spec.luau` | 295 | service de Terminal: allowlist, lectura de fuentes, escritura con backup y recarga, undo y abrir kitty (P9b) |
 | `tests/neovim_model_spec.luau` | 273 | modelo de Neovim: el `lazyvim.json` real (11 extras), ida y vuelta byte a byte, el toggle de extras preservando `version`/`install_version`/`news`, el `options.lua` real, la edicion linea a linea y el schema de las doce claves (P9d) |
-| `tests/neovim_page_spec.luau` | 335 | pagina de Editor: las doce opciones con su control, el estado real, la vista de extras con buscador y paginador, y los pedidos que publica (P9d) |
+| `tests/neovim_page_spec.luau` | 401 | pagina de Editor: las doce opciones con su control, el estado real, la vista de extras con buscador y paginador, y los pedidos que publica (P9d), la **descripcion de cada fila** y el select de `signcolumn` con **etiqueta legible** que escribe el valor crudo (P12d-2) |
+| `tests/neovim_help_spec.luau` | 90 | catalogo de ayuda de Editor: paridad es/en de las doce opciones, una linea y <=120 caracteres, etiqueta legible de `signcolumn`, `description`/`label`/`prettify`/`tooltip` (P12d-2) |
 | `tests/service_nvim_spec.luau` | 263 | service de Neovim: la lectura completa, la allowlist de argv, el toggle de un extra con backup y rename, la escritura de una opcion con `luac -p` antes de renombrar y los botones de abrir (P9d) |
 | `tests/service_spec.luau` | 1054 |
 | `tests/umbriel_page_spec.luau` | 370 |
@@ -643,13 +648,14 @@ app → id → chord).
 | `tests/page_spec.luau` | 420 | render con fixture real, grupos, breadcrumb, picker, overlay de color, descripcion en la fila, tooltip con Default/Rango/Opciones, selects legibles, badge de origen corto + tooltip y reset con default (P8b/P12a/P12b/P12c) |
 | `tests/help_spec.luau` | 120 | cobertura de help.luau sobre las 494 claves reales: paridad es/en, no vacias y <=120 chars, alias/sufijo de plantillas y textos clave (P12b) |
 | `tests/value_labels_spec.luau` | 118 | paridad y cobertura de `CURVE_ES/EN` (51) y `VALUE_ES/EN` (los 103 valores enum medidos), `prettify`, `label`, `curve` y `sourceBadge` (P12c) |
+| `tests/keybinds_help_spec.luau` | 62 | catalogo de ayuda de Atajos: paridad es/en de los diez campos del formulario, una linea y <=120 caracteres, `description` (P12d-2) |
 | `tests/umbriel_keys.luau` | 515 | fixture DATA: las 494 claves reales del snapshot (`umbKeys`) para la cobertura de ayuda (P12b) |
 | `tests/structures_spec.luau` | 318 |
 | `tests/structure_page_spec.luau` | 867 |
 | `tests/matches_spec.luau` | 217 | modelo de coincidencias y fuente viva (B3d) |
 | `tests/apps_spec.luau` | 132 | parseo `.desktop`, dedupe, tope y filtro del picker de apps (P8c) |
 | `tests/keybinds_spec.luau` | 227 |
-| `tests/keybinds_page_spec.luau` | 772 |
+| `tests/keybinds_page_spec.luau` | 818 |
 | `tests/presets_spec.luau` | 219 |
 | `tests/presets_page_spec.luau` | 422 |
 | `tests/backups_spec.luau` | 110 |
@@ -1725,9 +1731,76 @@ backend.
 | `presets.applyHint` | «Aplicar este preset a los ajustes de Noctalia» | «Apply this preset to Noctalia's settings» |
 | `presets.diffError` | «No se pudieron calcular los cambios: {error}» | «Could not compute the changes: {error}» |
 
+## P12d-2 — descripciones y valores legibles en Terminal, Editor y Atajos
+
+Las tres páginas que quedaron sin descripciones después de P12b/P12c (sólo
+Umbriel y Estructuras las tenían) ahora muestran **qué hace cada clave** y
+**cómo se lee cada valor**. Las descripciones **no se inventan**: salen de las
+fuentes instaladas en la máquina.
+
+- **Terminal (kitty)**: las **dieciocho claves** de `kitty.conf` muestran su
+  descripción en la segunda línea de la fila (micro, `dim`, una línea) y el
+  tooltip conserva la **clave cruda** con el default, el rango y las opciones
+  (`kitty_help.tooltip`, `lib/kitty_help.luau:270`). La fuente es
+  `/usr/share/doc/kitty/kitty.conf` (los comentarios `#:` de cada clave) y
+  `man 5 kitty.conf` (kitty 0.51.1). Los **siete enums** del schema
+  (`cursor_shape`, `disable_ligatures`, `scrollbar`, `tab_bar_style`,
+  `tab_bar_edge`, `hide_window_decorations`, `url_style`) muestran la etiqueta
+  legible (`Block`/`Bloque`, `Beam`/`Barra`, `Underline`/`Subrayado`) y
+  **siguen escribiendo el valor crudo**: el select resuelve por posición y, si
+  el host no manda índice, por la etiqueta visible
+  (`lib/kitty_page.luau:186-224`). Las etiquetas van **por enum**, no en una
+  tabla plana: `never`/`always` significan cosas opuestas en
+  `disable_ligatures` (nunca/siempre se **desactivan**) y en `scrollbar`
+  (nunca/siempre se **muestran**).
+- **Editor (nvim)**: las **doce opciones** de `options.lua` muestran su
+  descripción (de `/usr/share/nvim/runtime/doc/options.txt`) y el select de
+  `signcolumn` muestra «Sí/No/Automático» (`Yes/No/Automatic`) escribiendo el
+  crudo (`lib/neovim_help.luau`, `lib/neovim_page.luau:107-165`).
+- **Atajos (keybinds)**: los **ocho campos** del formulario (Chord, Action,
+  Submap, Repeat while held, On release, Cooldown, Allow when inhibited, Allow
+  when locked) muestran su descripción debajo del nombre y el tooltip lleva el
+  texto completo más la clave del campo
+  (`lib/umbriel/keybinds_help.luau`, `lib/umbriel/keybinds_page.luau:422-471`).
+  La fuente es la documentación oficial de Umbriel
+  (`docs.noctalia.dev/umbriel/keybinds/`). El **alto de la fila no cambia**
+  (44 px): la columna de texto (17 + 1 + 15 = 33) entra en el alto del
+  control y el paginador no se mueve.
+
+Los tres catálogos son **módulos puros** (`kitty_help`, `neovim_help`,
+`keybinds_help`): sin `ui`, sin host y sin `noctalia`. `help.luau` y
+`value_labels.luau` de Umbriel **no se tocan**: los catálogos nuevos son
+propios de cada página.
+
+Los **textos no van en i18n**: son descripciones de fuentes técnicas (el
+`kitty.conf` y el `options.txt`-installed) y el idioma lo elige el módulo
+(`langOf`), como ya hacía `umbriel/help.luau`. Las claves i18n siguen en
+**1054** en paridad.
+
+### Capturas de P12d-2 (sesión `wayland-1`)
+
+El plugin se cargó desde este worktree (`noctalia msg plugins source add
+p12d2-test path .../settings-p12d2` + `plugins enable b3l0w/settings`) y las
+páginas se abrieron por IPC (`noctalia msg plugin b3l0w/settings:service all
+nav '{"page":"kitty"}'`). Capturas en
+`~/.hermes/profiles/coding/cache/scratch/p12d2-capturas/`.
+
+| Captura | Qué se verificó |
+|---|---|
+| `p12d2-kitty.png` | las **descripciones** de las dieciocho claves debajo del nombre (micro, apagadas): «Main font family of the terminal.», «Cursor shape: block, beam or underline.», «When multi-character ligatures get disabled.»; los selects con **etiqueta legible** («Beam», «Never disabled») en vez del valor crudo; el **tooltip** con la clave cruda, la descripción, «Default: block» y «Options: block, beam, underline»; el banner de fuente faltante arriba; el paginador «1 / 3» y el pie «v0.1.0 · b3l0w settings» **intactos** |
+| `p12d2-nvim.png` | las descripciones de las doce opciones («Print the line number in front of each line.», «Save the undo history to a file and restore it on read.», «A split window opens to the right of the current one.»); el tooltip con la clave cruda (`undofile`); el paginador «1 / 2», las dos notas en 2 líneas y el pie **intactos** |
+| `p12d2-keybinds.png` | los **ocho campos** del formulario con su descripción («Key combination that triggers the binding (Mod+T, Mod+Shift+S).», «Repeats the action while the key stays held down.», «The binding stays active while the session is locked.»); el tooltip con la descripción y la clave del campo; el **alto de la fila no cambió**: las filas no se solapan entre sí, el hint inferior («Chord: Mod+T…») y el pie quedan enteros |
+
+Lo **no** verificado en la sesión real (límite conocido, igual que B1–P9d): el
+**click** no llega al panel en headless, así que la **página 2 de nvim** (donde
+vive el select de `signcolumn`) no se pudo capturar. El select con etiqueta
+legible de `signcolumn` queda cubierto por `tests/neovim_page_spec.luau`
+(escribe el valor crudo `no` y `auto` con índice y con la etiqueta visible).
+
 ### Gates
 
-`bash settings/tests/run.sh` → **8177 ok, 0 fallas** (51 chunks);
+`bash settings/tests/run.sh` → **8702 ok, 0 fallas** (54 chunks);
 `check_spacing` (`OK: spacing`), `check_i18n` (**1054** claves en paridad),
-`check_readme_table` (112 filas), `luau-compile` y `noctalia plugins lint`
+`check_readme_table` (**118 filas**), `luau-compile` y `noctalia plugins lint`
 (0 errores, 0 warnings).
+

@@ -1649,6 +1649,7 @@ local function keybindsContext(): any
 	if close ~= nil then table.insert(trailing, close) end
 	local ctx: any = {
 		tr = T,
+		lang = currentLang(),
 		theme = theme,
 		tokens = tokens,
 		layout = layout,
@@ -3465,6 +3466,7 @@ local function kittyContext(): any
 	end
 	return {
 		tr = T,
+		lang = currentLang(),
 		theme = theme,
 		tokens = tokens,
 		layout = layout,
@@ -3615,6 +3617,7 @@ local function nvimContext(): any
 	end
 	return {
 		tr = T,
+		lang = currentLang(),
 		theme = theme,
 		tokens = tokens,
 		layout = layout,

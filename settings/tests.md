@@ -1280,6 +1280,49 @@ paridad. Captura: sesión aislada `wayland-1` (ver `bugs.md`).
 Suite: **8152 ok, 0 fallas** (8152 − 8115 = +37 checks). i18n: **1048** claves en
 paridad. README: filas nuevas `lib/umbriel/value_labels.luau` y
 `tests/value_labels_spec.luau` + líneas al día.
+## P12d-2 — descripciones y valores legibles (Terminal, Editor, Atajos)
+
+La suite queda en **8702 ok, 0 fallas** (54 chunks); contra la base de
+P12d-1 (**8177**) son **+525 checks**, de los cuales **+273** son de los tres
+catálogos nuevos y el resto de las descripciones y etiquetas legibles en las
+tres páginas.
+
+| Spec | Checks | Qué cubre |
+|---|---|---|
+| `tests/kitty_help_spec.luau` (nuevo, 121 líneas) | 267 | paridad es/en de `DESC_ES`/`DESC_EN` de las **dieciocho** claves de `kitty_model.M.KEYS` (nada vacía, ninguna de más de 120 caracteres, ninguna de más de una línea, ninguna igual en los dos idiomas); ninguna clave del catálogo está fuera de las editables; `description` con clave válida, inválida, vacía y numérica; los **siete enums** del schema (`cursor_shape`, `disable_ligatures`, `scrollbar`, `tab_bar_style`, `tab_bar_edge`, `hide_window_decorations`, `url_style`) tienen etiqueta no vacía en es/en para **cada** valor; `never`/`always` de `disable_ligatures` y de `scrollbar` son etiquetas **distintas**; `prettify` (`titlebar-only` → «Titlebar only»); `tooltip` con clave cruda + descripción + default + opciones, con rango (6–24) y sin schema |
+| `tests/neovim_help_spec.luau` (nuevo, 90 líneas) | 118 | paridad es/en de las **doce** opciones de `neovim_model.M.KEYS` (mismas reglas: no vacía, ≤120, una línea, traducida); `description` con clave válida/inválida/vacía; la etiqueta de `signcolumn` para sus tres valores (`yes`/`no`/`auto`) con el valor crudo intacto; `prettify`; `tooltip` con clave + descripción + opciones y con rango (0–20) |
+| `tests/keybinds_help_spec.luau` (nuevo, 62 líneas) | 62 | paridad es/en de los **diez** campos del formulario (Chord, Action, Submap, Repeat while held, On release, Cooldown, Allow when inhibited, Allow when locked, App, ID): no vacía, ≤120, una línea, traducida; ninguna clave del catálogo está fuera de los campos; `description` con clave válida/inválida/vacía |
+| `tests/kitty_page_spec.luau` (+15) | 483 | cada fila muestra su **descripción** (`kt:field-desc:<clave>`, micro, una línea) y el texto sale del catálogo; el select de `cursor_shape` muestra la **etiqueta legible** («Block», «Underline») y **no** el valor crudo; el `selectedIndex` sigue siendo el del valor **crudo** (2 para `underline`); el `onChange` por índice 0-based escribe `block`; sin índice, la etiqueta visible («Beam») se resuelve al crudo `beam` |
+| `tests/neovim_page_spec.luau` (+19) | 401 | las doce filas muestran su **descripción** (`nv:field-desc:<clave>`) y el texto sale del catálogo; el select de `signcolumn` muestra «Yes/No/Automatic» y **no** el crudo; el `onChange` por índice 0-based escribe el crudo (`no`) y por etiqueta visible escribe el crudo (`auto`) |
+| `tests/keybinds_page_spec.luau` (+46) | 818 | los **ocho campos** del formulario muestran su descripción (`kb:field-desc:<campo>`), el texto sale del catálogo y es de una línea; el tooltip de la fila lleva la descripción **y** la clave del campo; el **alto de la fila no cambió** (`tokens.keybinds.formRowH`) |
+| `tests/run.sh` | 1166 | los tres catálogos nuevos entran en la lista `UMBRIEL` (con sus alias `kittyHelp`/`neovimHelp`/`keybindsHelp`), los tres chunks `spec_kitty_help`/`spec_neovim_help`/`spec_keybinds_help` se arman y se corren |
+
+### Capturas de P12d-2 (sesión `wayland-1`)
+
+El plugin se cargó desde el worktree y las tres páginas se abrieron por IPC
+(`nav '{"page":"kitty"|"nvim"|"keybinds"}'`). Capturas en
+`~/.hermes/profiles/coding/cache/scratch/p12d2-capturas/`
+(`p12d2-kitty.png`, `p12d2-nvim.png`, `p12d2-keybinds.png`), revisadas con
+visión:
+
+| Captura | Qué se ve |
+|---|---|
+| kitty | las descripciones de las dieciocho claves debajo del nombre; los selects con etiqueta legible («Beam», «Never disabled»); el tooltip con la clave cruda + descripción + Default + Opciones; el banner arriba; el paginador «1 / 3» y el pie intactos |
+| nvim | las descripciones de las doce opciones; el tooltip con la clave cruda (`undofile`); el paginador «1 / 2», las dos notas en 2 líneas y el pie intactos |
+| keybinds | los ocho campos del formulario con su descripción; el tooltip con la descripción y la clave; **sin solapamiento entre filas**: el alto de la fila no cambió |
+
+**Lo que la sesión real NO pudo probar**: el click no llega al panel en
+headless (el puntero virtual mueve el tooltip pero el click no dispara el
+control), así que la **página 2 de nvim** —donde está el select de
+`signcolumn`— no se capturó. Ese select queda cubierto por el spec.
+
+**Dos bugs reales que encontró esta vuelta** (los dos del `gsub` que devuelve
+dos valores y del `table.insert` que los recibe como tres argumentos) están
+arreglados en `lib/kitty_help.luau:277` y `lib/neovim_help.luau:148`: sin los
+paréntesis, `table.insert(lines, string.gsub(...))` pasaba el **conteo** como
+tercer argumento y Lua tomaba el segundo (la descripción) como **posición**:
+`invalid argument #2 to 'insert' (number expected, got string)`. El módulo
+puro no lo delata en el lint; lo delata la primera página que se dibuja.
 
 ## P12d-1 — revisión visual de páginas (specs tocados)
 

@@ -258,6 +258,72 @@ check("la nota del tema esta con maxLines 2", (function()
 end)())
 resetPages("nv:prev")
 
+-- ── 5b. la descripcion de cada opcion (P12d-2) ─────────────────────────────
+
+-- Cada fila lleva el nombre arriba y la descripcion debajo (micro, una linea).
+-- Las filas se paginan: se buscan en todas las paginas.
+local descTexts = {}
+local descCount = 0
+local guardDesc = 0
+resetPages("nv:prev")
+while true do
+	guardDesc += 1
+	if guardDesc > 30 then break end
+	for _, node in ipairs(nodesWhere(function(n)
+		local key = n.props and n.props.key
+		return type(key) == "string" and string.sub(key, 1, #"nv:field-desc:") == "nv:field-desc:"
+	end)) do
+		descTexts[tostring(node.props.key)] = tostring(node.props.text)
+		descCount += 1
+	end
+	local nextBtn = nodeWithKey("nv:next")
+	if nextBtn == nil or nextBtn.props.enabled ~= true then break end
+	nextBtn.props.onClick()
+end
+resetPages("nv:prev")
+check("las filas muestran la descripcion", descCount > 0, descCount)
+check("la descripcion de signcolumn no esta vacia",
+	descTexts["nv:field-desc:signcolumn"] ~= nil and descTexts["nv:field-desc:signcolumn"] ~= "",
+	descTexts["nv:field-desc:signcolumn"])
+check("la descripcion de signcolumn viene del catalogo",
+	descTexts["nv:field-desc:signcolumn"] == neovimHelp.description("signcolumn", "en"),
+	descTexts["nv:field-desc:signcolumn"])
+check("la descripcion de scrolloff no esta vacia",
+	descTexts["nv:field-desc:scrolloff"] ~= nil and descTexts["nv:field-desc:scrolloff"] ~= "",
+	descTexts["nv:field-desc:scrolloff"])
+check("la descripcion es de una sola linea", (function()
+	local text = descTexts["nv:field-desc:signcolumn"]
+	if text == nil then return false end
+	return string.find(text, "\n", 1, true) == nil
+end)())
+
+-- El select de signcolumn muestra la etiqueta legible y escribe el crudo.
+local signSelect = findOnPage("nv:select:signcolumn", "nv:prev", "nv:next")
+check("el select de signcolumn existe", signSelect ~= nil)
+if signSelect ~= nil then
+	local opts = signSelect.props.options or {}
+	check("el select de signcolumn tiene tres opciones", #opts == 3, #opts)
+	-- El arnes resuelve el idioma a "en": las etiquetas son las inglesas.
+	check("el select muestra la etiqueta legible", opts[1] == "Yes", opts[1])
+	check("el select no muestra el valor crudo", opts[1] ~= "yes", opts[1])
+	-- El valor que se escribe sigue siendo el crudo. El indice del host es
+	-- 0-based: 0 = "yes", 1 = "no", 2 = "auto".
+	antes = #sent
+	signSelect.props.onChange(1, "No")
+	pedido = sent[#sent]
+	check("el select de signcolumn escribe el valor crudo",
+		pedido.value.value == "no", tostring(pedido.value and pedido.value.value))
+	check("el select de signcolumn publica un pedido", #sent > antes)
+	-- Sin indice, la etiqueta visible se resuelve al valor crudo.
+	signSelect.props.onChange(nil, "Automatic")
+	pedido = sent[#sent]
+	check("el select por etiqueta escribe el valor crudo",
+		pedido.value.value == "auto", tostring(pedido.value and pedido.value.value))
+end
+-- Se vuelve a la primera pagina: las comprobaciones siguientes miran la
+-- pagina uno.
+resetPages("nv:prev")
+
 -- El valor del toggle sale del ARCHIVO (no de un default inventado).
 local toggleNumber = nodeWithKey("nv:toggle:number")
 check("el toggle de number sale encendido (el archivo dice true)",

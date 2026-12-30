@@ -19,6 +19,15 @@
 local M = {}
 
 local pager = require("./pager.luau")
+local keybindsHelp = require("./keybinds_help.luau")
+
+-- El idioma sale del servicio de traduccion del host: `umbriel.lang` vale
+-- "es" o "en" segun el archivo de traduccion que esta cargado.
+local function langOf(C: any): string
+	if C.lang == "es" then return "es" end
+	if type(C.tr) == "function" and C.tr("umbriel.lang") == "es" then return "es" end
+	return "en"
+end
 
 local function label(C: any, key: string, fallback: string): string
 	local text = C.tr(key)
@@ -411,10 +420,25 @@ end
 
 -- ── formulario ─────────────────────────────────────────────────────────────
 
-local function fieldRow(C: any, key: string, text: string, control: any): any
+-- Una fila del formulario: nombre + descripcion (micro) a la izquierda, control
+-- a la derecha. La descripcion sale de `keybinds_help` (documentacion oficial
+-- de Umbriel) y el tooltip lleva la clave cruda y el texto completo.
+--
+-- El alto de la fila NO cambia: la columna de texto (17 + 1 + 15 = 33) entra
+-- en los 44 px que ya mide el control del host, asi que el formulario sigue
+-- entrando en su alto y el paginador no se mueve.
+local function fieldRow(C: any, key: string, text: string, control: any, descKey: string?): any
 	local tokens = C.tokens
 	local theme = C.theme
 	local K = tokens.keybinds
+	local desc = ""
+	local tooltip: string? = nil
+	local lookup = descKey or key
+	local found = keybindsHelp.description(lookup, langOf(C))
+	if found ~= nil then
+		desc = found
+		tooltip = found .. "\n" .. lookup
+	end
 	return ui.row({
 		key = "kb:field:" .. key,
 		width = C.layout.keybindsFormW(),
@@ -422,13 +446,25 @@ local function fieldRow(C: any, key: string, text: string, control: any): any
 		paddingH = K.padH,
 		gap = K.gap,
 		align = "center",
+		tooltip = tooltip,
 	}, {
-		ui.label({
-			text = text,
-			fontSize = tokens.font.small,
-			color = theme.text(),
-			maxWidth = K.labelW,
-			maxLines = 1,
+		ui.column({ width = K.descW, gap = tokens.space.hairline, align = "start" }, {
+			ui.label({
+				text = text,
+				fontSize = tokens.font.small,
+				color = theme.text(),
+				maxWidth = K.descW,
+				maxLines = 1,
+				tooltip = tooltip,
+			}),
+			ui.label({
+				key = "kb:field-desc:" .. key,
+				text = desc,
+				fontSize = tokens.font.micro,
+				color = theme.dim(),
+				maxWidth = K.descW,
+				maxLines = 1,
+			}),
 		}),
 		ui.spacer({ flexGrow = 1 }),
 		ui.row({ width = K.controlW, justify = "end", align = "center" }, { control }),
@@ -489,7 +525,7 @@ local function actionRow(C: any): any
 		gap = tokens.space.sm,
 		align = "center",
 		justify = "end",
-	}, { actionInput(C, inputW), button }))
+	}, { actionInput(C, inputW), button }), "action")
 end
 
 -- Aviso del fallback: con "Escribir a mano" el usuario escribe el nombre y los
@@ -784,7 +820,15 @@ end
 
 -- Fila del chord: input + boton Capturar/Cancelar. El ancho del input sale
 -- del control y del boton, nunca de un literal.
-local function chordRow(C: any, fieldKey: string, fieldLabel: string, target: string, value: string, onChange: (string) -> ()): any
+local function chordRow(
+	C: any,
+	fieldKey: string,
+	fieldLabel: string,
+	target: string,
+	value: string,
+	onChange: (string) -> (),
+	descKey: string?
+): any
 	local tokens = C.tokens
 	local K = tokens.keybinds
 	local active = capturing(C, target)
@@ -822,7 +866,7 @@ local function chordRow(C: any, fieldKey: string, fieldLabel: string, target: st
 		gap = tokens.space.sm,
 		align = "center",
 		justify = "end",
-	}, { field, button }))
+	}, { field, button }), descKey)
 end
 
 -- Conflictos: el chord ya esta tomado en el mismo submapa. Se ve arriba del
@@ -1011,11 +1055,11 @@ local function keybindForm(C: any): any
 	local width = C.layout.keybindsFormW()
 	local children: { any } = {}
 	if C.conflict ~= nil then table.insert(children, bannerView(C)) end
-	table.insert(children, chordRow(C, "chord", label(C, "umbriel.keybinds.field.chord", "Chord"), "chord", C.draft.chord, function(text: string) C.onChord(text) end))
+	table.insert(children, chordRow(C, "chord", label(C, "umbriel.keybinds.field.chord", "Chord"), "chord", C.draft.chord, function(text: string) C.onChord(text) end, "chord"))
 	if capturing(C, "chord") then table.insert(children, captureHint(C)) end
 	table.insert(children, actionRow(C))
 	if C.picker.manual then table.insert(children, manualHint(C)) end
-	table.insert(children, fieldRow(C, "submap", label(C, "umbriel.keybinds.field.submap", "Submap"), input(C, "submap", C.draft.submap, function(text: string) C.onSubmap(text) end)))
+	table.insert(children, fieldRow(C, "submap", label(C, "umbriel.keybinds.field.submap", "Submap"), input(C, "submap", C.draft.submap, function(text: string) C.onSubmap(text) end), "submap"))
 	table.insert(children, submapChips(C))
 	for _, row in ipairs(flagRows(C)) do table.insert(children, row) end
 	-- P12d: la ayuda inferior va en 2 lineas con alto propio y tooltip.
@@ -1046,9 +1090,9 @@ local function globalForm(C: any): any
 	local width = C.layout.keybindsFormW()
 	local children: { any } = {}
 	if C.conflict ~= nil then table.insert(children, bannerView(C)) end
-	table.insert(children, fieldRow(C, "app", label(C, "umbriel.keybinds.field.app", "App"), input(C, "app", C.draft.app, function(text: string) C.onGlobalField("app", text) end)))
-	table.insert(children, fieldRow(C, "id", label(C, "umbriel.keybinds.field.id", "ID"), input(C, "gid", C.draft.id, function(text: string) C.onGlobalField("id", text) end)))
-	table.insert(children, chordRow(C, "gchord", label(C, "umbriel.keybinds.field.chord", "Chord"), "gchord", C.draft.chord, function(text: string) C.onGlobalField("chord", text) end))
+	table.insert(children, fieldRow(C, "app", label(C, "umbriel.keybinds.field.app", "App"), input(C, "app", C.draft.app, function(text: string) C.onGlobalField("app", text) end), "app"))
+	table.insert(children, fieldRow(C, "id", label(C, "umbriel.keybinds.field.id", "ID"), input(C, "gid", C.draft.id, function(text: string) C.onGlobalField("id", text) end), "id"))
+	table.insert(children, chordRow(C, "gchord", label(C, "umbriel.keybinds.field.chord", "Chord"), "gchord", C.draft.chord, function(text: string) C.onGlobalField("chord", text) end, "chord"))
 if capturing(C, "gchord") then table.insert(children, captureHint(C)) end
 	local globalHintText = C.tr("umbriel.keybinds.globalHint")
 	table.insert(children, ui.row({ key = "kb:global-hint-row", width = width, height = K.hintH, paddingH = K.padH, align = "center", tooltip = globalHintText }, {

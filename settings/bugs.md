@@ -1310,6 +1310,62 @@ después).
 - **Captura**: sesión aislada `wayland-1` con `nav {"page":"umbriel","domain":"animation"}`
   y `general`; el clique real sobre el select no se prueba en headless (los
   callbacks los cubre `tests/controls_spec.luau`).
+## P12d-2 — límites de las descripciones de Terminal, Editor y Atajos
+
+- **Las descripciones salen de fuentes instaladas, no de la documentación
+  web**: kitty de `/usr/share/doc/kitty/kitty.conf` (los comentarios `#:` de
+  cada clave, kitty 0.51.1) y `man 5 kitty.conf`; nvim de
+  `/usr/share/nvim/runtime/doc/options.txt` (la sección de cada opción). Si
+  se actualiza kitty o Neovim, el texto puede quedar viejo: hay que revisar
+  `lib/kitty_help.luau` y `lib/neovim_help.luau`.
+- **Tres claves de kitty no tienen texto propio en la fuente y se describen
+  por su tipo y nombre**: `bold_font` e `italic_font` (kitty.conf:10-11 sólo
+  dice «the bold font to use» y «the italic font to use»; el valor `auto`
+  significa «seguir `font_family`») y `dynamic_background_opacity`
+  (kitty.conf:1949; el texto oficial explica que **sólo** puede cambiar en
+  caliente si ya estaba activo). Del resto, las dieciocho tienen su
+  comentario `#:` en el archivo.
+- **La descripción es una línea y se recorta por el ancho de la columna**
+  (igual que en Umbriel): el texto completo se lee en el tooltip, junto con
+  la clave cruda, el default, el rango y las opciones.
+- **Las etiquetas de los enums son de display; el valor crudo es el que se
+  escribe.** El select resuelve por índice (0-based, `values[position + 1]`)
+  y, si el host no manda índice, por la etiqueta visible. Si el host mudou
+  el contrato de `onChange`, hay que tocar `selectControl` en
+  `lib/kitty_page.luau` y `lib/neovim_page.luau`.
+- **`never`/`always` dependen del enum**: en `disable_ligatures` el valor dice
+  cuándo se **desactivan** las ligaduras («Nunca se desactivan» / «Siempre se
+  desactivan») y en `scrollbar` cuándo se **muestra** la barra («Nunca» /
+  «Siempre»). Por eso las etiquetas van **por enum** y no en una tabla plana.
+- **Dos palabras coinciden en es y en**: `no` → «No» y `powerline` → «Powerline».
+  Los specs no exigen que difieran para esos valores (`IGUALES` en
+  `tests/kitty_help_spec.luau`).
+- **La página de Atajos no puede mostrar la descripción en una 2.ª fila con
+  su propio alto**: el formulario tiene el alto justo (44 px por fila, el
+  alto real del input del host) y agregar una línea lo rompería. La
+  descripción va **debajo del nombre dentro de la misma fila** (17 + 1 + 15
+  = 33 px, entra) y el tooltip lleva el texto completo y la clave.
+- **El texto de los catálogos no pasa por i18n**: son descripciones de
+  fuentes técnicas y el idioma lo elige el módulo (`langOf`), como ya hacía
+  `umbriel/help.luau`. Las claves i18n del plugin siguen en 1054.
+- **Captura en `wayland-1`**: ver la sección de capturas de P12d-2 en el
+  `README.md`. Las tres páginas se capturaron por IPC
+  (`nav {"page":"kitty"|"nvim"|"keybinds"}`) y se revisaron con visión: las
+  descripciones se leen, los selects muestran la etiqueta legible y el pie
+  queda intacto.
+- **El click no llega al panel en headless** (mismo límite que B1–P9d): el
+  puntero virtual de `wayland-1` **sí** mueve el tooltip (`ydotool mousemove`
+  lo abre), pero el **click** no llega a los controles, así que la **página 2
+  de nvim** —donde vive el select de `signcolumn`— no se pudo capturar. El
+  select queda cubierto por `tests/neovim_page_spec.luau`: muestra la
+  etiqueta legible y escribe el valor crudo (`no` por índice, `auto` por la
+  etiqueta visible).
+- **El tooltip del headless se queda pegado**: al mover el puntero virtual, el
+  host redibuja el tooltip del control bajo el cursor pero **no** lo saca
+  (el evento de «salida» no llega). En la captura de Atajos el tooltip de
+  «On release» tapa parte de la descripción de «Cooldown (ms)»: es un
+  artefacto del puntero virtual, **no** un recorte de layout (el texto entra
+  en los 340 px de la columna y el texto completo está en el tooltip).
 
 ## P12d-1 — límites que quedaron de la revisión visual
 

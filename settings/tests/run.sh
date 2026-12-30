@@ -910,8 +910,9 @@ UMBRIEL = [("umbriel/pager", "pager"), ("umbriel/help", "umbHelp"), ("umbriel/la
            ("tailscale_model", "tailscaleModel"), ("tailscale_page", "tailscalePage"),
            ("sunshine_model", "sunshineModel"), ("sunshine_page", "sunshinePage"),
            ("keyboard_model", "kbModel"), ("keyboard_page", "keyboardPage"),
-           ("kitty_model", "kittyModel"), ("kitty_page", "kittyPage"),
-           ("neovim_model", "neovimModel"), ("neovim_page", "neovimPage")]
+           ("kitty_model", "kittyModel"), ("kitty_help", "kittyHelp"), ("kitty_page", "kittyPage"),
+           ("neovim_model", "neovimModel"), ("neovim_help", "neovimHelp"), ("neovim_page", "neovimPage"),
+           ("umbriel/keybinds_help", "keybindsHelp")]
 
 FIXTURE = (raiz / "tests/umbriel_fixture.luau").read_text(encoding="utf-8")
 if 'umbFixture =' not in FIXTURE:
@@ -934,6 +935,12 @@ def chunk(destino, modulos, spec, extra=""):
             alias += "help = umbHelp\n"
         elif archivo == "umbriel/value_labels":
             alias += "valueLabels = umbValueLabels\n"
+        elif archivo == "kitty_help":
+            alias += "kittyHelp = kittyHelp\n"
+        elif archivo == "neovim_help":
+            alias += "neovimHelp = neovimHelp\n"
+        elif archivo == "umbriel/keybinds_help":
+            alias += "keybindsHelp = keybindsHelp\n"
     if alias:
         extra = alias + extra
     if extra:
@@ -1000,6 +1007,13 @@ chunk("spec_help.luau", [("umbriel/help", "umbHelp")], "help_spec.luau",
       extra=(raiz / "tests/umbriel_keys.luau").read_text(encoding="utf-8") + '\nhelp = umbHelp\n')
 # P12c: etiquetas legibles de curvas y valores enum.
 chunk("spec_value_labels.luau", [("umbriel/value_labels", "umbValueLabels")], "value_labels_spec.luau")
+# P12d-2: catalogos de ayuda de Terminal, Editor y Atajos.
+chunk("spec_kitty_help.luau", [("kitty_model", "kittyModel"), ("kitty_help", "kittyHelp")], "kitty_help_spec.luau",
+      extra='kittyModel = kittyModel\n')
+chunk("spec_neovim_help.luau", [("neovim_model", "neovimModel"), ("neovim_help", "neovimHelp")], "neovim_help_spec.luau",
+      extra='neovimModel = neovimModel\n')
+chunk("spec_keybinds_help.luau", [("umbriel/keybinds_help", "keybindsHelp")], "keybinds_help_spec.luau",
+      extra='keybindsHelp = keybindsHelp\n')
 chunk("spec_controls.luau",
       [("tokens", "tokens"), ("theme", "theme"), ("umbriel/help", "umbHelp"), ("umbriel/labels", "umbLabels"),
        ("umbriel/taxonomy", "umbTaxonomy"), ("umbriel/value_labels", "umbValueLabels"),
@@ -1127,7 +1141,7 @@ PYGEN
 
 total_ok=0
 total_fallas=0
-for spec in spec_home spec_keyboard_model spec_keyboard_page spec_service_keyboard spec_kitty_model spec_kitty_page spec_service_kitty spec_neovim_model spec_neovim_page spec_service_nvim spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_taxonomy spec_pager spec_help spec_value_labels spec_schema spec_controls spec_page; do
+for spec in spec_home spec_keyboard_model spec_keyboard_page spec_service_keyboard spec_kitty_model spec_kitty_page spec_service_kitty spec_neovim_model spec_neovim_page spec_service_nvim spec_umbriel spec_structures spec_b3_edge spec_structure_page spec_service spec_keybinds spec_actions spec_matches spec_apps spec_keybinds_page spec_presets spec_presets_page spec_backups spec_backups_page spec_trial_banner spec_spacing spec_store spec_store_page spec_service_store spec_noctalia spec_noctalia_page spec_network_model spec_network_page spec_service_network spec_audio_model spec_audio_page spec_service_audio spec_tailscale_model spec_tailscale_page spec_service_tailscale spec_sunshine_model spec_sunshine_page spec_service_sunshine spec_labels spec_taxonomy spec_pager spec_help spec_value_labels spec_schema spec_controls spec_page spec_kitty_help spec_neovim_help spec_keybinds_help; do
 	if ! luau-compile --binary "$tmp/$spec.luau" >/dev/null 2>"$tmp/compile.err"; then
 		echo "el chunk $spec no compila:"
 		cat "$tmp/compile.err"

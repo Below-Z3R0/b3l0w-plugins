@@ -137,6 +137,10 @@ M.keybinds = {
 	buttonH = 28,
 	-- Chips de submapa: alto y ancho maximo de la fila que los contiene.
 	chipH = 24,
+	-- P12d-2: el campo del formulario lleva el nombre y abajo la descripcion
+	-- (micro). La columna de texto es mas ancha que `labelW` (que sigue
+	-- siendo el ancho de las pestañas y de los chips).
+	descW = 340,
 	-- Boton Capturar del chord (B4b): ancho fijo al lado del input; entra
 	-- "Capturar" y "Cancelar" en el mismo boton sin recortar el texto.
 	captureW = 96,
@@ -358,6 +362,11 @@ M.kitty = {
 	noteH = 20,
 	monoLabelW = 140,
 	undoW = 180,
+	-- P12d-2: fila con nombre + descripcion (micro) a la izquierda y control
+	-- a la derecha. 17 (nombre) + 1 (gap) + 15 (descripcion) + 3 de aire = 36.
+	fieldRowH = 36,
+	-- Ancho de la columna de texto (nombre y descripcion) de la fila.
+	descW = 520,
 	-- Picker de fuentes: buscador, fila de familia y paginador.
 	pickRowH = 26,
 	pickSearchH = 30,
@@ -378,8 +387,13 @@ M.nvim = {
 	labelW = 190,
 	controlW = 220,
 	valueW = 44,
-	-- P12d: notas de la pagina en 2 lineas con alto propio.
+	-- P12d-2: notas de la pagina en 2 lineas con alto propio.
 	note2H = 34,
+	-- P12d-2: fila con nombre + descripcion (micro) a la izquierda y control
+	-- a la derecha. 17 (nombre) + 1 (gap) + 15 (descripcion) + 3 de aire = 36.
+	fieldRowH = 36,
+	-- Ancho de la columna de texto (nombre y descripcion) de la fila.
+	descW = 520,
 	-- Estado: version de nvim, commit de LazyVim, plugins y extras.
 	statusH = 26,
 	statusChipW = 230,

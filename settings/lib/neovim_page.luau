@@ -26,10 +26,19 @@
 --     lanzan procesos (a traves del service).
 
 local pager = require("./umbriel/pager.luau")
+local neovimHelp = require("./neovim_help.luau")
 
 local M = {}
 
 -- ── helpers ─────────────────────────────────────────────────────────────────
+
+-- El idioma sale del servicio de traduccion del host: `umbriel.lang` vale
+-- "es" o "en" segun el archivo de traduccion que esta cargado.
+local function langOf(C: any): string
+	if C.lang == "es" then return "es" end
+	if type(C.tr) == "function" and C.tr("umbriel.lang") == "es" then return "es" end
+	return "en"
+end
 
 local function chip(C: any, text: string, tone: string?, width: number?): any
 	local tokens = C.tokens
@@ -52,18 +61,33 @@ local function chip(C: any, text: string, tone: string?, width: number?): any
 	})
 end
 
--- Una fila de la pagina: etiqueta a la izquierda, control a la derecha.
-local function fieldRow(C: any, label: string, control: any, saved: boolean?): any
+-- Una fila de la pagina: nombre + descripcion (micro) a la izquierda, control
+-- a la derecha. La descripcion sale de `neovim_help` (ayuda oficial de Neovim)
+-- y el tooltip lleva la clave cruda con el rango y las opciones.
+local function fieldRow(C: any, key: string, label: string, control: any, saved: boolean?): any
 	local tokens = C.tokens
 	local theme = C.theme
 	local T = tokens.nvim
+	local lang = langOf(C)
+	local desc = neovimHelp.description(key, lang) or ""
+	local tooltip = neovimHelp.tooltip(key, lang, C.model.SCHEMA[key])
 	local children: { any } = {
-		ui.label({
-			text = label,
-			fontSize = tokens.font.small,
-			color = theme.text(),
-			maxWidth = T.labelW,
-			maxLines = 1,
+		ui.column({ width = T.descW, gap = tokens.space.hairline, align = "start" }, {
+			ui.label({
+				text = label,
+				fontSize = tokens.font.small,
+				color = theme.text(),
+				maxWidth = T.descW,
+				maxLines = 1,
+			}),
+			ui.label({
+				key = "nv:field-desc:" .. key,
+				text = desc,
+				fontSize = tokens.font.micro,
+				color = theme.dim(),
+				maxWidth = T.descW,
+				maxLines = 1,
+			}),
 		}),
 	}
 	if saved then
@@ -73,31 +97,48 @@ local function fieldRow(C: any, label: string, control: any, saved: boolean?): a
 	table.insert(children, control)
 	return ui.row({
 		width = C.layout.innerW(),
-		height = T.rowH,
+		height = T.fieldRowH,
 		gap = tokens.gap.row,
 		align = "center",
+		tooltip = tooltip,
 	}, children)
 end
 
 -- ── controles ───────────────────────────────────────────────────────────────
 
 -- Un control de seleccion con un valor concreto.
-local function selectControl(C: any, key: string, options: { string }, selected: string, onPick: (string) -> ()): any
+--
+-- `options` son los valores CRUDOS del schema. Si `enumKey` viene, el control
+-- MUESTRA la etiqueta legible (`neovim_help.label`) y sigue ESCRIBIENDO el
+-- valor crudo: el host manda el indice 0-based, asi que se resuelve por la
+-- posicion y, si no viene, por la etiqueta visible.
+local function selectControl(
+	C: any,
+	key: string,
+	options: { string },
+	selected: string,
+	onPick: (string) -> (),
+	enumKey: string?
+): any
 	local tokens = C.tokens
 	local T = tokens.nvim
+	local lang = langOf(C)
 	local values: { string } = {}
 	local labels: { string } = {}
 	for _, option in ipairs(options) do
 		table.insert(values, option)
-		table.insert(labels, option)
+		if enumKey ~= nil then
+			table.insert(labels, neovimHelp.label(enumKey, option, lang))
+		else
+			table.insert(labels, option)
+		end
 	end
 	local selectedIndex = 1
 	for index, value in ipairs(values) do
 		if value == selected then selectedIndex = index end
 	end
 	-- `selectedIndex` del host es 0-based (indice Lua - 1) y `onChange`
-	-- entrega ese mismo indice: se resuelve por `text` y, si falta, por la
-	-- posicion + 1.
+	-- entrega ese mismo indice: se resuelve por la posicion + 1.
 	return ui.select({
 		key = "nv:select:" .. key,
 		width = T.controlW,
@@ -106,9 +147,23 @@ local function selectControl(C: any, key: string, options: { string }, selected:
 		selectedIndex = selectedIndex - 1,
 		onChange = function(index: any, text: any)
 			local position = tonumber(index)
-			local value = tostring(text or "")
-			if position ~= nil and values[position + 1] ~= nil then value = values[position + 1] end
-			if value ~= "" then onPick(value) end
+			local value: string? = nil
+			if position ~= nil then value = values[position + 1] end
+			if value == nil then
+				-- El host puede no mandar indice: se busca por la etiqueta
+				-- visible para no escribir jamas la etiqueta legible.
+				local shown = tostring(text or "")
+				for at, label in ipairs(labels) do
+					if label == shown then value = values[at] break end
+				end
+				-- Si el host manda el valor crudo, se escribe tal cual.
+				if value == nil then
+					for _, raw in ipairs(values) do
+						if raw == shown then value = raw break end
+					end
+				end
+			end
+			if value ~= nil and value ~= "" then onPick(value) end
 		end,
 	})
 end
@@ -256,11 +311,11 @@ function M.body(C: any): any
 			for _, choice in ipairs(schema.choices or {}) do table.insert(options, choice) end
 			control = selectControl(C, key, options, tostring(current or ""), function(value: string)
 				C.onSet(key, value)
-			end)
+			end, key)
 		else
 			control = sliderControl(C, key, schema.min or 0, schema.max or 100, 1, tonumber(current) or (schema.min or 0))
 		end
-		table.insert(optionRows, fieldRow(C, C.tr("nvim.field." .. key), control, saved == key))
+		table.insert(optionRows, fieldRow(C, key, C.tr("nvim.field." .. key), control, saved == key))
 	end
 
 	-- La lista de extras es larga (115): se abre en su propia vista, con
@@ -297,7 +352,7 @@ function M.body(C: any): any
 	local titleH = tokens.font.label + tokens.space.xs
 	local listH = optionsH - titleH - pagerH - gapS * 2
 	if listH < T.rowH then listH = T.rowH end
-	local pages = pager.paginateRows(optionRows, listH, T.rowH, T.rowH, gapS)
+	local pages = pager.paginateRows(optionRows, listH, T.fieldRowH, T.fieldRowH, gapS)
 	local pageNumber = pager.clamp(C.state.page or 1, #pages)
 	local pageRows: { any } = pages[pageNumber] or {}
 	local optionsChildren: { any } = {

@@ -327,20 +327,23 @@ end
 shapeSelect = findOnPage("kt:select:cursor_shape", "kt:prev", "kt:next")
 check("el select de cursor_shape existe", shapeSelect ~= nil)
 if shapeSelect ~= nil then
-	-- options: block|beam|underline. Se fija el valor vigente en "underline"
-	-- (indice Lua 3) -> el host tiene que recibir 2 (0-based).
+	-- P12d-2: el select MUESTRA la etiqueta legible (`kitty_help.label`) y
+	-- sigue ESCRIBIENDO el valor crudo. Se fija el valor vigente en
+	-- "underline" (indice Lua 3) -> el host tiene que recibir 2 (0-based).
 	values[keys.kitty].values = values[keys.kitty].values or {}
 	values[keys.kitty].values.cursor_shape = "underline"
 	fire(keys.kitty, values[keys.kitty])
 	shapeSelect = byKey("kt:select:cursor_shape")
 	local options = shapeSelect.props.options or {}
-	local found = 0
-	for index, option in ipairs(options) do
-		if option == "underline" then found = index end
-	end
+	-- Las opciones visibles son las etiquetas legibles del catalogo.
 	check("las opciones del select son las de kitty", #options == 3, #options)
-	check("el valor vigente esta en las opciones", found > 0, found)
-	check("el selectedIndex es 0-based", shapeSelect.props.selectedIndex == found - 1,
+	-- El arnes resuelve el idioma a "en" (el stub devuelve la clave), asi que
+	-- las etiquetas visibles son las inglesas del catalogo.
+	check("el select muestra la etiqueta legible", options[1] == "Block", options[1])
+	check("el select muestra la etiqueta del valor vigente", options[3] == "Underline", options[3])
+	check("el select no muestra el valor crudo", options[3] ~= "underline", options[3])
+	-- El indice sigue siendo el del valor CRUDO: "underline" es el 3ro.
+	check("el selectedIndex es 0-based", shapeSelect.props.selectedIndex == 2,
 		shapeSelect.props.selectedIndex)
 	-- El onChange con la posicion 0-based 0 tiene que resolver la PRIMERA
 	-- opcion ("block"), no la ultima.
@@ -348,6 +351,12 @@ if shapeSelect ~= nil then
 	local p6b = ultimoPedido()
 	check("el onChange resuelve la posicion 0-based", p6b ~= nil and p6b.value == "block",
 		p6b and p6b.value)
+	-- Si el host no manda indice, se resuelve por la etiqueta visible: el
+	-- valor escrito sigue siendo el crudo.
+	shapeSelect.props.onChange(nil, "Beam")
+	local p6c = ultimoPedido()
+	check("el onChange por etiqueta escribe el valor crudo", p6c ~= nil and p6c.value == "beam",
+		p6c and p6c.value)
 end
 
 -- El toggle publica "yes"/"no".
@@ -371,6 +380,46 @@ if sizeSlider ~= nil then
 	check("el slider escribe al soltar", p ~= nil and p.key == "font_size", p and p.key)
 	check("el slider manda el numero", p ~= nil and p.value == 13, p and p.value)
 end
+
+-- ── 6b. la descripcion de cada fila (P12d-2) ─────────────────────────────────
+
+-- Cada fila lleva el nombre arriba y la descripcion debajo (micro, una linea)
+-- y el tooltip conserva la clave cruda con el default y las opciones. Las
+-- filas se paginan por alto: se buscan en todas las paginas.
+local descTexts = {}
+local descCount = 0
+local guardDesc = 0
+resetPages("kt:prev")
+while true do
+	guardDesc += 1
+	if guardDesc > 30 then break end
+	for _, node in ipairs(nodesWhere(function(n)
+		local key = n.props and n.props.key
+		return type(key) == "string" and string.sub(key, 1, #"kt:field-desc:") == "kt:field-desc:"
+	end)) do
+		descTexts[tostring(node.props.key)] = tostring(node.props.text)
+		descCount += 1
+	end
+	local nextBtn = byKey("kt:next")
+	if nextBtn == nil or nextBtn.props.enabled ~= true then break end
+	nextBtn.props.onClick()
+end
+resetPages("kt:prev")
+check("las filas muestran la descripcion", descCount > 0, descCount)
+check("la descripcion del cursor no esta vacia",
+	descTexts["kt:field-desc:cursor_shape"] ~= nil and descTexts["kt:field-desc:cursor_shape"] ~= "",
+	descTexts["kt:field-desc:cursor_shape"])
+check("la descripcion del cursor viene del catalogo",
+	descTexts["kt:field-desc:cursor_shape"] == kittyHelp.description("cursor_shape", "en"),
+	descTexts["kt:field-desc:cursor_shape"])
+check("la descripcion de la fuente no esta vacia",
+	descTexts["kt:field-desc:font_family"] ~= nil and descTexts["kt:field-desc:font_family"] ~= "",
+	descTexts["kt:field-desc:font_family"])
+check("la descripcion es de una sola linea", (function()
+	local text = descTexts["kt:field-desc:cursor_shape"]
+	if text == nil then return false end
+	return string.find(text, "\n", 1, true) == nil
+end)())
 
 -- El boton de abrir kitty.
 local openKitty = byKey("kt:open")
