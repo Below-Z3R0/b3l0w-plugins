@@ -85,12 +85,29 @@ check("hay caption de categoria Reglas en la sidebar", nodeByKey("umb:category:r
 check("los dominios estan en orden de taxonomia en la sidebar", (function()
 	local order = {}
 	for _, domain in ipairs(index.order) do table.insert(order, domain) end
-	return table.concat(order, ",") == "appearance,colors,effects,animation,input,hot_corners,window_rule[],scratchpad[]"
-end)())
-check("el dominio activo es appearance (primero de la taxonomia)", #rows() == 1, #rows())
+	return table.concat(order, ",") == "appearance,colors,effects,animation,input,layout,hot_corners,window_rule[],scratchpad[]"
+	end)())
+check("el dominio activo es appearance (primero de la taxonomia)", #rows() == 2, #rows())
 check("el breadcrumb muestra el dominio", nodeByKey("umb:crumb") ~= nil and string.find(nodeByKey("umb:crumb").props.text, "appearance", 1, true) ~= nil, nodeByKey("umb:crumb") and nodeByKey("umb:crumb").props.text)
 check("la descripcion del dominio se dibuja", nodeByKey("umb:desc:appearance") ~= nil)
 check("el toast de plantillas no aparece en un dominio editable", nodeByKey("umb:hint:appearance") == nil)
+
+-- H-04 (P13b): la fila de lista se dibuja con su input JSON y publica el
+-- array parseado (no el texto).
+-- La key del input lleva el valor sembrado al final: se busca por prefijo.
+local arrayInput = nodesWhere(function(node)
+	local key = node.props and node.props.key
+	return type(key) == "string" and string.sub(key, 1, 38) == "umb:array:appearance.title_bar.buttons"
+end)[1]
+check("la fila de lista dibuja su input", arrayInput ~= nil)
+if arrayInput ~= nil then
+	check("el input de lista se siembra con el JSON", arrayInput.props.value == '["minimize","maximize","close"]', tostring(arrayInput.props.value))
+	local beforeArray = #sent
+	arrayInput.props.onSubmit('["close"]')
+	local pedidoArray = sent[#sent]
+	check("la lista publica set", #sent == beforeArray + 1 and pedidoArray.value.action == "set", tostring(pedidoArray.value.action))
+	check("la lista publica el array parseado", pedidoArray.value.key == "appearance.title_bar.buttons" and type(pedidoArray.value.value) == "table" and pedidoArray.value.value[1] == "close", tostring(pedidoArray.value.value))
+end
 
 -- Dominio animation (categoria Animacion): labels en ingles + grupos curados.
 local animDomain = nodeByKey("umb:domain:animation")
@@ -286,7 +303,7 @@ if search ~= nil then
 	check("buscar por subgrupo trae las filas de borde", #rows() == 1 and nodeByKey("umb:row:colors.border.focused") ~= nil, #rows())
 	again = nodeByKey("umb:search")
 	again.props.onChange("")
-	check("limpiar la busqueda vuelve al primer dominio", #rows() == 1, #rows())
+	check("limpiar la busqueda vuelve al primer dominio", #rows() == 2, #rows())
 end
 
 -- Picker de acciones (format action) en hot_corners.

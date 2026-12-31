@@ -1432,3 +1432,58 @@ después).
   `keyboard.hint.singleLayout` y el aviso `keyboard.warn.layoutExtra` con el
   CSV viejo («The saved file had several layouts (gb): only the first one is
   kept…»), sin solapes con el pie.
+
+## P13b-plugin — límites del reset por `unset` y del control de listas
+
+- **El reset depende del backend nuevo (encargo 049).** El subcomando
+  `b3l0w settings umbriel unset <clave>` todavía **no está en el backend
+  instalado** (`subcomando de umbriel desconocido: unset`): hasta que 049 se
+  mergee, el botón de reset falla y publica el error del backend. El plugin
+  se construyó contra el contrato (`{ok:true,key,removed,reloaded?}`) y lo
+  verifica con stubs (`service_p13b_spec.luau`), no contra el binario real.
+- **El botón de reset aparece con override, no con default.** Una fila cuyo
+  valor viene del `default` de Umbriel no tiene nada que borrar: el botón se
+  oculta. Una fila con override y **sin** default declarado (246 de las 495
+  claves del snapshot) sí lo tiene: el tooltip dice «quitar el valor propio».
+- **Las listas se editan como texto JSON.** El control es un `ui.input` con el
+  array en JSON (`["minimize","maximize","close"]`): el backend publica esas
+  claves con el valor como array y el panel no tiene un control de lista
+  nativo en la API 56. El parseo lo hace el módulo puro
+  `lib/umbriel/array.luau` (no `noctalia.json.decode`): acepta **sólo**
+  arrays planos de escalares y valida que cada elemento sea del tipo de la
+  fila (`string_array` → textos, `float_array` → números). Una lista anidada,
+  un objeto o un `null` son un error (`umbriel.error.badArray`) y no se
+  escribe nada. Los números se canonicalizan con `%.16g` (1/3 se escribe
+  `0.3333333333333333`).
+- **El input no escribe al perder foco.** La API 56 no tiene `onBlur`: la
+  lista se confirma con **Enter** (mismo límite que el resto de los inputs).
+- **Una lista igual no se escribe.** El control compara el array nuevo con el
+  vigente **por contenido**: si no cambió, no publica nada (evita escrituras
+  de más). Si el backend normaliza el array (orden o formato), el snapshot
+  siguiente puede mostrar una diferencia mínima: es el backend, no el panel.
+- **Sólo `string_array` y `float_array`.** Los demás tipos que el schema de
+  Umbriel declara (`string_or_string_array`, `enum_or_array`, `float_or_table`,
+  `map`, `array_of_tables`, `table`) siguen fuera del alcance de este bloque:
+  las tablas y los mapas se editan en la página de Estructuras y el resto no
+  tiene control.
+- **Click real en headless no verificado** (mismo límite que B1–P9d): las
+  capturas se hacen por IPC (`nav {"page":"umbriel"}`); los callbacks (reset,
+  escribir la lista, el error) los cubren los specs disparando el árbol
+  renderizado.
+- **La captura de `wayland-1` de este bloque no llegó al panel** (2026-12-31):
+  la sesión aislada se levantó y el plugin se cargó desde el worktree
+  (`plugins source add p13b path .../branches/settings-p13b-ui` + `plugins
+  enable b3l0w/settings`, `nav {"page":"umbriel"}` por IPC), pero el estado de
+  la sesión muestra el diálogo de bienvenida de Noctalia («Welcome to
+  Noctalia») por encima y **no hay inyector de clicks** en esa sesión
+  (`ydotool`: *failed to connect socket
+  `/run/user/1000/.ydotool_socket`*: el demonio no está corriendo), así que no
+  se puede cerrar el diálogo ni abrir el panel. `/tmp/p13b-umbriel.png` es el
+  diálogo, no la página de Umbriel. La sesión quedó detenida y la fuente
+  `p13b` (temporal, en `/tmp/noc-test/state`) se borró. El render del
+  control de listas y del botón de reset por override queda cubierto por los
+  specs; falta la foto hasta que la sesión tenga el diálogo cerrado.
+- **La fila de lista no puede verse hasta que llegue el backend 049**: el
+  snapshot del backend instalado publica 494 escalares y **cero** arrays
+  (`string_array`/`float_array` no llegan todavía), así que la página de
+  Umbriel no tiene ninguna fila de lista que dibujar.

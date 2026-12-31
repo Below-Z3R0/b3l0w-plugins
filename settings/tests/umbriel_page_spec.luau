@@ -227,6 +227,9 @@ check("la fila existe por su clave (P12b: la clave va al tooltip)", nodeByKey("u
 check("la fila muestra el badge del archivo de origen", hasText("config"))
 check("la fila con default tiene reset", nodeByKey("umb:reset:alpha.accent") ~= nil)
 check("la fila sin default no tiene reset", nodeByKey("umb:reset:alpha.mode") == nil)
+-- H-05 (P13b): el reset depende del OVERRIDE, no del default. `alpha.class`
+-- tiene default pero viene del "default": no hay nada que borrar.
+check("la fila con default pero sin override no tiene reset", nodeByKey("umb:reset:alpha.class") == nil)
 
 -- dominio beta: control interactivo y badge del archivo
 local beta = nodeByKey("umb:domain:beta")
@@ -263,6 +266,16 @@ if reset ~= nil then
 	check("el reset publica un reset", #sent == antesReset + 1 and pedido.value.action == "reset", pedido and pedido.value.action)
 	check("el reset manda la clave y no el valor", pedido.value.key == "beta.blur.radius" and pedido.value.value == nil)
 end
+
+-- H-05 (P13b): el reset depende del OVERRIDE. `delta.legacy` tiene override
+-- (`config.toml`) y NINGUN default: igual tiene que poder resetearse, porque
+-- el reset borra la clave del archivo del usuario (`umbriel unset`).
+local delta = nodeByKey("umb:domain:delta")
+check("el dominio delta esta en la sidebar", delta ~= nil)
+if delta ~= nil then delta.props.onClick() end
+local deltaReset = nodeByKey("umb:reset:delta.legacy")
+check("la fila con override y sin default tiene reset", deltaReset ~= nil)
+check("el reset sin default explica que quita el override", deltaReset ~= nil and deltaReset.props.tooltip == "umbriel.reset", deltaReset and tostring(deltaReset.props.tooltip))
 
 -- búsqueda
 local search = nodeByKey("umb:search")

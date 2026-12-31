@@ -1390,3 +1390,31 @@ limpio sobre los 40 `.luau` (sin `types/`) y `noctalia plugins lint` con
 - **Gates**: suite **8808 ok, 0 fallas** (56 chunks), i18n **1056** claves en
   paridad, README **118 filas** alineadas con `wc -l`, `luau-compile` limpio,
   `noctalia plugins lint` 0 errores / 0 warnings.
+
+## P13b-plugin — reset por `unset` y control de listas (2026-12-31)
+
+Suite **8875 ok, 0 fallas** (55 chunks; base P13b: 8808, **+67**). Gates:
+`check_spacing` (`OK: spacing`), `check_i18n` (1061 claves, paridad es/en),
+`check_readme_table` (120 filas), `luau-compile` y `noctalia plugins lint`
+(0 errores, 0 warnings).
+
+| Spec | Qué cubre |
+|---|---|
+| `tests/service_p13b_spec.luau` (nuevo, 17 checks) | el reset llama a `b3l0w settings umbriel unset <clave>` (argv separado, sin `set`), re-lee el snapshot, `removed:false` es idempotente, el error del backend viaja a la UI sin romper la lista, una clave fuera del snapshot no se borra, el `reloaded:false` reintenta `umbriel msg config-reload`, y un set de lista se codifica como **tabla** (array), no como texto |
+| `tests/service_spec.luau` §7 | el reset llama a `unset` (no a `set`) y una clave **sin** default también se resetea |
+| `tests/controls_spec.luau` | el control de lista: `string_array` y `float_array` → `ui.input` sembrado con el JSON, placeholder y tooltip propios, ida y vuelta array → JSON → array, lista sin corchetes / con un número de más / truncada → error `umbriel.error.badArray` sin escribir, lista igual (comparación por contenido) no escribe, y la lista de números conserva los decimales |
+| `tests/schema_spec.luau` | las filas de lista conservan el tipo, el valor y el default como tabla; `isArrayRow`; `arrayEquals` por contenido (orden y largo); `format` de una lista = su JSON |
+| `tests/page_spec.luau` | la fila de lista dibuja su input JSON y publica el array parseado (no el texto) |
+| `tests/umbriel_page_spec.luau` | el reset aparece con override **y sin** default (tooltip `umbriel.reset`) y **no** aparece con default pero sin override |
+| `tests/run.sh` | gate de i18n de P13b (las seis claves nuevas en en/es, traducidas y con sus placeholders) y chunk nuevo `spec_service_p13b` |
+
+**Captura**: la sesión `wayland-1` de este bloque **no llegó al panel** (el
+diálogo de bienvenida de Noctalia queda por encima y no hay inyector de clicks
+en la sesión): ver la sección de P13b-plugin en `bugs.md`. El render del
+control de listas y del botón de reset por override está cubierto por los
+specs, que disparan los `onClick`/`onSubmit` del árbol renderizado.
+
+**Por qué el spec del service es un chunk aparte**: el chunk del service ya
+está en el límite de 200 registros de Luau (el service inlineado más el spec);
+sumar locales al `service_spec.luau` rompe el compile. El bloque nuevo va en
+`tests/service_p13b_spec.luau`, con su propio chunk.

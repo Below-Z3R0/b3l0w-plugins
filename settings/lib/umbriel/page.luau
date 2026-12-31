@@ -9,6 +9,7 @@
 -- lanza nada: cada control delega en `C.onSet`/`C.onReset`, que publican un
 -- pedido al service.
 
+local arrays = require("./array.luau")
 local help = require("./help.luau")
 local labels = require("./labels.luau")
 local pager = require("./pager.luau")
@@ -252,11 +253,17 @@ local function helpText(C: any, key: any, name: string, kind: any): string
 		i18nKey = "umbriel.help.color"
 	elseif kindText == "int" or kindText == "float" or kindText == "number" then
 		i18nKey = "umbriel.help.number"
+	elseif kindText == "string_array" then
+		-- H-04: la lista se edita como texto JSON.
+		i18nKey = "umbriel.help.string_array"
+	elseif kindText == "float_array" then
+		i18nKey = "umbriel.help.float_array"
 	end
 	return C.tr(i18nKey, { name = name })
 end
 
 -- Valor de un default para el tooltip, con el mismo formato que los controls.
+-- Una lista se muestra como su JSON (`["a","b"]`).
 local function defaultText(value: any): string
 	local kind = type(value)
 	if kind == "boolean" then
@@ -268,6 +275,7 @@ local function defaultText(value: any): string
 		return string.format("%.4g", value)
 	end
 	if kind == "string" then return value end
+	if kind == "table" then return arrays.encode(value) end
 	return "—"
 end
 
@@ -314,14 +322,20 @@ local function scalarRow(C: any, row: any): any
 		badgeSlot = ui.row({ width = U.badgeW }, {})
 	end
 	local resetSlot: any = ui.row({ width = U.resetW }, {})
-	if row.default ~= nil and not row.template and not readOnly then
+	-- H-05: el botón aparece cuando la fila tiene override (`source` distinto
+	-- de "default"), tenga o no default declarado: el reset borra la clave del
+	-- archivo del usuario (`umbriel unset`), no escribe el default.
+	if row.source ~= "default" and not row.template and not readOnly then
+		local tooltip = if row.default ~= nil
+			then C.tr("umbriel.resetDefault", { value = defaultText(row.default) })
+			else C.tr("umbriel.reset")
 		resetSlot = ui.button({
 			key = "umb:reset:" .. row.key,
 			glyph = "refresh",
 			width = U.resetW,
 			controlSize = "sm",
 			variant = "ghost",
-			tooltip = C.tr("umbriel.resetDefault", { value = defaultText(row.default) }),
+			tooltip = tooltip,
 			onClick = function() C.onReset(row) end,
 		})
 	end

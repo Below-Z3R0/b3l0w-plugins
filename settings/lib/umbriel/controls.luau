@@ -8,6 +8,7 @@
 -- escritura por tecla. `C.schemaControls == false` conserva el formulario
 -- basico de estructuras (input para enum) hasta su propio bloque de UX.
 
+local arrays = require("./array.luau")
 local chordMod = require("./chord.luau")
 local help = require("./help.luau")
 local labels = require("./labels.luau")
@@ -267,6 +268,44 @@ local function colorRow(C: any, row: any): any
 	})
 end
 
+-- Control de lista (H-04): un input con el array en JSON
+-- (`["minimize","maximize","close"]`). Al confirmar se parsea con el modulo
+-- puro `array.luau`: si no es una lista del tipo que pide la fila no se
+-- escribe nada y se avisa con `umbriel.error.badArray`.
+local function arrayControl(C: any, row: any): any
+	local tokens = C.tokens
+	local width = tokens.umbriel.controlW
+	local kind = tostring(row.type or "string_array")
+	local text = arrays.encode(row.value)
+	local lang = if C.lang == "es" then "es" else "en"
+	local name = labels.label(row.key, lang)
+	if name == "" then name = row.key end
+	local helpKey = if kind == "float_array" then "umbriel.help.float_array" else "umbriel.help.string_array"
+	local exampleKey = if kind == "float_array" then "umbriel.control.floatArray" else "umbriel.control.array"
+	return ui.input({
+		key = "umb:array:" .. row.key .. ":" .. text,
+		width = width,
+		controlSize = "sm",
+		fontSize = tokens.font.small,
+		value = text,
+		placeholder = C.tr(exampleKey),
+		tooltip = C.tr(helpKey, { name = name }),
+		submitOnEnter = true,
+		onSubmit = function(raw: any)
+			local parsed = arrays.parse(tostring(raw or ""))
+			if parsed == nil or not arrays.matchesKind(parsed, kind) then
+				C.onInvalid(row, C.tr("umbriel.error.badArray", { key = row.key }))
+				return
+			end
+			-- H-04: si la lista quedo igual (comparacion por contenido, no
+			-- por identidad) no se escribe: el panel no genera escrituras
+			-- de mas.
+			if arrays.equals(parsed, row.value) then return end
+			C.onSet(row, parsed)
+		end,
+	})
+end
+
 -- Control de la fila. `C` trae tokens/theme/traductor/format y los callbacks
 -- (`onSet`, `onInvalid`, `onPickOpen`). El ancho lo fija la columna del control.
 function M.build(C: any, row: any): any
@@ -345,6 +384,11 @@ function M.build(C: any, row: any): any
 	-- Controles nuevos del schema (P8b): solo en la pagina de Umbriel; el
 	-- formulario de estructuras sigue con sus inputs hasta su bloque propio.
 	if C.schemaControls ~= false then
+		if row.type == "string_array" or row.type == "float_array" then
+			-- H-04: lista simple. El backend la publica con el valor como
+			-- array JSON; el control lo edita como texto JSON.
+			return arrayControl(C, row)
+		end
 		if row.type == "color" or row.format == "color" then
 			-- P12a: fila compacta (muestra + hex). El picker inline medía
 			-- ~170 px y tapaba las filas siguientes; ahora vive en un
