@@ -161,7 +161,7 @@ M.keybinds = {
 -- entre los hijos de un scroll.
 M.backups = {
 	listW = 300,
-	rowH = 34,
+	rowH = 44,
 	headH = 20,
 	padH = 10,
 	gap = 10,

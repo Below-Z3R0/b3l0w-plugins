@@ -1487,3 +1487,8 @@ después).
   snapshot del backend instalado publica 494 escalares y **cero** arrays
   (`string_array`/`float_array` no llegan todavía), así que la página de
   Umbriel no tiene ninguna fila de lista que dibujar.
+- **P13c (backups)**: la fila de la lista de Backups ahora muestra el destino
+  (`rowLabel`) y creció a 44 px; el contrato de orden es `created_at` y, si
+  empata, `seq` (lo manda el backend; los payloads viejos lo deducen del
+  sufijo del id). La captura en `wayland-1` de la página queda pendiente por
+  el diálogo de bienvenida de Noctalia; cubierto por `backups_page_spec`.

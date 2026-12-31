@@ -128,6 +128,21 @@ render(listC)
 check("la lista dibuja una fila por backup", nodeByKey("bk:row:bk-1") ~= nil and nodeByKey("bk:row:bk-2") ~= nil)
 check("la lista trae el contador", hasText("backups.count"))
 check("la lista muestra el id del backup", hasText("bk-1"))
+local function textsIn(node)
+	local out = {}
+	walk(node, function(n)
+		if n.props and type(n.props.text) == "string" then table.insert(out, n.props.text) end
+	end)
+	return out
+end
+local function contains(tbl, text)
+	for _, value in ipairs(tbl) do
+		if value == text then return true end
+	end
+	return false
+end
+check("la fila muestra el destino que restaura", contains(textsIn(nodeByKey("bk:row:bk-1")), "settings.toml"))
+check("la fila resume varios archivos con +N", contains(textsIn(nodeByKey("bk:row:bk-2")), "general.toml +1"))
 nodeByKey("bk:row:bk-2").props.onClick()
 check("elegir un backup sale por su callback", lastCall("select") ~= nil)
 check("elegir un backup manda su id", lastCall("select").args[1] == "bk-2", lastCall("select").args[1])
