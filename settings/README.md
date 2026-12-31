@@ -593,7 +593,7 @@ app → id → chord).
 | `lib/neovim_model.luau` | 759 | modelo puro de Neovim: parseo de `lazyvim.json` (extras + `version`/`install_version`/`news`), edicion **en sitio** del array `extras`, parseo de `options.lua` (las doce claves editables, el resto intacto), edicion linea a linea, el schema de las doce claves y la regla de ids de LazyVim (el `init.lua` es el id del directorio) (P9d) |
 | `lib/neovim_page.luau` | 570 | pagina de Editor: el estado (version de nvim, commit de LazyVim, plugins del lock), las doce opciones **paginadas por alto** con su control, las notas en 2 lineas, la lista de extras con buscador y paginador, y los botones Abrir Neovim / Abrir carpeta (P9d/P12d-1) |
 | `lib/kitty_page.luau` | 677 | pagina de Terminal: las dieciocho claves de `kitty.conf` **paginadas por alto**, el aviso de fuente faltante como **banner**, el picker de fuentes instaladas y el boton de deshacer (P9b/P12d-1) |
-| `lib/backups_page.luau` | 454 |
+| `lib/backups_page.luau` | 471 |
 | `lib/presets_page.luau` | 616 | pagina de Presets con el input de nombre etiquetado (placeholder + tooltip), tooltip de la descripcion de cada preset y estado de error del diff con Reintentar (P12d-1) |
 | `lib/umbriel/array.luau` | 175 | modulo puro de las listas (`string_array`/`float_array`): parsea el JSON que escribe el usuario, lo canonicaliza y lo compara por contenido (H-04) |
 | `lib/umbriel/schema.luau` | 277 |
@@ -614,7 +614,7 @@ app → id → chord).
 | `lib/umbriel/keybinds_page.luau` | 1141 | pagina de Atajos: el formulario con la **descripcion de cada campo** debajo del nombre, el tooltip con el texto completo y la clave, y el paginador de la lista (P12d-2) |
 | `lib/umbriel/keybinds_help.luau` | 64 | catalogo de ayuda de la pagina de Atajos: descripcion es/en de los diez campos del formulario (de la documentacion oficial de Umbriel), `description` (P12d-2) |
 | `lib/umbriel/presets.luau` | 424 | modelo puro de los presets: lista ordenada, saneo de secretos, aplanado, diff y etiquetas de los shipped (P9c) |
-| `lib/umbriel/backups.luau` | 120 |
+| `lib/umbriel/backups.luau` | 155 |
 | `presets/noctalia/b3l0w.toml` | 715 | preset shipped de referencia: la config de referencia del OS, saneada (B5) |
 | `presets/noctalia/macos.toml` | 718 | preset shipped `macOS`: barra arriba, Dock flotante, tema oscuro (P9c) |
 | `presets/noctalia/windows-11.toml` | 719 | preset shipped `Windows 11`: taskbar centrada abajo, tema claro (P9c) |
@@ -660,8 +660,8 @@ app → id → chord).
 | `tests/keybinds_page_spec.luau` | 818 |
 | `tests/presets_spec.luau` | 219 |
 | `tests/presets_page_spec.luau` | 422 |
-| `tests/backups_spec.luau` | 110 |
-| `tests/backups_page_spec.luau` | 226 |
+| `tests/backups_spec.luau` | 131 |
+| `tests/backups_page_spec.luau` | 241 |
 | `tests/trial_banner_spec.luau` | 159 |
 | `tests/b3_edge_spec.luau` | 198 |
 | `tests/spacing_spec.luau` | 112 |
@@ -1891,3 +1891,20 @@ editar desde el panel.
 - **Gates**: suite **8875 ok, 0 fallas** (55 chunks; base P13b 8808);
   i18n **1061** claves en paridad; README **120 filas**; `luau-compile` y
   `noctalia plugins lint` limpios.
+
+## P13c — backups: orden determinista y destino en la lista (H-10)
+
+- **Lista con destino** (`lib/backups_page.luau`, `lib/tokens.luau`): cada
+  fila de Backups muestra debajo del id el archivo que restaura
+  (`lib/umbriel/backups.luau` `M.rowLabel`: basename del primer target y
+  `+N` si hay más; sin targets cae al nombre interno) y el tooltip agrega el
+  target completo. La fila creció de 34 a 44 px (`tokens.backups.rowH`); el
+  paginador se recalcula solo con `rowH`.
+- **Orden y secuencia** (`lib/umbriel/backups.luau`): `entryOf` lee `seq` del
+  backend (o lo deduce del sufijo del id con `seqOf`, que exige el formato
+  `YYYYMMDD-HHMMSS-N`) y `M.list` desempata por `seq` numérico antes que por
+  id (así `-10` va después de `-9`).
+- **Gates**: suite **8886 ok, 0 fallas** (55 chunks); i18n **1061** claves;
+  README **120 filas**; `luau-compile` y `noctalia plugins lint` limpios.
+  Captura en `wayland-1` no hecha (el diálogo de bienvenida de Noctalia tapa
+  el panel en la sesión aislada, igual que en P13b; ver `bugs.md`).

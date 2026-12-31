@@ -1418,3 +1418,14 @@ specs, que disparan los `onClick`/`onSubmit` del árbol renderizado.
 está en el límite de 200 registros de Luau (el service inlineado más el spec);
 sumar locales al `service_spec.luau` rompe el compile. El bloque nuevo va en
 `tests/service_p13b_spec.luau`, con su propio chunk.
+
+## P13c — backups (H-10)
+
+- `backups_spec.luau` (+9 checks): `seq` leído del backend, deducido del
+  sufijo del id (`-3` → 3), sin sufijo → 1; desempate numérico `-10` antes de
+  `-9`; `rowLabel` con destino, `+N`, fallback a files, vacío y nil.
+- `backups_page_spec.luau` (+2 checks): la fila `bk:row:bk-1` muestra el
+  destino `settings.toml`; la `bk:row:bk-2` (sin targets) muestra
+  `general.toml +1`.
+- **Gates**: suite **8886 ok, 0 fallas** (55 chunks), i18n **1061** claves,
+  README **120 filas**, `luau-compile` y `noctalia plugins lint` limpios.

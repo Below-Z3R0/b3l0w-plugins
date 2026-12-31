@@ -104,6 +104,27 @@ check("un id vacio no es valido", not B.validID(""))
 check("un id no string no es valido", not B.validID(7))
 check("un id con espacios no es valido", not B.validID("a b"))
 
+-- ── 8. secuencia (H-10) y etiqueta de la fila ───────────────────────────────
+
+local conSeq = B.entryOf({ id = "20261231-030000-2", created_at = 5, seq = 7 })
+check("entryOf lee el seq del backend", conSeq ~= nil and conSeq.seq == 7)
+local sinSeq = B.entryOf({ id = "20261231-030000-3", created_at = 5 })
+check("sin seq se deduce del sufijo del id", sinSeq ~= nil and sinSeq.seq == 3)
+local baseSeq = B.entryOf({ id = "20261231-030000", created_at = 5 })
+check("sin sufijo el seq es 1", baseSeq ~= nil and baseSeq.seq == 1)
+check("la lista desempata por seq numerico (-10 despues de -9)", (function()
+	local mismo = B.list({ backups = {
+		{ id = "20261231-030000-9", created_at = 5 },
+		{ id = "20261231-030000-10", created_at = 5 },
+	} })
+	return #mismo == 2 and mismo[1].id == "20261231-030000-10" and mismo[2].id == "20261231-030000-9"
+end)())
+check("rowLabel usa el nombre del destino", B.rowLabel({ targets = { "/x/settings.toml" }, files = { "settings.toml" } }) == "settings.toml")
+check("rowLabel resume varios destinos con +N", B.rowLabel({ targets = { "/a/general.toml", "/a/window.toml" }, files = {} }) == "general.toml +1")
+check("rowLabel cae a los archivos sin destinos", B.rowLabel({ targets = {}, files = { "general.toml", "window.toml" } }) == "general.toml +1")
+check("rowLabel vacio sin nada", B.rowLabel({ targets = {}, files = {} }) == "")
+check("rowLabel tolera nil", B.rowLabel(nil) == "")
+
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then
 	error(string.format("%d checks fallaron", fallas))

@@ -116,6 +116,29 @@ local function listRow(C: any, entry: any): any
 	local dateW = B.dateW
 	local idW = B.listW - B.padH * 2 - dateW - tokens.space.sm
 	if idW < 60 then idW = 60 end
+	local label = C.backups.rowLabel(entry)
+	local left: { any } = {
+		ui.label({
+			text = entry.id,
+			fontSize = tokens.font.small,
+			color = if selected then theme.text() else theme.muted(),
+			maxWidth = idW,
+			maxLines = 1,
+		}),
+	}
+	if label ~= "" then
+		table.insert(left, ui.label({
+			text = label,
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxWidth = idW,
+			maxLines = 1,
+		}))
+	end
+	local tip = entry.id
+	if type(entry.targets) == "table" and entry.targets[1] ~= nil then
+		tip = tip .. "\n" .. tostring(entry.targets[1])
+	end
 	return ui.row({
 		key = "bk:row:" .. entry.id,
 		width = B.listW,
@@ -127,16 +150,10 @@ local function listRow(C: any, entry: any): any
 		radius = tokens.radius.sm,
 		border = if selected then theme.alpha(theme.warnRole(), 0.35) else nil,
 		borderWidth = if selected then 1 else nil,
-		tooltip = entry.id,
+		tooltip = tip,
 		onClick = function() C.onSelect(entry.id) end,
 	}, {
-		ui.label({
-			text = entry.id,
-			fontSize = tokens.font.small,
-			color = if selected then theme.text() else theme.muted(),
-			maxWidth = idW,
-			maxLines = 1,
-		}),
+		ui.column({ width = idW, gap = tokens.space.xxs, align = "start" }, left),
 		ui.label({
 			text = stamp,
 			fontSize = tokens.font.micro,

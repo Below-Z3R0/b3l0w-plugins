@@ -33,6 +33,19 @@ local function fileName(raw: any): string?
 	return nil
 end
 
+-- Secuencia de creacion que codifica el sufijo del id: sin sufijo = 1 y -N = N.
+-- El backend la manda en `seq`; esto cubre payloads viejos sin el campo.
+local function seqOf(raw: any, id: string): number
+	local seq = tonumber(raw)
+	if seq ~= nil and seq >= 1 then return seq end
+	local suffix = string.match(id, "^%d%d%d%d%d%d%d%d%-%d%d%d%d%d%d%-(%d+)$")
+	if suffix ~= nil then
+		local value = tonumber(suffix)
+		if value ~= nil and value >= 2 then return value end
+	end
+	return 1
+end
+
 function M.entryOf(raw: any): any?
 	if type(raw) ~= "table" then return nil end
 	local id = raw.id
@@ -54,6 +67,7 @@ function M.entryOf(raw: any): any?
 	return {
 		id = id,
 		createdAt = tonumber(raw.created_at) or 0,
+		seq = seqOf(raw.seq, id),
 		files = files,
 		targets = targets,
 	}
@@ -76,9 +90,30 @@ function M.list(payload: any): { any }
 	end
 	table.sort(out, function(a: any, b: any): boolean
 		if a.createdAt ~= b.createdAt then return a.createdAt > b.createdAt end
+		local sa = tonumber(a.seq) or 1
+		local sb = tonumber(b.seq) or 1
+		if sa ~= sb then return sa > sb end
 		return a.id > b.id
 	end)
 	return out
+end
+
+-- Etiqueta corta para la fila de la lista: el destino que restaura (nombre del
+-- archivo) y, si hay mas de uno, "+N"; sin destinos cae al archivo interno.
+function M.rowLabel(entry: any): string
+	if type(entry) ~= "table" then return "" end
+	local source = nil
+	if type(entry.targets) == "table" and #entry.targets > 0 then
+		source = entry.targets
+	elseif type(entry.files) == "table" and #entry.files > 0 then
+		source = entry.files
+	end
+	if source == nil then return "" end
+	local first = tostring(source[1] or "")
+	local base = string.match(first, "([^/]+)$") or first
+	local extra = #source - 1
+	if extra > 0 then return base .. " +" .. tostring(extra) end
+	return base
 end
 
 function M.find(list: { any }, id: string?): any?
