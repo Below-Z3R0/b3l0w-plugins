@@ -22,9 +22,9 @@ for _, domain in ipairs(index.order) do
 	for _, row in ipairs(index.domains[domain].rows) do rowsByKey[row.key] = row end
 end
 
-check("el fixture real cuenta 19 escalares", index.total == 19, index.total)
+check("el fixture real cuenta 21 escalares", index.total == 21, index.total)
 -- P11: el orden es el de la taxonomia (categorias), no el alfabetico.
-check("los dominios salen en orden de taxonomia", table.concat(index.order, ",") == "appearance,colors,effects,animation,input,hot_corners,window_rule[],scratchpad[]", table.concat(index.order, ","))
+check("los dominios salen en orden de taxonomia", table.concat(index.order, ",") == "appearance,colors,effects,animation,input,layout,hot_corners,window_rule[],scratchpad[]", table.concat(index.order, ","))
 check("animation tiene 7 filas", animation.count == 7, animation.count)
 
 -- Campos copiados del schema a la fila.
@@ -96,6 +96,26 @@ local noHit = umbSchema.view(index, "zzzz", "all")
 check("sin coincidencias queda vacio", noHit.total == 0)
 check("filtro modified sigue andando", umbSchema.view(index, nil, "modified").total == 4, umbSchema.view(index, nil, "modified").total)
 check("filtro orphan sigue andando", umbSchema.view(index, nil, "orphan").total == 0)
+
+-- ── H-04 (P13b): filas de lista (string_array/float_array) ──────────────────
+-- El backend publica estas claves con el valor como array JSON: la fila las
+-- guarda como tabla Lua y la comparacion es por contenido, no por identidad.
+
+local buttons = rowsByKey["appearance.title_bar.buttons"]
+check("la fila de lista conserva el tipo", buttons.type == "string_array", buttons.type)
+check("la fila de lista trae el valor como tabla", type(buttons.value) == "table" and buttons.value[1] == "minimize", type(buttons.value))
+check("la fila de lista trae el default como tabla", type(buttons.default) == "table" and #buttons.default == 3, type(buttons.default))
+local presets = rowsByKey["layout.extent_presets"]
+check("la fila de lista de numeros conserva el tipo", presets.type == "float_array", presets.type)
+check("la fila de lista de numeros trae el valor como tabla", type(presets.value) == "table" and presets.value[2] == 0.5, type(presets.value))
+check("isArrayRow reconoce la lista", umbSchema.isArrayRow(buttons) == true and umbSchema.isArrayRow(presets) == true)
+check("una fila normal no es lista", umbSchema.isArrayRow(rowsByKey["animation.border.enabled"]) == false)
+check("arrayEquals compara por contenido", umbSchema.arrayEquals({ "a", "b" }, { "a", "b" }) == true)
+check("arrayEquals distingue el orden", umbSchema.arrayEquals({ "a", "b" }, { "b", "a" }) == false)
+check("arrayEquals ve la diferencia de largo", umbSchema.arrayEquals({ "a" }, { "a", "b" }) == false)
+check("arrayEquals con una lista vacia", umbSchema.arrayEquals({}, {}) == true)
+check("format de una lista es su JSON", umbSchema.format({ "a", "b" }) == '["a","b"]', umbSchema.format({ "a", "b" }))
+check("format de una lista de numeros es su JSON", umbSchema.format({ 0.5, 1.5 }) == "[0.5,1.5]", umbSchema.format({ 0.5, 1.5 }))
 
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then

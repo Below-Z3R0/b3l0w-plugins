@@ -17,6 +17,10 @@ snapshot = {
 			["colors.border.focused"] = { value = "#ebbcbaFF", type = "color", default = "#7aa3ffff", source = "noctalia.toml" },
 			["hot_corners.bottom_left.action"] = { value = nil, type = "string", source = "default" },
 			["appearance.tab_bar.font"] = { value = "sans 10", type = "string", default = "sans 10", source = "default" },
+			-- H-04 (P13b): listas simples que el backend publica con el valor
+			-- como array JSON (medidas del schema real de `umbriel 1.0.0`).
+			["appearance.title_bar.buttons"] = { value = { "minimize", "maximize", "close" }, type = "string_array", default = { "minimize", "maximize", "close" }, source = "default" },
+			["layout.extent_presets"] = { value = { 0.3333333333333333, 0.5, 0.6666666666666666 }, type = "float_array", default = { 0.3333333333333333, 0.5, 0.6666666666666666 }, source = "default" },
 			["input.device[].accel_profile"] = { value = nil, type = "string", source = "default" },
 			["input.touchpad.accel_profile"] = { value = nil, type = "string", source = "default" },
 			-- P11: claves reales del teclado (medidas de `b3l0w settings umbriel snapshot`).
@@ -43,6 +47,9 @@ snapshot = {
 			{ path = "colors.border.focused", type = "color", default = "#7aa3ffff" },
 			{ path = "hot_corners.bottom_left.action", type = "string", format = "action" },
 			{ path = "appearance.tab_bar.font", type = "string", default = "sans 10" },
+			-- H-04 (P13b): las dos listas simples del schema real.
+			{ path = "appearance.title_bar.buttons", type = "string_array", default = { "minimize", "maximize", "close" } },
+			{ path = "layout.extent_presets", type = "float_array", default = { 0.3333333333333333, 0.5, 0.6666666666666666 } },
 			{ path = "input.device[].accel_profile", type = "string", values = { "flat", "adaptive" }, format = "accel_profile" },
 			{ path = "input.touchpad.accel_profile", type = "string", values = { "flat", "adaptive" }, format = "accel_profile" },
 			{ path = "input.keyboard.layout", type = "string", default = "" },

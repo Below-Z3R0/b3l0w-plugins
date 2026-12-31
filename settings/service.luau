@@ -472,19 +472,9 @@ local ACTIONS = {
 	["nvim-open"] = function(_request: any) nvimOps.open() end,
 	["nvim-open-dir"] = function(_request: any) nvimOps.openDir() end,
 	["nvim-open-file"] = function(request: any) nvimOps.openFile(request) end,
-	reset = function(request: any)
-		-- El default lo resuelve el service con su snapshot: el panel no puede
-		-- inventar el valor al que se vuelve.
-		local key = tostring(request.key or "")
-		local defaults = S.defaults
-		local value = nil
-		if type(defaults) == "table" then value = defaults[key] end
-		if value == nil then
-			noctalia.log("settings: sin default para " .. key)
-			return
-		end
-		writeValue(request, value)
-	end,
+	-- H-05 (P13b): la entrada `reset` se define mas abajo, cuando ya estan
+	-- `fail` y `loadSnapshot`: el reset borra el override del archivo del
+	-- usuario con `umbriel unset <clave>` y no escribe el default.
 }
 
 local function publish(b: any): ()
@@ -721,6 +711,65 @@ writeValue = function(request: any, value: any): ()
 		end
 		-- Después de escribir se re-lee el snapshot: el panel muestra el valor
 		-- efectivo y el `source` nuevo, no el que mandó.
+		loadSnapshot(nil)
+	end, WRITE_TIMEOUT_MS)
+end
+
+-- H-05 (P13b): el reset de una fila de Umbriel BORRA el override del archivo
+-- del usuario con `b3l0w settings umbriel unset <clave>`. Escribir el default
+-- dejaba la fila marcada como modificada para siempre y fijaba el valor.
+-- El backend responde `{ok:true,key,file?,removed:true|false,reloaded?:bool}`:
+-- `removed:false` es idempotente (la clave no estaba escrita) y tambien
+-- recarga el snapshot. Un `ok:false` (o un exit distinto de 0) publica el
+-- error del backend.
+--
+-- Va aca (y no en la tabla ACTIONS) porque usa `fail` y `loadSnapshot`.
+ACTIONS.reset = function(request: any): ()
+	local key = tostring(request.key or "")
+	if key == "" then
+		noctalia.log("settings: unset sin key")
+		return
+	end
+	-- Allowlist contra el snapshot: no se borra una clave que el backend no
+	-- publico (ni una plantilla de array).
+	if type(S.keyset) ~= "table" or S.keyset[key] ~= true then
+		fail(key, T("umbriel.error.unknown", { key = key }))
+		return
+	end
+	if umbSchema.isTemplate(key) then
+		fail(key, T("umbriel.error.template", { key = key }))
+		return
+	end
+	noctalia.runAsync({ BIN, "settings", "umbriel", "unset", key }, function(result: any)
+		local code = result and result.exitCode or -1
+		local ok, decoded = pcall(noctalia.json.decode, result and result.stdout or "")
+		local message = ""
+		-- Igual que en el `set`: el backend puede borrar y no recargar.
+		local reloaded = true
+		if ok and type(decoded) == "table" then
+			if decoded.ok == false then message = tostring(decoded.error or "") end
+			if decoded.reloaded == false then reloaded = false end
+		end
+		if code ~= 0 or message ~= "" then
+			if message == "" then message = "exit " .. tostring(code) end
+			noctalia.log("settings: unset " .. key .. " fallo: " .. message)
+			fail(key, message)
+			return
+		end
+		if not reloaded then
+			noctalia.runAsync({ UMBRIEL_BIN, "msg", "config-reload" }, function(reload: any)
+				local rcode = reload and reload.exitCode or -1
+				if rcode == 0 then
+					loadSnapshot(nil)
+					return
+				end
+				noctalia.log("settings: umbriel no recargo la config tras unset " .. key)
+				loadSnapshot({ key = key, message = T("umbriel.error.reloadFailed") })
+			end, WRITE_TIMEOUT_MS)
+			return
+		end
+		-- La clave borrada puede haber cambiado el `source` de la fila: se
+		-- re-lee el snapshot y se publica el indice nuevo.
 		loadSnapshot(nil)
 	end, WRITE_TIMEOUT_MS)
 end

@@ -1247,8 +1247,10 @@ local function umbrielContext(): any
 			publish("schema")
 			render()
 		end,
-		onInvalid = function(row: any)
-			S.umb.error = T("umbriel.error.invalid", { key = row.key })
+		-- H-04: el control puede traer su propio mensaje (una lista que no
+		-- es un array JSON valido); sin mensaje, el error generico.
+		onInvalid = function(row: any, message: string?)
+			S.umb.error = message or T("umbriel.error.invalid", { key = row.key })
 			render()
 		end,
 		-- Una plantilla de B2 (`window_rule[]`, `output.<name>.scale`) abre el

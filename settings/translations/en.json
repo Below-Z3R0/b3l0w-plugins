@@ -112,7 +112,7 @@
     "count": "{count} settings",
     "search": "Search settings…",
     "rows": "{shown} of {total}",
-    "reset": "Reset to default",
+    "reset": "Remove the override (back to the compositor's value)",
     "resetDefault": "Reset to the default ({value})",
     "domains": {
       "title": "Domains"
@@ -150,7 +150,8 @@
       "unknown": "{key} is not in the snapshot",
       "template": "{key} is an array template",
       "encode": "The value could not be encoded",
-      "reloadFailed": "The value was saved, but Umbriel did not reload the configuration. Try `umbriel msg config-reload`."
+      "reloadFailed": "The value was saved, but Umbriel did not reload the configuration. Try `umbriel msg config-reload`.",
+      "badArray": "Invalid value for {key}: a JSON list of texts/numbers was expected."
     },
     "structure": {
       "title": "Structures",
@@ -358,7 +359,9 @@
     "control": {
       "choose": "Choose…",
       "none": "(none)",
-      "range": "Range: {min}–{max}"
+      "range": "Range: {min}–{max}",
+      "array": "[\"minimize\",\"maximize\",\"close\"]",
+      "floatArray": "[0.5,1.5]"
     },
     "noResults": "No item matches the search.",
     "category": {
@@ -392,7 +395,9 @@
       "text": "Text for {name}.",
       "default": "Default: {value}",
       "range": "Range: {min}–{max}",
-      "options": "Options: {list}"
+      "options": "Options: {list}",
+      "string_array": "List of texts for {name} in JSON: separate them with commas between brackets.",
+      "float_array": "List of numbers for {name} in JSON: separate them with commas between brackets."
     }
   },
   "presets": {

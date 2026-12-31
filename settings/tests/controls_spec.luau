@@ -23,6 +23,8 @@ end
 
 local sets = {}
 local invalids = {}
+-- H-04 (P13b): el control puede traer su propio mensaje de error.
+local invalidMessages = {}
 local picks = {}
 local colorOpens = {}
 local C = {
@@ -32,7 +34,10 @@ local C = {
 	format = umbSchema.format,
 	schemaControls = true,
 	onSet = function(row, value) table.insert(sets, { key = row.key, value = value }) end,
-	onInvalid = function(row) table.insert(invalids, row.key) end,
+	onInvalid = function(row, message)
+		table.insert(invalids, row.key)
+		invalidMessages[row.key] = message
+	end,
 	onPickOpen = function(row) table.insert(picks, row.key) end,
 	onColorOpen = function(row) table.insert(colorOpens, row.key) end,
 }
@@ -208,6 +213,55 @@ check("sin onPickOpen action cae a input", structAction.__name == "input", struc
 local templateRow = rows["window_rule[].blur"]
 local templateControl = umbControls.build(C, templateRow)
 check("plantilla sigue mostrando el valor", templateControl.__name == "row" and #templateControl.children == 1)
+
+-- ── H-04 (P13b): control de lista (string_array / float_array) ─────────────
+-- El backend publica estas claves con el valor como array JSON: el control
+-- es un input con ese JSON, se parsea al confirmar y no se escribe nada si
+-- la lista no es del tipo que pide la fila.
+
+local buttonsRow = rows["appearance.title_bar.buttons"]
+check("la fila de lista esta en el indice", buttonsRow ~= nil)
+local buttonsControl = umbControls.build(C, buttonsRow)
+check("string_array -> input", buttonsControl.__name == "input", buttonsControl.__name)
+check("la lista se siembra como JSON", buttonsControl.props.value == '["minimize","maximize","close"]', tostring(buttonsControl.props.value))
+check("la lista trae placeholder de ejemplo", buttonsControl.props.placeholder == "umbriel.control.array", tostring(buttonsControl.props.placeholder))
+check("la lista trae tooltip de ayuda", buttonsControl.props.tooltip == "umbriel.help.string_array", tostring(buttonsControl.props.tooltip))
+local beforeArray = #sets
+buttonsControl.props.onSubmit('["minimize","close"]')
+check("la lista se escribe como tabla", #sets == beforeArray + 1 and type(sets[#sets].value) == "table", type(sets[#sets] and sets[#sets].value))
+check("la lista escrita trae sus elementos", sets[#sets].value[1] == "minimize" and sets[#sets].value[2] == "close", tostring(sets[#sets].value and sets[#sets].value[2]))
+check("la lista escrita va con su clave", sets[#sets].key == "appearance.title_bar.buttons", tostring(sets[#sets].key))
+
+-- Una lista que no es un array JSON avisa y no escribe.
+local beforeBad = #sets
+local beforeInvalid = #invalids
+buttonsControl.props.onSubmit('"minimize"')
+check("una lista sin corchetes avisa", #invalids == beforeInvalid + 1)
+check("una lista sin corchetes no escribe", #sets == beforeBad)
+check("el error de lista trae su mensaje de i18n", invalidMessages["appearance.title_bar.buttons"] == "umbriel.error.badArray", tostring(invalidMessages["appearance.title_bar.buttons"]))
+buttonsControl.props.onSubmit('["a",1]')
+check("un numero en una lista de textos no escribe", #sets == beforeBad)
+check("un numero en una lista de textos avisa", #invalids == beforeInvalid + 2)
+buttonsControl.props.onSubmit('["a",')
+check("una lista truncada no escribe", #sets == beforeBad)
+
+-- La lista igual (comparacion por contenido) no genera escritura.
+buttonsControl.props.onSubmit('["minimize","maximize","close"]')
+check("una lista igual no se escribe", #sets == beforeBad)
+
+-- Lista de numeros: el valor con decimales se mantiene.
+local presetsRow = rows["layout.extent_presets"]
+local presetsControl = umbControls.build(C, presetsRow)
+check("float_array -> input", presetsControl.__name == "input", presetsControl.__name)
+check("la lista de numeros se siembra como JSON", presetsControl.props.value == "[0.3333333333333333,0.5,0.6666666666666666]", tostring(presetsControl.props.value))
+check("la lista de numeros trae placeholder propio", presetsControl.props.placeholder == "umbriel.control.floatArray", tostring(presetsControl.props.placeholder))
+check("la lista de numeros trae tooltip propio", presetsControl.props.tooltip == "umbriel.help.float_array", tostring(presetsControl.props.tooltip))
+presetsControl.props.onSubmit("[0.5,1.5]")
+check("la lista de numeros se escribe", #sets == beforeBad + 1 and type(sets[#sets].value) == "table" and sets[#sets].value[2] == 1.5, tostring(sets[#sets] and sets[#sets].value and sets[#sets].value[2]))
+local beforeFloatBad = #sets
+local beforeFloatInvalid = #invalids
+presetsControl.props.onSubmit('["a"]')
+check("una lista de textos no vale para una lista de numeros", #sets == beforeFloatBad and #invalids == beforeFloatInvalid + 1)
 
 print(string.format("TOTAL: %d ok, %d fallas", ok, fallas))
 if fallas > 0 then

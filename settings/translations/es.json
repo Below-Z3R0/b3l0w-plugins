@@ -112,7 +112,7 @@
     "count": "{count} ajustes",
     "search": "Buscar ajustes…",
     "rows": "{shown} de {total}",
-    "reset": "Restablecer al default",
+    "reset": "Quitar el valor propio (vuelve al del compositor)",
     "resetDefault": "Restablecer al valor por defecto ({value})",
     "domains": {
       "title": "Dominios"
@@ -150,7 +150,8 @@
       "unknown": "{key} no está en el snapshot",
       "template": "{key} es una plantilla de array",
       "encode": "No se pudo codificar el valor",
-      "reloadFailed": "Se guardó el valor, pero Umbriel no recargó la configuración. Probá `umbriel msg config-reload`."
+      "reloadFailed": "Se guardó el valor, pero Umbriel no recargó la configuración. Probá `umbriel msg config-reload`.",
+      "badArray": "Valor inválido para {key}: se esperaba una lista JSON de textos/números."
     },
     "structure": {
       "title": "Estructuras",
@@ -358,7 +359,9 @@
     "control": {
       "choose": "Elegir…",
       "none": "(ninguno)",
-      "range": "Rango: {min}–{max}"
+      "range": "Rango: {min}–{max}",
+      "array": "[\"minimize\",\"maximize\",\"close\"]",
+      "floatArray": "[0.5,1.5]"
     },
     "noResults": "Ningún item coincide con la búsqueda.",
     "category": {
@@ -392,7 +395,9 @@
       "text": "Texto de {name}.",
       "default": "Por defecto: {value}",
       "range": "Rango: {min}–{max}",
-      "options": "Opciones: {list}"
+      "options": "Opciones: {list}",
+      "string_array": "Lista de textos de {name} en JSON: separalos con comas entre corchetes.",
+      "float_array": "Lista de números de {name} en JSON: separalos con comas entre corchetes."
     }
   },
   "presets": {

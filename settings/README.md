@@ -576,12 +576,12 @@ app → id → chord).
 | `float.luau` | 23 |
 | `panel.luau` | 25 |
 | `widget.luau` | 52 |
-| `service.luau` | 5312 |
+| `service.luau` | 5361 |
 | `lib/home.luau` | 52 |
 | `lib/keys.luau` | 115 |
 | `lib/layout.luau` | 251 |
 | `lib/prefs.luau` | 13 |
-| `lib/screen.luau` | 4529 |
+| `lib/screen.luau` | 4531 |
 | `lib/theme.luau` | 56 |
 | `lib/tokens.luau` | 429 |
 | `lib/ui.luau` | 157 |
@@ -595,14 +595,15 @@ app → id → chord).
 | `lib/kitty_page.luau` | 677 | pagina de Terminal: las dieciocho claves de `kitty.conf` **paginadas por alto**, el aviso de fuente faltante como **banner**, el picker de fuentes instaladas y el boton de deshacer (P9b/P12d-1) |
 | `lib/backups_page.luau` | 454 |
 | `lib/presets_page.luau` | 616 | pagina de Presets con el input de nombre etiquetado (placeholder + tooltip), tooltip de la descripcion de cada preset y estado de error del diff con Reintentar (P12d-1) |
-| `lib/umbriel/schema.luau` | 261 |
+| `lib/umbriel/array.luau` | 175 | modulo puro de las listas (`string_array`/`float_array`): parsea el JSON que escribe el usuario, lo canonicaliza y lo compara por contenido (H-04) |
+| `lib/umbriel/schema.luau` | 277 |
 | `lib/umbriel/labels.luau` | 628 |
 | `lib/umbriel/help.luau` | 972 | catalogo de ayuda es/en: 301 claves escalares con descripcion propia (DESC_ES/DESC_EN), alias de plantilla y `bySuffix` para las 494 del snapshot; `description`/`bySuffix`/`describe` (P12b/P12d-1) |
 | `lib/umbriel/taxonomy.luau` | 277 | taxonomia P11: 6 categorias, orden curado de los 16 dominios y de los subgrupos, solo lectura de `input.keyboard.*` y dominio de plantillas |
 | `lib/umbriel/pager.luau` | 211 | paginacion por alto y pager `< n / m >` compartidos (P8f) |
 | `lib/umbriel/value_labels.luau` | 404 | etiquetas legibles es/en de las 51 curvas (`CURVE_ES/EN`) y los 103 valores enum (`VALUE_ES/EN`), `prettify`, `label`, `curve` y `sourceBadge` (P12c) |
-| `lib/umbriel/controls.luau` | 408 | select con etiquetas legibles y valores crudos, slider con tooltip de rango, color compacto, toggles, inputs, action y chord (P8b/P12a/P12c) |
-| `lib/umbriel/page.luau` | 1120 | pagina de Umbriel: fila con nombre + **descripcion visible**, tooltip con clave + ayuda + Default/Rango/Opciones, badge de origen corto con tooltip, reset con default, overlay de color y picker de acciones (P12a/P12b/P12c) |
+| `lib/umbriel/controls.luau` | 452 | select con etiquetas legibles y valores crudos, slider con tooltip de rango, color compacto, toggles, inputs, action y chord (P8b/P12a/P12c) |
+| `lib/umbriel/page.luau` | 1134 | pagina de Umbriel: fila con nombre + **descripcion visible**, tooltip con clave + ayuda + Default/Rango/Opciones, badge de origen corto con tooltip, reset con default, overlay de color y picker de acciones (P12a/P12b/P12c) |
 | `lib/umbriel/structures.luau` | 532 |
 | `lib/umbriel/structure_page.luau` | 1132 | editor de estructuras: los campos muestran la **descripcion de help.luau** (la clave cruda queda en el tooltip), placeholder «(ninguno)» en los strings vacios, etiqueta del input de nombre y «Elemento N» para items sin nombre (P12d-1) |
 | `lib/umbriel/keybinds.luau` | 438 |
@@ -621,9 +622,9 @@ app → id → chord).
 | `lib/noctalia_page.luau` | 518 | pagina de los huecos del Settings nativo: plantillas, backdrop, brillo y shell avanzado (P1) |
 | `tests/noctalia_spec.luau` | 183 | modelo puro de los huecos (P1) |
 | `tests/noctalia_page_spec.luau` | 272 | pagina de los huecos: secciones, controles, confirmacion G4 y fallback (P1) |
-| `translations/en.json` | 1398 |
-| `translations/es.json` | 1398 |
-| `tests/run.sh` | 1173 |
+| `translations/en.json` | 1403 |
+| `translations/es.json` | 1403 |
+| `tests/run.sh` | 1204 |
 | `tests/host_stub.luau` | 195 |
 | `tests/home_cards_spec.luau` | 187 |
 | `tests/keyboard_model_spec.luau` | 260 | modelo de Teclado: parseo del `evdev.lst`, CSV, validaciones y composicion (P9a) |
@@ -637,15 +638,16 @@ app → id → chord).
 | `tests/neovim_page_spec.luau` | 401 | pagina de Editor: las doce opciones con su control, el estado real, la vista de extras con buscador y paginador, y los pedidos que publica (P9d), la **descripcion de cada fila** y el select de `signcolumn` con **etiqueta legible** que escribe el valor crudo (P12d-2) |
 | `tests/neovim_help_spec.luau` | 90 | catalogo de ayuda de Editor: paridad es/en de las doce opciones, una linea y <=120 caracteres, etiqueta legible de `signcolumn`, `description`/`label`/`prettify`/`tooltip` (P12d-2) |
 | `tests/service_nvim_spec.luau` | 263 | service de Neovim: la lectura completa, la allowlist de argv, el toggle de un extra con backup y rename, la escritura de una opcion con `luac -p` antes de renombrar y los botones de abrir (P9d) |
-| `tests/service_spec.luau` | 1115 |
-| `tests/umbriel_page_spec.luau` | 370 |
-| `tests/umbriel_fixture.luau` | 55 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
+| `tests/service_spec.luau` | 1124 |
+| `tests/service_p13b_spec.luau` | 156 | service del bloque P13b-plugin: el reset por `umbriel unset` (con default, sin default, `removed:false` y error del backend) y el set de una lista como array (H-04/H-05) |
+| `tests/umbriel_page_spec.luau` | 383 |
+| `tests/umbriel_fixture.luau` | 62 | fixture REAL (schema/snapshot de `umbriel 1.0.0`) para P8b |
 | `tests/labels_spec.luau` | 69 | labels es/en, grupo padre y fallback (P8b) |
 | `tests/taxonomy_spec.luau` | 148 | taxonomia: categorias, los 16 dominios sin repetir, dominios del fixture presentes, claves i18n, orden curado de subgrupos y solo lectura del teclado (P11) |
 | `tests/pager_spec.luau` | 139 | paginacion y pager: paginas por alto, grupos, clamp y botones (P8f) |
-| `tests/schema_spec.luau` | 103 | campos nuevos, grupos, busqueda por etiqueta (P8b) y por descripcion de ayuda (P12b) |
-| `tests/controls_spec.luau` | 215 | control por tipo/formato del schema (P8b), selects con etiquetas legibles/escribe crudo y tooltip de rango del slider (P12c), fila compacta de color y su tooltip con ayuda (P12a/P12b) |
-| `tests/page_spec.luau` | 420 | render con fixture real, grupos, breadcrumb, picker, overlay de color, descripcion en la fila, tooltip con Default/Rango/Opciones, selects legibles, badge de origen corto + tooltip y reset con default (P8b/P12a/P12b/P12c) |
+| `tests/schema_spec.luau` | 123 | campos nuevos, grupos, busqueda por etiqueta (P8b) y por descripcion de ayuda (P12b) |
+| `tests/controls_spec.luau` | 269 | control por tipo/formato del schema (P8b), selects con etiquetas legibles/escribe crudo y tooltip de rango del slider (P12c), fila compacta de color y su tooltip con ayuda (P12a/P12b) |
+| `tests/page_spec.luau` | 437 | render con fixture real, grupos, breadcrumb, picker, overlay de color, descripcion en la fila, tooltip con Default/Rango/Opciones, selects legibles, badge de origen corto + tooltip y reset con default (P8b/P12a/P12b/P12c) |
 | `tests/help_spec.luau` | 120 | cobertura de help.luau sobre las 494 claves reales: paridad es/en, no vacias y <=120 chars, alias/sufijo de plantillas y textos clave (P12b) |
 | `tests/value_labels_spec.luau` | 118 | paridad y cobertura de `CURVE_ES/EN` (51) y `VALUE_ES/EN` (los 103 valores enum medidos), `prettify`, `label`, `curve` y `sourceBadge` (P12c) |
 | `tests/keybinds_help_spec.luau` | 62 | catalogo de ayuda de Atajos: paridad es/en de los diez campos del formulario, una linea y <=120 caracteres, `description` (P12d-2) |
@@ -1833,3 +1835,59 @@ CSV cuando el compositor aplica un solo id.
   i18n **1056** claves en paridad; README **118 filas**; `luau-compile` y
   `noctalia plugins lint` limpios.
 
+
+## P13b-plugin — reset por `unset` y control de listas (2026-12-31)
+
+Parte Luau del bloque P13b (auditoría funcional P13,
+`docs/research/p13-funcional-umbriel.md` §5 H-04/H-05): el reset de una fila de
+Umbriel escribía el default y dejaba la fila marcada como modificada para
+siempre, y las claves de lista (`string_array`/`float_array`) no se podían
+editar desde el panel.
+
+- **H-05 — el reset borra el override** (`service.luau`): la entrada `reset` de
+  `ACTIONS` llama a `b3l0w settings umbriel unset <clave>` (argv separado, sin
+  shell). El backend responde `{ok:true,key,file?,removed:true|false,
+  reloaded?:bool}`: `removed:false` es idempotente (la clave no estaba
+  escrita) y también recarga el snapshot; un `ok:false` publica el mensaje del
+  backend y no rompe la lista. Si el backend borra y no recarga
+  (`reloaded:false`), se reintenta `umbriel msg config-reload` una vez y, si
+  tampoco, se avisa con `umbriel.error.reloadFailed`. **Ya no se escribe el
+  default**: eso fijaba el valor en el archivo del usuario y la fila quedaba
+  «modificada» para siempre. La entrada vive fuera del literal de `ACTIONS`
+  porque usa `fail` y `loadSnapshot`, que se definen después (el chunk del
+  arnés ya está en el límite de 200 registros de Luau).
+- **H-05 — el botón de reset depende del override** (`lib/umbriel/page.luau`):
+  se dibuja cuando `row.source ~= "default"` (hay override), tenga o no default
+  declarado. Sin default, el tooltip es `umbriel.reset` («quitar el valor
+  propio»); con default, `umbriel.resetDefault` con el valor.
+- **H-04 — control de listas** (`lib/umbriel/array.luau` +
+  `lib/umbriel/controls.luau`): las filas `string_array`/`float_array` se
+  editan en un `ui.input` con el array en JSON
+  (`["minimize","maximize","close"]`), con placeholder de ejemplo, tooltip de
+  ayuda (`umbriel.help.string_array` / `umbriel.help.float_array`) y
+  validación: si no es una lista del tipo que pide la fila, se avisa con
+  `umbriel.error.badArray` y **no** se escribe nada. El módulo puro
+  `array.luau` parsea, canonicaliza y compara **por contenido** (una lista
+  igual no genera escritura) y es el que decide el tipo de cada elemento.
+- **Claves i18n**: `umbriel.help.string_array`, `umbriel.help.float_array`,
+  `umbriel.error.badArray`, `umbriel.control.array`,
+  `umbriel.control.floatArray`; `umbriel.reset` cambió de texto (ya no dice
+  «restablecer al default» sino que quita el valor propio).
+- **Captura en `wayland-1` (2026-12-31)**: la sesión aislada se levantó, se
+  cargó el plugin desde este worktree (`plugins source add p13b path
+  .../branches/settings-p13b-ui` + `plugins enable b3l0w/settings`) y se
+  navegó por IPC (`nav {"page":"umbriel"}`), pero **no se pudo capturar el
+  panel**: el estado de la sesión muestra el diálogo de bienvenida de Noctalia
+  («Welcome to Noctalia») por encima y el inyector de clicks no está
+  disponible en esta sesión (`ydotool`: *failed to connect socket
+  `/run/user/1000/.ydotool_socket`*). La captura `/tmp/p13b-umbriel.png`
+  muestra el diálogo, no la página de Umbriel. Aparte de eso, **la fila de
+  lista no puede aparecer todavía**: el backend instalado publica 494
+  escalares y **cero** arrays (el `string_array`/`float_array` del snapshot
+  llega con el backend 049). El render del control de listas y del botón de
+  reset por override queda cubierto por los specs (`controls_spec`,
+  `schema_spec`, `page_spec`, `umbriel_page_spec`). La sesión quedó detenida
+  y la fuente `p13b` del state temporal se borró.
+- **Gates**: suite **8875 ok, 0 fallas** (55 chunks; base P13b 8808);
+  i18n **1061** claves en paridad; README **120 filas**; `luau-compile` y
+  `noctalia plugins lint` limpios.

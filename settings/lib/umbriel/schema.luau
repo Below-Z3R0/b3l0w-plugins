@@ -10,6 +10,7 @@
 -- sufijo `[]` marca una plantilla de array (un escalar que no se puede escribir
 -- suelto), no la clave de un elemento concreto.
 
+local arrays = require("./array.luau")
 local help = require("./help.luau")
 local labels = require("./labels.luau")
 local taxonomy = require("./taxonomy.luau")
@@ -59,6 +60,19 @@ function M.isModified(row: any): boolean
 	return row.source ~= nil and row.source ~= "default"
 end
 
+-- H-04: una fila de lista (`string_array`/`float_array`) se compara por
+-- CONTENIDO: dos tablas con los mismos elementos son el mismo valor, aunque
+-- sean tablas distintas. La identidad de la tabla no cuenta.
+function M.arrayEquals(a: any, b: any): boolean
+	return arrays.equals(a, b)
+end
+
+-- La fila es de tipo lista? Lo unico que el backend publica como lista
+-- simple son `string_array` y `float_array`.
+function M.isArrayRow(row: any): boolean
+	return arrays.isArrayType(row.type)
+end
+
 -- `schema.options` -> mapa por path. Un schema ausente o roto no rompe la
 -- pagina: se pierden los rangos y los controles caen a input numerico.
 function M.schemaMap(schema: any): { [string]: any }
@@ -82,7 +96,8 @@ local function formatNumber(value: number): string
 end
 
 -- Texto de un valor para el label del control. `nil` es una clave valida sin
--- valor en disco (el backend omite `default` en ese caso).
+-- valor en disco (el backend omite `default` en ese caso). Una lista se
+-- muestra como su JSON (`["a","b"]`).
 function M.format(value: any): string
 	local kind = type(value)
 	if kind == "boolean" then
@@ -91,6 +106,7 @@ function M.format(value: any): string
 	end
 	if kind == "number" then return formatNumber(value) end
 	if kind == "string" then return value end
+	if kind == "table" then return arrays.encode(value) end
 	return "—"
 end
 

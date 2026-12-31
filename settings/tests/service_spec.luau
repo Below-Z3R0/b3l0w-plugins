@@ -165,18 +165,27 @@ request({ action = "set", key = "gamma[]", value = true, nonce = "s3" })
 check("una plantilla de array no se escribe", #commands == antes, #commands - antes)
 check("la plantilla se rechaza con su mensaje", lastPublished().error ~= nil and lastPublished().error.key == "gamma[]")
 
--- ── 7. reset: el default lo pone el service ────────────────────────────────
+-- ── 7. reset: borra el override con `umbriel unset` (H-05) ─────────────────
+--
+-- El reset ya NO escribe el default (eso dejaba la fila marcada como
+-- modificada para siempre y fijaba el valor): llama al subcomando `unset`
+-- del backend, que borra la clave del archivo de dominio. El resto de los
+-- casos (removed:false, error del backend, lista) estan en
+-- `service_p13b_spec.luau`: este chunk ya esta al limite de registros.
 
-arm(OK, { ok = true }, OK, fixture)
+arm(OK, { ok = true, removed = true }, OK, fixture)
 antes = #commands
 request({ action = "reset", key = "beta.blur.radius", nonce = "r1" })
-local resetCmd = cmdsWith("b3l0w", "settings", "umbriel", "set")[#cmdsWith("b3l0w", "settings", "umbriel", "set")]
-check("reset escribe con el valor del schema", resetCmd ~= nil and resetCmd.argv[5] == "beta.blur.radius" and resetCmd.argv[6] == "2", resetCmd and resetCmd.argv[6])
+local resetCmd = cmdsWith("b3l0w", "settings", "umbriel", "unset")[#cmdsWith("b3l0w", "settings", "umbriel", "unset")]
+check("reset llama a umbriel unset", resetCmd ~= nil and resetCmd.argv[5] == "beta.blur.radius", resetCmd and resetCmd.argv[5])
+check("reset no escribe el default", cmdsWith("b3l0w", "settings", "umbriel", "set")[#cmdsWith("b3l0w", "settings", "umbriel", "set")].argv[5] == "alpha.class")
 check("reset después re-lee el snapshot", #commands == antes + 2, #commands - antes)
 
+-- Una clave SIN default también se resetea: lo que se borra es el override,
+-- no el default (H-05).
 antes = #commands
 request({ action = "reset", key = "alpha.mode", nonce = "r2" })
-check("una clave sin default no se resetea", #commands == antes, #commands - antes)
+check("una clave sin default también llama a unset", #cmdsWith("b3l0w", "settings", "umbriel", "unset") == 2)
 
 -- ── 8. set que falla en el backend: mensaje y lista intacta ────────────────
 
