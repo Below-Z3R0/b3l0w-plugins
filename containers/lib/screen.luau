@@ -13,9 +13,11 @@ local state = require("./state.luau")
 local theme = require("./theme.luau")
 local layout = require("./layout.luau")
 local kit = require("./ui.luau")
+local tokens = require("./tokens.luau")
 
 -- Primitivas compartidas con el desktop: una sola definición en lib/ui.
 local stateColor = kit.stateColor
+local stateText = kit.stateText
 local chip = kit.chip
 
 local T = noctalia.tr
@@ -174,7 +176,7 @@ local function portChips(container: any): any
 			break
 		end
 	end
-	return ui.row({ gap = 4, align = "center" }, filas)
+	return ui.row({ gap = tokens.gap.inline, align = "center" }, filas)
 end
 
 local function heroUptime(container: any): string
@@ -200,29 +202,31 @@ local function containerRow(container: any, index: number): any
 		key = "c-" .. tostring(container.id),
 		width = ROW_W(),
 		height = rowHeight(),
-		gap = 10,
-		padding = 8,
+		gap = tokens.space.md,
+		padding = tokens.space.md,
 		align = "center",
-		fill = theme.surface(),
-		radius = 10,
+		fill = kit.rowFill(),
+		border = kit.hairline(),
+		borderWidth = 1,
+		radius = tokens.radius.lg,
 		opacity = alpha,
 	}, {
-		ui.box({ width = 4, height = rowHeight() - 16, radius = 2, fill = stateColor(tostring(container.state or "")) }),
-		ui.column({ gap = 2, flexGrow = 1, align = "start" }, {
-			ui.row({ gap = 6, align = "center" }, {
+		ui.box({ width = 4, height = rowHeight() - 16, radius = tokens.panel.stateBarRadius, fill = stateColor(tostring(container.state or "")) }),
+		ui.column({ gap = tokens.space.xxs, flexGrow = 1, align = "start" }, {
+			ui.row({ gap = tokens.gap.row, align = "center" }, {
 				ui.label({
 					text = tostring(container.name or ""),
-					fontSize = 14,
+					fontSize = tokens.font.label,
 					fontWeight = "semibold",
 					maxLines = 1,
 					maxWidth = 220,
 				}),
-				chip(tostring(container.state or ""), stateColor(tostring(container.state or "")), nil),
+				chip(tostring(container.state or ""), stateText(tostring(container.state or "")), nil),
 				kit.engineChip(tostring(container.engine or ""), snapEngines()),
-				ui.label({ text = heroUptime(container), fontSize = 11, color = theme.muted(), maxLines = 1, maxWidth = 260 }),
+				ui.label({ text = heroUptime(container), fontSize = tokens.font.small, color = theme.muted(), maxLines = 1, maxWidth = 260 }),
 			}),
-			ui.row({ gap = 6, align = "center" }, {
-				ui.label({ text = tostring(container.image or ""), fontSize = 11, color = theme.dim(), maxLines = 1, maxWidth = 260 }),
+			ui.row({ gap = tokens.gap.row, align = "center" }, {
+				ui.label({ text = tostring(container.image or ""), fontSize = tokens.font.small, color = theme.dim(), maxLines = 1, maxWidth = 260 }),
 				portChips(container),
 			}),
 		}),
@@ -264,9 +268,9 @@ end
 local function simpleRow(tab: string, title: string, subtitle: string, id: string, canRemove: boolean, index: number): any
 	local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.04) else 1
 	local children: { any } = {
-		ui.column({ gap = 2, flexGrow = 1, align = "start" }, {
-			ui.label({ text = layout.ellipsis(title, 40), fontSize = 13, fontWeight = "semibold", maxLines = 1, maxWidth = 420 }),
-			ui.label({ text = layout.ellipsis(subtitle, 46), fontSize = 11, color = theme.dim(), maxLines = 1, maxWidth = 420 }),
+		ui.column({ gap = tokens.space.xxs, flexGrow = 1, align = "start" }, {
+			ui.label({ text = layout.ellipsis(title, 40), fontSize = tokens.font.label, fontWeight = "semibold", maxLines = 1, maxWidth = 420 }),
+			ui.label({ text = layout.ellipsis(subtitle, 46), fontSize = tokens.font.small, color = theme.dim(), maxLines = 1, maxWidth = 420 }),
 		}),
 	}
 	if canRemove then
@@ -294,11 +298,13 @@ local function simpleRow(tab: string, title: string, subtitle: string, id: strin
 		key = tab .. "-" .. id,
 		width = ROW_W(),
 		height = rowHeight(),
-		gap = 10,
-		padding = 8,
+		gap = tokens.space.md,
+		padding = tokens.space.md,
 		align = "center",
-		fill = theme.surface(),
-		radius = 10,
+		fill = kit.rowFill(),
+		border = kit.hairline(),
+		borderWidth = 1,
+		radius = tokens.radius.lg,
 		opacity = alpha,
 	}, children)
 end
@@ -316,9 +322,9 @@ end
 local function header(): any
 	local st = status()
 	local busy = st.busy == true
-	return ui.row({ gap = 8, padding = 8, align = "center" }, {
+	return ui.row({ gap = tokens.gap.section, padding = tokens.space.md, align = "center" }, {
 		ui.glyph({ name = glyphName(), size = 18 }),
-		ui.label({ text = T("panel.title"), fontSize = 16, fontWeight = "semibold" }),
+		ui.label({ text = T("panel.title"), fontSize = tokens.font.title, fontWeight = "semibold" }),
 		ui.label({
 			-- Versión del daemon con el motor real del snapshot: era "Docker"
 			-- fijo y con podman mentía.
@@ -331,19 +337,19 @@ local function header(): any
 				local motor = tostring(snap().engine or "docker")
 				return motor:sub(1, 1):upper() .. motor:sub(2) .. " " .. v
 			end)(),
-			fontSize = 11,
+			fontSize = tokens.font.small,
 			color = theme.dim(),
 		}),
 		ui.label({
 			text = if busy then T("panel.refreshing") else (tostring(st.running or 0) .. " · " .. tostring(st.stopped or 0)),
-			fontSize = 12,
+			fontSize = tokens.font.body,
 			color = if busy then theme.warn() else theme.muted(),
 		}),
 		ui.spacer({ flexGrow = 1 }),
 		ui.button({
 			glyph = "layout-dashboard",
 			controlSize = "sm",
-			variant = "outline",
+			variant = "ghost",
 			tooltip = T("desktop.open"),
 			onClick = function()
 				noctalia.togglePanel(DESKTOP_PANEL)
@@ -395,11 +401,11 @@ local function tabs(): any
 			images = tostring(st.images or 0),
 			volumes = tostring(st.volumes or 0),
 		}),
-		fontSize = 11,
+		fontSize = tokens.font.small,
 		color = theme.dim(),
 		maxWidth = 240,
 	}))
-	return ui.row({ gap = 8, paddingH = 8, align = "center" }, botones)
+	return ui.row({ gap = tokens.gap.section, paddingH = tokens.space.md, align = "center" }, botones)
 end
 
 local function pageFooter(total: number, pages: number, onPage: (number) -> ()): any
@@ -428,17 +434,17 @@ local function systemFooter(): any
 	end
 	local funcionando = tonumber(info.running) or 0
 	local total = tonumber(info.containers) or 0
-	return ui.row({ gap = 14, padding = 4, align = "center" }, {
+	return ui.row({ gap = tokens.space.lg, padding = tokens.space.xs, align = "center" }, {
 		ui.glyph({ name = "cpu", size = 13 }),
-		ui.label({ text = tostring(info.ncpu or 0) .. " vCPU · " .. gb(tonumber(info.memTotal) or 0), fontSize = 11, color = theme.muted() }),
-		ui.label({ text = tostring(info.serverVersion or "") .. " · " .. tostring(info.driver or ""), fontSize = 11, color = theme.dim() }),
+		ui.label({ text = tostring(info.ncpu or 0) .. " vCPU · " .. gb(tonumber(info.memTotal) or 0), fontSize = tokens.font.small, color = theme.muted() }),
+		ui.label({ text = tostring(info.serverVersion or "") .. " · " .. tostring(info.driver or ""), fontSize = tokens.font.small, color = theme.dim() }),
 		ui.spacer({ flexGrow = 1 }),
 		ui.label({
 			text = funcionando .. "/" .. total .. " " .. T("panel.detail.running"),
-			fontSize = 11,
+			fontSize = tokens.font.small,
 			color = if funcionando == total then theme.ok() else theme.warn(),
 		}),
-		ui.label({ text = tostring(info.images or 0) .. " " .. T("panel.tab.images"), fontSize = 11, color = theme.dim() }),
+		ui.label({ text = tostring(info.images or 0) .. " " .. T("panel.tab.images"), fontSize = tokens.font.small, color = theme.dim() }),
 	})
 end
 
@@ -469,9 +475,9 @@ local function diskFooter(): any
 	for _, destino in ipairs(PRUNE_TARGETS) do
 		table.insert(opciones, T(destino.key))
 	end
-	return ui.row({ gap = 8, padding = 4, align = "center" }, {
+	return ui.row({ gap = tokens.gap.section, padding = tokens.space.xs, align = "center" }, {
 		ui.glyph({ name = "database", size = 14 }),
-		ui.label({ text = etiqueta, fontSize = 11, color = theme.dim(), maxWidth = 380, maxLines = 1 }),
+		ui.label({ text = etiqueta, fontSize = tokens.font.small, color = theme.dim(), maxWidth = 380, maxLines = 1 }),
 		ui.spacer({ flexGrow = 1 }),
 		ui.select({
 			options = opciones,
@@ -485,7 +491,7 @@ local function diskFooter(): any
 		ui.button({
 			text = if confirmando then T("panel.confirm") else T("panel.disk.prune"),
 			controlSize = "sm",
-			variant = if confirmando then "destructive" else "outline",
+			variant = if confirmando then "destructive" else "secondary",
 			enabled = total > 0 or confirmando,
 			onClick = function()
 				if not confirmando then
@@ -520,27 +526,29 @@ local function projectRow(project: any, rel: number): any
 		key = "stack-" .. tostring(project.name or ""),
 		width = ROW_W(),
 		height = rowHeight(),
-		gap = 10,
-		padding = 8,
+		gap = tokens.space.md,
+		padding = tokens.space.md,
 		align = "center",
-		fill = theme.surface(),
-		radius = 10,
+		fill = kit.rowFill(),
+		border = kit.hairline(),
+		borderWidth = 1,
+		radius = tokens.radius.lg,
 		opacity = alpha,
 	}, {
-		ui.box({ width = 4, height = rowHeight() - 16, radius = 2, fill = color }),
-		ui.column({ gap = 2, flexGrow = 1, align = "start" }, {
-			ui.row({ gap = 6, align = "center" }, {
-				ui.label({ text = tostring(project.name or ""), fontSize = 14, fontWeight = "semibold", maxLines = 1, maxWidth = 220 }),
+		ui.box({ width = 4, height = rowHeight() - 16, radius = tokens.panel.stateBarRadius, fill = color }),
+		ui.column({ gap = tokens.space.xxs, flexGrow = 1, align = "start" }, {
+			ui.row({ gap = tokens.gap.row, align = "center" }, {
+				ui.label({ text = tostring(project.name or ""), fontSize = tokens.font.label, fontWeight = "semibold", maxLines = 1, maxWidth = 220 }),
 				chip(estado, color, nil),
 				ui.label({
 					text = tostring(funcionando) .. "/" .. tostring(total) .. " " .. T("panel.detail.running"),
-					fontSize = 11,
+					fontSize = tokens.font.small,
 					color = theme.muted(),
 				}),
 			}),
 			ui.label({
 				text = table.concat(servicios, ", "),
-				fontSize = 11,
+				fontSize = tokens.font.small,
 				color = theme.dim(),
 				maxWidth = ROW_W() - 260,
 				maxLines = 1,
@@ -583,17 +591,20 @@ local function listView(): any
 	local children: { any } = { header(), tabs() }
 	local st = status()
 	if st.error ~= nil and st.error ~= "" then
-		table.insert(children, ui.label({ text = tostring(st.error), fontSize = 12, color = theme.danger(), maxWidth = PANEL_INNER(), maxLines = 2 }))
+		-- El error se ve en la UI (banner con borde), no sólo en el log.
+		table.insert(children, kit.errorBanner(tostring(st.error)))
 	end
 	if #items == 0 then
-		table.insert(children, ui.column({ padding = 24, align = "center" }, {
-			ui.label({
-				text = if st.busy == true then T("panel.loading") else T("panel.empty"),
-				fontSize = 13,
-				color = theme.muted(),
-			}),
-		}))
-		return ui.column({ gap = 6 }, children)
+		-- Un solo bloque para loading/vacío: glifo + título + el mismo alto
+		-- que el cuerpo, para que el pie no se mueva.
+		table.insert(children, kit.state(
+			if st.busy == true then "loading" else "empty",
+			if st.busy == true then T("panel.loading") else T("panel.empty"),
+			nil,
+			nil,
+			listHeight()
+		))
+		return ui.column({ gap = tokens.gap.row }, children)
 	end
 	local perPage = pageSize()
 	local pages = math.max(1, math.ceil(#items / perPage))
@@ -623,7 +634,7 @@ local function listView(): any
 			table.insert(filas, simpleRow("networks", tostring(item.name or ""), tostring(item.driver or "") .. "  ·  " .. tostring(item.scope or ""), tostring(item.name or ""), item.builtin ~= true, rel))
 		end
 	end
-	table.insert(children, ui.scroll(layout.merge({ key = "cont-scroll", gap = 6, paddingH = 2, align = "center" }, layout.scrollExtra(math.max(1, #filas) * (rowHeight() + 6) - 6, MODO == "float")), filas))
+	table.insert(children, ui.scroll(layout.merge({ key = "cont-scroll", gap = tokens.gap.row, paddingH = tokens.space.xxs, align = "center" }, layout.scrollExtra(math.max(1, #filas) * (rowHeight() + 6) - 6, MODO == "float")), filas))
 	table.insert(children, systemFooter())
 	table.insert(children, diskFooter())
 	table.insert(children, pageFooter(#items, pages, function(page: number)
@@ -632,7 +643,7 @@ local function listView(): any
 		S.anim.t = if prefs.animations() then 0 else 1
 		render()
 	end))
-	return ui.column({ gap = 6 }, children)
+	return ui.column({ gap = tokens.gap.row }, children)
 end
 
 local function findContainer(id: string): any
@@ -658,12 +669,12 @@ local DETAIL_TABS = {
 }
 
 local function meter(etiqueta: string, valor: number, detalle: string): any
-	return ui.column({ gap = 2, flexGrow = 1 }, {
-		ui.row({ gap = 6, align = "center", justify = "space_between" }, {
-			ui.label({ text = etiqueta, fontSize = 11, color = theme.muted() }),
-			ui.label({ text = string.format("%.1f%%", valor) .. "  " .. detalle, fontSize = 11, color = theme.muted(), maxWidth = 200 }),
+	return ui.column({ gap = tokens.space.xxs, flexGrow = 1 }, {
+		ui.row({ gap = tokens.gap.row, align = "center", justify = "space_between" }, {
+			ui.label({ text = etiqueta, fontSize = tokens.font.small, color = theme.muted() }),
+			ui.label({ text = string.format("%.1f%%", valor) .. "  " .. detalle, fontSize = tokens.font.small, color = theme.muted(), maxWidth = 200 }),
 		}),
-		ui.progress({ progress = math.min(1, valor / 100), height = 6, radius = 3 }),
+		ui.progress({ progress = math.min(1, valor / 100), height = 6, radius = tokens.panel.barRadius }),
 	})
 end
 
@@ -706,40 +717,40 @@ local function detailView(): any
 	local cuerpo: any
 	if S.detailTab == "summary" then
 		local filas: { any } = {
-			ui.row({ gap = 8, align = "center" }, {
-				ui.label({ text = tostring(info.image or (container and container.image) or ""), fontSize = 12, color = theme.muted(), maxWidth = PANEL_INNER() - 40, maxLines = 1 }),
+			ui.row({ gap = tokens.gap.section, align = "center" }, {
+				ui.label({ text = tostring(info.image or (container and container.image) or ""), fontSize = tokens.font.body, color = theme.muted(), maxWidth = PANEL_INNER() - 40, maxLines = 1 }),
 			}),
-			ui.row({ gap = 16, align = "center" }, {
-				ui.label({ text = T("panel.detail.started") .. ": " .. tostring(info.startedAt or "-"), fontSize = 11, color = theme.dim(), maxWidth = 300, maxLines = 1 }),
-				ui.label({ text = T("panel.detail.restarts") .. ": " .. tostring(info.restartCount or 0), fontSize = 11, color = theme.dim() }),
-				ui.label({ text = T("panel.detail.policy") .. ": " .. tostring(info.restartPolicy or "-"), fontSize = 11, color = theme.dim() }),
+			ui.row({ gap = tokens.space.xl, align = "center" }, {
+				ui.label({ text = T("panel.detail.started") .. ": " .. tostring(info.startedAt or "-"), fontSize = tokens.font.small, color = theme.dim(), maxWidth = 300, maxLines = 1 }),
+				ui.label({ text = T("panel.detail.restarts") .. ": " .. tostring(info.restartCount or 0), fontSize = tokens.font.small, color = theme.dim() }),
+				ui.label({ text = T("panel.detail.policy") .. ": " .. tostring(info.restartPolicy or "-"), fontSize = tokens.font.small, color = theme.dim() }),
 			}),
 		}
 		if type(info.networks) == "table" and #info.networks > 0 then
-			table.insert(filas, ui.label({ text = T("panel.detail.networks") .. ": " .. table.concat(info.networks, ", "), fontSize = 11, color = theme.info(), maxWidth = PANEL_INNER() - 40 }))
+			table.insert(filas, ui.label({ text = T("panel.detail.networks") .. ": " .. table.concat(info.networks, ", "), fontSize = tokens.font.small, color = theme.info(), maxWidth = PANEL_INNER() - 40 }))
 		end
 		if stats ~= nil then
 			table.insert(filas, meter(T("panel.detail.cpu"), tonumber(stats.cpuPct) or 0, ""))
 			table.insert(filas, meter(T("panel.detail.memory"), tonumber(stats.memPct) or 0, tostring(stats.memUsage or "")))
-			table.insert(filas, ui.row({ gap = 16, align = "center" }, {
-				ui.label({ text = T("desktop.detail.netio") .. " " .. tostring(stats.netIo or "-"), fontSize = 11, color = theme.dim() }),
-				ui.label({ text = T("desktop.detail.blockio") .. " " .. tostring(stats.blockIo or "-"), fontSize = 11, color = theme.dim() }),
-				ui.label({ text = T("desktop.detail.pids") .. " " .. tostring(stats.pids or 0), fontSize = 11, color = theme.dim() }),
+			table.insert(filas, ui.row({ gap = tokens.space.xl, align = "center" }, {
+				ui.label({ text = T("desktop.detail.netio") .. " " .. tostring(stats.netIo or "-"), fontSize = tokens.font.small, color = theme.dim() }),
+				ui.label({ text = T("desktop.detail.blockio") .. " " .. tostring(stats.blockIo or "-"), fontSize = tokens.font.small, color = theme.dim() }),
+				ui.label({ text = T("desktop.detail.pids") .. " " .. tostring(stats.pids or 0), fontSize = tokens.font.small, color = theme.dim() }),
 			}))
 		else
-			table.insert(filas, ui.label({ text = T("panel.detail.no_stats"), fontSize = 11, color = theme.dim() }))
+			table.insert(filas, ui.label({ text = T("panel.detail.no_stats"), fontSize = tokens.font.small, color = theme.dim() }))
 		end
 		if type(info.healthLog) == "table" and #info.healthLog > 0 then
-			table.insert(filas, ui.label({ text = T("panel.detail.health") .. ": " .. tostring(info.healthLog[1]):sub(1, 140), fontSize = 11, color = theme.warn(), maxWidth = PANEL_INNER() - 40, maxLines = 2 }))
+			table.insert(filas, ui.label({ text = T("panel.detail.health") .. ": " .. tostring(info.healthLog[1]):sub(1, 140), fontSize = tokens.font.small, color = theme.warn(), maxWidth = PANEL_INNER() - 40, maxLines = 2 }))
 		end
-		cuerpo = ui.column({ gap = 8, align = "start" }, filas)
+		cuerpo = ui.column({ gap = tokens.gap.section, align = "start" }, filas)
 	elseif S.detailTab == "ports" then
 		local filas: { any } = {}
 		for _, port in ipairs((container and container.ports) or {}) do
-			table.insert(filas, ui.row({ gap = 8, align = "center" }, {
+			table.insert(filas, ui.row({ gap = tokens.gap.section, align = "center" }, {
 				ui.label({
 					text = tostring(port.hostIp or "") .. ":" .. tostring(port.hostPort or 0) .. " → " .. tostring(port.containerPort or 0) .. "/" .. tostring(port.proto or "tcp"),
-					fontSize = 12,
+					fontSize = tokens.font.body,
 					color = theme.info(),
 					maxWidth = 380,
 				}),
@@ -766,17 +777,17 @@ local function detailView(): any
 			}))
 		end
 		if #filas == 0 then
-			table.insert(filas, ui.label({ text = T("panel.no_ports"), fontSize = 12, color = theme.dim() }))
+			table.insert(filas, ui.label({ text = T("panel.no_ports"), fontSize = tokens.font.body, color = theme.dim() }))
 		end
-		cuerpo = ui.column({ gap = 6, align = "start" }, filas)
+		cuerpo = ui.column({ gap = tokens.gap.row, align = "start" }, filas)
 	elseif S.detailTab == "mounts" then
 		local filas: { any } = {}
 		for _, mount in ipairs(type(info.mounts) == "table" and info.mounts or {}) do
-			table.insert(filas, ui.column({ gap = 1, align = "start" }, {
-				ui.label({ text = tostring(mount.destination or ""), fontSize = 12, fontWeight = "semibold", maxWidth = 400 }),
+			table.insert(filas, ui.column({ gap = tokens.space.hairline, align = "start" }, {
+				ui.label({ text = tostring(mount.destination or ""), fontSize = tokens.font.body, fontWeight = "semibold", maxWidth = 400 }),
 				ui.label({
 					text = tostring(mount.source or "") .. "  ·  " .. tostring(mount.type or "") .. (mount.readOnly and "  ·  ro" or ""),
-					fontSize = 11,
+					fontSize = tokens.font.small,
 					color = theme.dim(),
 					maxWidth = PANEL_INNER() - 40,
 					maxLines = 1,
@@ -784,9 +795,9 @@ local function detailView(): any
 			}))
 		end
 		if #filas == 0 then
-			table.insert(filas, ui.label({ text = T("panel.detail.no_mounts"), fontSize = 12, color = theme.dim() }))
+			table.insert(filas, ui.label({ text = T("panel.detail.no_mounts"), fontSize = tokens.font.body, color = theme.dim() }))
 		end
-		cuerpo = ui.scroll(layout.merge({ key = "mounts-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(300)), filas)
+		cuerpo = ui.scroll(layout.merge({ key = "mounts-scroll", align = "stretch", gap = tokens.gap.row }, layout.scrollExtra(300)), filas)
 	elseif S.detailTab == "env" then
 		local filas: { any } = {}
 		-- FA-12: la bandera de reveal es la del estado compartido, la
@@ -799,30 +810,30 @@ local function detailView(): any
 				ocultos += 1
 				texto = enmascarar(texto)
 			end
-			table.insert(filas, ui.label({ text = texto, fontSize = 11, color = theme.text(), maxWidth = PANEL_INNER() - 40, maxLines = 1 }))
+			table.insert(filas, ui.label({ text = texto, fontSize = tokens.font.small, color = theme.text(), maxWidth = PANEL_INNER() - 40, maxLines = 1 }))
 		end
 		if type(info.labels) == "table" then
 			for clave, valor in pairs(info.labels) do
-				table.insert(filas, ui.label({ text = tostring(clave) .. "=" .. tostring(valor), fontSize = 11, color = theme.dim(), maxWidth = PANEL_INNER() - 40, maxLines = 1 }))
+				table.insert(filas, ui.label({ text = tostring(clave) .. "=" .. tostring(valor), fontSize = tokens.font.small, color = theme.dim(), maxWidth = PANEL_INNER() - 40, maxLines = 1 }))
 			end
 		end
 		if #filas == 0 then
-			table.insert(filas, ui.label({ text = T("panel.detail.no_env"), fontSize = 12, color = theme.dim() }))
+			table.insert(filas, ui.label({ text = T("panel.detail.no_env"), fontSize = tokens.font.body, color = theme.dim() }))
 		elseif ocultos > 0 or revelando then
-			table.insert(filas, 1, ui.row({ gap = 8, align = "center" }, {
+			table.insert(filas, 1, ui.row({ gap = tokens.gap.section, align = "center" }, {
 				ui.button({
 					text = if revelando then T("panel.detail.hide") else T("panel.detail.reveal") .. " (" .. tostring(ocultos) .. ")",
 					controlSize = "sm",
-					variant = if revelando then "destructive" else "outline",
+					variant = if revelando then "destructive" else "secondary",
 					onClick = function()
 						redact.setReveal(not revelando)
 						render()
 					end,
 				}),
-				ui.label({ text = T("panel.detail.masked_hint"), fontSize = 11, color = theme.dim() }),
+				ui.label({ text = T("panel.detail.masked_hint"), fontSize = tokens.font.small, color = theme.dim() }),
 			}))
 		end
-		cuerpo = ui.scroll(layout.merge({ key = "env-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(300)), filas)
+		cuerpo = ui.scroll(layout.merge({ key = "env-scroll", align = "stretch", gap = tokens.gap.inline }, layout.scrollExtra(300)), filas)
 	else
 		local logs = snapshot(LOGS_KEY)
 		local texto = if tostring(logs.id or "") == tostring(S.detail) then tostring(logs.text or "") else T("panel.logs_loading")
@@ -839,15 +850,15 @@ local function detailView(): any
 			table.insert(visibles, lineas[indice])
 		end
 		texto = table.concat(visibles, "\n")
-		cuerpo = ui.row({ gap = 8, align = "start" }, {
-			ui.scroll(layout.merge({ key = "logs-scroll", align = "stretch", paddingH = 4 }, layout.scrollExtra(340)), {
-				ui.label({ text = texto, fontSize = 11, color = theme.text(), maxWidth = PANEL_INNER() - 40 }),
+		cuerpo = ui.row({ gap = tokens.gap.section, align = "start" }, {
+			ui.scroll(layout.merge({ key = "logs-scroll", align = "stretch", paddingH = tokens.space.xs }, layout.scrollExtra(340)), {
+				ui.label({ text = texto, fontSize = tokens.font.small, color = theme.text(), maxWidth = PANEL_INNER() - 40 }),
 			}),
 		})
 	end
 
-	return ui.column({ gap = 8, padding = 8, flexGrow = 1 }, {
-		ui.row({ gap = 8, align = "center" }, {
+	return ui.column({ gap = tokens.gap.section, padding = tokens.space.md, flexGrow = 1 }, {
+		ui.row({ gap = tokens.gap.section, align = "center" }, {
 			ui.button({ glyph = "arrow-left", controlSize = "sm", variant = "ghost", onClick = function()
 				send({ action = "undetail" })
 				S.screen = "list"
@@ -856,8 +867,8 @@ local function detailView(): any
 				S.anim.t = if prefs.animations() then 0 else 1
 				render()
 			end }),
-			ui.label({ text = nombre, fontSize = 16, fontWeight = "semibold", maxLines = 1, maxWidth = 260 }),
-			chip(tostring(info.state or (container and container.state) or ""), stateColor(tostring(info.state or "")), nil),
+			ui.label({ text = nombre, fontSize = tokens.font.title, fontWeight = "semibold", maxLines = 1, maxWidth = 260 }),
+			chip(tostring(info.state or (container and container.state) or ""), stateText(tostring(info.state or "")), nil),
 			kit.engineChip(tostring((container and container.engine) or ""), snapEngines()),
 			ui.spacer({ flexGrow = 1 }),
 			ui.button({
@@ -868,7 +879,7 @@ local function detailView(): any
 					send({ action = if running then "stop" else "start", id = S.detail })
 				end,
 			}),
-			ui.button({ text = T("panel.restart"), controlSize = "sm", onClick = function()
+			ui.button({ text = T("panel.restart"), controlSize = "sm", variant = "secondary", onClick = function()
 				send({ action = "restart", id = S.detail })
 			end }),
 			ui.button({
@@ -886,7 +897,7 @@ local function detailView(): any
 			ui.button({
 				text = if confirmando then T("panel.confirm") else T("panel.remove"),
 				controlSize = "sm",
-				variant = if confirmando then "destructive" else "outline",
+				variant = if confirmando then "destructive" else "secondary",
 				onClick = function()
 					if not confirmando then
 						S.confirm = tostring(S.detail)
@@ -901,7 +912,7 @@ local function detailView(): any
 				end,
 			}),
 		}),
-		ui.row({ gap = 6, align = "center" }, tabsRow),
+		ui.row({ gap = tokens.gap.row, align = "center" }, tabsRow),
 		cuerpo,
 	})
 end
@@ -910,8 +921,8 @@ local function runView(): any
 	local st = status()
 	local form = S.form
 	local function campo(etiqueta: string, clave: string, placeholder: string)
-		return ui.row({ gap = 8, align = "center" }, {
-			ui.label({ text = etiqueta, fontSize = 12, color = theme.muted(), maxWidth = 120 }),
+		return ui.row({ gap = tokens.gap.section, align = "center" }, {
+			ui.label({ text = etiqueta, fontSize = tokens.font.body, color = theme.muted(), maxWidth = 120 }),
 			ui.input({
 				key = "run-" .. clave,
 				value = tostring(form[clave] or ""),
@@ -924,24 +935,24 @@ local function runView(): any
 			}),
 		})
 	end
-	return ui.column({ gap = 10, padding = 12 }, {
-		ui.row({ gap = 8, align = "center" }, {
+	return ui.column({ gap = tokens.space.md, padding = tokens.space.lg }, {
+		ui.row({ gap = tokens.gap.section, align = "center" }, {
 			ui.button({ glyph = "arrow-left", controlSize = "sm", variant = "ghost", onClick = function()
 				S.screen = "list"
 				S.runForm = false
 				render()
 			end }),
-			ui.label({ text = T("panel.run_title"), fontSize = 16, fontWeight = "semibold" }),
+			ui.label({ text = T("panel.run_title"), fontSize = tokens.font.title, fontWeight = "semibold" }),
 			ui.spacer({ flexGrow = 1 }),
-			ui.label({ text = if st.busy == true then T("panel.refreshing") else "", fontSize = 11, color = theme.warn() }),
+			ui.label({ text = if st.busy == true then T("panel.refreshing") else "", fontSize = tokens.font.small, color = theme.warn() }),
 		}),
-		ui.label({ text = T("panel.run_help"), fontSize = 11, color = theme.dim(), maxWidth = PANEL_INNER() }),
+		ui.label({ text = T("panel.run_help"), fontSize = tokens.font.small, color = theme.dim(), maxWidth = PANEL_INNER() }),
 		campo(T("panel.form.image"), "image", "nginx:latest"),
 		campo(T("panel.form.name"), "name", "mi-nginx"),
 		campo(T("panel.form.network"), "network", "bridge"),
 		campo(T("panel.form.ports"), "ports", "8080:80"),
 		campo(T("panel.form.env"), "env", "KEY=valor"),
-		ui.row({ gap = 8, align = "center" }, {
+		ui.row({ gap = tokens.gap.section, align = "center" }, {
 			ui.button({
 				text = T("panel.form.create"),
 				variant = "primary",
@@ -972,7 +983,7 @@ local function runView(): any
 					render()
 				end,
 			}),
-			ui.label({ text = T("panel.form.hint"), fontSize = 11, color = theme.dim(), maxWidth = 420 }),
+			ui.label({ text = T("panel.form.hint"), fontSize = tokens.font.small, color = theme.dim(), maxWidth = 420 }),
 		}),
 	})
 end
@@ -1008,7 +1019,7 @@ render = function(): ()
 	-- En el compacto el alto lo decide el manifest (`height = "content"`): un
 	-- 720 fijo dejaba un bloque muerto con pocos contenedores. El flotante sí
 	-- es de alto fijo y necesita el suyo.
-	local props: any = { gap = 4, padding = 6, width = layout.width(PANEL_INNER()) }
+	local props: any = { gap = tokens.gap.inline, padding = tokens.space.sm, width = layout.width(PANEL_INNER()) }
 	if MODO == "float" then
 		props.height = panelHeight()
 	end

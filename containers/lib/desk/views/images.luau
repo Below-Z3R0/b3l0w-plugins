@@ -3,6 +3,7 @@ local M = {}
 -- Recibe el contexto del núcleo (`C`) y devuelve las vistas ya armadas; el
 -- módulo no guarda estado propio ni declara globales.
 function M.build(C: any): any
+	local tokens = C.tokens
 	local T, theme, ui, kit, layout, anim, G = C.T, C.theme, C.ui, C.kit, C.layout, C.anim, C.G
 	local S, state, prefs, send, render = C.S, C.state, C.prefs, C.send, C.render
 	local list, snap, status = C.list, C.snap, C.status
@@ -10,8 +11,10 @@ function M.build(C: any): any
 	local findContainer, runningContainers = C.findContainer, C.runningContainers
 	local pageSizeFor, pageSize, pageFooter = C.pageSizeFor, C.pageSize, C.pageFooter
 	local matches, filtered = C.matches, C.filtered
-	local celda, chip, iconButton, emptyState = C.celda, C.chip, C.iconButton, C.emptyState
+	local celda, chip, iconButton = C.celda, C.chip, C.iconButton
+	local stateBlock = kit.state
 	local sectionTitle, stateColor, metricCard = C.sectionTitle, C.stateColor, C.metricCard
+	local stateText = C.stateText
 	local tableHeader, usageBar = C.tableHeader, C.usageBar
 	local fechaLegible = C.fechaLegible
 	local topContainerRow, daemonInfo, eventRow = C.topContainerRow, C.daemonInfo, C.eventRow
@@ -50,19 +53,21 @@ local function imageRow(imagen: any, indice: number): any
 		key = "img-" .. id,
 		height = rowHeight(),
 		width = G.contentWidth(),
-		gap = 10,
-		padding = 4,
+		gap = tokens.space.md,
+		padding = tokens.space.xs,
 		align = "center",
-		radius = 8,
-		fill = theme.raised(),
+		radius = tokens.radius.md,
+		fill = kit.cardFill(),
+		border = kit.hairline(),
+		borderWidth = 1,
 		opacity = alpha,
 	}, {
-		ui.column({ gap = 1, flexGrow = 1, align = "start" }, {
-			ui.label(layout.text(layout.ellipsis(titulo, 56), { fontSize = 13, fontWeight = "semibold" })),
-			ui.label(layout.text(string.sub(id, 1, 12) .. " · " .. tostring(imagen.size or ""), { fontSize = 11, color = theme.muted() })),
+		ui.column({ gap = tokens.space.hairline, flexGrow = 1, align = "start" }, {
+			ui.label(layout.text(layout.ellipsis(titulo, 56), { fontSize = tokens.font.label, fontWeight = "semibold" })),
+			ui.label(layout.text(string.sub(id, 1, 12) .. " · " .. tostring(imagen.size or ""), { fontSize = tokens.font.small, color = theme.muted() })),
 		}),
-		kit.celda(tostring(imagen.createdAt or ""), 170, { fontSize = 11, color = theme.muted() }),
-		ui.row({ gap = 2, align = "center" }, {
+		kit.celda(tostring(imagen.createdAt or ""), 170, { fontSize = tokens.font.small, color = theme.muted() }),
+		ui.row({ gap = tokens.space.xxs, align = "center" }, {
 			iconButton("player-play", T("desktop.action.run"), true, function()
 				S.form.runImage = titulo
 				S.form.runName = ""
@@ -131,10 +136,10 @@ local function imagesView(): any
 		table.insert(filas, imageRow(items[indice], indice - first + 1))
 	end
 	if #items == 0 then
-		table.insert(filas, emptyState(T("desktop.empty")))
+		table.insert(filas, stateBlock("empty", T("desktop.empty")))
 	end
-	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
-		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
+	return ui.column({ height = G.CONTENT_H, gap = tokens.gap.section, padding = CONTENT_PAD, align = "stretch" }, {
+		ui.row({ height = TOOLBAR_H, gap = tokens.gap.section, align = "center" }, {
 			ui.input({
 				key = "desk-search-img",
 				value = S.query,
@@ -151,7 +156,7 @@ local function imagesView(): any
 			ui.button({
 				glyph = "cloud-search",
 				controlSize = "sm",
-				variant = "outline",
+				variant = "ghost",
 				tooltip = T("desktop.hub_title"),
 				onClick = function()
 					S.section = "hub"
@@ -161,7 +166,7 @@ local function imagesView(): any
 			ui.button({
 				glyph = "hammer",
 				controlSize = "sm",
-				variant = "outline",
+				variant = "ghost",
 				tooltip = T("desktop.action.build"),
 				onClick = function()
 					S.section = "build"
@@ -175,7 +180,7 @@ local function imagesView(): any
 			{ text = "", ancho = 96 },
 		}, G.contentWidth()),
 		ui.column({ height = altoScroll, align = "stretch" }, {
-			ui.scroll(layout.merge({ key = "img-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(altoScroll, false)), filas),
+			ui.scroll(layout.merge({ key = "img-scroll", align = "stretch", gap = tokens.gap.inline }, layout.scrollExtra(altoScroll, false)), filas),
 		}),
 		pageFooter(#items, pages),
 	})

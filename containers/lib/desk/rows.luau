@@ -5,6 +5,7 @@
 local M = {}
 
 function M.build(C: any): any
+	local tokens = C.tokens
 	local T, theme, ui, kit, layout = C.T, C.theme, C.ui, C.kit, C.layout
 	local state, celda = C.state, kit.celda
 	local SNAP_KEY, INFO_KEY = C.SNAP_KEY, C.INFO_KEY
@@ -15,13 +16,15 @@ function M.build(C: any): any
 		local mem = tonumber(fila.memPct) or 0
 		return ui.row({
 			height = 44,
-			gap = 12,
+			gap = tokens.gap.page,
 			align = "center",
-			paddingH = 10,
-			radius = 8,
-			fill = theme.raised(),
+			paddingH = tokens.space.md,
+			radius = tokens.radius.md,
+			fill = kit.cardFill(),
+			border = kit.hairline(),
+			borderWidth = 1,
 		}, {
-			ui.label(layout.text(tostring(fila.name or ""), { fontSize = 12, fontWeight = "semibold", flexGrow = 1 })),
+			ui.label(layout.text(tostring(fila.name or ""), { fontSize = tokens.font.body, fontWeight = "semibold", flexGrow = 1 })),
 			ui.column({ width = 140, align = "stretch" }, {
 				kit.usageBar("", cpu / 100, string.format("%.1f%%", cpu), theme.info()),
 			}),
@@ -48,9 +51,9 @@ function M.build(C: any): any
 			-- El label de la etiqueta lleva `flexGrow` y el valor va pegado a la
 			-- derecha: sin el flex, el row medía su contenido y el valor se
 			-- salía de la columna.
-			table.insert(filas, ui.row({ gap = 8, align = "center" }, {
-				ui.label(layout.text(etiqueta, { fontSize = 11, color = theme.muted(), flexGrow = 1 })),
-				ui.label(layout.text(valor, { fontSize = 11, color = theme.text() })),
+			table.insert(filas, ui.row({ gap = tokens.gap.section, align = "center" }, {
+				ui.label(layout.text(etiqueta, { fontSize = tokens.font.small, color = theme.muted(), flexGrow = 1 })),
+				ui.label(layout.text(valor, { fontSize = tokens.font.small, color = theme.text() })),
 			}))
 		end
 		-- Motores detectados: nombre + versión, o el aviso de que falta.
@@ -67,7 +70,7 @@ function M.build(C: any): any
 		par(T("desktop.daemon.cpu"), tostring(info.ncpu or 0) .. " vCPU")
 		par(T("desktop.daemon.memory"), string.format("%.1f GB", (tonumber(info.memTotal) or 0) / 1073741824))
 		par(T("desktop.daemon.os"), tostring(info.os or "-") .. " · " .. tostring(info.arch or "-"))
-		return ui.column({ gap = 6, padding = 10, radius = 10, fill = theme.surface(), align = "stretch" }, filas)
+		return ui.column({ gap = tokens.gap.row, padding = tokens.space.md, radius = tokens.radius.lg, fill = kit.rowFill(), border = kit.hairline(), borderWidth = 1, align = "stretch" }, filas)
 	end
 
 	local function eventRow(evento: any): any
@@ -92,10 +95,10 @@ function M.build(C: any): any
 		-- Las columnas van dentro de un flex con `width`: el host descarta el
 		-- `width` de un label, así que con labels sueltos cada fila arrancaba
 		-- en una x distinta.
-		return ui.row({ gap = 10, align = "stretch", padding = 4 }, {
-			celda(hora, 70, { fontSize = 11, color = theme.dim() }),
-			celda(accion, 90, { fontSize = 11, color = color, tooltip = (if detalle ~= "" then detalle else nil) }),
-			ui.label(layout.text(tostring(evento.name or evento.image or ""), { fontSize = 12, color = theme.text(), flexGrow = 1 })),
+		return ui.row({ gap = tokens.space.md, align = "stretch", padding = tokens.space.xs }, {
+			celda(hora, 70, { fontSize = tokens.font.small, color = theme.dim() }),
+			celda(accion, 90, { fontSize = tokens.font.small, color = color, tooltip = (if detalle ~= "" then detalle else nil) }),
+			ui.label(layout.text(tostring(evento.name or evento.image or ""), { fontSize = tokens.font.body, color = theme.text(), flexGrow = 1 })),
 		})
 	end
 

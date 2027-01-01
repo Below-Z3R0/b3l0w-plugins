@@ -3,6 +3,7 @@ local M = {}
 -- Recibe el contexto del núcleo (`C`) y devuelve las vistas ya armadas; el
 -- módulo no guarda estado propio ni declara globales.
 function M.build(C: any): any
+	local tokens = C.tokens
 	local T, theme, ui, kit, layout, anim, G = C.T, C.theme, C.ui, C.kit, C.layout, C.anim, C.G
 	local S, state, prefs, send, render = C.S, C.state, C.prefs, C.send, C.render
 	local list, snap, status = C.list, C.snap, C.status
@@ -10,8 +11,10 @@ function M.build(C: any): any
 	local findContainer, runningContainers = C.findContainer, C.runningContainers
 	local pageSizeFor, pageSize, pageFooter = C.pageSizeFor, C.pageSize, C.pageFooter
 	local matches, filtered = C.matches, C.filtered
-	local celda, chip, iconButton, emptyState = C.celda, C.chip, C.iconButton, C.emptyState
+	local celda, chip, iconButton = C.celda, C.chip, C.iconButton
+	local stateBlock = kit.state
 	local sectionTitle, stateColor, metricCard = C.sectionTitle, C.stateColor, C.metricCard
+	local stateText = C.stateText
 	local tableHeader, usageBar = C.tableHeader, C.usageBar
 	local fechaLegible = C.fechaLegible
 	local topContainerRow, daemonInfo, eventRow = C.topContainerRow, C.daemonInfo, C.eventRow
@@ -34,21 +37,21 @@ local function composefileView(): any
 	local texto = tostring(datos.text or "")
 	local filas: { any } = {}
 	if texto == "" then
-		table.insert(filas, emptyState(if datos.error then tostring(datos.error) else T("desktop.compose_loading")))
+		table.insert(filas, stateBlock("empty", if datos.error then tostring(datos.error) else T("desktop.compose_loading")))
 	else
 		for linea in string.gmatch(texto, "[^\n]+") do
 			-- El comentario con la ruta que agrega el CLI va destacado.
 			local esRuta = linea:sub(1, 2) == "# "
 			table.insert(filas, ui.label({
 				text = layout.ellipsis(linea, 130),
-				fontSize = 11,
+				fontSize = tokens.font.small,
 				fontFamily = "mono",
 				color = if esRuta then theme.dim() else theme.text(),
 			}))
 		end
 	end
-	return ui.column({ height = G.CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
-		ui.row({ gap = 10, align = "center" }, {
+	return ui.column({ height = G.CONTENT_H, gap = tokens.gap.section, padding = tokens.space.lg, align = "stretch" }, {
+		ui.row({ gap = tokens.space.md, align = "center" }, {
 			ui.button({
 				glyph = "arrow-left",
 				controlSize = "sm",
@@ -58,11 +61,11 @@ local function composefileView(): any
 					render()
 				end,
 			}),
-			ui.label({ text = T("desktop.compose_title") .. " · " .. nombre, fontSize = 16, fontWeight = "semibold" }),
+			ui.label({ text = T("desktop.compose_title") .. " · " .. nombre, fontSize = tokens.font.title, fontWeight = "semibold" }),
 			ui.spacer({ flexGrow = 1 }),
-			ui.label({ text = tostring(#texto) .. " " .. T("desktop.chars"), fontSize = 10, color = theme.dim() }),
+			ui.label({ text = tostring(#texto) .. " " .. T("desktop.chars"), fontSize = tokens.font.micro, color = theme.dim() }),
 		}),
-		ui.scroll(layout.merge({ key = "composefile-scroll", align = "stretch", gap = 1 }, layout.scrollExtra(viewport(36), false)), filas),
+		ui.scroll(layout.merge({ key = "composefile-scroll", align = "stretch", gap = tokens.space.hairline }, layout.scrollExtra(viewport(36), false)), filas),
 	})
 end
 
@@ -87,26 +90,28 @@ local function hubRows(): { any }
 		local nombre = tostring(item.name or "")
 		if nombre ~= "" then
 			local hijos: { any } = {
-				ui.column({ gap = 1, flexGrow = 1, align = "stretch" }, {
-					ui.label(layout.text(nombre, { fontSize = 13, fontWeight = "semibold" })),
-					ui.label(layout.text(tostring(item.description or ""), { fontSize = 11, color = theme.muted() })),
+				ui.column({ gap = tokens.space.hairline, flexGrow = 1, align = "stretch" }, {
+					ui.label(layout.text(nombre, { fontSize = tokens.font.label, fontWeight = "semibold" })),
+					ui.label(layout.text(tostring(item.description or ""), { fontSize = tokens.font.small, color = theme.muted() })),
 				}),
 			}
 			if item.official == true then
 				table.insert(hijos, chip("official", theme.ok()))
 			end
-			table.insert(hijos, ui.label({ text = "★ " .. tostring(item.stars or 0), fontSize = 11, color = theme.warn() }))
+			table.insert(hijos, ui.label({ text = "★ " .. tostring(item.stars or 0), fontSize = tokens.font.small, color = theme.warn() }))
 			table.insert(hijos, iconButton("download", T("desktop.action.pull"), true, function()
 				send({ action = "registry", verb = "pull", image = nombre })
 			end))
 			table.insert(filas, ui.row({
 				key = "hub-" .. nombre,
 				height = 48,
-				gap = 10,
-				padding = 8,
+				gap = tokens.space.md,
+				padding = tokens.space.md,
 				align = "stretch",
-				radius = 10,
-				fill = theme.raised(),
+				radius = tokens.radius.lg,
+				fill = kit.cardFill(),
+				border = kit.hairline(),
+				borderWidth = 1,
 			}, hijos))
 		end
 	end
@@ -127,10 +132,10 @@ local function hubView(): any
 		table.insert(filas, todos[indice])
 	end
 	if #filas == 0 then
-		table.insert(filas, emptyState(T("desktop.hub_empty")))
+		table.insert(filas, stateBlock("empty", T("desktop.hub_empty")))
 	end
-	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
-		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
+	return ui.column({ height = G.CONTENT_H, gap = tokens.gap.section, padding = CONTENT_PAD, align = "stretch" }, {
+		ui.row({ height = TOOLBAR_H, gap = tokens.gap.section, align = "center" }, {
 			ui.button({
 				glyph = "arrow-left",
 				controlSize = "sm",
@@ -140,7 +145,7 @@ local function hubView(): any
 					render()
 				end,
 			}),
-			ui.label({ text = T("desktop.hub_title"), fontSize = 15, fontWeight = "semibold" }),
+			ui.label({ text = T("desktop.hub_title"), fontSize = tokens.font.title, fontWeight = "semibold" }),
 			ui.input({
 				key = "form-hubQuery",
 				value = tostring(S.form.hubQuery or ""),
@@ -167,7 +172,7 @@ local function hubView(): any
 			ui.spacer({ flexGrow = 1 }),
 			ui.label({
 				text = if datos.query ~= nil then T("desktop.hub_for") .. " " .. tostring(datos.query) else "",
-				fontSize = 11,
+				fontSize = tokens.font.small,
 				color = theme.dim(),
 			}),
 			ui.button({
@@ -194,7 +199,7 @@ local function hubView(): any
 			}),
 		}),
 		ui.column({ height = altoScroll, align = "stretch" }, {
-			ui.scroll(layout.merge({ key = "hub-scroll", align = "stretch", gap = 6 }, layout.scrollExtra(altoScroll, false)), filas),
+			ui.scroll(layout.merge({ key = "hub-scroll", align = "stretch", gap = tokens.gap.row }, layout.scrollExtra(altoScroll, false)), filas),
 		}),
 		pageFooter(#todos, pages),
 	})
@@ -209,11 +214,11 @@ local function inspectView(): any
 	for _, item in ipairs(datos.rows or {}) do
 		local clave = tostring(item.key or "")
 		local valor = tostring(item.value or "")
-		table.insert(filas, ui.row({ gap = 8, align = "stretch", height = 18 }, {
-			celda(clave, 260, { fontSize = 11, color = theme.muted() }),
+		table.insert(filas, ui.row({ gap = tokens.gap.section, align = "stretch", height = 18 }, {
+			celda(clave, 260, { fontSize = tokens.font.small, color = theme.muted() }),
 			ui.label({
 				text = layout.ellipsis(valor, 90),
-				fontSize = 11,
+				fontSize = tokens.font.small,
 				color = theme.text(),
 				maxLines = 1,
 				flexGrow = 1,
@@ -222,10 +227,10 @@ local function inspectView(): any
 		}))
 	end
 	if #filas == 0 then
-		table.insert(filas, emptyState(T("desktop.inspect_empty")))
+		table.insert(filas, stateBlock("empty", T("desktop.inspect_empty")))
 	end
-	return ui.column({ height = G.CONTENT_H, gap = 8, padding = 12, align = "stretch" }, {
-		ui.row({ gap = 10, align = "stretch" }, {
+	return ui.column({ height = G.CONTENT_H, gap = tokens.gap.section, padding = tokens.space.lg, align = "stretch" }, {
+		ui.row({ gap = tokens.space.md, align = "stretch" }, {
 			ui.button({
 				glyph = "arrow-left",
 				controlSize = "sm",
@@ -237,17 +242,17 @@ local function inspectView(): any
 			}),
 			ui.label({
 				text = T("desktop.inspect_title") .. " · " .. tostring(S.inspectName or ""),
-				fontSize = 16,
+				fontSize = tokens.font.title,
 				fontWeight = "semibold",
 			}),
 			ui.spacer({ flexGrow = 1 }),
 			ui.label({
 				text = tostring(#filas) .. " " .. T("desktop.inspect_fields"),
-				fontSize = 11,
+				fontSize = tokens.font.small,
 				color = theme.dim(),
 			}),
 		}),
-		ui.scroll(layout.merge({ key = "inspect-scroll", align = "stretch", gap = 1 }, layout.scrollExtra(viewport(36), false)), filas),
+		ui.scroll(layout.merge({ key = "inspect-scroll", align = "stretch", gap = tokens.space.hairline }, layout.scrollExtra(viewport(36), false)), filas),
 	})
 end
 

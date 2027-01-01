@@ -3,6 +3,7 @@ local M = {}
 -- Recibe el contexto del núcleo (`C`) y devuelve las vistas ya armadas; el
 -- módulo no guarda estado propio ni declara globales.
 function M.build(C: any): any
+	local tokens = C.tokens
 	local T, theme, ui, kit, layout, anim, G = C.T, C.theme, C.ui, C.kit, C.layout, C.anim, C.G
 	local S, state, prefs, send, render = C.S, C.state, C.prefs, C.send, C.render
 	local list, snap, status = C.list, C.snap, C.status
@@ -10,8 +11,10 @@ function M.build(C: any): any
 	local findContainer, runningContainers = C.findContainer, C.runningContainers
 	local pageSizeFor, pageSize, pageFooter = C.pageSizeFor, C.pageSize, C.pageFooter
 	local matches, filtered = C.matches, C.filtered
-	local celda, chip, iconButton, emptyState = C.celda, C.chip, C.iconButton, C.emptyState
+	local celda, chip, iconButton = C.celda, C.chip, C.iconButton
+	local stateBlock = kit.state
 	local sectionTitle, stateColor, metricCard = C.sectionTitle, C.stateColor, C.metricCard
+	local stateText = C.stateText
 	local tableHeader, usageBar = C.tableHeader, C.usageBar
 	local fechaLegible = C.fechaLegible
 	local topContainerRow, daemonInfo, eventRow = C.topContainerRow, C.daemonInfo, C.eventRow
@@ -38,9 +41,9 @@ local function resourceRow(tab: string, titulo: string, detalle: string, id: str
 	-- Dos líneas: nombre y detalle debajo. Con una sola línea el detalle del
 	-- volumen (64 hex + mountpoint) empujaba las acciones fuera de la fila.
 	local hijos: { any } = {
-		ui.column({ gap = 1, flexGrow = 1, align = "start" }, {
-			ui.label(layout.text(layout.ellipsis(titulo, 62), { fontSize = 13, fontWeight = "semibold" })),
-			ui.label(layout.text(layout.ellipsis(detalle, 120), { fontSize = 11, color = theme.muted(), tooltip = detalle })),
+		ui.column({ gap = tokens.space.hairline, flexGrow = 1, align = "start" }, {
+			ui.label(layout.text(layout.ellipsis(titulo, 62), { fontSize = tokens.font.label, fontWeight = "semibold" })),
+			ui.label(layout.text(layout.ellipsis(detalle, 120), { fontSize = tokens.font.small, color = theme.muted(), tooltip = detalle })),
 		}),
 	}
 	-- Detalle: `docker volume inspect` / `network inspect`. El resultado se
@@ -81,11 +84,13 @@ local function resourceRow(tab: string, titulo: string, detalle: string, id: str
 		key = tab .. "-" .. id,
 		height = rowHeight(),
 		width = G.contentWidth(),
-		gap = 10,
-		padding = 4,
+		gap = tokens.space.md,
+		padding = tokens.space.xs,
 		align = "center",
-		radius = 8,
-		fill = theme.raised(),
+		radius = tokens.radius.md,
+		fill = kit.cardFill(),
+		border = kit.hairline(),
+		borderWidth = 1,
 		opacity = alpha,
 	}, hijos)
 end
@@ -105,10 +110,10 @@ local function resourcesView(tab: string): any
 		end
 	end
 	if #items == 0 then
-		table.insert(filas, emptyState(T("desktop.empty")))
+		table.insert(filas, stateBlock("empty", T("desktop.empty")))
 	end
-	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
-		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
+	return ui.column({ height = G.CONTENT_H, gap = tokens.gap.section, padding = CONTENT_PAD, align = "stretch" }, {
+		ui.row({ height = TOOLBAR_H, gap = tokens.gap.section, align = "center" }, {
 			kit.chip(tostring(#items), theme.muted()),
 			-- FV-03: la lista se filtra por `S.query` pero no había caja:
 			-- el filtro quedaba invisible y sin forma de limpiarlo.
@@ -128,7 +133,7 @@ local function resourcesView(tab: string): any
 			ui.button({
 				glyph = "plus",
 				controlSize = "sm",
-				variant = "outline",
+				variant = "ghost",
 				tooltip = T("desktop.create.title"),
 				onClick = function()
 					S.form.createKind = if tab == "volumes" then "volume" else "network"
@@ -145,7 +150,7 @@ local function resourcesView(tab: string): any
 			{ text = "", ancho = 96 },
 		}, G.contentWidth()),
 		ui.column({ height = altoScroll, align = "stretch" }, {
-			ui.scroll(layout.merge({ key = tab .. "-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(altoScroll, false)), filas),
+			ui.scroll(layout.merge({ key = tab .. "-scroll", align = "stretch", gap = tokens.gap.inline }, layout.scrollExtra(altoScroll, false)), filas),
 		}),
 	})
 end

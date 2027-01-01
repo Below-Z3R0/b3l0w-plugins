@@ -3,6 +3,7 @@ local M = {}
 -- Recibe el contexto del núcleo (`C`) y devuelve las vistas ya armadas; el
 -- módulo no guarda estado propio ni declara globales.
 function M.build(C: any): any
+	local tokens = C.tokens
 	local T, theme, ui, kit, layout, anim, G = C.T, C.theme, C.ui, C.kit, C.layout, C.anim, C.G
 	local S, state, prefs, send, render = C.S, C.state, C.prefs, C.send, C.render
 	local list, snap, status = C.list, C.snap, C.status
@@ -10,8 +11,10 @@ function M.build(C: any): any
 	local findContainer, runningContainers = C.findContainer, C.runningContainers
 	local pageSizeFor, pageSize, pageFooter = C.pageSizeFor, C.pageSize, C.pageFooter
 	local matches, filtered = C.matches, C.filtered
-	local celda, chip, iconButton, emptyState = C.celda, C.chip, C.iconButton, C.emptyState
+	local celda, chip, iconButton = C.celda, C.chip, C.iconButton
+	local stateBlock = kit.state
 	local sectionTitle, stateColor, metricCard = C.sectionTitle, C.stateColor, C.metricCard
+	local stateText = C.stateText
 	local tableHeader, usageBar = C.tableHeader, C.usageBar
 	local fechaLegible = C.fechaLegible
 	local topContainerRow, daemonInfo, eventRow = C.topContainerRow, C.daemonInfo, C.eventRow
@@ -89,9 +92,9 @@ local function terminalView(): any
 	end
 
 	local altoSalida = G.CONTENT_H - CONTENT_PAD * 2 - 40 - 20 - 20 - 36
-	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
-		ui.row({ height = 40, gap = 10, align = "center" }, {
-			ui.label({ text = T("desktop.terminal_container"), fontSize = 12, color = theme.muted() }),
+	return ui.column({ height = G.CONTENT_H, gap = tokens.gap.section, padding = CONTENT_PAD, align = "stretch" }, {
+		ui.row({ height = 40, gap = tokens.space.md, align = "center" }, {
+			ui.label({ text = T("desktop.terminal_container"), fontSize = tokens.font.body, color = theme.muted() }),
 			ui.select({
 				key = "exec-select",
 				options = opciones,
@@ -133,7 +136,7 @@ local function terminalView(): any
 			ui.button({
 				glyph = "terminal",
 				controlSize = "sm",
-				variant = "outline",
+				variant = "ghost",
 				tooltip = T("desktop.terminal_open"),
 				enabled = S.execId ~= "",
 				onClick = function()
@@ -142,19 +145,19 @@ local function terminalView(): any
 				end,
 			}),
 		}),
-		ui.row({ gap = 6, align = "stretch" }, {
-			ui.label({ text = T("desktop.terminal_quick"), fontSize = 11, color = theme.dim() }),
+		ui.row({ gap = tokens.gap.row, align = "stretch" }, {
+			ui.label({ text = T("desktop.terminal_quick"), fontSize = tokens.font.small, color = theme.dim() }),
 			ui.spacer({ flexGrow = 1 }),
 		}),
-		ui.row({ gap = 6, align = "center" }, rapidos),
+		ui.row({ gap = tokens.gap.row, align = "center" }, rapidos),
 		-- La caja de salida ocupa el resto del panel: el `ui.scroll` no toma
 		-- un alto propio (se ajusta al contenido), así que el fondo va en la
 		-- columna y el texto scrollea adentro.
-		ui.column({ height = altoSalida, align = "stretch", padding = 10, radius = 8, fill = theme.surface() }, {
+		ui.column({ height = altoSalida, align = "stretch", padding = tokens.space.md, radius = tokens.radius.md, fill = kit.cardFill(), border = kit.hairline(), borderWidth = 1 }, {
 			ui.scroll({ key = "exec-out", align = "stretch" }, {
 				ui.label({
 					text = if salida == "" then T("desktop.terminal_empty") else salida,
-					fontSize = 12,
+					fontSize = tokens.font.body,
 					fontFamily = "mono",
 					color = if salida == "" then theme.dim() else theme.text(),
 				}),

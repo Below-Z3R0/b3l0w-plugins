@@ -3,6 +3,7 @@ local M = {}
 -- Recibe el contexto del núcleo (`C`) y devuelve las vistas ya armadas; el
 -- módulo no guarda estado propio ni declara globales.
 function M.build(C: any): any
+	local tokens = C.tokens
 	local T, theme, ui, kit, layout, anim, G = C.T, C.theme, C.ui, C.kit, C.layout, C.anim, C.G
 	local S, state, prefs, send, render = C.S, C.state, C.prefs, C.send, C.render
 	local list, snap, status = C.list, C.snap, C.status
@@ -10,8 +11,10 @@ function M.build(C: any): any
 	local findContainer, runningContainers = C.findContainer, C.runningContainers
 	local pageSizeFor, pageSize, pageFooter = C.pageSizeFor, C.pageSize, C.pageFooter
 	local matches, filtered = C.matches, C.filtered
-	local celda, chip, iconButton, emptyState = C.celda, C.chip, C.iconButton, C.emptyState
+	local celda, chip, iconButton = C.celda, C.chip, C.iconButton
+	local stateBlock = kit.state
 	local sectionTitle, stateColor, metricCard = C.sectionTitle, C.stateColor, C.metricCard
+	local stateText = C.stateText
 	local tableHeader, usageBar = C.tableHeader, C.usageBar
 	local fechaLegible = C.fechaLegible
 	local topContainerRow, daemonInfo, eventRow = C.topContainerRow, C.daemonInfo, C.eventRow
@@ -32,15 +35,15 @@ local function diskView(): any
 	for _, fila in ipairs(diskRows()) do
 		local recuperable = tostring(fila.reclaimable or "0B")
 		totalReclaim = totalReclaim + layout.parseBytes(recuperable)
-		table.insert(filas, ui.row({ gap = 10, align = "center", width = G.contentWidth(), padding = 4, height = 44, radius = 8, fill = theme.raised() }, {
-			celda(tostring(fila.type or ""), 150, { fontSize = 13, fontWeight = "semibold" }),
-			celda(tostring(fila.total or 0) .. " (" .. tostring(fila.active or 0) .. ")", 120, { fontSize = 11, color = theme.muted() }),
-			ui.label(layout.text(tostring(fila.size or ""), { fontSize = 12, color = theme.text(), flexGrow = 1 })),
-			celda(recuperable, 150, { fontSize = 11, color = theme.warn() }),
+		table.insert(filas, ui.row({ gap = tokens.space.md, align = "center", width = G.contentWidth(), padding = tokens.space.xs, height = 44, radius = tokens.radius.md, fill = kit.cardFill(), border = kit.hairline(), borderWidth = 1 }, {
+			celda(tostring(fila.type or ""), 150, { fontSize = tokens.font.label, fontWeight = "semibold" }),
+			celda(tostring(fila.total or 0) .. " (" .. tostring(fila.active or 0) .. ")", 120, { fontSize = tokens.font.small, color = theme.muted() }),
+			ui.label(layout.text(tostring(fila.size or ""), { fontSize = tokens.font.body, color = theme.text(), flexGrow = 1 })),
+			celda(recuperable, 150, { fontSize = tokens.font.small, color = theme.warn() }),
 		}))
 	end
 	if #filas == 0 then
-		table.insert(filas, emptyState(T("desktop.empty")))
+		table.insert(filas, stateBlock("empty", T("desktop.empty")))
 	end
 
 	local targets: { any } = {}
@@ -50,7 +53,7 @@ local function diskView(): any
 		table.insert(targets, ui.button({
 			text = if confirmando then T("panel.confirm") else T("desktop.prune_" .. destino),
 			controlSize = "sm",
-			variant = if confirmando then "destructive" else "outline",
+			variant = if confirmando then "destructive" else "secondary",
 			onClick = function()
 				if not confirmando then
 					S.confirm = "prune:" .. destino
@@ -66,7 +69,7 @@ local function diskView(): any
 
 	-- Alto por partes: título + header + scroll + fila de prune.
 	local altoScroll = G.CONTENT_H - CONTENT_PAD * 2 - 22 - 22 - 24 - 44 - 24
-	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+	return ui.column({ height = G.CONTENT_H, gap = tokens.gap.section, padding = CONTENT_PAD, align = "stretch" }, {
 		sectionTitle(T("desktop.disk_title")),
 		kit.tableHeader({
 			{ text = T("desktop.disk_type"), ancho = 150 },
@@ -75,14 +78,14 @@ local function diskView(): any
 			{ text = T("desktop.disk_reclaimable"), ancho = 150 },
 		}, G.contentWidth()),
 		ui.column({ height = altoScroll, align = "stretch" }, {
-			ui.scroll(layout.merge({ key = "disk-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(altoScroll, false)), filas),
+			ui.scroll(layout.merge({ key = "disk-scroll", align = "stretch", gap = tokens.gap.inline }, layout.scrollExtra(altoScroll, false)), filas),
 		}),
-		ui.row({ gap = 8, align = "center" }, {
+		ui.row({ gap = tokens.gap.section, align = "center" }, {
 			ui.label(layout.text(
 				T("desktop.disk_reclaimable") .. ": " .. layout.humanBytes(totalReclaim),
-				{ fontSize = 11, color = theme.muted(), flexGrow = 1 }
+				{ fontSize = tokens.font.small, color = theme.muted(), flexGrow = 1 }
 			)),
-			ui.row({ gap = 6, align = "center" }, targets),
+			ui.row({ gap = tokens.gap.row, align = "center" }, targets),
 		}),
 	})
 end
@@ -107,16 +110,16 @@ local function eventsView(): any
 		table.insert(filas, eventRow(eventos[indice]))
 	end
 	if #filas == 0 then
-		table.insert(filas, emptyState(T("desktop.no_events")))
+		table.insert(filas, stateBlock("empty", T("desktop.no_events")))
 	end
-	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+	return ui.column({ height = G.CONTENT_H, gap = tokens.gap.section, padding = CONTENT_PAD, align = "stretch" }, {
 		kit.tableHeader({
 			{ text = T("desktop.col.time"), ancho = 70 },
 			{ text = T("desktop.col.action"), ancho = 90 },
 			{ text = T("desktop.col.container") },
 		}, G.contentWidth()),
 		ui.column({ height = altoScroll, align = "stretch" }, {
-			ui.scroll(layout.merge({ key = "events-scroll", align = "stretch", gap = 2 }, layout.scrollExtra(altoScroll, false)), filas),
+			ui.scroll(layout.merge({ key = "events-scroll", align = "stretch", gap = tokens.space.xxs }, layout.scrollExtra(altoScroll, false)), filas),
 		}),
 		pageFooter(#eventos, pages),
 	})

@@ -3,6 +3,7 @@ local M = {}
 -- Recibe el contexto del núcleo (`C`) y devuelve las vistas ya armadas; el
 -- módulo no guarda estado propio ni declara globales.
 function M.build(C: any): any
+	local tokens = C.tokens
 	local T, theme, ui, kit, layout, anim, G = C.T, C.theme, C.ui, C.kit, C.layout, C.anim, C.G
 	local S, state, prefs, send, render = C.S, C.state, C.prefs, C.send, C.render
 	local list, snap, status = C.list, C.snap, C.status
@@ -10,8 +11,10 @@ function M.build(C: any): any
 	local findContainer, runningContainers = C.findContainer, C.runningContainers
 	local pageSizeFor, pageSize, pageFooter = C.pageSizeFor, C.pageSize, C.pageFooter
 	local matches, filtered = C.matches, C.filtered
-	local celda, chip, iconButton, emptyState = C.celda, C.chip, C.iconButton, C.emptyState
+	local celda, chip, iconButton = C.celda, C.chip, C.iconButton
+	local stateBlock = kit.state
 	local sectionTitle, stateColor, metricCard = C.sectionTitle, C.stateColor, C.metricCard
+	local stateText = C.stateText
 	local tableHeader, usageBar = C.tableHeader, C.usageBar
 	local fechaLegible = C.fechaLegible
 	local topContainerRow, daemonInfo, eventRow = C.topContainerRow, C.daemonInfo, C.eventRow
@@ -71,9 +74,9 @@ local function detailView(): any
 		-- con el ISO crudo, sin alinear y sin jerarquía.
 		local datos: { any } = {}
 		local function dato(etiqueta: string, valor: string, color: string?)
-			table.insert(datos, ui.row({ gap = 8, align = "center" }, {
-				celda(etiqueta, 120, { fontSize = 11, color = theme.muted() }),
-				ui.label(layout.text(valor, { fontSize = 12, color = color or theme.text(), flexGrow = 1 })),
+			table.insert(datos, ui.row({ gap = tokens.gap.section, align = "center" }, {
+				celda(etiqueta, 120, { fontSize = tokens.font.small, color = theme.muted() }),
+				ui.label(layout.text(valor, { fontSize = tokens.font.body, color = color or theme.text(), flexGrow = 1 })),
 			}))
 		end
 		dato(T("desktop.col.image"), tostring(info.image or (container and container.image) or "-"))
@@ -84,7 +87,7 @@ local function detailView(): any
 			dato(T("panel.detail.networks"), table.concat(info.networks, ", "), theme.info())
 		end
 		dato(T("desktop.col.id"), string.sub(id, 1, 12))
-		table.insert(cuerpo, ui.column({ gap = 6, padding = 12, radius = 10, fill = theme.raised(), align = "stretch" }, datos))
+		table.insert(cuerpo, ui.column({ gap = tokens.gap.row, padding = tokens.space.lg, radius = tokens.radius.lg, fill = kit.cardFill(), border = kit.hairline(), borderWidth = 1, align = "stretch" }, datos))
 
 		-- Métricas en tarjetas: el texto plano "net · io · pids" no se leía.
 		local metricas: { any } = {}
@@ -95,22 +98,22 @@ local function detailView(): any
 			table.insert(metricas, metricCard(T("panel.detail.memory"), string.format("%.0f%%", memPct), tostring(stats.memUsage or "-"), theme.warn(), 210))
 			table.insert(metricas, metricCard(T("desktop.detail.pids"), tostring(stats.pids or 0), T("desktop.detail.pids"), theme.dim(), 130))
 		else
-			table.insert(metricas, ui.label({ text = T("panel.detail.no_stats"), fontSize = 11, color = theme.dim() }))
+			table.insert(metricas, ui.label({ text = T("panel.detail.no_stats"), fontSize = tokens.font.small, color = theme.dim() }))
 		end
-		table.insert(cuerpo, ui.row({ gap = 10, align = "stretch" }, metricas))
+		table.insert(cuerpo, ui.row({ gap = tokens.space.md, align = "stretch" }, metricas))
 		if stats ~= nil then
 			table.insert(cuerpo, ui.label(layout.text(
 				T("desktop.detail.netio") .. " · " .. tostring(stats.netIo or "-") .. "     " ..
 				T("desktop.detail.blockio") .. " · " .. tostring(stats.blockIo or "-"),
-				{ fontSize = 11, color = theme.muted() }
+				{ fontSize = tokens.font.small, color = theme.muted() }
 			)))
 		end
 		-- Límites de CPU y memoria: `docker update` los aplica en caliente,
 		-- sin recrear el contenedor.
-		table.insert(cuerpo, ui.column({ gap = 8, padding = 12, radius = 10, fill = theme.raised(), align = "stretch" }, {
-			ui.label({ text = T("desktop.limits_title"), fontSize = 12, fontWeight = "semibold" }),
-			ui.row({ gap = 8, align = "center" }, {
-			celda(T("desktop.limits_cpus"), 90, { fontSize = 11, color = theme.muted() }),
+		table.insert(cuerpo, ui.column({ gap = tokens.gap.section, padding = tokens.space.lg, radius = tokens.radius.lg, fill = kit.cardFill(), border = kit.hairline(), borderWidth = 1, align = "stretch" }, {
+			ui.label({ text = T("desktop.limits_title"), fontSize = tokens.font.body, fontWeight = "semibold" }),
+			ui.row({ gap = tokens.gap.section, align = "center" }, {
+			celda(T("desktop.limits_cpus"), 90, { fontSize = tokens.font.small, color = theme.muted() }),
 			ui.input({
 				key = "form-limitCpus",
 				value = tostring(S.form.limitCpus or ""),
@@ -121,7 +124,7 @@ local function detailView(): any
 					S.form.limitCpus = tostring(texto or "")
 				end,
 			}),
-			celda(T("desktop.limits_memory"), 80, { fontSize = 11, color = theme.muted() }),
+			celda(T("desktop.limits_memory"), 80, { fontSize = tokens.font.small, color = theme.muted() }),
 			ui.input({
 				key = "form-limitMemory",
 				value = tostring(S.form.limitMemory or ""),
@@ -162,10 +165,10 @@ local function detailView(): any
 			local hostPort = tostring(puerto.hostPort or 0)
 			-- El CLI ya calcula la URL; si no viene, se arma con el puerto.
 			local url = tostring(puerto.url or ("http://localhost:" .. hostPort))
-			table.insert(cuerpo, ui.row({ gap = 8, align = "stretch" }, {
+			table.insert(cuerpo, ui.row({ gap = tokens.gap.section, align = "stretch" }, {
 				ui.label({
 					text = tostring(puerto.hostIp or "") .. ":" .. hostPort .. " → " .. tostring(puerto.containerPort or "") .. "/" .. tostring(puerto.protocol or "tcp"),
-					fontSize = 12,
+					fontSize = tokens.font.body,
 					color = theme.info(),
 					flexGrow = 1,
 				}),
@@ -181,14 +184,14 @@ local function detailView(): any
 			}))
 		end
 		if #cuerpo == 0 then
-			table.insert(cuerpo, ui.label({ text = T("panel.no_ports"), fontSize = 12, color = theme.dim() }))
+			table.insert(cuerpo, ui.label({ text = T("panel.no_ports"), fontSize = tokens.font.body, color = theme.dim() }))
 		end
 	elseif S.detailTab == "mounts" then
 		for _, mount in ipairs(type(info.mounts) == "table" and info.mounts or {}) do
-			table.insert(cuerpo, ui.label({ text = tostring(mount.destination or "") .. "  ←  " .. tostring(mount.source or ""), fontSize = 12, color = theme.text() }))
+			table.insert(cuerpo, ui.label({ text = tostring(mount.destination or "") .. "  ←  " .. tostring(mount.source or ""), fontSize = tokens.font.body, color = theme.text() }))
 		end
 		if #cuerpo == 0 then
-			table.insert(cuerpo, ui.label({ text = T("panel.detail.no_mounts"), fontSize = 12, color = theme.dim() }))
+			table.insert(cuerpo, ui.label({ text = T("panel.detail.no_mounts"), fontSize = tokens.font.body, color = theme.dim() }))
 		end
 	elseif S.detailTab == "env" then
 		-- FA-12: los secretos (PASSWORD, TOKEN, API_KEY...) se muestran
@@ -202,22 +205,22 @@ local function detailView(): any
 				ocultos += 1
 				texto = redact.enmascarar(texto)
 			end
-			table.insert(cuerpo, ui.label({ text = texto, fontSize = 11, color = theme.text() }))
+			table.insert(cuerpo, ui.label({ text = texto, fontSize = tokens.font.small, color = theme.text() }))
 		end
 		if #cuerpo == 0 then
-			table.insert(cuerpo, ui.label({ text = T("panel.detail.no_env"), fontSize = 12, color = theme.dim() }))
+			table.insert(cuerpo, ui.label({ text = T("panel.detail.no_env"), fontSize = tokens.font.body, color = theme.dim() }))
 		elseif ocultos > 0 or revelando then
-			table.insert(cuerpo, 1, ui.row({ gap = 8, align = "center" }, {
+			table.insert(cuerpo, 1, ui.row({ gap = tokens.gap.section, align = "center" }, {
 				ui.button({
 					text = if revelando then T("panel.detail.hide") else T("panel.detail.reveal") .. " (" .. tostring(ocultos) .. ")",
 					controlSize = "sm",
-					variant = if revelando then "destructive" else "outline",
+					variant = if revelando then "destructive" else "secondary",
 					onClick = function()
 						redact.setReveal(not revelando)
 						render()
 					end,
 				}),
-				ui.label({ text = T("panel.detail.masked_hint"), fontSize = 11, color = theme.dim() }),
+				ui.label({ text = T("panel.detail.masked_hint"), fontSize = tokens.font.small, color = theme.dim() }),
 			}))
 		end
 	elseif S.detailTab == "top" then
@@ -227,11 +230,11 @@ local function detailView(): any
 		local top = if S.topId == id then state.table(TOP_KEY) else {}
 		local filas = type(top.rows) == "table" and top.rows or {}
 		if #filas == 0 then
-			table.insert(cuerpo, emptyState(T("desktop.detail.no_top")))
+			table.insert(cuerpo, stateBlock("empty", T("desktop.detail.no_top")))
 		else
 			for _, fila in ipairs(filas) do
 				local texto = tostring(fila)
-				table.insert(cuerpo, ui.label({ text = layout.ellipsis(texto, 90), fontSize = 11, color = theme.muted() }))
+				table.insert(cuerpo, ui.label({ text = layout.ellipsis(texto, 90), fontSize = tokens.font.small, color = theme.muted() }))
 			end
 		end
 	elseif S.detailTab == "diff" then
@@ -240,14 +243,14 @@ local function detailView(): any
 		local diff = if S.diffId == id then state.table(DIFF_KEY) else {}
 		local filas = type(diff.rows) == "table" and diff.rows or {}
 		if #filas == 0 then
-			table.insert(cuerpo, emptyState(T("desktop.detail.no_diff")))
+			table.insert(cuerpo, stateBlock("empty", T("desktop.detail.no_diff")))
 		else
 			for _, fila in ipairs(filas) do
 				local texto = tostring(fila)
 				local color = if texto:sub(1, 2) == "A " then theme.ok()
 					elseif texto:sub(1, 2) == "D " then theme.danger()
 					else theme.warn()
-				table.insert(cuerpo, ui.label({ text = layout.ellipsis(texto, 90), fontSize = 11, color = color }))
+				table.insert(cuerpo, ui.label({ text = layout.ellipsis(texto, 90), fontSize = tokens.font.small, color = color }))
 			end
 		end
 	else
@@ -283,20 +286,20 @@ local function detailView(): any
 		for indice = desde, #lineas do
 			table.insert(visibles, ui.label({
 				text = layout.ellipsis(tostring(lineas[indice]), 120),
-				fontSize = 10,
+				fontSize = tokens.font.micro,
 				color = theme.muted(),
 				fontFamily = "mono",
 			}))
 		end
 		if #visibles == 0 then
-			table.insert(visibles, emptyState(T("desktop.detail.no_logs")))
+			table.insert(visibles, stateBlock("empty", T("desktop.detail.no_logs")))
 		end
-		table.insert(cuerpo, ui.row({ gap = 6, align = "center" }, {
+		table.insert(cuerpo, ui.row({ gap = tokens.gap.row, align = "center" }, {
 			ui.button({
 				text = if activo then T("desktop.logs_stop") else T("desktop.logs_follow"),
 				glyph = if activo then "player-stop" else "player-play",
 				controlSize = "sm",
-				variant = if activo then "destructive" else "outline",
+				variant = if activo then "destructive" else "secondary",
 				onClick = function()
 					if activo then
 						send({ action = "logs_stop", id = id })
@@ -315,18 +318,18 @@ local function detailView(): any
 			ui.spacer({ flexGrow = 1 }),
 			ui.label({
 				text = if activo then T("desktop.logs_live_on") else T("desktop.logs_live_off"),
-				fontSize = 10,
+				fontSize = tokens.font.micro,
 				color = if activo then theme.ok() else theme.dim(),
 			}),
-			ui.label({ text = tostring(#lineas) .. " " .. T("desktop.logs_lines"), fontSize = 10, color = theme.dim() }),
+			ui.label({ text = tostring(#lineas) .. " " .. T("desktop.logs_lines"), fontSize = tokens.font.micro, color = theme.dim() }),
 		}))
-		table.insert(cuerpo, ui.scroll({ key = "logs-scroll", align = "stretch", gap = 1, flexGrow = 1 }, visibles))
+		table.insert(cuerpo, ui.scroll({ key = "logs-scroll", align = "stretch", gap = tokens.space.hairline, flexGrow = 1 }, visibles))
 	end
 
 	-- `height = G.CONTENT_H`: el scroll del cuerpo recibe su viewport numérico
 	-- y el header/tabs quedan fijos arriba.
-	return ui.column({ height = G.CONTENT_H, gap = 10, padding = 12, align = "stretch" }, {
-		ui.row({ height = 40, gap = 8, align = "center" }, {
+	return ui.column({ height = G.CONTENT_H, gap = tokens.space.md, padding = tokens.space.lg, align = "stretch" }, {
+		ui.row({ height = 40, gap = tokens.gap.section, align = "center" }, {
 			ui.button({
 				glyph = "arrow-left",
 				controlSize = "sm",
@@ -338,19 +341,19 @@ local function detailView(): any
 					render()
 				end,
 			}),
-			ui.label({ text = nombre, fontSize = 16, fontWeight = "semibold" }),
+			ui.label({ text = nombre, fontSize = tokens.font.title, fontWeight = "semibold" }),
 			-- FV-13: el color usaba un fallback distinto al del texto: un
 			-- contenedor "running" se veía con color de parado.
-			chip(tostring(info.state or (container and container.state) or ""), stateColor(tostring(info.state or (container and container.state) or ""))),
+			chip(tostring(info.state or (container and container.state) or ""), stateText(tostring(info.state or (container and container.state) or ""))),
 			kit.engineChip(tostring((container and container.engine) or ""), enginesList()),
 			ui.spacer({ flexGrow = 1 }),
-			celda(string.sub(id, 1, 12), 110, { fontSize = 10, color = theme.dim() }),
+			celda(string.sub(id, 1, 12), 110, { fontSize = tokens.font.micro, color = theme.dim() }),
 		}),
 		-- `height` + `align = "center"`: con `stretch` el botón seleccionado
 		-- se estiraba al alto del row y la pestaña "Summary" salía como un
 		-- bloque enorme.
-		ui.row({ gap = 6, align = "center", height = 34 }, tabs),
-		ui.scroll(layout.merge({ key = "detail-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(viewport(82), false)), cuerpo),
+		ui.row({ gap = tokens.gap.row, align = "center", height = 34 }, tabs),
+		ui.scroll(layout.merge({ key = "detail-scroll", align = "stretch", gap = tokens.gap.inline }, layout.scrollExtra(viewport(82), false)), cuerpo),
 	})
 end
 
