@@ -8,7 +8,6 @@
 local keys = require("./lib/keys.luau")
 local prefs = require("./lib/prefs.luau")
 local state = require("./lib/state.luau")
-local theme = require("./lib/theme.luau")
 
 local lastSignature = ""
 
@@ -64,13 +63,13 @@ local function paint()
 		barWidget.setGlyphColor("error")
 	elseif failed then
 		barWidget.setGlyph("alert-triangle")
-		barWidget.setGlyphColor(theme.danger())
+		barWidget.setGlyphColor("error")
 	elseif relayed > 0 then
 		barWidget.setGlyph("world")
-		barWidget.setGlyphColor(theme.warn())
+		barWidget.setGlyphColor("tertiary")
 	elseif sun.state == "active" then
 		barWidget.setGlyph(prefs.glyph())
-		barWidget.setGlyphColor(theme.ok())
+		barWidget.setGlyphColor("primary")
 	else
 		barWidget.setGlyph(prefs.glyph())
 		barWidget.setGlyphColor("on_surface_variant")

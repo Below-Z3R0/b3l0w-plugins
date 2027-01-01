@@ -29,9 +29,14 @@ HTTP y la sesión activa.
 - **Widget**: glyph y color por estado, texto con `show_label`, tooltip con filas, click abre el panel,
   click derecho refresca.
 - **i18n** en/es, `snapshot.json` v1 para abrir con datos, watchdog de 30 s para el poller.
-- **Contraste con contrato, no con literales**: el texto normal mide ≥ 4.5:1 contra la superficie donde se
-  dibuja y el terciario ≥ 3.5:1, en claro y en oscuro; las superficies devuelven el rol crudo del host. Un
-  `running` de netcheck vencido se lee como el último reporte que sí terminó, así que no queda un skeleton
+- **Roles, cero hex**: todo el color sale de un rol M3 del host (`on_surface`, `surface_container`,
+  `primary`…) y el fallback es el NOMBRE del rol, que el host resuelve en el render. `theme.alpha(rol, a)`
+  devuelve `"rol/0.00"`. No hay un hex en el código de UI, ni un color derivado ni un fallback oscuro.
+- **Estados con una sola función**: loading, vacío y error comparten `kit.state` (glifo + mensaje + reintento
+  `sm`), el error se ve como un bloque `error/0.16` con su borde y el pie del panel no se mueve.
+- **Lista paginada por alto medido**: la lista de pares no usa un scroll (el host no lo recorta): se pagina con
+  el paginador de la cabecera, y `Prior`/`Next` cambian de página.
+- Un `running` de netcheck vencido se lee como el último reporte que sí terminó, así que no queda un skeleton
   eterno. La métrica de pares y el subtítulo del header leen la misma fuente de conteo.
 
 ## Cómo lo consume otro módulo
@@ -53,41 +58,41 @@ HTTP y la sesión activa.
 
 | Archivo | Líneas | Qué expone |
 |---|---:|---|
-| `plugin.toml` | 131 | manifest: API 56, entries `panel`/`float` con altos fijos 720/880, 7 settings, dependencias |
+| `plugin.toml` | 142 | manifest: API 56, entries `panel`/`float` con altos fijos 720/880, 7 settings, dependencias |
 | `service.luau` | 373 | service: `S`, `publish`, snapshot, `runBusy`/`finish` + watchdog, `update`, lifecycle |
 | `lib/service/probe.luau` | 162 | `TS_CMD`/`SUN_CMD` y parseo → `probe.ts`/`probe.sun` |
 | `lib/service/actions.luau` | 244 | ejecución de las 12 acciones (ping, netcheck, set_pref, …) |
 | `lib/service/handle.luau` | 128 | dispatch por `req.action` + dedupe por nonce |
 | `panel.luau` | 9 | wrapper del entry compacto: `onOpen`/`onClose`/`onKey`/`onFrameTick` → `screen` modo `compact` |
 | `float.luau` | 9 | wrapper del entry flotante: los mismos callbacks con modo `float` |
-| `widget.luau` | 148 | widget de barra: glyph, texto, tooltip, clicks; lee `lib/state` |
+| `widget.luau` | 147 | widget de barra: glyph, texto, tooltip, clicks; lee `lib/state` |
 | `lib/keys.luau` | 29 | claves de state, requests, panel y snapshot |
-| `lib/tokens.luau` | 64 | espacios, radios, tipografía y plazos (`time.netcheckFresh`) |
-| `lib/theme.luau` | 366 | colores por rol sobre la paleta del host, alfa, contraste y mezcla que respeta el umbral |
+| `lib/tokens.luau` | 86 | escala de la familia (espacios, gaps, radios, tipografía, iconos) y plazos (`time.netcheckFresh`) |
+| `lib/theme.luau` | 70 | roles M3 del host con alfa (`"rol/0.00"`); sin hex, sin mezcla, sin fallback oscuro |
 | `lib/layout.luau` | 200 | `page`, `column`, `row`, `scroll`, `fixed`, `spacer`, saneo |
-| `lib/ui.luau` | 375 | kit: header, chips, `card` (gap/padding/width/height/key/opacity), section, settingRow, estados, metric, listRow, footer, tabs |
+| `lib/ui.luau` | 388 | kit: header, closeAction, statusChip, toolbar, actions, field, section, listRow, card, state, pager, metric, footer, tabs |
 | `lib/prefs.luau` | 103 | preferencias del plugin (animaciones, densidad, widget) |
-| `lib/panel_size.luau` | 276 | geometría pura: anchos, altos, viewport de peers |
+| `lib/panel_size.luau` | 301 | geometría pura: anchos, altos, viewport de peers y filas por página |
 | `lib/store.luau` | 92 | `load`/`save` JSON con `pcall` y fail-closed, copia profunda |
 | `lib/state.luau` | 63 | cache por superficie: `get`/`seed`/`watch` + `send` con nonce |
-| `lib/screen.luau` | 489 | pantalla: `S`, `open`/`close`/`key`/`frameTick`/`configChanged`, header/tabs/footer, `C`, `peerCounts`, memoria del netcheck, watchers |
-| `lib/views/tailscale.luau` | 748 | `M.build(C)`: self, prefs, acciones, netcheck (frescura del `running`), banner relay, pares en scroll (`revealKey`) |
-| `lib/views/sunshine.luau` | 470 | `M.build(C)`: unit, fix en dos pasos, HTTP traducido, encoder, sesión, config y warnings |
+| `lib/screen.luau` | 495 | pantalla: `S`, `open`/`close`/`key`/`frameTick`/`configChanged`, header/tabs/footer, `C`, `peerCounts`, memoria del netcheck, watchers |
+| `lib/views/tailscale.luau` | 794 | `M.build(C)`: self, prefs, netcheck (frescura del `running`), banner relay, pares paginados por alto |
+| `lib/views/sunshine.luau` | 469 | `M.build(C)`: unit, fix en dos pasos, HTTP traducido, encoder, sesión, config y warnings |
 | `lib/fmt.luau` | 142 | formato: bytes, tiempos, `kv`, `quote`, `trim`, detalle acotado |
 | `lib/tail.luau` | 314 | parseo de `tailscale status --json`, pares, exit nodes, ping |
 | `lib/sun.luau` | 192 | parseo de Sunshine (kv, log, puertos, sesión) |
 | `lib/anim.luau` | 61 | stagger de entrada con `prefs.animations()` |
-| `translations/en.json` | 183 | textos en inglés, plano (sólo los plurales son objeto) |
-| `translations/es.json` | 183 | textos en español, misma paridad exacta |
-| `tests/run.sh` | 445 | runner: `all`, `pure`, `service`, `screen`; inlina módulos y corre i18n/settings/tema |
-| `tests/screen_spec.luau` | 301 | render compacto/flotante, 2 pestañas, scroll, cierre, teclas, wrappers, fuente común de conteo |
+| `translations/en.json` | 187 | textos en inglés, plano (sólo los plurales son objeto) |
+| `translations/es.json` | 187 | textos en español, misma paridad exacta |
+| `tests/run.sh` | 509 | runner: `all`, `pure`, `service`, `screen`; inlina módulos y corre i18n/settings/tema/glyphs |
+| `tests/screen_spec.luau` | 301 | render compacto/flotante, 2 pestañas, cierre, teclas, wrappers, fuente común de conteo |
 | `tests/service_spec.luau` | 545 | service real: state, 12 acciones, snapshot |
 | `tests/service_edge_spec.luau` | 699 | bordes: nonce, cola, ping, probes, store, shapes |
 | `tests/service_regression_spec.luau` | 242 | regresiones: watchdog, ping estricto, `onIpc`, probe |
-| `tests/design_spec.luau` | 436 | tokens, theme (contraste por ratio), layout, ui, prefs |
-| `tests/panel_size_spec.luau` | 181 | escalera de anchos/altos |
+| `tests/design_spec.luau` | 368 | tokens (escala de la familia), theme (roles + alfa), layout, ui (primitivas y estados), prefs |
+| `tests/panel_size_spec.luau` | 185 | escalera de anchos/altos y filas por página |
 | `tests/store_spec.luau` | 156 | store: pcall, versión, fail-closed |
-| `tests/views_spec.luau` | 411 | render de las vistas: netcheck vencido, métrica y HTTP traducido |
+| `tests/views_spec.luau` | 462 | render de las vistas: netcheck vencido, métrica, HTTP traducido y paginación |
 | `tests/host_stub.luau` | 64 | host falso compartido |
 | `paridad.md` | — | inventario de paridad (state, acciones, features) |
 | `tests.md` | — | matriz de casos, cobertura y lo no probado |
@@ -113,10 +118,29 @@ HTTP y la sesión activa.
   duplicadas `panel.conn_*`; el código usa `panel.ts.conn_*`.
 - **Design system** (`tokens`/`theme`/`layout`/`ui`) con cero literales en las vistas; los porqués están en
   `docs/plans/plan.md` y `docs/research/noctalia-patterns.md`.
-- **El contraste se mide, no se declara**: `theme.luau` mezcla el color del host hacia la tinta del rol hasta
-  pasar el umbral (barrido de 64 pasos, no un paso fijo: un 4 % fijo se estanca con el redondeo entero y deja
-  el `muted` en 4.39:1). Un rol que ya cumple se queda crudo. El spec mide ratios en claro y en oscuro, y un
-  chequeo estático del runner vigila que `theme.luau` no invente hex fuera de sus fallbacks.
+- **P10 — el color es un ROL, no un valor**: `lib/theme.luau` quedó en 70 líneas de roles M3: cada helper
+  devuelve el rol del host y, si la paleta no lo define, el NOMBRE del rol (que el host resuelve en el
+  render). `theme.alpha(rol, a)` devuelve `"rol/0.00"`, nunca un color ya resuelto, y el tono de aviso usa
+  `theme.warnRole()` (`tertiary`). Se fueron el mezclado de contraste, los fallbacks oscuros fijos y las
+  funciones de luminancia: el dueño de la paleta es el shell. El runner vigila que **no haya un hex en todo
+  el código de UI** (bloque `tema`) y que todo glifo exista en la fuente Tabler del host (bloque `glyphs`).
+- **P10 — el espaciado es un token**: la escala de la familia quedó completa (`hairline` 1 y `xxs` 2 se
+  agregaron) y los `gap`/`padding` numéricos que estaban en las vistas pasaron a `tokens.space.*` /
+  `tokens.gap.*`. `check_spacing.py` da **OK**; antes fallaba en `lib/views/tailscale.luau` y
+  `lib/views/sunshine.luau`.
+- **P10 — superficies continuas, sin bloques opacos**: la raíz del panel sigue sin `fill` (la pinta el
+  host); las cards son `surface_container/0.45` con radio y borde hairline `outline_variant/0.55`; la
+  selección es `primary/0.20` con borde `primary/0.35`; el chip es `surface_container_high/0.65`; el error
+  se ve con `error/0.16` y su borde.
+- **P10 — un botón lleno por vista**: las preferencias de Tailscale pasaron de un botón `primary` por fila a
+  un `ui.toggle` controlado; el netcheck y el fix de Sunshine son `secondary`; el CTA de Sunshine
+  (`Abrir panel web`) queda como el único `primary`, en `md`.
+- **P10 — glifos con nombre real**: el botón de cierre usaba `close` y el de diagnóstico `info`, que **no
+  existen** en la fuente Tabler del host (el botón salía vacío): ahora son `x` e `info-circle`. El runner
+  lo vigila contra `/usr/share/noctalia/assets/fonts/tabler.json`.
+- **P10 — la lista se pagina**: la lista de pares no usa `ui.scroll` (el host no recorta su contenido, así
+  que una lista larga se salía del panel): se pagina por el alto medido (`panel_size.peerRows`) con el
+  paginador en la cabecera de la lista, y `Prior`/`Next` cambian de página.
 - **Una sola fuente de conteo**: `screen.luau` calcula `peerCounts` (online, total, relayed) y lo pasa en el
   contexto; la vista lo consume tal cual. La lista de pares cuenta los pares listados con su propia clave, para
   no decir "2 pares online" cuando ninguno lo está.

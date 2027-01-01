@@ -221,7 +221,6 @@ local function selfCard(C)
 		width = C.width,
 		height = C.G.selfHeight(health ~= ""),
 		gap = C.tokens.space.xs,
-		fill = C.theme.surface(),
 		opacity = alpha(C, 1),
 	})
 end
@@ -244,7 +243,7 @@ local function exitNodePicker(C)
 		if peer.online == true and peer.id ~= nil and peer.id ~= "" then
 			shown += 1
 			table.insert(items, ui.button({
-				label = peer.name,
+				text = tostring(peer.name or peer.hostname or "—"),
 				controlSize = "sm",
 				variant = "outline",
 				onClick = function()
@@ -280,14 +279,22 @@ local function prefsSection(C)
 	local exitNode = tostring(data["exit-node"] or "")
 	local advertised = C.tail.advertised_routes(data)
 
+	-- El control de un booleano es un `ui.toggle` controlado: el estado
+	-- viene del snapshot del service, no del clic. Antes era un botón
+	-- "primary" por fila: con cuatro preferencias había cuatro botones
+	-- llenos en la misma vista.
 	local function toggle(key, value)
-		return ui.button({
-			glyph = if value then "check" else "minus",
-			controlSize = "sm",
-			variant = if value then "primary" else "outline",
-			enabled = not busy,
-			onClick = function()
-				C.send({ action = "set_pref", key = key, value = (if value then "false" else "true") })
+		return ui.toggle({
+			key = "ts:pref:" .. key,
+			checked = value,
+			onChange = function(raw)
+				-- `ui.toggle` no lleva `enabled`: mientras hay un comando en
+				-- curso el clic se ignora (el estado real viene del snapshot).
+				if busy then
+					return
+				end
+				local on = raw == true or raw == "true"
+				C.send({ action = "set_pref", key = key, value = (if on then "true" else "false") })
 			end,
 		})
 	end
@@ -360,7 +367,6 @@ local function prefsSection(C)
 		key = "ts-prefs",
 		width = C.width,
 		gap = C.tokens.space.xs,
-		fill = C.theme.surface(),
 	}), rows, pickerRows
 end
 
@@ -397,7 +403,7 @@ local function netcheckCard(C)
 				}),
 				ui.spacer({ flexGrow = 1 }),
 			}),
-		}, { key = "nc-card", width = C.width, height = C.G.NC_ERR_H, paddingH = C.tokens.layout.cardPaddingH, fill = C.theme.chip() })
+		}, { key = "nc-card", width = C.width, height = C.G.NC_ERR_H, paddingH = C.tokens.layout.cardPaddingH, fill = C.theme.errorFill(), border = C.theme.danger() })
 	end
 	if kind == "none" then
 		-- Todavía no se midió: el botón para correrlo, con la pista.
@@ -407,7 +413,7 @@ local function netcheckCard(C)
 					text = C.T("panel.ts.netcheck"),
 					glyph = "radar",
 					controlSize = "sm",
-					variant = "outline",
+					variant = "secondary",
 					tooltip = C.T("panel.ts.netcheck_tip"),
 					enabled = C.state.get(C.keys.status).busy ~= true,
 					onClick = function()
@@ -473,7 +479,6 @@ local function netcheckCard(C)
 		width = C.width,
 		height = C.G.netcheckHeight(kind, C.S.mode),
 		gap = C.tokens.space.xs,
-		fill = C.theme.surface(),
 	})
 end
 
@@ -485,7 +490,7 @@ local function relayBanner(C)
 	return C.kit.card({
 		ui.row({ gap = C.tokens.space.sm, align = "center" }, {
 			ui.glyph({ name = "world", size = C.tokens.icon.md, color = C.theme.warn() }),
-			ui.column({ gap = 1, flexGrow = 1, minWidth = 0, align = "start" }, {
+			ui.column({ gap = C.tokens.space.hairline, flexGrow = 1, minWidth = 0, align = "start" }, {
 				ui.label({
 					text = C.T("panel.ts.relay_banner_title", { count = tostring(total) }),
 					fontSize = C.tokens.font.small,
@@ -507,7 +512,8 @@ local function relayBanner(C)
 		height = C.G.BANNER_H,
 		gap = C.tokens.space.sm,
 		paddingV = C.tokens.space.sm,
-		fill = C.theme.chip(),
+		fill = C.theme.warnFill(),
+		border = C.theme.warn(),
 	})
 end
 
@@ -563,9 +569,15 @@ local function peerRow(C, peer, index)
 	end
 	local transportColor = if isRelayed then C.theme.warn() elseif cur ~= "" then C.theme.ok() else C.theme.dim()
 
+	local focused = (tonumber(C.S.focus) or 0) == index
 	return C.kit.card({
 		ui.row({ gap = C.tokens.space.sm, align = "center" }, {
-			ui.box({ width = 6, height = 14, radius = 3, fill = if online then C.theme.ok() else C.theme.dim() }),
+			ui.box({
+				width = C.tokens.layout.statusDotW,
+				height = C.tokens.layout.statusDotH,
+				radius = C.tokens.layout.statusDotR,
+				fill = if online then C.theme.ok() else C.theme.dim(),
+			}),
 			ui.label({
 				text = tostring(peer.name or "—"),
 				fontSize = C.tokens.font.label,
@@ -610,7 +622,12 @@ local function peerRow(C, peer, index)
 		height = C.G.peerHeight(C.prefs.density()),
 		gap = C.G.peerCardGap(C.prefs.density()),
 		-- El peer relayed se distingue por el fondo: es la causa de la latencia.
-		fill = if isRelayed then C.theme.raised() else C.theme.surface(),
+		-- La fila enfocada es la selección: fondo `primary` con alpha y su
+		-- borde. El resto, la superficie de la card.
+		fill = if focused then C.theme.selectedFill()
+			elseif isRelayed then C.theme.surfaceHighFill()
+			else C.theme.surfaceFill(),
+		border = if focused then C.theme.selectedBorder() else C.theme.hairline(),
 		opacity = alpha(C, index),
 	})
 end
@@ -626,27 +643,65 @@ local function peersViewport(C, fixed)
 	return math.max(0, C.height - used - C.G.GAP * #fixed)
 end
 
--- La lista de pares: cabecera + viewport propio. El scroll va dentro de un
--- flex de alto fijo para que una lista larga no empuje el pie fuera.
+-- La lista de pares: cabecera + viewport propio.
+--
+-- La lista se PAGINA por el alto medido, no con un scroll: el host no
+-- recorta el contenido de un scroll, así que una lista larga se salía del
+-- panel. `Prior`/`Next` mueven la fila enfocada y la página sale de ahí.
 local function peersSection(C, viewport)
 	local data = ts(C)
 	local peers = tbl(data.peers)
+	local density = C.prefs.density()
+	-- Las filas que entran en el viewport medido: la lista se pagina y no
+	-- usa un scroll (el host no recorta su contenido).
+	local rowsPerPage = C.G.peerRows(viewport, density)
+	-- La pantalla usa esta cuenta para mover Prior/Next de página.
+	C.S.pageRows = rowsPerPage
+	local pages = C.G.peerPages(#peers, rowsPerPage)
+	local focus = tonumber(C.S.focus) or 0
+	local page = 1
+	if focus >= 1 and focus <= #peers then
+		page = math.floor((focus - 1) / rowsPerPage) + 1
+	end
+	if page > pages then
+		page = pages
+	end
+
+	-- La cabecera de la lista: título, total, el paginador (si hace falta) y
+	-- la copia del diagnóstico. El paginador va ACÁ y no en una fila aparte:
+	-- una fila más empujaba la lista y el pie del panel.
+	local head: { any } = {
+		ui.label({ text = C.T("panel.ts.peers"), fontSize = C.tokens.font.body, fontWeight = "semibold" }),
+		ui.label({ text = C.trp("count.peers_total", peerCounts(C).total), fontSize = C.tokens.font.micro, color = C.theme.dim() }),
+	}
+	if pages > 1 then
+		-- El paginador mueve la fila enfocada al primer par de la página
+		-- destino: el foco sigue siendo la fuente de la página.
+		local function goto(target: number)
+			local index = (target - 1) * rowsPerPage + 1
+			if index < 1 then
+				index = 1
+			end
+			C.S.focus = index
+			C.render()
+		end
+		table.insert(head, C.kit.pager(page, pages,
+			function() goto(page - 1) end,
+			function() goto(page + 1) end,
+			{ key = "peers-pager" }))
+	end
+	table.insert(head, ui.button({
+		glyph = "copy",
+		controlSize = "sm",
+		variant = "ghost",
+		tooltip = C.T("panel.copy_diagnostic"),
+		onClick = function()
+			C.copy(C.diagnostic())
+		end,
+	}))
 
 	local children = {
-		ui.row({ gap = C.tokens.space.sm, paddingH = C.tokens.space.sm, align = "center", height = C.G.PEERS_HEAD_H }, {
-			ui.label({ text = C.T("panel.ts.peers"), fontSize = C.tokens.font.body, fontWeight = "semibold" }),
-			ui.label({ text = C.trp("count.peers_total", peerCounts(C).total), fontSize = C.tokens.font.micro, color = C.theme.dim() }),
-			ui.spacer({ flexGrow = 1 }),
-			ui.button({
-				glyph = "copy",
-				controlSize = "sm",
-				variant = "ghost",
-				tooltip = C.T("panel.copy_diagnostic"),
-				onClick = function()
-					C.copy(C.diagnostic())
-				end,
-			}),
-		}),
+		C.kit.toolbar(head, { height = C.G.PEERS_HEAD_H, paddingH = C.tokens.space.sm }),
 	}
 
 	if #peers == 0 then
@@ -654,47 +709,38 @@ local function peersSection(C, viewport)
 		-- no hay pares, no hay red.
 		local phase = tostring(C.state.get(C.keys.state).phase or "")
 		if phase ~= "ready" then
-			table.insert(children, ui.column({ height = viewport, align = "stretch" }, {
-				C.kit.skeleton(2, C.width),
-			}))
+			table.insert(children, C.kit.state("loading", C.T("panel.loading"), { height = viewport }))
 			return children
 		end
 		if data.err ~= nil then
-			table.insert(children, ui.column({ height = viewport, align = "stretch" }, {
-				C.kit.banner(tostring(data.err), "error", {
-					ui.button({
-						text = C.T("panel.ts.retry"),
-						controlSize = "sm",
-						variant = "outline",
-						onClick = function()
-							C.send({ action = "refresh" })
-						end,
-					}),
-				}),
+			table.insert(children, C.kit.state("error", tostring(data.err), {
+				height = viewport,
+				retryText = C.T("panel.ts.retry"),
+				onRetry = function()
+					C.send({ action = "refresh" })
+				end,
 			}))
 			return children
 		end
-		table.insert(children, C.kit.emptyState(C.T("panel.ts.no_peers"), { height = viewport }))
+		table.insert(children, C.kit.state("empty", C.T("panel.ts.no_peers"), { height = viewport }))
 		return children
 	end
 
+	local first = (page - 1) * rowsPerPage + 1
+	local last = math.min(#peers, first + rowsPerPage - 1)
+
 	local rows = {}
-	for position, peer in ipairs(peers) do
-		table.insert(rows, peerRow(C, peer, position))
+	for position = first, last do
+		table.insert(rows, peerRow(C, peers[position], position))
 	end
-	local props = {
-		key = "peers-scroll",
+	table.insert(children, ui.column({
+		key = "peers-list",
 		width = C.layout.row(C.width),
 		align = "stretch",
-		gap = C.G.peerGap(C.prefs.density()),
+		gap = C.G.peerGap(density),
 		height = viewport,
-	}
-	-- Sin paginación: la rueda y `revealKey` alcanzan el resto de la lista.
-	local focus = tonumber(C.S.focus) or 0
-	if focus >= 1 and focus <= #peers then
-		props.revealKey = "peer-" .. tostring(peers[focus].key)
-	end
-	table.insert(children, ui.scroll(props, rows))
+	}, rows))
+
 	return children
 end
 

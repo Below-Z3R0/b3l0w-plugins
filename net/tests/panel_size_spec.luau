@@ -103,7 +103,7 @@ eq(size.NC_RUN_H, 46, "panel_size: alto del netcheck corriendo")
 eq(size.NC_ERR_H, 52, "panel_size: alto del netcheck con error")
 eq(size.NC_NONE_H, 50, "panel_size: alto del netcheck sin medir")
 eq(size.BANNER_H, 50, "panel_size: alto del banner")
-eq(size.PEERS_HEAD_H, 26, "panel_size: alto de la cabecera de pares")
+eq(size.PEERS_HEAD_H, 32, "panel_size: alto de la cabecera de pares")
 eq(size.GAP, 6, "panel_size: gap")
 eq(size.COLUMN_GAP, 12, "panel_size: gap entre columnas")
 eq(size.COLUMN_HEAD_H, 22, "panel_size: alto del título de columna")
@@ -142,7 +142,11 @@ eq(size.peerHeight(nil), size.peerHeight("cozy"), "panel_size: sin densidad, la 
 -- El alto del par sale de su contenido, no de una constante.
 eq(
 	size.peerHeight("cozy"),
-	size.peerRowHeight("cozy") + 2 * size.LINE_H + 2 * size.peerCardGap("cozy") + 2 * tokens.layout.cardPaddingV,
+	size.peerRowHeight("cozy")
+		+ 2 * size.LINE_H
+		+ 2 * size.peerCardGap("cozy")
+		+ 2 * tokens.layout.cardPaddingV
+		+ 2 * tokens.layout.borderPx,
 	"panel_size: el alto del par se deriva de su contenido"
 )
 

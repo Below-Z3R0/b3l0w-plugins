@@ -30,6 +30,8 @@ end
 -- ── tokens: la escala única ──────────────────────────────────────────────
 
 eq(tokens.space.none, 0, "tokens: space.none")
+eq(tokens.space.hairline, 1, "tokens: space.hairline")
+eq(tokens.space.xxs, 2, "tokens: space.xxs")
 eq(tokens.space.xs, 4, "tokens: space.xs")
 eq(tokens.space.sm, 6, "tokens: space.sm")
 eq(tokens.space.md, 8, "tokens: space.md")
@@ -38,8 +40,8 @@ eq(tokens.space.xl, 16, "tokens: space.xl")
 eq(tokens.space.xxl, 24, "tokens: space.xxl")
 eq(tokens.radius.sm, 6, "tokens: radius.sm")
 eq(tokens.radius.md, 8, "tokens: radius.md")
-eq(tokens.radius.lg, 10, "tokens: radius.lg")
-eq(tokens.radius.xl, 12, "tokens: radius.xl")
+eq(tokens.radius.lg, 12, "tokens: radius.lg")
+eq(tokens.radius.xl, 16, "tokens: radius.xl")
 eq(tokens.radius.pill, 999, "tokens: radius.pill")
 eq(tokens.font.micro, 10, "tokens: font.micro")
 eq(tokens.font.small, 11, "tokens: font.small")
@@ -47,11 +49,15 @@ eq(tokens.font.body, 12, "tokens: font.body")
 eq(tokens.font.label, 13, "tokens: font.label")
 eq(tokens.font.title, 16, "tokens: font.title")
 eq(tokens.font.hero, 20, "tokens: font.hero")
-eq(tokens.icon.xs, 12, "tokens: icon.xs")
-eq(tokens.icon.sm, 14, "tokens: icon.sm")
-eq(tokens.icon.md, 16, "tokens: icon.md")
+eq(tokens.icon.sm, 16, "tokens: icon.sm")
+eq(tokens.icon.md, 18, "tokens: icon.md")
 eq(tokens.icon.lg, 20, "tokens: icon.lg")
-eq(tokens.icon.xl, 24, "tokens: icon.xl")
+eq(tokens.icon.xl, 22, "tokens: icon.xl")
+eq(tokens.gap.inline, tokens.space.xs, "tokens: gap.inline")
+eq(tokens.gap.field, tokens.space.xs, "tokens: gap.field")
+eq(tokens.gap.row, tokens.space.sm, "tokens: gap.row")
+eq(tokens.gap.section, tokens.space.md, "tokens: gap.section")
+eq(tokens.gap.page, tokens.space.lg, "tokens: gap.page")
 eq(tokens.row.compact, 48, "tokens: row.compact")
 eq(tokens.row.cozy, 56, "tokens: row.cozy")
 eq(tokens.row.comfortable, 64, "tokens: row.comfortable")
@@ -64,7 +70,7 @@ eq(tokens.layout.headerH, 32, "tokens: layout.headerH")
 eq(tokens.layout.tabsH, 30, "tokens: layout.tabsH")
 eq(tokens.layout.chipsH, 24, "tokens: layout.chipsH")
 eq(tokens.layout.footerH, 24, "tokens: layout.footerH")
-eq(tokens.layout.peersHeadH, 26, "tokens: layout.peersHeadH")
+eq(tokens.layout.peersHeadH, 32, "tokens: layout.peersHeadH")
 eq(tokens.layout.columnGap, 12, "tokens: layout.columnGap")
 eq(tokens.layout.columnHeadH, 22, "tokens: layout.columnHeadH")
 eq(tokens.layout.hostInset, 12, "tokens: layout.hostInset")
@@ -88,8 +94,11 @@ eq(keys.exit_nodes, "b3l0w_net_exit_nodes", "keys: exit_nodes")
 eq(keys.snapshot_file, "snapshot.json", "keys: snapshot_file")
 eq(keys.snapshot_version, 1, "keys: snapshot_version")
 
--- ── theme: los roles del tema activo ───────────────────────────────────
-
+-- ── theme: roles M3, sin hex ───────────────────────────────────────────
+--
+-- El contrato del design system: el theme NO inventa colores. Cada rol
+-- vuelve al nombre del rol (lo resuelve el host en el render) y las
+-- superficies se piden con alpha ("rol/0.00"), nunca con un color opaco.
 local palette = {}
 local dark = false
 
@@ -100,6 +109,39 @@ noctalia.isDarkMode = function()
 	return dark
 end
 
+-- Sin paleta: cada rol cae al NOMBRE del rol. Nunca a un hex.
+palette = {}
+dark = false
+
+eq(theme.text(), "on_surface", "theme: text cae al nombre del rol")
+eq(theme.muted(), "on_surface_variant", "theme: muted cae al nombre del rol")
+eq(theme.dim(), "outline_variant", "theme: dim cae al nombre del rol")
+eq(theme.border(), "outline_variant", "theme: border cae al nombre del rol")
+eq(theme.accent(), "primary", "theme: accent cae al nombre del rol")
+eq(theme.ok(), "primary", "theme: ok cae al nombre del rol")
+eq(theme.warn(), "tertiary", "theme: warn cae al nombre del rol")
+eq(theme.danger(), "error", "theme: danger cae al nombre del rol")
+eq(theme.info(), "secondary", "theme: info cae al nombre del rol")
+eq(theme.warnRole(), "tertiary", "theme: warnRole es el nombre del rol del tono")
+eq(theme.isDark(), false, "theme: isDark respeta al host")
+
+-- `alpha` devuelve el sufijo del rol: nunca un color ya resuelto.
+eq(theme.alpha("surface_container", 0.5), "surface_container/0.50", "theme: alpha con dos decimales")
+eq(theme.alpha("primary", 2), "primary/1.00", "theme: alpha recortado por arriba")
+eq(theme.alpha("primary", -1), "primary/0.00", "theme: alpha recortado por abajo")
+eq(theme.alpha("primary", 0.333), "primary/0.33", "theme: alpha redondea")
+
+-- Las superficies: un paso de tono con alpha, nunca un bloque opaco.
+eq(theme.surfaceFill(), "surface_container/0.45", "theme: la card usa surface_container con alpha")
+eq(theme.surfaceHighFill(), "surface_container_high/0.55", "theme: la superficie elevada usa _high con alpha")
+eq(theme.chipFill(), "surface_container_high/0.65", "theme: el chip usa _high con alpha")
+eq(theme.selectedFill(), "primary/0.20", "theme: la selección usa primary con alpha")
+eq(theme.hairline(), "outline_variant/0.55", "theme: el borde es un hairline de outline_variant")
+eq(theme.errorFill(), "error/0.16", "theme: el error se ve con su fondo")
+eq(theme.warnFill(), "tertiary/0.16", "theme: el aviso se ve con su fondo")
+eq(theme.skeletonFill(), "surface_container_high/0.40", "theme: el esqueleto usa una superficie tenue")
+
+-- Con paleta: el color que el host resuelve para ese rol.
 palette = {
 	surface = "#FAF4EE",
 	surface_container = "#F2E9E1",
@@ -116,146 +158,21 @@ palette = {
 	error = "#B4637A",
 	error_container = "#F5D9DE",
 }
-dark = false
-
--- El contrato del tema, en una línea: los roles de TEXTO se ajustan contra
--- la superficie donde se dibujan (4.5 texto, 3.5 terciario) y las
--- SUPERFICIES devuelven el rol crudo del host.
---
--- El hex exacto dejó de ser el contrato: lo que importa es que el texto se
--- lea, y un hex crudo con el tema del host cambiaba la paleta entera. Por
--- eso el spec mide RATIOS y no compara colores literales.
-local ROLES_TEXTO = { "text", "muted", "ok", "warn", "danger", "info" }
-
-local function checkTextos(label: string)
-	for _, role in ipairs(ROLES_TEXTO) do
-		ok(type(theme[role]) == "function", label .. ": " .. role .. " existe en la API")
-		local value = theme[role]()
-		ok(type(value) == "string" and #value == 7, label .. ": " .. role .. " devuelve un color")
-		ok(
-			theme.contrast(value, theme.textSurface()) >= theme.CONTRAST_TEXT,
-			label .. ": " .. role .. " pasa 4.5 contra la superficie donde se dibuja"
-		)
-		ok(
-			theme.contrast(value, theme.surface()) >= theme.CONTRAST_TEXT,
-			label .. ": " .. role .. " pasa 4.5 contra la card"
-		)
-	end
-	ok(type(theme.dim) == "function", label .. ": dim existe en la API")
-	ok(
-		theme.contrast(theme.dim(), theme.textSurface()) >= theme.CONTRAST_DIM,
-		label .. ": dim pasa 3.5 contra la superficie donde se dibuja"
-	)
-	ok(
-		theme.contrast(theme.dim(), theme.surface()) >= theme.CONTRAST_DIM,
-		label .. ": dim pasa 3.5 contra la card"
-	)
-end
-
--- El matiz de un color (0-360): un semántico tiene que seguir siendo el rol
--- del palette (mismo tono) aunque el ajuste lo haya oscurecido.
-local function hue(hex: string): number
-	local r = tonumber(hex:sub(2, 3), 16) or 0
-	local g = tonumber(hex:sub(4, 5), 16) or 0
-	local b = tonumber(hex:sub(6, 7), 16) or 0
-	local max, min = math.max(r, g, b), math.min(r, g, b)
-	local delta = max - min
-	if delta == 0 then
-		return 0
-	end
-	local h
-	if max == r then
-		h = 60 * ((g - b) / delta)
-	elseif max == g then
-		h = 60 * (2 + (b - r) / delta)
-	else
-		h = 60 * (4 + (r - g) / delta)
-	end
-	if h < 0 then
-		h = h + 360
-	end
-	return h
-end
-
--- El semántico conserva el matiz del rol del palette.
-local function checkMatiz(label: string, origen: string, rol: string)
-	local delta = math.abs(hue(theme[rol]()) - hue(origen))
-	if delta > 180 then
-		delta = 360 - delta
-	end
-	ok(delta <= 10, label .. ": " .. rol .. " conserva el matiz del rol del palette")
-end
-
-checkTextos("light")
-checkMatiz("light", palette.primary, "ok")
-checkMatiz("light", palette.tertiary, "warn")
-checkMatiz("light", palette.error, "danger")
-checkMatiz("light", palette.secondary, "info")
-
--- Las superficies: el rol CRUDO del host, sin ajustar.
-eq(theme.surface(), "#F2E9E1", "theme: surface usa surface_container")
-eq(theme.chip(), "#EDE1D9", "theme: chip usa surface_container_high")
-eq(theme.raised(), "#E7D9D0", "theme: raised usa surface_container_highest")
-eq(theme.border(), "#D5CAD6", "theme: border usa outline_variant")
-eq(theme.accent(), "#D7827E", "theme: accent usa primary")
-eq(theme.selected(), "#F3D9D7", "theme: selected usa primary_container")
-eq(theme.errorContainer(), "#F5D9DE", "theme: errorContainer usa error_container")
-eq(theme.background(), "#FAF4EE", "theme: background usa surface")
-eq(theme.isDark(), false, "theme: isDark respeta al host")
-
--- El mismo contrato con la paleta OSCURA del host: la paleta cambia, el
--- contrato no. Es el caso que faltaba y el que dejó la regresión pasar.
-palette = {
-	surface = "#191724",
-	surface_container = "#1F1D2E",
-	surface_container_high = "#26233A",
-	surface_container_highest = "#302C42",
-	on_surface = "#E0DEF4",
-	on_surface_variant = "#908CAA",
-	outline = "#6E6A86",
-	outline_variant = "#403D52",
-	primary = "#EBBCBA",
-	primary_container = "#40363F",
-	secondary = "#9CCFD8",
-	tertiary = "#31748F",
-	error = "#EB6F92",
-	error_container = "#3F2F3C",
-}
 dark = true
 
 eq(theme.isDark(), true, "theme: isDark sigue al host en oscuro")
-checkTextos("dark")
-checkMatiz("dark", palette.primary, "ok")
-checkMatiz("dark", palette.tertiary, "warn")
-checkMatiz("dark", palette.error, "danger")
-checkMatiz("dark", palette.secondary, "info")
+eq(theme.text(), palette.on_surface, "theme: text usa el color del host")
+eq(theme.muted(), palette.on_surface_variant, "theme: muted usa el color del host")
+eq(theme.dim(), palette.outline_variant, "theme: dim usa el color del host")
+eq(theme.border(), palette.outline_variant, "theme: border usa el color del host")
+eq(theme.accent(), palette.primary, "theme: accent usa el color del host")
+eq(theme.ok(), palette.primary, "theme: ok usa el color del host")
+eq(theme.warn(), palette.tertiary, "theme: warn usa el color del host")
+eq(theme.danger(), palette.error, "theme: danger usa el color del host")
+eq(theme.info(), palette.secondary, "theme: info usa el color del host")
 
-eq(theme.surface(), "#1F1D2E", "theme oscuro: surface usa surface_container")
-eq(theme.chip(), "#26233A", "theme oscuro: chip usa surface_container_high")
-eq(theme.raised(), "#302C42", "theme oscuro: raised usa surface_container_highest")
-eq(theme.border(), "#403D52", "theme oscuro: border usa outline_variant")
-eq(theme.accent(), "#EBBCBA", "theme oscuro: accent usa primary")
-eq(theme.selected(), "#40363F", "theme oscuro: selected usa primary_container")
-eq(theme.errorContainer(), "#3F2F3C", "theme oscuro: errorContainer usa error_container")
-eq(theme.background(), "#191724", "theme oscuro: background usa surface")
-
--- Sin roles: los fallbacks son los del módulo, no un hex de otro tema.
-palette = {}
-dark = false
-
-eq(theme.alpha("surface_container", 0.5), "surface_container/0.50", "theme: alpha con dos decimales")
-eq(theme.alpha("primary", 2), "primary/1.00", "theme: alpha recortado por arriba")
-eq(theme.alpha("primary", -1), "primary/0.00", "theme: alpha recortado por abajo")
-eq(theme.alpha("primary", 0.333), "primary/0.33", "theme: alpha redondea")
-
--- Sin roles: los fallbacks son los del módulo, no un hex de otro tema.
-palette = {}
-eq(theme.text(), "#575279", "theme: sin roles, text cae al fallback del módulo")
-eq(theme.surface(), "#F2E9E1", "theme: sin roles, surface cae al fallback del módulo")
-eq(theme.background(), "#F2E9E1", "theme: sin roles, background sigue a la superficie")
-ok(theme.dim() ~= nil, "theme: sin roles, dim sigue devolviendo un color")
--- Sin roles el contrato sigue valiendo: los fallbacks se ajustan igual.
-checkTextos("sin roles")
+-- El alpha NUNCA se aplica sobre un color resuelto: sigue siendo el rol.
+eq(theme.alpha("surface_container", 0.45), "surface_container/0.45", "theme: alpha no resuelve el color")
 
 -- ── prefs: los lectores ─────────────────────────────────────────────────
 
@@ -359,8 +276,10 @@ eq(spacer.props.flexGrow, 1, "layout: spacer empuja")
 
 local card = kit.card({})
 eq(card.__name, "column", "ui: card es una column")
-eq(card.props.fill, "surface_container/0.50", "ui: card usa el fill por defecto")
-eq(card.props.radius, tokens.radius.lg, "ui: card usa el radio de los tokens")
+eq(card.props.fill, theme.surfaceFill(), "ui: card usa el fill por defecto")
+eq(card.props.radius, tokens.radius.md, "ui: card usa el radio de los tokens")
+eq(card.props.border, theme.hairline(), "ui: card lleva el borde hairline")
+eq(card.props.borderWidth, 1, "ui: card lleva el borde de 1 px")
 eq(card.props.paddingH, tokens.layout.cardPaddingH, "ui: card usa el padding horizontal")
 eq(card.props.paddingV, tokens.layout.cardPaddingV, "ui: card usa el padding vertical")
 eq(card.props.gap, tokens.layout.cardGap, "ui: card usa el gap de los tokens")
@@ -383,13 +302,6 @@ noctalia.getSetting = function()
 	return nil
 end
 
-local bannerError = kit.banner("boom", "error")
-eq(bannerError.props.border, theme.danger(), "ui: el banner de error toma el rol de peligro")
-eq(bannerError.children[1].props.color, theme.danger(), "ui: el texto del banner de error toma el rol")
-eq(kit.banner("aviso", "warning").props.border, theme.warn(), "ui: el banner de aviso toma el rol")
-eq(kit.banner("info", "info").props.border, theme.info(), "ui: el banner informativo toma el rol")
-eq(kit.banner("neutro").props.border, theme.border(), "ui: el banner sin tono es neutro")
-
 local header = kit.header("Título", "subtítulo", {})
 eq(header.__name, "row", "ui: header es una row")
 eq(header.children[1].children[1].props.text, "Título", "ui: header lleva el título")
@@ -401,25 +313,49 @@ eq(headerH.props.height, 32, "ui: el header acepta el alto del presupuesto")
 local headerW = kit.header("Título", "subtítulo", {}, nil, { statusWidth = 280 })
 eq(headerW.children[1].children[2].props.maxWidth, 280, "ui: el subtítulo se acota con maxWidth")
 
-local section = kit.section("Sección", { ui.label({ text = "x" }) })
-eq(section.__name, "column", "ui: section es una column")
-eq(section.children[1].props.text, "Sección", "ui: section lleva el título")
-
-eq(kit.settingRow("Etiqueta", "Descripción", ui.label({ text = "control" })).__name, "row", "ui: settingRow es una row")
-eq(#kit.settingRow("Etiqueta", "Descripción", ui.label({ text = "control" })).children, 2, "ui: settingRow tiene texto y control")
 local skel = kit.skeleton(3, 300)
 eq(skel.__name, "column", "ui: skeleton es una column")
 eq(skel.children[1].children[1].props.width, math.floor((300 * 4) / 9), "ui: skeleton calcula el ancho de la barra")
 eq(kit.columnTitle("Columna", 22).props.height, 22, "ui: columnTitle lleva el alto pedido")
 
-eq(kit.emptyState("nada").children[2].props.text, "nada", "ui: emptyState muestra el mensaje")
-eq(kit.errorState("falla").children[1].props.color, theme.danger(), "ui: errorState usa el rol de peligro")
-eq(kit.loadingState().__name, "column", "ui: loadingState es una column")
+-- Un SOLO estado para loading / vacío / error: glifo + mensaje y, si hace
+-- falta, el reintento en `sm`.
+local empty = kit.state("empty", "nada", { height = 120 })
+eq(empty.__name, "column", "ui: state es una column")
+eq(empty.props.height, 120, "ui: state toma el alto del cuerpo")
+eq(empty.children[1].children[1].props.name, "inbox", "ui: el estado vacío usa su glifo")
+eq(empty.children[1].children[2].props.text, "nada", "ui: state muestra el mensaje")
+eq(kit.state("loading", "leyendo").children[1].children[1].props.name, "loader", "ui: el estado de espera usa su glifo")
+local failed = kit.state("error", "boom", { onRetry = function() end, retryText = "Reintentar" })
+eq(failed.children[1].children[1].props.name, "alert-circle", "ui: el estado de error usa su glifo")
+eq(failed.children[2].props.text, "Reintentar", "ui: el error ofrece reintentar")
+eq(failed.children[2].props.controlSize, "sm", "ui: el reintento es sm")
+eq(failed.children[2].props.variant, "secondary", "ui: el reintento es secondary")
+-- El error visible: el bloque del tono, con su fondo y su borde.
+local errBlock = failed.children[1]
+eq(errBlock.props.fill, theme.errorFill(), "ui: el error tiene el fondo del tono")
+eq(errBlock.props.border, theme.danger(), "ui: el error tiene el borde del rol")
+eq(errBlock.children[2].props.color, theme.danger(), "ui: el texto del error usa el rol de peligro")
+
+-- El paginador: prev/next ghost y el contador de página.
+local pager = kit.pager(2, 5, function() end, function() end)
+eq(pager.__name, "row", "ui: pager es una row")
+eq(pager.children[2].props.text, "2/5", "ui: pager muestra la página y el total")
+eq(pager.children[1].props.variant, "ghost", "ui: el botón anterior es ghost")
+eq(pager.children[3].props.variant, "ghost", "ui: el botón siguiente es ghost")
+eq(pager.children[1].props.enabled, true, "ui: el botón anterior está habilitado en la página 2")
+eq(kit.pager(1, 5, function() end, function() end).children[1].props.enabled, false, "ui: el botón anterior se deshabilita en la primera página")
+eq(kit.pager(5, 5, function() end, function() end).children[3].props.enabled, false, "ui: el botón siguiente se deshabilita en la última página")
+
+-- Las primitivas de composición de la familia.
+eq(kit.toolbar({}, {}).__name, "row", "ui: toolbar es una row")
+eq(kit.toolbar({}, {}).props.gap, tokens.gap.row, "ui: toolbar usa el gap de la familia")
+eq(kit.actions({}, {}).props.gap, tokens.gap.inline, "ui: actions usa el gap inline")
+eq(kit.statusChip("ok", "ok").props.radius, tokens.radius.pill, "ui: statusChip es una pastilla")
+eq(kit.chip("x").props.fill, theme.chipFill(), "ui: el chip usa una superficie con alpha")
 eq(kit.metric("etiqueta", "valor", {}).__name, "column", "ui: metric es una card")
 eq(kit.metric("etiqueta", "valor", { width = 100 }).props.width, 100, "ui: metric acepta el ancho calculado")
-eq(kit.listRow("título", "sub", "cola").__name, "row", "ui: listRow es una row")
 eq(kit.footer("pie").children[1].props.text, "pie", "ui: footer lleva el texto")
-eq(kit.spacer().__name, "spacer", "ui: spacer es un spacer")
 eq(kit.chip("x").props.radius, tokens.radius.pill, "ui: chip es una pastilla")
 
 local iconButton = kit.iconButton("wifi", "tooltip", function() end)

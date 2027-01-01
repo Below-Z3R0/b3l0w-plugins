@@ -51,7 +51,8 @@ local S = {
 	flash = nil,
 	flashAt = 0,
 	exitPicker = false,
-	focus = 0, -- fila de par revelada por Prior/Next dentro del scroll
+	focus = 0, -- par enfocado: de él sale la página de la lista
+	pageRows = 0, -- filas por página (lo publica la vista al renderizar)
 	anim = { t = 1, ms = 220 },
 }
 
@@ -172,9 +173,10 @@ local function header()
 	local text, color = subtitle()
 	local actions = {
 		kit.iconButton("refresh", T("panel.refresh"), function() send({ action = "refresh" }) end),
-		-- "document" no existe en el set de glyphs del host (el log avisa
-		-- "missing glyph: document") y el botón salía vacío.
-		kit.iconButton("info", T("panel.copy_diagnostic"), function() copied(diagnostic()) end),
+		-- "document" y "info" no existen en el set de glyphs del host (el log
+		-- avisa "missing glyph") y el botón salía vacío: el nombre real es
+		-- "info-circle".
+		kit.iconButton("info-circle", T("panel.copy_diagnostic"), function() copied(diagnostic()) end),
 		kit.iconButton("settings", T("panel.settings"), function() noctalia.openSettings() end),
 	}
 	-- El cierre se inserta condicionalmente: en una lista literal un nil
@@ -201,27 +203,27 @@ local function switchTab(value)
 	render()
 end
 
--- El color del estado de Sunshine: activo ok, failed peligro, resto aviso.
-local function sunColor()
+-- El TONO del estado de Sunshine: activo ok, failed peligro, resto aviso.
+local function sunTone()
 	local sunState = sunTable()
 	if sunState.failed == true then
-		return theme.danger()
+		return "danger"
 	end
 	if sunState.state == "active" then
-		return theme.ok()
+		return "ok"
 	end
-	return theme.warn()
+	return "warn"
 end
 
 -- El chip de un módulo: backend para Tailscale, unit para Sunshine.
 local function tsChip()
 	local ts = tsTable()
-	return kit.chip(T("panel.ts.self_title") .. ": " .. tostring(ts.backend or "—"), theme.muted())
+	return kit.statusChip(T("panel.ts.self_title") .. ": " .. tostring(ts.backend or "—"))
 end
 
 local function sunChip()
 	local sunState = sunTable()
-	return kit.chip(T("panel.tab.sunshine") .. ": " .. tostring(sunState.state or "—"), sunColor())
+	return kit.statusChip(T("panel.tab.sunshine") .. ": " .. tostring(sunState.state or "—"), sunTone())
 end
 
 -- La fila de tabs del compacto: las pestañas mandan (la activa va marcada) y
@@ -246,7 +248,7 @@ local function chipsRow()
 	local peers = peerCounts()
 	return ui.row({ gap = tokens.space.sm, align = "center", height = G.CHIPS_H }, {
 		tsChip(),
-		kit.chip(noctalia.trp("count.peers", peers.online), theme.muted()),
+		kit.statusChip(noctalia.trp("count.peers", peers.online)),
 		sunChip(),
 	})
 end
@@ -416,13 +418,16 @@ function M.key(chord, pressed)
 		end
 		switchTab(TABS[((index - 1 + (if key == "right" then 1 else -1)) % #TABS) + 1].value)
 	elseif key == "prior" or key == "next" then
-		-- Sin paginación: Prior/Next mueven la fila enfocada y el scroll la
-		-- revela (`revealKey` en la vista).
+		-- La lista de pares está PAGINADA (el host no recorta un scroll), así
+		-- que Prior/Next cambian de página: el paso es la cantidad de filas
+		-- que entran en el alto, que publica la vista.
 		local peers = tbl(tsTable().peers)
 		if #peers == 0 then
 			return
 		end
-		S.focus = math.max(1, math.min(#peers, (tonumber(S.focus) or 0) + (if key == "next" then 1 else -1)))
+		local step = math.max(1, tonumber(S.pageRows) or 1)
+		local next = (tonumber(S.focus) or 0) + (if key == "next" then step else -step)
+		S.focus = math.max(1, math.min(#peers, next))
 		S.anim.t = if prefs.animations() then 0 else 1
 		render()
 	end
@@ -456,6 +461,7 @@ function M.geometry()
 		entry = S.entry,
 		tab = S.tab,
 		focus = S.focus,
+		pageRows = S.pageRows,
 		viewWidth = G.viewWidth(S.mode),
 		viewHeight = G.viewHeight(S.mode),
 		columnWidth = G.columnWidth(S.mode),

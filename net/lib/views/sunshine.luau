@@ -128,7 +128,7 @@ local function unitCard(C)
 			color = C.theme.dim(),
 			maxLines = 2,
 		}),
-		ui.row({ gap = C.tokens.space.sm, align = "center" }, {
+		C.kit.toolbar({
 			ui.label({
 				text = C.T("panel.sun.ports_list", { list = table.concat(ports.list or {}, ", ") }),
 				fontSize = C.tokens.font.micro,
@@ -136,30 +136,32 @@ local function unitCard(C)
 				maxLines = 1,
 			}),
 			ui.spacer({ flexGrow = 1 }),
-			ui.button({
-				text = C.T("panel.sun.open_web"),
-				glyph = "external-link",
-				-- Es la única acción primaria de la card: en sm se leía como
-				-- un botón más y quedaba chico al lado de la lista de puertos.
-				controlSize = "md",
-				variant = "primary",
-				tooltip = C.T("panel.sun.open_web_tip") .. " " .. C.url(),
-				enabled = not busy(C),
-				onClick = function()
-					C.S.flash = C.T("panel.sun.opening")
-					C.S.flashAt = os.time()
-					C.send({ action = "open_web" })
-					C.render()
-				end,
-			}),
-			ui.button({
-				glyph = "copy",
-				controlSize = "sm",
-				variant = "ghost",
-				tooltip = C.T("panel.sun.copy_url"),
-				onClick = function()
-					C.copy(C.url())
-				end,
+			C.kit.actions({
+				ui.button({
+					text = C.T("panel.sun.open_web"),
+					glyph = "external-link",
+					-- Es la única acción primaria de la card: en sm se leía como
+					-- un botón más y quedaba chico al lado de la lista de puertos.
+					controlSize = "md",
+					variant = "primary",
+					tooltip = C.T("panel.sun.open_web_tip") .. " " .. C.url(),
+					enabled = not busy(C),
+					onClick = function()
+						C.S.flash = C.T("panel.sun.opening")
+						C.S.flashAt = os.time()
+						C.send({ action = "open_web" })
+						C.render()
+					end,
+				}),
+				ui.button({
+					glyph = "copy",
+					controlSize = "sm",
+					variant = "ghost",
+					tooltip = C.T("panel.sun.copy_url"),
+					onClick = function()
+						C.copy(C.url())
+					end,
+				}),
 			}),
 		}),
 	}, {
@@ -167,7 +169,6 @@ local function unitCard(C)
 		width = C.width,
 		height = C.G.sunUnitHeight(C.S.mode),
 		gap = C.tokens.space.xs,
-		fill = C.theme.surface(),
 	})
 end
 
@@ -181,7 +182,7 @@ local function fixRow(C)
 	return C.kit.card({
 		ui.row({ gap = C.tokens.space.sm, align = "center" }, {
 			ui.glyph({ name = "alert-triangle", size = C.tokens.icon.md, color = C.theme.danger() }),
-			ui.column({ gap = 2, flexGrow = 1, minWidth = 0, align = "start" }, {
+			ui.column({ gap = C.tokens.space.xxs, flexGrow = 1, minWidth = 0, align = "start" }, {
 				ui.label({ text = C.T("panel.sun.fix_hint"), fontSize = C.tokens.font.micro, color = C.theme.danger(), maxLines = 2 }),
 				ui.label({
 					text = if confirming then C.T("panel.sun.fix_confirm_text") else C.T("panel.sun.fix_cmd"),
@@ -194,7 +195,7 @@ local function fixRow(C)
 				text = if confirming then C.T("panel.sun.fix_do") else C.T("panel.sun.fix"),
 				glyph = "arrow-back-up",
 				controlSize = "sm",
-				variant = if confirming then "primary" else "outline",
+				variant = "secondary",
 				tooltip = C.T("panel.sun.fix_tip"),
 				enabled = not busy(C),
 				onClick = function()
@@ -209,7 +210,7 @@ local function fixRow(C)
 				end,
 			}),
 		}),
-	}, { key = "sun-fix", width = C.width, height = C.G.SUN_FIX_H, gap = C.tokens.space.sm, fill = C.theme.chip() })
+	}, { key = "sun-fix", width = C.width, height = C.G.SUN_FIX_H, gap = C.tokens.space.sm, fill = C.theme.errorFill(), border = C.theme.danger() })
 end
 
 -- ── puertos ────────────────────────────────────────────────────────────
@@ -245,7 +246,7 @@ local function portsCard(C)
 		table.insert(children, ui.row({ gap = C.tokens.space.sm, align = "center" }, {
 			ui.glyph({
 				name = if ok then "check" else "minus",
-				size = C.tokens.icon.xs,
+				size = C.tokens.icon.sm,
 				color = if ok then C.theme.ok() else C.theme.dim(),
 			}),
 			ui.label({ text = port, fontSize = C.tokens.font.micro, color = if ok then C.theme.text() else C.theme.dim() }),
@@ -264,7 +265,6 @@ local function portsCard(C)
 		width = C.width,
 		height = C.G.sunPortsHeight(C.S.mode),
 		gap = C.tokens.space.xs,
-		fill = C.theme.surface(),
 	})
 end
 
@@ -312,7 +312,6 @@ local function encoderCard(C)
 		width = C.width,
 		height = C.G.sunEncoderHeight(C.S.mode),
 		gap = C.tokens.space.xs,
-		fill = C.theme.surface(),
 	})
 end
 
@@ -372,7 +371,6 @@ local function sessionCard(C)
 		width = C.width,
 		height = C.G.sunSessionHeight(C.S.mode),
 		gap = C.tokens.space.xs,
-		fill = C.theme.surface(),
 	})
 end
 
@@ -433,7 +431,6 @@ local function configCard(C)
 		width = C.width,
 		height = C.G.sunConfigHeight(#warnings, C.S.mode),
 		gap = C.tokens.space.xs,
-		fill = C.theme.surface(),
 	})
 end
 

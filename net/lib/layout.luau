@@ -93,7 +93,7 @@ end
 -- `width` de un row/column a `minWidth = maxWidth = width`
 -- (`ui_tree_reconciler.cpp:1553`), así que el flex mide EXACTO ese ancho.
 function M.colProps(ancho: number): any
-	return { width = ancho, align = "stretch", gap = 0 }
+	return { width = ancho, align = "stretch", gap = tokens.space.none }
 end
 
 -- Las props de un label dentro de una celda.
@@ -177,7 +177,7 @@ end
 
 -- Una columna de ancho exacto: el flex hijo reserva, el label no.
 function M.fixed(width: number, props: any, children: { any }): any
-	return ui.column(M.merge({ width = width, align = "stretch", gap = 0 }, props), children)
+	return ui.column(M.merge({ width = width, align = "stretch", gap = tokens.space.none }, props), children)
 end
 
 -- Una fila horizontal. Se llama `hrow` y no `row` porque `M.row` ya devuelve

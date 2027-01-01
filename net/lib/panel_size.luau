@@ -48,6 +48,8 @@ M.NC_NONE_H = 50
 M.NC_RUN_H = 46
 M.NC_ERR_H = 52
 M.BANNER_H = 50
+-- La cabecera de la lista de pares lleva los controles del paginador: los
+-- botones `sm` miden 32 px, así que la fila tiene que medir un poco más.
 M.PEERS_HEAD_H = tokens.layout.peersHeadH
 
 -- Las piezas de Sunshine: en el flotante la columna es más alta y aprovecha
@@ -202,9 +204,14 @@ function M.peerRowHeight(density: string?): number
 	return M.PEER_ROW_H[density or "cozy"] or M.PEER_ROW_H.cozy
 end
 
--- El alto de la card de un par: la fila + dos líneas + gaps + padding.
+-- El alto de la card de un par: la fila + dos líneas + gaps + padding + el
+-- borde de 1 px de la card.
 function M.peerHeight(density: string?): number
-	return M.peerRowHeight(density) + 2 * M.LINE_H + 2 * M.peerCardGap(density) + 2 * tokens.layout.cardPaddingV
+	return M.peerRowHeight(density)
+		+ 2 * M.LINE_H
+		+ 2 * M.peerCardGap(density)
+		+ 2 * tokens.layout.cardPaddingV
+		+ 2 * tokens.layout.borderPx
 end
 
 -- El gap entre filas de la lista de pares: la densidad también lo cambia.
@@ -215,6 +222,24 @@ end
 -- El gap interno de la card de un par.
 function M.peerCardGap(density: string?): number
 	return M.PEER_CARD_GAP[density or "cozy"] or M.PEER_CARD_GAP.cozy
+end
+
+-- Cuántos pares entran en el alto medido: la lista se pagina por el alto, no
+-- con un scroll sin tope (el host no recorta y la lista se sale del panel).
+function M.peerRows(viewport: number, density: string?): number
+	local h = M.peerHeight(density)
+	local gap = M.peerGap(density)
+	if h <= 0 then
+		return 1
+	end
+	return math.max(1, math.floor((viewport + gap) / (h + gap)))
+end
+
+-- Cuántas páginas tiene la lista de pares.
+function M.peerPages(count: number, rows: number): number
+	local n = math.max(0, count)
+	local r = math.max(1, rows)
+	return math.max(1, math.ceil(n / r))
 end
 
 -- El alto del contenido de la lista de pares.
