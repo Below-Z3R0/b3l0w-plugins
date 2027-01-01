@@ -1,6 +1,6 @@
 # tests.md — b3l0w/wallpaper
 
-Inventario de specs. `tests/run.sh` cubre la pantalla nueva (260 checks en `spec`, 251 en `edge`, sin red);
+Inventario de specs. `tests/run.sh` cubre la pantalla nueva (262 checks en `spec`, 251 en `edge`, sin red);
 `tests/pure.sh` cubre la base F2 (store, panel_size, engine, cli, tema, ui, prefs), los módulos de
 F3a (sources, cycle, probe), las piezas del R3 (thumbs), la paleta por item (colors), la búsqueda por color (color) y la poda de la caché (cache) con módulos inlinados y stubs del host,
 sin sesión gráfica ni procesos.
@@ -21,10 +21,10 @@ cd wallpaper
 
 luau-compile tests/edge_*.luau     # sintaxis de los specs nuevos
 luau-compile tests/panel_edge_spec.luau
-./tests/pure.sh                    # 1926 checks (base + bordes + F3a + grilla + thumbs + service)
+./tests/pure.sh                    # 2048 checks (base + bordes + F3a + grilla + thumbs + service)
 ./tests/pure.sh store edge_cli     # un subconjunto
 ./tests/pure.sh service            # sólo el service (contra el stub del host)
-./tests/run.sh                     # 252 checks de la pantalla (screen + views)
+./tests/run.sh                     # 262 checks de la pantalla (screen + views)
 ./tests/run.sh edge                # 251 checks de borde (tester F3b, verdes)
 ./tests/run.sh bench               # benchmark del render con 2400 items
 ```
@@ -40,6 +40,25 @@ Un caso rojo **no corta** la suite: se lista al final y `pure.sh` sale 1. Dentro
 `check`/`eq` acumulan las fallas y las reportan todas juntas antes de fallar, así una falla no
 esconde las siguientes.
 
+## P10 — design system de la familia
+
+El contrato nuevo cambia lo que afirman los specs de color y de UI (no se aflojó ninguna
+aserción: se actualizó la expectativa al contrato roles-only):
+
+- `theme_spec` (47): `alpha('rol', a)` devuelve `"rol/0.00"`; con `getColor` nil el fallback es
+  el **nombre** del rol; `warnRole()`; los roles base siguen resolviéndose por nombre.
+- `edge_theme` (146): `getColor` nil/vacío/no-string/que lanza, `isDarkMode` roto, alfa fuera
+  de 0..1 (NaN, ±infinito), paleta parcial y **sin `hexToRgb`/`mix`** (ya no existen).
+- `ui_spec` (69): `state` (carga/vacío/error) reemplaza a `loadingState`/`emptyState`/
+  `errorState`; `banner`, `card`, `chip`, `tabs`, `pager`, `textStack`, `settingRow`, `formRow`,
+  `switchRow`, `imageCard`, `metric`, `listRow`, `section`, `header`, `closeAction`.
+- `edge_ui` (91): bordes de `header`/`banner`, acciones vacías, `closeAction` con el ajuste en
+  true/false/ausente/0, `card` con opts nil/{} y ceros explícitos, `tabs`/`pager`/`imageCard`.
+- `panel_spec` (262): estados por `kit.state`, vacío de `tokens.layout.empty`, selects y pills
+  del cromo con el contrato nuevo.
+
+Suites al 2027-01-01: `run.sh` 262/0 · `run.sh edge` 251/0 · `pure.sh` 2048 checks (26 specs).
+
 ## Specs
 
 | Archivo | Caso | Qué cubre | Checks | Estado |
@@ -47,12 +66,12 @@ esconde las siguientes.
 | `tests/store_spec.luau` | `store` | defaults, migrate, block, favoritos, overrides, copias, disco, arco del carrusel (caída 0..100, piso 20..100, lift 0..100) | 142 | verde |
 | `tests/panel_size_spec.luau` | `panel_size` | escalera, `tierFor`, `entryFor`, celdas, carrusel 2.0 (`carouselLayout`: ventana de 5 y 9 cartas, recorte de la ventana, caída 0 = plano, piso 100 = sin encogimiento, piso 20, `maxCentralIn`, lift del arco), tira completa (`strip`/`fitStrip`), alto de tarjeta (`fixed` manda en minimal acotado a 560, auto 40..560 con tope de 140 en minimal), alias `MINIMAL_CARD_MAX`, `gridCellIn` (2 celdas + gap = interior), grilla | 177 | verde |
 | `tests/engine_spec.luau` | `engine` | FIELDS sin los flags de pausa retirados, `BASE` a 30 fps con mouse off, `base_fps` en 15..60, `resolve` descarta overrides inválidos y `fill_base` repone la base | 31 | verde |
-| `tests/panel_spec.luau` | `spec` (`run.sh`) | escalera y `desired()`, compacto/flotante, carrusel 3/5/7/9 con anchos variables (ventana de 9 y recorte a 3, anchos decrecientes y simétricos, central pedida de 500, alto 560, caída 0 = planos, piso 100 = sin encogimiento, lift con la central más alta y la fila acotada, regresión de los defaults) y minimal (`show_header`, footer y tope de tarjeta), grilla con alto numérico y `revealKey`, click/teclas, selección y ciclo, Wallhaven (chips/pager/error/carga, botón y disparo de `wallhaven_more`, pager 1/1), banner y vacío por fuente, vacío de `tokens.layout.empty` y error de catálogo, alto de tarjeta compartido entre grilla y carrusel con la misma `h` (fixed manda en minimal), opciones colapsables (abrir/cerrar, viewport del scroll, topes reales de los sliders de ancho en carrusel y grilla, fps en Performance, debug, PgDn), propiedades, GPU, watchers y props inválidas | 252 | verde |
+| `tests/panel_spec.luau` | `spec` (`run.sh`) | escalera y `desired()`, compacto/flotante, carrusel 3/5/7/9 con anchos variables (ventana de 9 y recorte a 3, anchos decrecientes y simétricos, central pedida de 500, alto 560, caída 0 = planos, piso 100 = sin encogimiento, lift con la central más alta y la fila acotada, regresión de los defaults) y minimal (`show_header`, footer y tope de tarjeta), grilla con alto numérico y `revealKey`, click/teclas, selección y ciclo, Wallhaven (chips/pager/error/carga, botón y disparo de `wallhaven_more`, pager 1/1), banner y vacío por fuente, vacío de `tokens.layout.empty` y error de catálogo, alto de tarjeta compartido entre grilla y carrusel con la misma `h` (fixed manda en minimal), opciones colapsables (abrir/cerrar, viewport del scroll, topes reales de los sliders de ancho en carrusel y grilla, fps en Performance, debug, PgDn), propiedades, GPU, watchers y props inválidas | 262 | verde |
 | `tests/grid_spec.luau` | `grid` | columnas desde 800/1000/1500, celdas que llenan el ancho exacto, cromo de `panel_size` (sin `PAD_H` local), tope del slider = celda real (800/1000/1500/1900 × gap 0/4/8), alto compartido con el carrusel, tarjeta objetivo y override manual | 102 | verde |
 | `tests/panel_edge_spec.luau` | `edge` (`run.sh edge`) | apertura compacto/flotante con ancho y entry, tab inicial por `wes_screen`/`context` y replay de nonce, `close` sin repintar, teclas (Escape, release, j/k/h/l, flechas, Enter en Wallhaven), `frameTick` sin animación / en segundos / delta nil, carrusel 0/1/3/5 con slots 3/4/0/99, grilla 0 y 2400 (ventana ≤300 y final alcanzable), Wallhaven page 0 / last_page 1 / filtros inválidos / error / carga, opciones con defaults y overrides, propiedades vacías y sin item, teclado de Opciones, widget (`show_label`, `panel_mode` y alias `wide`, `panel_entry` del service y archivo ausente/corrupto/válido, títulos multibyte, derecho/medio/rueda con vuelta), manifest+`capture_keys`+`require` de los 13 entries, i18n en/es contra el código y acciones contra ACTIONS del service | 251 | verde |
 | `tests/cli_spec.luau` | `cli` | citado, `apply`/`stop`/`status`/`wallhaven`, callbacks | 46 | verde |
-| `tests/ui_spec.luau` | `ui` | tokens, layout, `closeAction`, primitivas, árboles | 60 | verde |
-| `tests/theme_spec.luau` | `tema` | roles por nombre, tema claro/oscuro, alfa, fallbacks | 44 | verde |
+| `tests/ui_spec.luau` | `ui` | tokens, layout, `closeAction`, primitivas, árboles | 69 | verde |
+| `tests/theme_spec.luau` | `tema` | roles por nombre, tema claro/oscuro, alfa, fallbacks | 47 | verde |
 | `tests/prefs_spec.luau` | `prefs` | defaults y valores válidos de la config | 18 | verde |
 | `tests/sources_spec.luau` | `sources` | `args` de `list`/`scan`/`wallhaven search`, normalización de las tres fuentes (`list`/`scan` no emiten `kind`), `from_path`, miniaturas, `api_page`/`last_page`, whitelists de filtros, `resmode` sólo con `res`, `has_more`/`batch_size` y dedupe de páginas rotadas, `{ ok, items }`, `find_root` y propagación de errores con `cli` stubbeado y con `cli.json` real (exit 1) | 120 | verde |
 | `tests/thumbs_spec.luau` | `thumbs` | ruta de origen de un `type = "video"` en `images`, preview del workshop, `path_for` estable, `still_command` citado, enganche desde el caché y `pending` | 21 | verde |
@@ -66,8 +85,8 @@ esconde las siguientes.
 | `tests/edge_panel_size.luau` | `edge_panel_size` | `tierFor` 0/1/799/800/1900/1901/100000/negativo/NaN, `entryFor` por escalón contra las 12 entries, `slots` 0/1/2/5/99, `gap` negativo, `card_w` 0/1/5000, matriz de 700 combinaciones, `grid`, `fixed` degenerado (NaN/negativo/bajo el piso), `fixed` acotado (561/900/2000/inf), matrices de alto fijo×ancho×modo, auto 40..560, ancho NaN/±inf y piso de 40, topes del carrusel 2.0 (slots 0..99, caída/piso/lift, matriz de 3600 combinaciones y tira que entra) | 319 | verde |
 | `tests/edge_grid.luau` | `edge_grid` | anchos 0/negativos/100000, `target`/`gap` NaN e infinitos, celdas de al menos 1 px, columnas 2..8, `gridCellIn` con gap NaN/ancho inf/pad NaN y tope >= 80 en la escalera real | 55 | verde |
 | `tests/edge_cli.luau` | `edge_cli` | `quote` con apóstrofos/comillas/saltos/tabs/unicode/metacaracteres, args vacíos, `--opts`/`--props` que no serializan (encoder que lanza, nil, tabla, vacío), toggles de video, `stop`/`status`, callbacks con resultado nil, `wallhaven` | 99 | verde |
-| `tests/edge_ui.luau` | `edge_ui` | huecos en acciones de `header`/`banner`, acciones vacías o con claves no numéricas, `closeAction` con ajuste true/false/ausente/0, `card` con opts nil/{} y ceros explícitos, `section`/`layout.page`/`layout.scroll` en orden, `tabs`/`pager`/`imageCard` | 90 | verde |
-| `tests/edge_theme.luau` | `edge_theme` | `getColor` nil/vacío/no-string/que lanza, `isDarkMode` nil/string/número/que lanza, alfa fuera de 0..1 (incluye NaN e infinitos), paleta parcial, hex derivados | 123 | verde |
+| `tests/edge_ui.luau` | `edge_ui` | huecos en acciones de `header`/`banner`, acciones vacías o con claves no numéricas, `closeAction` con ajuste true/false/ausente/0, `card` con opts nil/{} y ceros explícitos, `section`/`layout.page`/`layout.scroll` en orden, `tabs`/`pager`/`imageCard` | 91 | verde |
+| `tests/edge_theme.luau` | `edge_theme` | `getColor` nil/vacío/no-string/que lanza, `isDarkMode` nil/string/número/que lanza, alfa fuera de 0..1 (incluye NaN e infinitos), paleta parcial, fallback por nombre de rol | 146 | verde |
 | `tests/edge_prefs.luau` | `edge_prefs` | host sin `getConfig`, config que lanza, tipos equivocados, mayúsculas, defaults | 40 | verde |
 
 ## Carrusel 2.0 (anchos variables, slots 3..9, arco)

@@ -724,9 +724,17 @@ render = function(): ()
 				then (type(wh_status.error) == "string" and wh_status.error or "")
 				else (type(ctx.catalog.error) == "string" and ctx.catalog.error or "")
 			if ctx.catalog.loading == true or (activeSource() == "wallhaven" and wh_status.loading == true) then
-				children[#children + 1] = kit.loadingState()
+				children[#children + 1] = kit.state("loading", "")
 			elseif source_error ~= "" then
-				children[#children + 1] = kit.errorState(source_error)
+				children[#children + 1] = kit.state("error", source_error, {
+					action = ui.button({
+						glyph = "refresh",
+						text = tr("panel.refresh"),
+						variant = "secondary",
+						controlSize = "sm",
+						onClick = ctx.refresh,
+					}),
+				})
 			else
 				children[#children + 1] = chrome.emptyState(ctx)
 			end

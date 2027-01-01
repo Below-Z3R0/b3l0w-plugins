@@ -78,9 +78,10 @@ function M.geometry(ctx: any): (number, number)
 	return columns, widths[1]
 end
 
--- Borde base con el acento del item (paleta matugen); sin paleta, el del tema.
+-- Borde base con el acento del item (paleta matugen); sin paleta, el hairline
+-- del tema (`outline_variant/0.55`): el dato manda, el rol es el fallback.
 local function card_border(ctx: any, item: any): string
-	return colors.accent_for(item.colors, ctx.theme.isDark()) or ctx.theme.border()
+	return colors.accent_for(item.colors, ctx.theme.isDark()) or ctx.theme.alpha("outline_variant", 0.55)
 end
 
 local function frame(ctx: any, item: any, width: number, height: number): any
@@ -88,10 +89,14 @@ local function frame(ctx: any, item: any, width: number, height: number): any
 	local selected = ctx.isSelected(tostring(item.id))
 	local border = card_border(ctx, item)
 	local borderWidth = 1
+	-- Selección: borde `primary/0.35` (el contrato) y relleno `primary/0.20`.
+	-- El grosor 2 px se mantiene igual que en el carrusel: las dos vistas
+	-- tienen que medir lo mismo con la misma `h` (ver `alto_grid`/`alto_carrusel`).
 	if selected then
-		border, borderWidth = ctx.theme.accent(), 2
-	elseif applied then
-		border, borderWidth = ctx.theme.ok(), 2
+		border, borderWidth = ctx.theme.alpha("primary", 0.35), 2
+	end
+	if applied then
+		border, borderWidth = ctx.theme.alpha("primary", 0.35), 2
 	end
 	local compat_warn = compat.warns_item(item, ctx.status, ctx.store.show_compat_warning)
 	if item.purity == "nsfw" then
@@ -109,24 +114,24 @@ local function frame(ctx: any, item: any, width: number, height: number): any
 	elseif compat_warn then
 		tooltip = ctx.tr("panel.compat_badge")
 	end
-	local inset = 2 * 3 + 2 * borderWidth
+	local inset = 2 * ctx.tokens.layout.cardPad + 2 * borderWidth
 	local img_w = math.max(24, width - inset)
 	local img_h = math.max(16, height - inset)
 	local path = item.thumb or item.preview
 	local preview = if type(path) == "string" and path ~= ""
 		then ui.image({ path = path, width = img_w, height = img_h, radius = ctx.tokens.radius.sm, fit = "cover" })
 		else ui.column({ width = img_w, height = img_h, radius = ctx.tokens.radius.sm, align = "center", justify = "center" }, {
-			ui.glyph({ name = "photo", size = 18, color = ctx.theme.dim() }),
+			ui.glyph({ name = "photo", size = ctx.tokens.icon.md, color = ctx.theme.dim() }),
 		})
 	return ui.column({
 		key = tostring(item.id) .. "/f",
-		padding = 3,
+		padding = ctx.tokens.layout.cardPad,
 		radius = ctx.tokens.radius.lg,
 		align = "center",
 		justify = "center",
 		border = border,
 		borderWidth = borderWidth,
-		fill = if applied then ctx.theme.alpha("primary", 0.12) else ctx.theme.alpha("surface", 0),
+		fill = if applied then ctx.theme.alpha("primary", 0.20) else ctx.theme.alpha("surface", 0),
 		tooltip = tooltip,
 	}, { preview })
 end
@@ -210,7 +215,7 @@ local function color_bar(ctx: any): any
 			radius = 6,
 			align = "center",
 			justify = "center",
-			border = if ctx.colorFilter == nil then ctx.theme.accent() else ctx.theme.border(),
+			border = if ctx.colorFilter == nil then ctx.theme.alpha("primary", 0.35) else ctx.theme.alpha("outline_variant", 0.55),
 			borderWidth = if ctx.colorFilter == nil then 2 else 1,
 			tooltip = ctx.tr("panel.color_all"),
 			onClick = function()
@@ -225,27 +230,32 @@ local function color_bar(ctx: any): any
 			height = 20,
 			radius = 3,
 			fill = color.segment_hex(index),
-			border = if ctx.colorFilter == index then ctx.theme.text() else ctx.theme.border(),
+			border = if ctx.colorFilter == index then ctx.theme.alpha("primary", 0.35) else ctx.theme.alpha("outline_variant", 0.55),
 			borderWidth = if ctx.colorFilter == index then 2 else 1,
 			onClick = function()
 				ctx.setColor(index)
 			end,
 		}, { ui.box({ width = 1, height = 1 }) })
 	end
+	-- El gris es un dato de la barra (el bucket de grises), no un rol: el chip
+	-- muestra el gris del tema (`outline_variant`) y el resto de la barra usa
+	-- los hex de segmento, que salen del dato.
 	chips[#chips + 1] = ui.column({
 		key = "color-gray",
 		width = 18,
 		height = 20,
 		radius = 3,
-		fill = "#808080",
-		border = if ctx.colorFilter == "gray" then ctx.theme.text() else ctx.theme.border(),
+		fill = ctx.theme.dim(),
+		border = if ctx.colorFilter == "gray" then ctx.theme.alpha("primary", 0.35) else ctx.theme.alpha("outline_variant", 0.55),
 		borderWidth = if ctx.colorFilter == "gray" then 2 else 1,
 		tooltip = ctx.tr("panel.color_gray"),
 		onClick = function()
 			ctx.setColor("gray")
 		end,
 	}, { ui.box({ width = 1, height = 1 }) })
-	return ui.row({ key = "color-bar", gap = 2, align = "center", paddingH = M.GRID_PAD_H, height = M.COLOR_BAR_H }, chips)
+	-- El gap de la barra es el mínimo del sistema (`xxs`): los chips de color
+	-- van pegados, con un pelo de aire entre ellos.
+	return ui.row({ key = "color-bar", gap = ctx.tokens.space.xxs, align = "center", paddingH = M.GRID_PAD_H, height = M.COLOR_BAR_H }, chips)
 end
 
 function M.body(ctx: any): any
@@ -341,7 +351,7 @@ function M.body(ctx: any): any
 	return ui.column({
 		key = "grid-shell",
 		width = ctx.width,
-		gap = 0,
+		gap = ctx.tokens.space.none,
 		flexGrow = if ctx.mode == "float" then 1 else nil,
 	}, { color_bar(ctx), scroll })
 end

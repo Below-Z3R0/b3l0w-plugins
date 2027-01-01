@@ -113,7 +113,7 @@ eq(con_sub.children[1].children[1].props.text, "t", "header: el título va prime
 settings["shell.show_close_buttons"] = true
 local close = ui_lib.closeAction()
 eq(close.__name, "button", "closeAction: botón con el ajuste encendido")
-eq(close.props.glyph, "close", "closeAction: glifo close")
+eq(close.props.glyph, "x", "closeAction: glifo x (Tabler real; `close` no existe)")
 eq(close.props.tooltip, "", "closeAction: tooltip vacío por default")
 
 settings["shell.show_close_buttons"] = false
@@ -162,12 +162,12 @@ local hijo2 = ui.label({ text = "y" })
 
 local card_nil = ui_lib.card({ hijo1, hijo2 }, nil)
 eq(card_nil.__name, "column", "card: columna")
-eq(card_nil.props.gap, tokens.space.sm, "card: gap por default")
+eq(card_nil.props.gap, tokens.gap.field, "card: gap por default (el de la familia)")
 eq(card_nil.props.padding, tokens.space.md, "card: padding de densidad cozy")
 eq(card_nil.props.radius, tokens.radius.md, "card: radio por default")
 eq(card_nil.props.fill, theme.alpha("surface_container", 0.5), "card: superficie por rol con alfa")
-eq(card_nil.props.borderWidth, 0, "card: sin borde")
-eq(card_nil.props.border, nil, "card: sin color de borde")
+eq(card_nil.props.border, theme.alpha("outline_variant", 0.55), "card: borde hairline del contrato")
+eq(card_nil.props.borderWidth, 1, "card: borde de 1 px")
 eq(card_nil.props.width, nil, "card: sin ancho fijo")
 eq(card_nil.props.onClick, nil, "card: sin click")
 eq(card_nil.props.flexGrow, nil, "card: sin flexGrow")
@@ -176,7 +176,7 @@ eq(card_nil.children[1].props.text, "x", "card: primer hijo en orden")
 eq(card_nil.children[2].props.text, "y", "card: segundo hijo en orden")
 
 local card_vacia = ui_lib.card({}, {})
-eq(card_vacia.props.gap, tokens.space.sm, "card({}): mismos defaults")
+eq(card_vacia.props.gap, tokens.gap.field, "card({}): mismos defaults")
 eq(#card_vacia.children, 0, "card({}): sin hijos")
 
 local click = function() end
@@ -258,7 +258,8 @@ local tabs = ui_lib.tabs({ { value = "carousel", label = "Carrusel" }, { value =
 	elegido = value
 end)
 eq(tabs.children[1].props.variant, "ghost", "tabs: la inactiva es fantasma")
-eq(tabs.children[2].props.variant, "primary", "tabs: la activa es primaria")
+eq(tabs.children[2].props.variant, "ghost", "tabs: la activa también es fantasma")
+eq(tabs.children[2].props.selected, true, "tabs: la activa va marcada con selected")
 tabs.children[1].props.onClick()
 eq(elegido, "carousel", "tabs: devuelve el valor elegido")
 
@@ -274,7 +275,7 @@ local hueco = ui_lib.imageCard(nil, 144, 81, "sin miniatura")
 eq(hueco.children[1].__name, "box", "imageCard: sin ruta dibuja el hueco")
 eq(hueco.children[1].props.width, 144, "imageCard: el hueco conserva el ancho")
 eq(hueco.children[1].props.height, 81, "imageCard: el hueco conserva el alto")
-eq(hueco.children[1].props.fill, theme.surface(), "imageCard: el hueco usa theme.surface()")
+eq(hueco.children[1].props.fill, theme.alpha("surface_container", 0.35), "imageCard: el hueco es una superficie translúcida")
 eq(hueco.children[2].props.maxWidth, 144, "imageCard: el pie se limita al ancho")
 
 if #fallas > 0 then

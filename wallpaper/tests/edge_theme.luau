@@ -91,48 +91,48 @@ eq(theme.role("no_existe"), nil, "tema completo: rol inexistente es nil")
 
 load({}, false)
 acceso_ok("sin roles en claro")
-eq(theme.text(), "#000000", "sin roles en claro: texto oscuro")
-eq(theme.surface(), "#FFFFFF", "sin roles en claro: superficie clara")
+eq(theme.text(), "on_surface", "sin roles en claro: el texto cae al nombre del rol")
+eq(theme.surface(), "surface_container", "sin roles en claro: la superficie cae al nombre del rol")
 check(theme.muted() ~= theme.text(), "sin roles en claro: muted se distingue del texto")
 check(theme.dim() ~= theme.text(), "sin roles en claro: dim se distingue del texto")
 
 load({ on_surface = "", on_surface_variant = "", surface = "", surface_container = "", outline_variant = "" }, false)
 acceso_ok("roles vacíos")
 check(theme.text() ~= "", "roles vacíos: text no devuelve la cadena vacía")
-check(es_hex(theme.text()), "roles vacíos: text sale como hex")
-check(es_hex(theme.muted()), "roles vacíos: muted sale como hex")
-check(es_hex(theme.dim()), "roles vacíos: dim sale como hex")
+eq(theme.text(), "on_surface", "roles vacíos: text sale como el nombre del rol")
+eq(theme.muted(), "on_surface_variant", "roles vacíos: muted sale como el nombre del rol")
+eq(theme.dim(), "outline_variant", "roles vacíos: dim sale como el nombre del rol")
 
 load({ on_surface = 123, on_surface_variant = {}, surface = true, surface_container = 0, outline_variant = 0 / 0 }, false)
 acceso_ok("roles no-string")
-check(es_hex(theme.text()), "roles no-string: text no usa el número")
-check(es_hex(theme.surface()), "roles no-string: surface no usa el booleano")
+eq(theme.text(), "on_surface", "roles no-string: text no usa el número")
+eq(theme.surface(), "surface_container", "roles no-string: surface no usa el booleano")
 eq(theme.role("surface"), nil, "roles no-string: role descarta lo que no es cadena")
 
 explode_color = true
 palette = {}
 acceso_ok("getColor que lanza")
-check(es_hex(theme.text()), "getColor que lanza: text cae a la tinta del modo")
-check(es_hex(theme.surface()), "getColor que lanza: surface cae al papel del modo")
+eq(theme.text(), "on_surface", "getColor que lanza: text cae al nombre del rol")
+eq(theme.surface(), "surface_container", "getColor que lanza: surface cae al nombre del rol")
 eq(theme.isDark(), false, "getColor que lanza no afecta a isDark")
 
 -- ── isDarkMode ausente o mentiroso ─────────────────────────────────────
 
 load({}, nil)
 eq(theme.isDark(), false, "isDarkMode nil: asume claro")
-eq(theme.text(), "#000000", "isDarkMode nil: texto oscuro")
+eq(theme.text(), "on_surface", "isDarkMode nil: el texto sigue siendo el nombre del rol")
 
 load({}, "true")
 eq(theme.isDark(), false, "isDarkMode string: no enciende el modo oscuro")
-eq(theme.text(), "#000000", "isDarkMode string: texto oscuro igual")
+eq(theme.text(), "on_surface", "isDarkMode string: el texto sigue siendo el nombre del rol")
 
 load({}, 1)
 eq(theme.isDark(), false, "isDarkMode número: no enciende el modo oscuro")
 
 load({}, true)
 eq(theme.isDark(), true, "isDarkMode true: modo oscuro")
-eq(theme.text(), "#FFFFFF", "modo oscuro sin roles: texto claro")
-eq(theme.surface(), "#000000", "modo oscuro sin roles: superficie oscura")
+eq(theme.text(), "on_surface", "modo oscuro sin roles: el texto sigue siendo el mismo rol")
+eq(theme.surface(), "surface_container", "modo oscuro sin roles: la superficie sigue siendo la misma")
 check(theme.text() ~= theme.surface(), "modo oscuro sin roles: hay contraste")
 
 explode_dark = true
@@ -168,19 +168,39 @@ end
 load({ surface_container = "#F2E9E1", on_surface = "#575279" }, false)
 eq(theme.surface(), "#F2E9E1", "paleta parcial: surface sale del rol")
 eq(theme.text(), "#575279", "paleta parcial: text sale del rol")
-check(es_hex(theme.muted()), "paleta parcial: muted se deriva como hex")
-check(es_hex(theme.dim()), "paleta parcial: dim se deriva como hex")
+eq(theme.muted(), "on_surface_variant", "paleta parcial: muted cae al nombre de su rol")
+eq(theme.dim(), "outline_variant", "paleta parcial: dim cae al nombre de su rol")
 check(theme.muted() ~= theme.text(), "paleta parcial: muted no repite el texto")
 
 load({ surface = "#101010", on_surface = "#EEEEEE" }, true)
 eq(theme.background(), "#101010", "paleta parcial oscura: background usa surface")
-check(es_hex(theme.elevated()), "paleta parcial oscura: elevated se deriva como hex")
+eq(theme.elevated(), "surface_container_high", "paleta parcial oscura: elevated cae al nombre de su rol")
 
--- Nada de nombres de rol crudos ni literales fuera de la paleta derivada.
+-- Sin roles, cada función devuelve el NOMBRE de su rol: nunca un hex
+-- inventado (un color fijo rompe el modo claro/oscuro del host).
 load({}, false)
-for _, nombre in ipairs({ "text", "muted", "dim", "surface", "background", "border", "elevated", "chip", "raised" }) do
+local esperados = {
+	text = "on_surface",
+	muted = "on_surface_variant",
+	dim = "outline_variant",
+	surface = "surface_container",
+	background = "surface",
+	border = "outline_variant",
+	elevated = "surface_container_high",
+	chip = "surface_container_high",
+	raised = "surface_container_highest",
+	accent = "primary",
+	selected = "primary_container",
+	ok = "primary",
+	warn = "tertiary",
+	danger = "error",
+	info = "secondary",
+	errorContainer = "error_container",
+}
+for nombre, rol in pairs(esperados) do
 	local value = theme[nombre]()
-	check(es_hex(value), "sin roles: theme." .. nombre .. "() devuelve un hex")
+	eq(value, rol, "sin roles: theme." .. nombre .. "() devuelve el nombre del rol")
+	check(string.match(value, "^#") == nil, "sin roles: theme." .. nombre .. "() no inventa un hex")
 end
 
 if #fallas > 0 then

@@ -76,7 +76,7 @@ function M.nowPlaying(ctx: any): any?
 		padding = ctx.tokens.space.md,
 		radius = ctx.tokens.radius.md,
 		fill = ctx.theme.alpha("surface_container", 0.35),
-		border = ctx.theme.alpha("outline_variant", 0.30),
+		border = ctx.theme.alpha("outline_variant", 0.55),
 		borderWidth = 1,
 	}, row)
 end
@@ -392,7 +392,7 @@ function M.cycleBar(ctx: any): any
 		padding = ctx.tokens.space.md,
 		radius = ctx.tokens.radius.md,
 		fill = ctx.theme.alpha("surface_container", 0.45),
-		border = if running then ctx.theme.alpha("primary", 0.55) else ctx.theme.alpha("outline_variant", 0.35),
+		border = if running then ctx.theme.alpha("primary", 0.35) else ctx.theme.alpha("outline_variant", 0.55),
 		borderWidth = 1,
 	}, body)
 end
@@ -413,15 +413,15 @@ function M.emptyState(ctx: any): any
 	local message = if sin_catalogo
 		then ctx.tr("panel.list_failed")
 		else ctx.tr(EMPTY_KEYS[ctx.activeSource()] or "panel.no_wallpapers")
-	-- 180 y no 420: el vacío no tiene por qué reservar el alto de una grilla
-	-- llena; el panel ya no crece al máximo cuando no hay nada que mostrar.
-	return ui.column({ align = "center", justify = "center", gap = ctx.tokens.space.md, height = ctx.tokens.layout.empty }, {
-		ui.glyph({ name = "photo", size = 28, color = ctx.theme.muted() }),
-		ui.label({ text = message, fontSize = ctx.tokens.font.label, color = ctx.theme.muted(), maxLines = 2, textAlign = "center" }),
-		ui.button({
+	-- El vacío es UN estado (loading/vacío/error salen de `kit.state`), con el
+	-- mismo alto que el cuerpo para que el pie del panel no se mueva, y una
+	-- acción de reintento `sm`.
+	return ctx.kit.state("empty", message, {
+		glyph = "photo",
+		action = ui.button({
 			glyph = "refresh",
 			text = ctx.tr("panel.refresh"),
-			variant = "outline",
+			variant = "secondary",
 			controlSize = "sm",
 			onClick = ctx.refresh,
 		}),
