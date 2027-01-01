@@ -5,8 +5,6 @@
 -- a tablas. La única dependencia externa es os.time() en age(), que es Luau
 -- estándar y existe también sin Noctalia corriendo.
 
-local theme = require("./theme.luau")
-
 local M = {}
 
 -- De peor a mejor. El orden manda el color de la barra, el filtro de severidad
@@ -21,12 +19,16 @@ local SEVERITY_RANK = {
 	unknown = 1,
 }
 
-local SEVERITY_COLOR = {
-	critical = theme.danger(),
-	high = theme.danger(),
-	medium = theme.warn(),
-	low = theme.ok(),
-	unknown = theme.dim(),
+-- P10: los colores de severidad son ROLES del tema, no colores resueltos.
+-- Antes eran un color congelado al cargar el módulo (el `theme` viejo lo
+-- mezclaba con hex): al cambiar de tema en runtime la barra y las filas seguían
+-- con el color viejo. Con un rol, el host lo resuelve en cada render.
+local SEVERITY_ROLE = {
+	critical = "error",
+	high = "error",
+	medium = "tertiary",
+	low = "primary",
+	unknown = "outline_variant",
 }
 
 -- Arch no soporta actualizaciones parciales: el comando que se copia desde el
@@ -46,7 +48,7 @@ function M.rank(severity)
 end
 
 function M.severity_color(severity)
-	return SEVERITY_COLOR[M.severity(severity)] or theme.dim()
+	return SEVERITY_ROLE[M.severity(severity)] or SEVERITY_ROLE.unknown
 end
 
 function M.severity_counts()
