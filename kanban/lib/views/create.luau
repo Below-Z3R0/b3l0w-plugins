@@ -5,6 +5,7 @@ local M = {}
 
 function M.build(C: any): any
 	local tokens = C.tokens
+	local theme = C.theme
 	local size = C.panelSize
 	local T, S, render, send = C.tr, C.S, C.render, C.send
 
@@ -15,7 +16,7 @@ function M.build(C: any): any
 		local busy = st.busy == true and tostring(st.phase or "") == "create"
 		local error = if tostring(st.phase or "") == "create" then tostring(st.error or "") else ""
 		local children = {
-			ui.row({ height = 32, gap = tokens.space.lg, align = "center" }, {
+			C.ui.toolbar({
 				ui.button({
 					glyph = "arrow-left",
 					controlSize = tokens.control.sm,
@@ -31,10 +32,10 @@ function M.build(C: any): any
 				ui.label({
 					text = T("panel.create_repo", { repo = tostring(C.status().repo or "") }),
 					fontSize = tokens.font.small,
-					color = "on_surface_variant",
+					color = theme.muted(),
 					maxLines = 1,
 				}),
-			}),
+			}, { height = 32 }),
 			ui.input({
 				key = "create-title",
 				value = form.title,
@@ -69,16 +70,16 @@ function M.build(C: any): any
 			}),
 		}
 		if busy then
-			children[#children + 1] = ui.row({ gap = tokens.space.sm, align = "center" }, {
-				ui.glyph({ name = "loader", size = tokens.icon.sm, color = "primary" }),
-				ui.label({ text = T("panel.refreshing"), fontSize = tokens.font.small, color = "primary" }),
+			children[#children + 1] =			ui.row({ gap = tokens.space.sm, align = "center" }, {
+				ui.glyph({ name = "loader", size = tokens.icon.sm, color = theme.accent() }),
+				ui.label({ text = T("panel.refreshing"), fontSize = tokens.font.small, color = theme.accent() }),
 			})
 		end
 		local banner = C.ui.errorBanner(error)
 		if banner ~= nil then
 			children[#children + 1] = banner
 		end
-		children[#children + 1] = ui.row({ gap = tokens.space.lg, align = "center" }, {
+		children[#children + 1] = C.ui.actions({
 			ui.button({
 				key = "create-submit",
 				text = T("panel.create_submit"),
@@ -94,7 +95,7 @@ function M.build(C: any): any
 					})
 				end,
 			}),
-			ui.label({ text = T("panel.create_hint"), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 2 }),
+			ui.label({ text = T("panel.create_hint"), fontSize = tokens.font.small, color = theme.muted(), maxLines = 2 }),
 		})
 		return ui.column({ height = C.bodyH(), align = "stretch", gap = tokens.space.lg, padding = tokens.space.xs }, children)
 	end

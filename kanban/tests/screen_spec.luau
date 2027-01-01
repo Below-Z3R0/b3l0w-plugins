@@ -91,16 +91,16 @@ fire("b3l0w_kanban_board", boardFixture)
 -- P3: el hover respeta appearance_hover_effect (none/background/border).
 CONFIG.appearance_hover_effect = "none"
 local noneBorder = mod_tokens.cardBorder(true, false)
-check("hover:none no cambia el borde", noneBorder ~= "primary", noneBorder)
+check("hover:none no cambia el borde", noneBorder ~= "primary/0.35", noneBorder)
 check("hover:none no cambia el fill", mod_tokens.hoverFill(true, false) == mod_tokens.cardFill(),
 	mod_tokens.hoverFill(true, false))
 CONFIG.appearance_hover_effect = "background"
 check("hover:background sube el fill",
-	mod_tokens.hoverFill(true, false) == "surface_container_high", mod_tokens.hoverFill(true, false))
+	mod_tokens.hoverFill(true, false) == "surface_container_high/0.75", mod_tokens.hoverFill(true, false))
 check("hover:background no cambia el borde",
-	mod_tokens.cardBorder(true, false) ~= "primary", mod_tokens.cardBorder(true, false))
+	mod_tokens.cardBorder(true, false) ~= "primary/0.35", mod_tokens.cardBorder(true, false))
 CONFIG.appearance_hover_effect = "border"
-check("hover:border pinta el borde", mod_tokens.cardBorder(true, false) == "primary",
+check("hover:border pinta el borde", mod_tokens.cardBorder(true, false) == "primary/0.35",
 	mod_tokens.cardBorder(true, false))
 check("hover:border no cambia el fill",
 	mod_tokens.hoverFill(true, false) == mod_tokens.cardFill(), mod_tokens.hoverFill(true, false))
@@ -334,9 +334,9 @@ local textos_repo = collect_texts(captured.tree)
 check("F4: el chip de lenguaje se dibuja con el dato",
 	string.find(textos_repo, "Luau", 1, true) ~= nil, textos_repo)
 check("F4: el chip de stars se dibuja con el dato",
-	string.find(textos_repo, "★ 12", 1, true) ~= nil, textos_repo)
+	string.find(textos_repo, "12", 1, true) ~= nil and countGlyphs("star") == 1, textos_repo)
 check("F4: el chip de forks se dibuja con el dato",
-	string.find(textos_repo, "⑂ 3", 1, true) ~= nil, textos_repo)
+	string.find(textos_repo, "3", 1, true) ~= nil and countGlyphs("git-fork") == 1, textos_repo)
 
 CONFIG.repositories_show_language = false
 fire("b3l0w_kanban_meta", values["b3l0w_kanban_meta"])
@@ -345,15 +345,14 @@ textos_repo = collect_texts(captured.tree)
 check("F4: sin language no se dibuja el chip de lenguaje",
 	string.find(textos_repo, "Luau", 1, true) == nil, textos_repo)
 check("F4: sin language los stats siguen",
-	string.find(textos_repo, "★ 12", 1, true) ~= nil, textos_repo)
+	string.find(textos_repo, "12", 1, true) ~= nil and countGlyphs("star") == 1, textos_repo)
 
 CONFIG.repositories_show_stats = false
 fire("b3l0w_kanban_meta", values["b3l0w_kanban_meta"])
 clickKey("tab-repositories")
 textos_repo = collect_texts(captured.tree)
 check("F4: sin stats no se dibujan los chips de stats",
-	string.find(textos_repo, "★ 12", 1, true) == nil
-		and string.find(textos_repo, "⑂ 3", 1, true) == nil, textos_repo)
+	countGlyphs("star") == 0 and countGlyphs("git-fork") == 0, textos_repo)
 CONFIG.repositories_show_language = nil
 CONFIG.repositories_show_stats = nil
 

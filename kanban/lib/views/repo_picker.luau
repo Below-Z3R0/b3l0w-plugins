@@ -13,16 +13,23 @@ function M.build(C: any): any
 		local full = tostring(repo.nameWithOwner or "")
 		local current = full == tostring(C.status().repo or "")
 		local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
-		return ui.row({
+		return C.ui.listRow({
+			ui.glyph({ name = "folder-code", size = tokens.icon.md, color = tokens.iconColor(false) }),
+			ui.column({ align = "stretch", width = textW, gap = tokens.space.hairline }, {
+				ui.label({ text = full, fontSize = tokens.font.label, fontWeight = "semibold", maxLines = 1 }),
+				ui.label({ text = format.display_time(tostring(repo.updatedAt or ""), tokens.timeFormat()), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1 }),
+			}),
+			ui.label({ text = T("panel.private"), fontSize = tokens.font.small, color = "on_surface_variant", visible = repo.isPrivate == true }),
+			ui.glyph({ name = if current then "check" else "chevron-right", size = tokens.icon.sm, color = "on_surface_variant" }),
+		}, {
 			key = key,
 			width = width,
 			gap = tokens.space.lg,
 			padding = tokens.pad(),
 			radius = tokens.radiusFor(),
-			fill = if current then "primary/0.14" else tokens.hoverFill(S.hovered == key, false),
-			border = if current then "primary" else "outline_variant/0.6",
+			fill = if current then theme.alpha("primary", 0.14) else tokens.hoverFill(S.hovered == key, false),
+			border = if current then theme.alpha("primary", 0.35) else theme.alpha("outline_variant", 0.55),
 			borderWidth = 1,
-			align = "center",
 			opacity = alpha,
 			onClick = function()
 				send({ action = "set_repo", repo = full })
@@ -30,14 +37,6 @@ function M.build(C: any): any
 				render()
 			end,
 			onHover = C.ui.cardHover(key, S, render),
-		}, {
-			ui.glyph({ name = "folder-code", size = tokens.icon.md, color = tokens.iconColor(false) }),
-			ui.column({ align = "stretch", width = textW, gap = 1 }, {
-				ui.label({ text = full, fontSize = tokens.font.label, fontWeight = "semibold", maxLines = 1 }),
-				ui.label({ text = format.display_time(tostring(repo.updatedAt or ""), tokens.timeFormat()), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1 }),
-			}),
-			ui.label({ text = T("panel.private"), fontSize = tokens.font.small, color = "on_surface_variant", visible = repo.isPrivate == true }),
-			ui.glyph({ name = if current then "check" else "chevron-right", size = tokens.icon.sm, color = "on_surface_variant" }),
 		})
 	end
 
@@ -46,27 +45,9 @@ function M.build(C: any): any
 		local number = tonumber(project.number) or 0
 		local current = number == tonumber(C.status().project or 0)
 		local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
-		return ui.row({
-			key = key,
-			width = width,
-			gap = tokens.space.lg,
-			padding = tokens.pad(),
-			radius = tokens.radiusFor(),
-			fill = if current then "primary/0.14" else tokens.hoverFill(S.hovered == key, false),
-			border = if current then "primary" else "outline_variant/0.6",
-			borderWidth = 1,
-			align = "center",
-			opacity = alpha,
-			onClick = function()
-				send({ action = "set_project", project = number, owner = tostring(project.owner or C.status().owner or "") })
-				S.tab = "board"
-				S.screen = "board"
-				render()
-			end,
-			onHover = C.ui.cardHover(key, S, render),
-		}, {
+		return C.ui.listRow({
 			ui.glyph({ name = "layout-kanban", size = tokens.icon.md, color = tokens.iconColor(false) }),
-			ui.column({ align = "stretch", width = textW, gap = 1 }, {
+			ui.column({ align = "stretch", width = textW, gap = tokens.space.hairline }, {
 				ui.label({ text = tostring(project.title or ""), fontSize = tokens.font.label, fontWeight = "semibold", maxLines = 1 }),
 				ui.label({
 					text = T("panel.project_meta", { number = tostring(number), items = tostring(project.items or 0) }),
@@ -76,6 +57,23 @@ function M.build(C: any): any
 				}),
 			}),
 			ui.glyph({ name = if current then "check" else "chevron-right", size = tokens.icon.sm, color = "on_surface_variant" }),
+		}, {
+			key = key,
+			width = width,
+			gap = tokens.space.lg,
+			padding = tokens.pad(),
+			radius = tokens.radiusFor(),
+			fill = if current then theme.alpha("primary", 0.14) else tokens.hoverFill(S.hovered == key, false),
+			border = if current then theme.alpha("primary", 0.35) else theme.alpha("outline_variant", 0.55),
+			borderWidth = 1,
+			opacity = alpha,
+			onClick = function()
+				send({ action = "set_project", project = number, owner = tostring(project.owner or C.status().owner or "") })
+				S.tab = "board"
+				S.screen = "board"
+				render()
+			end,
+			onHover = C.ui.cardHover(key, S, render),
 		})
 	end
 
@@ -170,16 +168,13 @@ function M.build(C: any): any
 		}
 		local errorH = 0
 		if tostring(data.projectsError or "") ~= "" then
-			children[#children + 1] = ui.row({ gap = tokens.space.md, align = "center", padding = tokens.space.md, radius = tokens.radius.md, fill = "tertiary/0.18" }, {
-				ui.glyph({ name = "alert-triangle", size = tokens.icon.xs, color = theme.warn() }),
-				ui.label({
-					text = T("status.projects_scope", { error = tostring(data.projectsError) }),
-					fontSize = tokens.font.small,
-					color = "on_surface_variant",
-					maxLines = 2,
-				}),
+			local banner = C.ui.errorBanner(T("status.projects_scope", { error = tostring(data.projectsError) }), {
+				maxChars = 120,
 			})
-			errorH = 28 + tokens.space.md
+			if banner ~= nil then
+				children[#children + 1] = banner
+				errorH = 28 + tokens.space.md
+			end
 		end
 		local reposError = C.ui.errorBanner(data.reposError)
 		if reposError ~= nil then

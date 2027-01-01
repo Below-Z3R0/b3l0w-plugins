@@ -107,23 +107,23 @@ service.
 | Archivo | Líneas | Qué expone |
 |---|---:|---|
 | `service.luau` | 176 | ciclo de vida: arma `deps`, crea los 7 módulos (incluye `settings`), carga los overrides, registra el watcher de requests y define `update/onEnable/onConfigChanged/onIpc` (ignora event vacío)/`onSuspend/onResume/onOutputsChanged/onExit` |
-| `lib/screen.luau` | 411 | estado `S`/`SNAP`, `send`, `applyPrefs`, `render`, `open/close/key/frameTick/configChanged`; compone cromo + vista, calcula `bodyH`, rutea `settings` y pide el refresco de notificaciones al abrir |
-| `lib/views/chrome.luau` | 371 | `build(C)` → `header`, `tabBar`, `toolbar`, `pager`, `footer`, `tabs`, `enabledTabs`; el gear alterna el panel de ajustes y el footer usa singular con 1 card |
-| `lib/views/board.luau` | 275 | tablero: columnas paginadas, tarjetas, drag & drop, select de respaldo, labels/assignees/stale |
+| `lib/screen.luau` | 406 | estado `S`/`SNAP`, `send`, `applyPrefs`, `render`, `open/close/key/frameTick/configChanged`; compone cromo + vista, calcula `bodyH`, rutea `settings` y pide el refresco de notificaciones al abrir |
+| `lib/views/chrome.luau` | 357 | `build(C)` → `header`, `tabBar`, `toolbar`, `pager`, `footer`, `tabs`, `enabledTabs`; el gear alterna el panel de ajustes y el footer usa singular con 1 card |
+| `lib/views/board.luau` | 269 | tablero: columnas paginadas, tarjetas, drag & drop, select de respaldo, labels/assignees/stale |
 | `lib/views/following.luau` | 157 | Feed: eventos públicos y releases, paginado; capacidad por `following_card_max_height`/`following_event_spacing` |
-| `lib/views/overview.luau` | 215 | perfil, métricas (`columns4`/`grid`/`compact`) y heatmap; colores custom por `prefs` |
-| `lib/views/notifications.luau` | 150 | notificaciones con segmented, marcado y paginación; el clic manda `id` y `mark_read` |
+| `lib/views/overview.luau` | 219 | perfil, métricas (`columns4`/`grid`/`compact`) y heatmap; colores custom por `prefs` |
+| `lib/views/notifications.luau` | 149 | notificaciones con segmented, marcado y paginación; el clic manda `id` y `mark_read` |
 | `lib/views/activity.luau` | 145 | PRs, issues y runs de Actions con filtros y paginación |
-| `lib/views/repositories.luau` | 131 | repositorios en lista o grilla calculada, paginados; chips de lenguaje/stats gated por los ajustes |
-| `lib/views/repo_picker.luau` | 218 | selector de repo, proyecto, fuente y búsqueda |
-| `lib/views/create.luau` | 105 | formulario de issue con busy/error visibles |
-| `lib/views/state.luau` | 60 | estados de carga/error/auth con acciones; el botón de ajustes abre el panel |
+| `lib/views/repositories.luau` | 132 | repositorios en lista o grilla calculada, paginados; chips de lenguaje/stats gated por los ajustes |
+| `lib/views/repo_picker.luau` | 213 | selector de repo, proyecto, fuente y búsqueda |
+| `lib/views/create.luau` | 106 | formulario de issue con busy/error visibles |
+| `lib/views/state.luau` | 68 | estados de carga/error/auth con acciones; el botón de ajustes abre el panel |
 | `lib/views/settings.luau` | 511 | panel de ajustes: 11 secciones, 88 controles, `visible_when`, reset por clave/total y botón al host; pagina al viewport |
-| `lib/tokens.luau` | 287 | escala (`space`, `radius`, `font`, `icon`, `card`, `board`, `panel`, `list`) y lectores de `appearance_*`; hover por `appearance_hover_effect`; paletas del heatmap; `listPitch`/`listPerPage` con el pitch medido de fila; `density`/`animations` leen la clave canónica con fallback a la vieja |
+| `lib/tokens.luau` | 374 | escala (`space`, `radius`, `font`, `icon`, `card`, `board`, `panel`, `list`) y lectores de `appearance_*`; hover por `appearance_hover_effect`; paletas del heatmap; `listPitch`/`listPerPage` con el pitch medido de fila; `density`/`animations` leen la clave canónica con fallback a la vieja |
 | `lib/format.luau` | 82 | `parse_iso`, `days_since`, `display_time`, `ellipsis` |
 | `lib/panel_size.luau` | 125 | `width/height`, `chromeH`, `bodyHeight`, `innerWidth`, `columnMin/columnWidth/columnsFit`, altos de tarjeta/columna/repos y `heatmapFit` |
 | `lib/selectors.luau` | 239 | filtros de tarjetas y actividad (`scope`/`scopes`), labels, columnas, eventos y `view_stats` |
-| `lib/ui.luau` | 193 | `chip`, `dot`, `labelChips`, `emptyState`, `rowCard`, `cardHover`, `scrollList` (gap opcional), `pageBounds`, `pager`, `errorBanner`, `metric` (compact opcional) |
+| `lib/ui.luau` | 376 | `chip`, `dot`, `labelChips`, `emptyState`, `rowCard`, `cardHover`, `scrollList` (gap opcional), `pageBounds`, `pager`, `errorBanner`, `metric` (compact opcional) |
 | `panel_compact.luau` | 9 | entry del panel compacto: `screen.open(context, "compact")` |
 | `float.luau` | 9 | entry del panel flotante: `screen.open(context, "float")` |
 | `widget.luau` | 94 | widget de barra; `onClick`, `onRightClick`; aplica los overrides de `keys.prefs` |
@@ -132,7 +132,7 @@ service.
 | `lib/cli.luau` | 231 | `json`, `text`, `jsonBin`, `textBin`, `available`, `pump`, `quote` (runAsync + cola de reintento) |
 | `lib/github.luau` | 182 | argv de `gh` (`issueList`, `projectFields`, `notifications`, `searchPrs`, `repos` con `primaryLanguage`/`stargazerCount`/`forkCount`, …) y `asList`/`list`; no ejecuta |
 | `lib/layout.luau` | 134 | helpers de props (`text`, `celdaProps`, `scrollExtra`, `merge`) |
-| `lib/theme.luau` | 166 | roles de color |
+| `lib/theme.luau` | 71 | roles de color del tema activo (P10: roles-only, sin hex); `alpha(rol, a)` devuelve `"rol/0.00"`; el fallback es el nombre del rol |
 | `lib/anim.luau` | 61 | `stagger`, `ease_out` |
 | `lib/store.luau` | 52 | `load`, `save`, `copy` (JSON en `pluginDataDir`) |
 | `lib/prefs.luau` | 139 | valor efectivo de cada ajuste: `override > getConfig > default`; `set_overrides`, `get/bool/int/string`, `is_overridden`, `animations`/`density` con fallback legacy |
@@ -144,15 +144,15 @@ service.
 | `lib/service/actions.luau` | 112 | `make(deps)` → `create`, `openUrl` (allowlist case-insensitive), `markRead` |
 | `lib/service/settings.luau` | 167 | overrides en `pluginDataDir/settings.json`: `load/set/reset/reset_all/current`; valida con el esquema y publica `keys.prefs` |
 | `lib/service/requests.luau` | 113 | `make(deps)` → `handle(req)`: despacho de las 15 acciones (`refresh_notifications`, `set_pref`, `reset_pref`, `reset_all_prefs`; `open` marca leída si `mark_read`) |
-| `tests/run.sh` | 232 | compila todo, inlinea los módulos y corre los 13 specs + el check de ajustes; imprime el total |
+| `tests/run.sh` | 239 | compila todo, inlinea los módulos y corre los 14 specs + los 3 checks de shell (ajustes, glyphs, spacing); imprime el total |
 | `tests/settings_check.sh` | 104 | un check por ajuste del manifiesto (lector literal, concatenación o `PENDIENTE`) y el esquema de 88 vs `plugin.toml` |
-| `tests/host_stub.luau` | 114 | host mínimo (`ui`, `panel`, `noctalia`) y helpers `captured`, `renders`, `values`, `fire`, `walk` |
+| `tests/host_stub.luau` | 125 | host mínimo (`ui`, `panel`, `noctalia`) y helpers `captured`, `renders`, `values`, `fire`, `walk` |
 | `tests/panel_size_spec.luau` | 57 | 28 checks de geometría, altos estimados, `columnsFit` y topes |
 | `tests/format_spec.luau` | 41 | 12 checks de ISO, relativo/local y elipsis |
 | `tests/prefs_spec.luau` | 110 | 26 checks de precedencia override > host > default, copia de overrides, bool/int/string y `is_overridden` |
 | `tests/service_settings_spec.luau` | 176 | 38 checks de `settings`: set/reset/reset_all, validación contra esquema (clave/tipo/rango/opciones), load roto y publicación |
 | `tests/selectors_spec.luau` | 129 | 30 checks de actividad `scope`/`scopes`, filtros, labels, columnas y `view_stats` |
-| `tests/screen_spec.luau` | 618 | 119 checks: raíz, modos, tabs, dashboards, repos/create, teclado, DnD, paginación, F2, F7, wrappers, panel de ajustes, P1–P4 y pluralización |
+| `tests/screen_spec.luau` | 617 | 119 checks: raíz, modos, tabs, dashboards, repos/create, teclado, DnD, paginación, F2, F7, wrappers, panel de ajustes, P1–P4 y pluralización |
 | `tests/service_board_spec.luau` | 280 | 44 checks de `issues_board`, `project_board` (incluye campo status custom), `sort_cards`, `labelList`, `loginList` |
 | `tests/service_meta_spec.luau` | 94 | 13 checks de `pick_default_repo` y `classify_issue_error` |
 | `tests/service_feeds_spec.luau` | 291 | 26 checks de `merge_search` con `scopes`, secuencia `feedSeq` y marca de intento de notificaciones |
@@ -161,13 +161,112 @@ service.
 | `tests/service_service_spec.luau` | 239 | 34 checks por `onIpc`: `view`, nonce, las 15 acciones, `set_pref`/`reset_pref`, T1 (`HTTP://`) y T2 (event vacío) |
 | `tests/cli_spec.luau` | 155 | 23 checks de la cola de reintento, `quote` y `json`/`text` |
 | `tests/service_prelude.luau` | 73 | host de Noctalia observable que el runner inlinea antes de `service.luau` en el spec del service |
-| `bugs.md` | 251 | hallazgos de los reviews de fase 1b, fase 2, fase 3, fase 5a, fase 5b1 y fase 5b2 |
-| `README.md` | 273 | este archivo |
-| `tests.md` | 252 | matriz de las fases, total de checks y verificación visual |
+| `bugs.md` | 290 | hallazgos de los reviews de fase 1b, fase 2, fase 3, fase 5a, fase 5b1 y fase 5b2 |
+| `README.md` | 372 | este archivo |
+| `tests.md` | 283 | matriz de las fases, total de checks y verificación visual |
 | `translations/es.json` | 555 | textos en español (incluye las 11 secciones de ajustes) |
 | `translations/en.json` | 555 | textos en inglés (incluye las 11 secciones de ajustes) |
 
 Los `types/` no se versionan en este worktree; `luau-compile` no typechequea.
+
+## P10: design system de la familia
+
+El plugin aplica el contrato visual de la familia
+(`~/.hermes/profiles/coding/skills/noctalia-plugin-development/references/design-system.md`).
+**No cambia la funcionalidad**: ni la API de GitHub, ni los servicios, ni el IPC,
+ni los selectores, ni el store. Cambia cómo se ve y cómo se mide.
+
+### Theme roles-only (`lib/theme.luau`, 71 líneas)
+
+El theme anterior derivaba los roles que faltaban **mezclando** los que sí
+existían (`hexToRgb` + `mix` + fallbacks oscuros fijos). Eso era un hex en el
+código de UI y ataba el plugin a una paleta: con un tema claro el texto quedaba
+blanco sobre blanco.
+
+Ahora `lib/theme.luau` es **roles-only**, con la misma forma que
+`templates/plugin/lib/theme.luau`:
+
+- `theme.text/muted/dim/background/surface/elevated/chip/raised/border/accent/selected/ok/warn/danger/info/errorContainer`
+  devuelven el **rol**, y si el tema activo no lo define, el **nombre del rol**
+  (`"on_surface"`, `"surface_container"`…), que el host resuelve en el render.
+- `theme.alpha(rol, a)` devuelve el sufijo `"rol/0.00"` (`"primary/0.35"`),
+  nunca un color ya resuelto. El alpha se pasa como sufijo del rol.
+- `theme.warnRole()` da el nombre del rol del tono `warn` (`"tertiary"`): un
+  tono no es un rol, y `alpha` necesita el nombre.
+- **Cero hex** en el theme y en las vistas (gate: `grep -rn '#[0-9A-Fa-f]\{6\}'`).
+
+`noctalia.getColor` sigue siendo la fuente: el theme no inventa color, pide el
+rol. Sin caché, para que cambiar de tema en runtime se vea al instante.
+
+### Escala y espaciado (`lib/tokens.luau`, 374 líneas)
+
+Se conserva la API pública de `tokens.luau` y se le agrega lo que faltaba de la
+escala de la familia:
+
+| Token | Valores |
+|---|---|
+| `space` | `none 0, hairline 1, xxs 2, xs 4, sm 6, md 8, lg 12, xl 16, xxl 24` |
+| `gap` | `inline = xs, field = xs, row = sm, section = md, page = lg` |
+| `radius` | `sm 6, md 8, lg 12, xl 16, pill 999` |
+| `icon` | `sm 16, md 18, lg 20, xl 22` (+ `hero 32` para la ilustración del estado vacío) |
+
+El COLOR no vive en `tokens`: `theme` es el dueño de los roles y de los alpha.
+`tokens` decide **cuál** corresponde según la apariencia (`cardFill`,
+`cardBorder`, `hoverFill`) y el valor lo compone `theme.alpha`.
+
+Ninguna vista fija `gap`, `padding` ni `margin` con un número: van por
+`tokens.space.*`/`tokens.gap.*` o por una primitiva de `lib/ui.luau`. El gate
+`check_spacing.py kanban` pasa de **FAIL (18 valores)** a **OK**.
+
+### Superficies y primitivas (`lib/ui.luau`, 376 líneas)
+
+- La **raíz del panel no lleva `fill`** (ya era así; el spec lo afirma).
+- Card = **alpha + hairline + radio**: `surface_container/0.45` con borde
+  `outline_variant/0.55` de 1 px. Nunca un bloque opaco.
+- Selección = `primary/0.14` con borde `primary/0.35`.
+- La **columna del tablero** (sidebar) va **sin fill**, con borde y radio.
+- El error se ve: banner `error/0.16` con borde `error/0.35` (antes era
+  `tertiary/0.18` sin borde).
+- Botones: `controlSize = "sm"` casi todo, `ghost` en la cabecera, `secondary`
+  en la acción real, **un solo `primary` (filled) por vista**.
+
+Primitivas de la familia (`listRow`, `card`, `toolbar`, `actions`, `field`,
+`section`, `statusChip`, `closeAction`, `stateBlock`, `chipWithGlyph`): las
+vistas ya no repiten árboles de `ui.*`. La firma es la de
+`settings-dev -> lib/ui.luau`: `children` primero, `props` después, y `props`
+gana sobre la geometría (no sobre el gap interno).
+
+`closeAction` devuelve `nil` cuando la shell oculta el close: se inserta con
+`if x ~= nil`, nunca en una lista literal.
+
+### Estados
+
+`loading`, vacío y error son **una sola función** (`ui.stateBlock`), con el
+**mismo alto que el cuerpo** (el pie no se mueve), glifo + título + descripción
+y un `Retry` `sm`. `ui.emptyState` delega en ella.
+
+### Glifos
+
+Todos los glifos son Tabler con **nombre real**, verificado contra
+`/usr/share/noctalia/assets/fonts/tabler.json` (5958 glifos) por el gate
+`tests/glyph_check.sh`, que corre dentro de `tests/run.sh`.
+
+- `close` **no existe** en Tabler: el botón de cerrar pasó a `x`
+  (`ui.closeAction`).
+- Los chips de stars/forks usaban el carácter de texto `★`/`⑂`: ahora son
+  glifos `star` y `git-fork` (`ui.chipWithGlyph`). El texto nunca hace de icono.
+- La banda de tamaños es 16–22 px (`tokens.icon.sm..xl`).
+
+### Gates
+
+```bash
+cd kanban && bash tests/run.sh                    # 584 ok, 0 fallidos
+bash tests/settings_check.sh                      # 88 ajustes con lector
+python3 <skill>/scripts/check_spacing.py kanban   # OK
+find . -name '*.luau' ! -path './tests/*' -print0 | xargs -0 -n1 luau-compile >/dev/null
+noctalia plugins lint kanban                      # 0 errors, 0 warnings
+grep -rn '#[0-9A-Fa-f]\{6\}' . --include='*.luau' | grep -v '/tests/'   # vacío
+```
 
 ## Decisiones
 

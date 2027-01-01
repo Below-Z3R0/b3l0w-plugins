@@ -5,14 +5,16 @@ local M = {}
 
 function M.build(C: any): any
 	local tokens, selectors = C.tokens, C.selectors
+	local theme = C.theme
 	local size = C.panelSize
 	local prefs = C.prefs
 	local T, S, send = C.tr, C.S, C.send
 
+	-- La paleta "github" es DATO (vive en `data/github_palette.json`); si
+	-- no está, cae a la rampa de roles del tema.
 	local function palette(name: string): { string }
-		local value = tokens.heat[name]
-		if type(value) == "table" and value[1] ~= nil then
-			return value
+		if name == "github" then
+			return tokens.githubHeatPalette()
 		end
 		return tokens.heat.noctalia
 	end
@@ -76,7 +78,7 @@ function M.build(C: any): any
 					radius = radius,
 					fill = heatColor(level),
 					opacity = if level == 0 then 0.40 else 1,
-					border = if level == 0 and tokens.cfg("heatmap_empty_style", "background") == "outline" then "primary/0.45" else "primary/0.18",
+					border = if level == 0 and tokens.cfg("heatmap_empty_style", "background") == "outline" then theme.alpha("primary", 0.35) else theme.alpha("primary", 0.18),
 					borderWidth = 1,
 					tooltip = tostring(day.date or "") .. " · " .. tostring(count),
 				})
@@ -87,7 +89,7 @@ function M.build(C: any): any
 				monthLabel = weekMonth
 			end
 			children[#children + 1] = ui.column({ align = "stretch", key = "week-" .. tostring(index), gap = gap }, cells)
-			columns[#columns + 1] = ui.column({ gap = 2, align = "start" }, children)
+			columns[#columns + 1] = ui.column({ gap = tokens.space.xxs, align = "start" }, children)
 		end
 		local legend = { ui.label({ text = T("heatmap.less"), fontSize = tokens.font.micro, color = "on_surface_variant" }) }
 		for level = 1, levels do
@@ -106,7 +108,7 @@ function M.build(C: any): any
 			footer[#footer + 1] = ui.spacer({ flexGrow = 1 })
 			footer[#footer + 1] = ui.row({ gap = tokens.space.xs, align = "center" }, legend)
 		end
-		return ui.column({ align = "stretch", gap = tokens.space.sm, padding = tokens.pad(), radius = tokens.radiusFor(), fill = "surface/0.20" }, {
+		return ui.column({ align = "stretch", gap = tokens.space.sm, padding = tokens.pad(), radius = tokens.radiusFor(), fill = theme.alpha("surface_container", 0.20) }, {
 			ui.row({ gap = gap, align = "end" }, columns),
 			ui.row({ gap = tokens.space.sm, align = "center" }, footer),
 		})
@@ -119,7 +121,7 @@ function M.build(C: any): any
 		local calendar = C.feed().calendar
 		local total = type(calendar) == "table" and tonumber(calendar.total) or 0
 		local avatarSize, avatarRadius = tokens.avatarGeometry(tokens.avatar.base)
-		local avatarNode = ui.glyph({ name = "user", size = tokens.fontScale(tokens.icon.xl), color = "on_surface_variant" })
+		local avatarNode = ui.glyph({ name = "user", size = tokens.fontScale(tokens.icon.xl), color = theme.muted() })
 		if type(viewer.avatarPath) == "string" and viewer.avatarPath ~= "" then
 			avatarNode = ui.image({
 				path = viewer.avatarPath,
@@ -168,6 +170,8 @@ function M.build(C: any): any
 			padding = pad,
 			radius = tokens.radiusFor(),
 			fill = tokens.cardFill(),
+			border = theme.alpha("outline_variant", 0.55),
+			borderWidth = 1,
 			align = "center",
 			onClick = function()
 				send({ action = "open", url = tostring(viewer.html_url or "") })
@@ -177,17 +181,17 @@ function M.build(C: any): any
 				width = avatarSize,
 				height = avatarSize,
 				radius = avatarRadius,
-				fill = "primary/0.14",
+				fill = theme.alpha("primary", 0.14),
 				align = "center",
 				justify = "center",
-				border = "primary",
+				border = theme.alpha("primary", 0.35),
 				borderWidth = 2,
 			}, {
 				avatarNode,
 			}),
-			ui.column({ align = "stretch", width = profileW, gap = 2 }, {
+			ui.column({ align = "stretch", width = profileW, gap = tokens.space.xxs }, {
 				ui.label({ text = tostring(viewer.name or viewer.login or T("panel.not_signed")), fontSize = tokens.fontScale(tokens.font.title), fontWeight = "bold", maxLines = 1 }),
-				ui.label({ text = if tostring(viewer.login or "") ~= "" then "@" .. tostring(viewer.login) else "", fontSize = tokens.fontScale(tokens.font.body), color = "primary", maxLines = 1 }),
+				ui.label({ text = if tostring(viewer.login or "") ~= "" then "@" .. tostring(viewer.login) else "", fontSize = tokens.fontScale(tokens.font.body), color = theme.accent(), maxLines = 1 }),
 				ui.label({
 					text = tostring(viewer.bio or ""),
 					fontSize = tokens.fontScale(tokens.font.micro),

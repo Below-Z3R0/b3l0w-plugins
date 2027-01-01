@@ -5,6 +5,7 @@ local M = {}
 
 function M.build(C: any): any
 	local tokens, selectors = C.tokens, C.selectors
+	local theme = C.theme
 	local anim, format = C.anim, C.format
 	local T, S, render, send = C.tr, C.S, C.render, C.send
 
@@ -24,7 +25,7 @@ function M.build(C: any): any
 				color = tokens.iconColor(false),
 				visible = tokens.bool("activity_show_type_icons", true),
 			}),
-			ui.column({ align = "stretch", width = titleW, gap = 1 }, {
+			ui.column({ align = "stretch", width = titleW, gap = tokens.space.hairline }, {
 				ui.label({ text = format.ellipsis(title, 52), fontSize = tokens.font.label, fontWeight = "semibold", maxLines = 1 }),
 				ui.label({
 					text = tostring(item.branch or item.repository or ""),
@@ -40,12 +41,12 @@ function M.build(C: any): any
 		else
 			children[#children + 1] = C.ui.chip(string.upper(tostring(item.state or "")), "on_surface_variant", nil)
 			if tokens.bool("activity_show_status_badges", true) then
-				children[#children + 1] = C.ui.chip(tostring(item.scope or ""), "primary", "primary/0.12")
+				children[#children + 1] = C.ui.chip(tostring(item.scope or ""), theme.accent(), theme.alpha("primary", 0.14))
 			end
 		end
 		children[#children + 1] = ui.label({ text = format.display_time(tostring(item.updatedAt or item.createdAt or ""), tokens.timeFormat()), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1 })
 		local border = tokens.cardBorder(S.hovered == key, false)
-		return ui.row({
+		return C.ui.listRow(children, {
 			key = key,
 			gap = tokens.space.lg,
 			padding = tokens.pad(),
@@ -54,12 +55,11 @@ function M.build(C: any): any
 			border = border,
 			borderWidth = 1,
 			opacity = alpha,
-			align = "center",
 			onClick = function()
 				send({ action = "open", url = tostring(item.url or "") })
 			end,
 			onHover = C.ui.cardHover(key, S, render),
-		}, children)
+		})
 	end
 
 	local function renderActivity(): any
@@ -121,7 +121,7 @@ function M.build(C: any): any
 			end
 		end
 		local inner = C.panelSize.innerWidth(S.mode)
-		local children = { ui.row({ height = 32, gap = tokens.space.sm, align = "center" }, strip) }
+		local children = { C.ui.toolbar(strip, { height = 32 }) }
 		local feedError = C.ui.errorBanner(data.activityError)
 		local errorH = 0
 		if feedError ~= nil then
