@@ -171,6 +171,45 @@ que van a la Fase 5 con el panel de ajustes.
   exit 0. Los 126 checks nuevos cubren el historial, la acción nueva, el
   `mark_read` y los chips de repos; el check de ajustes muertos suma 84.
 
+## Fase P10 — design system de la familia
+
+P10 aplicó el contrato visual de la familia sin tocar la funcionalidad. Lo que
+sigue son los hallazgos de esa pasada y su estado.
+
+### Cerrados en P10
+
+| ID | Severidad | Archivo:línea | Qué pasaba | Cómo se cerró |
+|---|---|---|---|---|
+| P10-1 | ALTO | `lib/theme.luau` (antes 166 líneas) | El theme derivaba los roles que faltaban **mezclando** los que sí existían (`hexToRgb` + `mix` + fallbacks oscuros fijos): era un hex en el código de UI y ataba el plugin a una paleta. Con un tema claro el texto quedaba blanco sobre blanco. | Theme **roles-only** (71 líneas) con la forma de `templates/plugin/lib/theme.luau`: si el host no define el rol, el fallback es el **nombre** del rol y lo resuelve el host en el render. Cero hex en el theme y en las vistas. Check: `tests/theme_spec.luau` (29 checks). |
+| P10-2 | ALTO | `lib/tokens.luau` (antes 287) | `tokens.github` traía la paleta de GitHub como 5 hex en el código de UI. | La paleta es **DATO**, no color de UI: vive en `data/github_palette.json` y se lee una vez con `noctalia.readFile`. Si el archivo no está (instalación vieja), el heatmap cae a la rampa de roles: nunca se rompe, cambia el tinte. |
+| P10-3 | MEDIO | `lib/views/repo_picker.luau:35,69`, `lib/views/settings.luau:232` y 15 más | 18 vistas fijaban `gap`/`padding`/`margin` con números sueltos (`gap = 1`, `paddingH = 4`…), fuera de la escala de la familia. Gate `check_spacing.py kanban` en **FAIL**. | Todos pasan por `tokens.space.*`/`tokens.gap.*` o por una primitiva de `lib/ui.luau`. Gate en **OK**, y el arnés lo fija con `tests/spacing_check.sh`. |
+| P10-4 | MEDIO | `lib/views/chrome.luau:75` | El botón de cerrar usaba el glifo `close`, que **no existe** en `tabler.json`. En el host real el glifo salía vacío (botón sin icono). | `ui.closeAction` con el glifo `x` (que sí existe), que además devuelve `nil` si la shell oculta el close. Gate de glyphs nuevo: `tests/glyph_check.sh`. |
+| P10-5 | MEDIO | `lib/views/repositories.luau:37,40` | Los chips de stars/forks usaban los caracteres de texto `★` y `⑂` en vez de un icono. | Glifos Tabler `star` y `git-fork` (`ui.chipWithGlyph`); el texto nunca hace de icono. El spec pasó a assertar el glifo y el dato por separado. |
+| P10-6 | MEDIO | `lib/views/board.luau:201`, `lib/views/screen.luau` | Las columnas del tablero y los banners de error usaban `surface_container/0.22` y `tertiary/0.18` sin borde: planos que no se leen y un error que no parece un error. | Columna **sin fill** con borde y radio (sidebar), banner de error `error/0.16` con borde `error/0.35`, card con alpha + hairline de 1 px. |
+| P10-7 | BAJO | `lib/views/notifications.luau:96`, `lib/views/repositories.luau:96` | Botones de acción real con `variant = "outline"`, una variante que la familia no usa. | `secondary` en la acción real, `ghost` en la cabecera. Queda **un solo `primary` (filled) por vista**. |
+| P10-8 | BAJO | `lib/views/state.luau` | Loading, vacío y error eran tres bloques distintos con distinta geometría: el pie se movía entre estados. | `ui.stateBlock`: una sola función, mismo alto que el cuerpo, glifo + título + descripción y `Retry` `sm`. `ui.emptyState` delega en ella. |
+| P10-9 | BAJO | `lib/tokens.luau` | La escala de iconos iba de 12 a 32 px, fuera de la banda de la familia (16–22). | `tokens.icon` = `sm 16, md 18, lg 20, xl 22` (+ `hero 32` para la ilustración del estado vacío). |
+
+### Pendientes (fuera del alcance de P10)
+
+- **P10-A (BAJO):** el alto real de una fila y el recorte del host sólo se ven
+  en la captura; el stub no mide píxeles. El pitch medido (66 px) sigue siendo
+  el de la fase 3: si cambia la fuente o el host, hay que volver a medirlo.
+- **P10-B (BAJO):** `data/github_palette.json` se busca por `pluginDir` y, como
+  fallback, por ruta relativa al plugin. En una instalación donde el host no
+  exponga ninguna de las dos, la paleta "github" del heatmap cae a la rampa de
+  roles. Es una degradaciónPrevista, no una falla: el heatmap sigue dibujando.
+
+### Verificado sano (P10)
+
+- **La funcionalidad no se tocó.** La API de GitHub, los servicios, el IPC, los
+  selectores, el store y los allowlists quedan como estaban.
+- **El arnés quedó verde.** `bash tests/run.sh` → **TOTAL: 584 ok, 0 fallidos**,
+  exit 0 (14 specs + 3 checks de shell).
+- **Los gates del contrato pasan.** `check_spacing.py kanban` → OK; grep de hex
+  → vacío; `luau-compile` (sin `tests/`) → OK; `noctalia plugins lint kanban`
+  → 0 errors, 0 warnings.
+
 ## Fase 5a — overrides de ajustes
 
 - **`getConfig` es de sólo lectura.** Los cambios del usuario se guardan en

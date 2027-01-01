@@ -7,22 +7,27 @@ function M.build(C: any): any
 	local tokens = C.tokens
 	local T, S, send = C.tr, C.S, C.send
 
+	-- Un solo bloque para loading, error y auth: mismo alto que el cuerpo
+	-- (el pie no se mueve), glifo + título + descripción y un `Retry` sm.
 	local function renderState(fallback: string?): any
 		local st = C.status()
 		local message = fallback or T("status.loading")
-		local glyph = "loader"
+		local kind = "loading"
+		local description = ""
 		if st.auth == "auth_error" then
 			message = T("status.auth_error")
-			glyph = "alert-triangle"
+			kind = "error"
+			description = tostring(st.error or "")
 		elseif tostring(st.error or "") ~= "" then
 			message = tostring(st.error)
-			glyph = "alert-triangle"
+			kind = "error"
 		end
 		local actions = {
 			ui.button({
+				key = "state-refresh",
 				text = T("panel.refresh"),
 				controlSize = tokens.control.sm,
-				variant = "outline",
+				variant = "secondary",
 				onClick = function() send({ action = "refresh" }) end,
 			}),
 			ui.button({
@@ -38,6 +43,7 @@ function M.build(C: any): any
 				end,
 			}),
 			ui.button({
+				key = "state-pick-repo",
 				text = T("panel.pick_repo"),
 				controlSize = tokens.control.sm,
 				variant = "ghost",
@@ -47,10 +53,12 @@ function M.build(C: any): any
 				end,
 			}),
 		}
-		return ui.column({ height = C.bodyH(), gap = tokens.space.lg, align = "center", justify = "center", padding = tokens.space.xxl }, {
-			ui.glyph({ name = glyph, size = tokens.icon.hero, color = "on_surface_variant" }),
-			ui.label({ text = message, fontSize = tokens.font.label, color = "on_surface_variant", textAlign = "center", maxLines = 4 }),
-			ui.row({ gap = tokens.space.md, align = "center" }, actions),
+		return C.ui.stateBlock({
+			kind = kind,
+			title = message,
+			description = description,
+			height = C.bodyH(),
+			actions = actions,
 		})
 	end
 

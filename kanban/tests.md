@@ -7,7 +7,8 @@ cd kanban && bash tests/run.sh
 ```
 
 El runner compila todos los `.luau` (sin `tests/`), inlinea los módulos y corre
-los 13 specs de Luau más el check de ajustes (shell). Imprime el detalle
+los 14 specs de Luau más los 3 checks de shell (ajustes, glyphs, spacing).
+Imprime el detalle
 de cada check y una línea final `TOTAL: <ok> ok, <fallidos> fallidos`; sale con
 1 si alguno falla.
 
@@ -75,6 +76,36 @@ La 5b2 conectó los 4 knobs que seguían `PENDIENTE` y cerró T1/T2/pluralizaci�
 
 **Total actual: 554 checks** (536 + 14 del front + 4 del check de ajustes).
 Estado real: `TOTAL: 554 ok, 0 fallidos`, exit 0.
+
+## Matriz de P10 (design system de la familia)
+
+P10 cambió cómo se ve el plugin, no qué hace: la API de GitHub, los servicios,
+el IPC, los selectores y el store quedaron intactos. El arnés creció con los
+gates que fijan el contrato visual, para que no se vuelva a aflojar.
+
+| Spec / check | Módulo / superficie | Checks | Qué cubre en P10 |
+|---|---:|---:|---|
+| `tests/theme_spec.luau` | `lib/theme.luau` | 29 | `alpha` devuelve el sufijo `"rol/0.00"` (nunca un color resuelto) y acota el alpha; `warn` es un tono y `warnRole()` da el rol `tertiary`; si el host no define el rol, el fallback es el **nombre** del rol (`on_surface`, `surface_container`, `error_container`…); cero hex en el fuente |
+| `tests/glyph_check.sh` | `lib/**.luau` vs `tabler.json` | 1 | todo glifo que el plugin dibuja existe en la fuente del host (5958 glifos); `close` no existe y se reemplazó por `x` |
+| `tests/spacing_check.sh` | `lib/**.luau` | 1 | ninguna vista fija `gap`/`padding`/`margin` con un número (los dueños del design system son `tokens.luau`, `layout.luau` y `ui.luau`) |
+| `tests/screen_spec.luau` (P10) | `lib/screen.luau` + `lib/views/*` | 4 | el hover de fondo sube a `surface_container_high/0.75` y el borde de hover a `primary/0.35` (los roles con alpha, no colores resueltos); los chips de stats son glifos `star`/`git-fork` con su dato, y no se dibujan si el ajuste o el dato faltan |
+| `tests/settings_check.sh` | `plugin.toml` vs `kanban/**.luau` | 85 | sin cambios en P10: 88 ajustes con lector + el esquema generado contra el manifiesto |
+
+**Total actual: 584 checks** (554 + 29 del theme + 1 del gate de glyphs).
+Estado real: `TOTAL: 584 ok, 0 fallidos`, exit 0.
+
+Los gates que no son specs (y no cuentan para el total) se corren aparte:
+
+```bash
+python3 ~/.hermes/profiles/coding/skills/noctalia-plugin-development/scripts/check_spacing.py kanban
+# OK: spacing
+grep -rn '#[0-9A-Fa-f]\{6\}' kanban --include='*.luau' | grep -v '/tests/'
+# (vacío: cero hex en el código de UI)
+noctalia plugins lint kanban
+# 0 errors, 0 warnings
+find kanban -name '*.luau' ! -path 'kanban/tests/*' -print0 | xargs -0 -n1 luau-compile
+# compile OK
+```
 
 
 ## Matriz de la fase 4 (settings de datos)

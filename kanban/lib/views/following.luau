@@ -14,12 +14,13 @@ local EVENT_KIND = {
 
 function M.build(C: any): any
 	local tokens, selectors = C.tokens, C.selectors
+	local theme = C.theme
 	local anim, format = C.anim, C.format
 	local T, S, render, send = C.tr, C.S, C.render, C.send
 
 	local function rowShell(key: string, children: { any }, alpha: number?, onClick: any): any
 		local border = tokens.cardBorder(S.hovered == key, false)
-		return ui.row({
+		return C.ui.listRow(children, {
 			key = key,
 			gap = tokens.space.lg,
 			padding = tokens.pad(),
@@ -28,10 +29,9 @@ function M.build(C: any): any
 			border = border,
 			borderWidth = 1,
 			opacity = alpha,
-			align = "center",
 			onClick = onClick,
 			onHover = C.ui.cardHover(key, S, render),
-		}, children)
+		})
 	end
 
 	local function renderFollowing(): any
@@ -81,11 +81,11 @@ function M.build(C: any): any
 				local key = "event-" .. tostring(item.id or index)
 				local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
 				allRows[#allRows + 1] = rowShell(key, {
-					ui.column({ align = "stretch", width = tokens.width.actor, gap = 1 }, {
+					ui.column({ align = "stretch", width = tokens.width.actor, gap = tokens.space.hairline }, {
 						ui.label({ text = tostring(item.actor or ""), fontSize = tokens.font.body, fontWeight = "semibold", maxLines = 1 }),
 						ui.label({ text = tostring(item.type or ""), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1 }),
 					}),
-					ui.column({ align = "stretch", width = textW, gap = 1 }, {
+					ui.column({ align = "stretch", width = textW, gap = tokens.space.hairline }, {
 						ui.label({
 							text = format.ellipsis(selectors.event_text(item, T), 88),
 							fontSize = tokens.font.body,
@@ -106,7 +106,7 @@ function M.build(C: any): any
 				local key = "release-" .. tostring(release.url or release.name)
 				allRows[#allRows + 1] = rowShell(key, {
 					ui.glyph({ name = "tag", size = tokens.icon.sm, color = tokens.iconColor(false) }),
-					ui.column({ align = "stretch", width = textW, gap = 1 }, {
+					ui.column({ align = "stretch", width = textW, gap = tokens.space.hairline }, {
 						ui.label({ text = tostring(release.repo or ""), fontSize = tokens.font.body, fontWeight = "semibold", maxLines = 1 }),
 						ui.label({ text = tostring(release.name or ""), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1, visible = tokens.showSecondary() }),
 					}),
@@ -133,7 +133,7 @@ function M.build(C: any): any
 				rows[#rows + 1] = allRows[index]
 			end
 		end
-		local children = { ui.row({ height = 32, gap = tokens.space.sm, align = "center" }, strip) }
+		local children = { C.ui.toolbar(strip, { height = 32 }) }
 		local feedError = C.ui.errorBanner(data.followingError)
 		local errorH = 0
 		if feedError ~= nil then

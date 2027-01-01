@@ -238,28 +238,23 @@ function render(): ()
 	end
 	local auth = authBanner()
 	if auth ~= "" then
-		local row = {
-			ui.glyph({ name = "alert-triangle", size = tokens.icon.xs, color = theme.warn() }),
-			ui.label({ text = T("status.auth_banner", { error = auth }), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 2 }),
-			ui.spacer({ flexGrow = 1 }),
-			ui.button({
-				text = T("panel.pick_repo"),
-				controlSize = tokens.control.sm,
-				variant = "outline",
-				onClick = function()
-					S.screen = "repos"
-					render()
-				end,
-			}),
-		}
-		children[#children + 1] = ui.row({
+		local action = ui.button({
+			text = T("panel.pick_repo"),
+			controlSize = tokens.control.sm,
+			variant = "secondary",
+			onClick = function()
+				S.screen = "repos"
+				render()
+			end,
+		})
+		local banner = C.ui.errorBanner(T("status.auth_banner", { error = auth }), {
+			maxChars = 120,
 			height = tokens.panel.BANNER_H,
-			gap = tokens.space.md,
-			align = "center",
-			paddingH = tokens.space.md,
-			radius = tokens.radius.sm,
-			fill = "tertiary/0.18",
-		}, row)
+			action = action,
+		})
+		if banner ~= nil then
+			children[#children + 1] = banner
+		end
 	end
 	children[#children + 1] = body()
 	children[#children + 1] = chrome.footer()

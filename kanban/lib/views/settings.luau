@@ -229,7 +229,7 @@ function M.build(C: any): any
 		-- El texto se lleva lo que sobra: el control y el reset son fijos.
 		local textW = inner - controlW - RESET_W - tokens.space.md * 3
 		local children = {
-			ui.column({ align = "stretch", width = textW, gap = 1 }, {
+			ui.column({ align = "stretch", width = textW, gap = tokens.space.hairline }, {
 				ui.row({ gap = tokens.space.sm, align = "center" }, {
 					ui.label({ text = T(item.label_key), fontSize = tokens.font.label, fontWeight = "semibold", maxLines = 1 }),
 					ui.label({
@@ -419,7 +419,7 @@ function M.build(C: any): any
 		if pages <= 1 then
 			return nil
 		end
-		return ui.row({ height = 26, gap = tokens.space.sm, align = "center" }, {
+		return ui.row({ height = tokens.panel.PAGER_H, gap = tokens.space.sm, align = "center" }, {
 			ui.button({
 				key = "settings-prev",
 				glyph = "chevron-left",

@@ -93,6 +93,17 @@ local function find_key(node, key)
 	return found
 end
 
+-- Cuántos glifos con ese nombre hay en el árbol (para los chips de datos).
+local function countGlyphs(name: string): number
+	local total = 0
+	walk(captured.tree, function(nodo)
+		if type(nodo.props.name) == "string" and nodo.props.name == name then
+			total += 1
+		end
+	end)
+	return total
+end
+
 local function collect_texts(node)
 	local out = {}
 	walk(node, function(item)

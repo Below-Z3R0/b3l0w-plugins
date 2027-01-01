@@ -39,26 +39,7 @@ function M.build(C: any): any
 				local alpha = if S.anim.t < 1 then 0.85 + 0.15 * anim.stagger(index, anim.ease_out(S.anim.t), 0.03) else 1
 				local opacity = if unread then 1 else tokens.int("notification_read_opacity", 100, 40, 100) / 100
 				local border, borderWidth = tokens.cardBorder(S.hovered == key, unread)
-				rows[#rows + 1] = ui.row({
-					key = key,
-					gap = tokens.space.lg,
-					padding = tokens.pad(),
-					radius = tokens.radiusFor(),
-					fill = tokens.hoverFill(S.hovered == key, unread),
-					border = border,
-					borderWidth = borderWidth,
-					opacity = alpha * opacity,
-					align = "center",
-					onClick = function()
-						send({
-							action = "open",
-							url = tostring(item.url or ""),
-							id = tostring(item.id or ""),
-							mark_read = tokens.bool("notification_mark_read_on_open", false),
-						})
-					end,
-					onHover = C.ui.cardHover(key, S, render),
-				}, {
+				rows[#rows + 1] = C.ui.listRow({
 					ui.box({
 						width = tokens.avatar.dot,
 						height = tokens.avatar.dot,
@@ -67,7 +48,7 @@ function M.build(C: any): any
 						visible = unread and tokens.bool("notification_unread_dot", true),
 					}),
 					ui.glyph({ name = "bell", size = tokens.icon.md, color = tokens.iconColor(false) }),
-					ui.column({ align = "stretch", width = titleW, gap = 1 }, {
+					ui.column({ align = "stretch", width = titleW, gap = tokens.space.hairline }, {
 						ui.label({ text = format.ellipsis(item.title, 64), fontSize = tokens.font.label, fontWeight = "semibold", maxLines = 2 }),
 						ui.label({
 							text = tostring(item.repository or "") .. "  ·  " .. T("notification.reason." .. selectors.reason_group(tostring(item.reason or ""))),
@@ -91,7 +72,25 @@ function M.build(C: any): any
 							send({ action = "mark_read", id = tostring(item.id or "") })
 						end,
 					}),
-				})
+					}, {
+					key = key,
+					gap = tokens.space.lg,
+					padding = tokens.pad(),
+					radius = tokens.radiusFor(),
+					fill = tokens.hoverFill(S.hovered == key, unread),
+					border = border,
+					borderWidth = borderWidth,
+					opacity = alpha * opacity,
+					onClick = function()
+						send({
+							action = "open",
+							url = tostring(item.url or ""),
+							id = tostring(item.id or ""),
+							mark_read = tokens.bool("notification_mark_read_on_open", false),
+						})
+					end,
+					onHover = C.ui.cardHover(key, S, render),
+					})
 			end
 		end
 		local strip = {}
@@ -119,13 +118,13 @@ function M.build(C: any): any
 			key = "mark-all",
 			text = T("panel.mark_all_read"),
 			controlSize = tokens.control.sm,
-			variant = "outline",
+			variant = "secondary",
 			enabled = unreadTotal > 0,
 			onClick = function()
 				send({ action = "mark_all_read" })
 			end,
 		})
-		local children = { ui.row({ height = 32, gap = tokens.space.sm, align = "center" }, strip) }
+		local children = { C.ui.toolbar(strip, { height = 32 }) }
 		local error = tostring(data.notificationsError or "")
 		local errorH = 0
 		local banner = C.ui.errorBanner(error)

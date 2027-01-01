@@ -5,6 +5,7 @@ local M = {}
 
 function M.build(C: any): any
 	local tokens, selectors = C.tokens, C.selectors
+	local theme = C.theme
 	local size, format = C.panelSize, C.format
 	local T, S, render, send = C.tr, C.S, C.render, C.send
 
@@ -30,13 +31,13 @@ function M.build(C: any): any
 		-- `repositories_show_language` / `repositories_show_stats`: cada chip
 		-- se dibuja sólo si el setting lo pide y el dato vino.
 		if tokens.bool("repositories_show_language", true) and language ~= "" then
-			stats[#stats + 1] = C.ui.chip(language, "on_surface_variant", "surface_container/0.70")
+			stats[#stats + 1] = C.ui.chip(language, theme.muted(), theme.alpha("surface_container_high", 0.45))
 		end
 		if tokens.bool("repositories_show_stats", true) and tonumber(repo.stargazerCount) ~= nil then
-			stats[#stats + 1] = C.ui.chip("★ " .. tostring(repo.stargazerCount), "on_surface_variant", "surface_container/0.70")
+			stats[#stats + 1] = C.ui.chipWithGlyph("star", tostring(repo.stargazerCount), theme.muted())
 		end
 		if tokens.bool("repositories_show_stats", true) and tonumber(repo.forkCount) ~= nil then
-			stats[#stats + 1] = C.ui.chip("⑂ " .. tostring(repo.forkCount), "on_surface_variant", "surface_container/0.70")
+			stats[#stats + 1] = C.ui.chipWithGlyph("git-fork", tostring(repo.forkCount), theme.muted())
 		end
 		local children = {
 			ui.row({ gap = tokens.space.sm, align = "center" }, meta),
@@ -55,7 +56,7 @@ function M.build(C: any): any
 				key = "repo-pick-" .. tostring(repo.nameWithOwner or index),
 				text = T("panel.select"),
 				controlSize = tokens.control.sm,
-				variant = if tostring(repo.nameWithOwner or "") == tostring(C.status().repo or "") then "secondary" else "outline",
+				variant = if tostring(repo.nameWithOwner or "") == tostring(C.status().repo or "") then "secondary" else "ghost",
 				onClick = function()
 					send({ action = "set_repo", repo = tostring(repo.nameWithOwner or "") })
 					S.tab = "board"
@@ -64,7 +65,7 @@ function M.build(C: any): any
 				end,
 			}),
 		})
-		return ui.column({
+		return C.ui.card(children, {
 			align = "stretch",
 			key = key,
 			width = width,
@@ -78,7 +79,7 @@ function M.build(C: any): any
 				send({ action = "open", url = "https://github.com/" .. tostring(repo.nameWithOwner or "") })
 			end,
 			onHover = C.ui.cardHover(key, S, render),
-		}, children)
+		})
 	end
 
 	local function renderRepositories(): any

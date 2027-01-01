@@ -5,20 +5,38 @@
 --
 -- Los lectores pasan por `prefs`: un override del panel gana sobre el
 -- ajuste del host, y el ajuste del host sobre el default.
+--
+-- El COLOR no vive acá: `theme` es el dueño de los roles y de los alpha.
+-- Acá se decide cuál corresponde según la apariencia (superficie, borde,
+-- acento) y el valor lo compone `theme.alpha`.
 
 local prefs = require("./prefs.luau")
+local theme = require("./theme.luau")
 
 local M = {}
 
 -- ── escala estática ──────────────────────────────────────────────────
+-- Escala de la familia: `space` none 0, hairline 1, xxs 2, xs 4, sm 6,
+-- md 8, lg 12, xl 16, xxl 24. `gap` apunta a los pasos de `space`.
 
-M.space = { none = 0, xs = 4, sm = 6, md = 8, lg = 12, xl = 16, xxl = 24 }
-M.radius = { xs = 6, sm = 8, md = 12, lg = 16, pill = 999 }
+M.space = { none = 0, hairline = 1, xxs = 2, xs = 4, sm = 6, md = 8, lg = 12, xl = 16, xxl = 24 }
+M.gap = {
+	inline = M.space.xs,
+	field = M.space.xs,
+	row = M.space.sm,
+	section = M.space.md,
+	page = M.space.lg,
+}
+M.radius = { sm = 6, md = 8, lg = 12, xl = 16, pill = 999 }
 M.font = { micro = 10, small = 11, body = 12, label = 13, title = 16, hero = 20, metric = 20 }
-M.icon = { xs = 12, sm = 14, md = 18, lg = 20, xl = 24, hero = 32 }
+-- Iconos: Tabler, 16–22 px (la banda de la familia). `hero` es el glifo
+-- grande del estado vacío/ilustración, fuera de la banda de control.
+M.icon = { sm = 16, md = 18, lg = 20, xl = 22, hero = 32 }
 M.control = { sm = "sm", md = "md" }
 M.chip = { padH = 6, padV = 2, maxChars = 50 }
 M.labelChip = { padH = 5, padV = 2, gap = 4, dot = 6, font = 10 }
+-- El badge de no leídas del header: un chip chico con su propio padding.
+M.badge = { padH = 5, padV = 1 }
 M.avatar = { base = 54, dot = 8, radius = 4 }
 M.card = {
 	META_H = 16,
@@ -61,10 +79,15 @@ M.heat = {
 	CELL_MIN = 8,
 	LEGEND_CELL = 10,
 	MIN_FIT = 8,
-	-- Paleta "GitHub" del heatmap: el único hex del plugin, elegido por el usuario.
-	github = { "#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39" },
 }
-M.heat.noctalia = { "surface_container/0.55", "primary/0.25", "primary/0.45", "primary/0.70", "primary" }
+-- Rampa del heatmap con los roles del tema: nunca un color opaco.
+M.heat.noctalia = {
+	theme.alpha("surface_container", 0.55),
+	theme.alpha("primary", 0.25),
+	theme.alpha("primary", 0.45),
+	theme.alpha("primary", 0.70),
+	"primary",
+}
 M.follow = { ACTOR_W = 120, MAX_H_MIN = 140, MAX_H_MAX = 500, ROW_MIN = 3 }
 -- Geometría de las listas. `CARD_H` es el alto MEDIDO de la tarjeta de fila
 -- a densidad cozy (58 px) y `PAD` el padding con el que se midió; el pitch
@@ -73,6 +96,70 @@ M.follow = { ACTOR_W = 120, MAX_H_MIN = 140, MAX_H_MAX = 500, ROW_MIN = 3 }
 -- tarjeta de repo (otra geometría: 114 px estimados contra ~105 medidos;
 -- más alto que la real deja menos filas, nunca superpone).
 M.list = { CARD_H = 58, PAD = 10, REPO_CARD_H = 114 }
+
+-- ── la paleta "GitHub" del heatmap es DATO, no color de la UI ────────
+-- La rampa de contribuciones de GitHub vive en `data/github_palette.json`
+-- (no en el código: el código de UI no lleva hex) y se lee una sola vez.
+-- Si el archivo no está (instalación vieja, plugin sin datos) el heatmap
+-- cae a la rampa de roles: nunca se rompe, cambia el tinte.
+
+local githubCache: { string }? = nil
+local githubTried = false
+
+local function readGithubPalette(): { string }?
+	if githubTried then
+		return githubCache
+	end
+	githubTried = true
+	if type(noctalia.readFile) ~= "function" then
+		return nil
+	end
+	-- Las rutas del host son relativas al plugin: primero se intenta el
+	-- path relativo y, si no, el absoluto con `pluginDir`.
+	local rutas = { "data/github_palette.json" }
+	if type(noctalia.pluginDir) == "function" then
+		local okDir, dir = pcall(noctalia.pluginDir)
+		if okDir and type(dir) == "string" and dir ~= "" then
+			table.insert(rutas, 1, dir .. "/data/github_palette.json")
+		end
+	end
+	local raw = nil
+	for _, ruta in ipairs(rutas) do
+		local okRead, value = pcall(noctalia.readFile, ruta)
+		if okRead and type(value) == "string" and value ~= "" then
+			raw = value
+			break
+		end
+	end
+	if raw == nil then
+		return nil
+	end
+	local json = noctalia.json
+	if type(json) ~= "table" or type(json.decode) ~= "function" then
+		return nil
+	end
+	local okJson, value = pcall(json.decode, raw)
+	if not okJson or type(value) ~= "table" then
+		return nil
+	end
+	local out: { string } = {}
+	for _, entry in ipairs(value) do
+		if type(entry) == "string" and #entry > 0 then
+			out[#out + 1] = entry
+		end
+	end
+	if #out < 5 then
+		return nil
+	end
+	githubCache = out
+	return out
+end
+
+-- La rampa que usa el heatmap cuando el modo es "github": la del dato si
+-- está, si no la de roles.
+function M.githubHeatPalette(): { string }
+	return readGithubPalette() or M.heat.noctalia
+end
 
 -- ── lectores de configuración ────────────────────────────────────────
 
@@ -150,7 +237,7 @@ function M.listPerPage(alto: number): number
 end
 
 function M.radiusFor(): number
-	return M.int("appearance_card_radius", 10, 0, 24)
+	return M.int("appearance_card_radius", 9, 0, 24)
 end
 
 function M.spacing(): number
@@ -200,42 +287,42 @@ function M.glyphName(): string
 end
 
 -- ── colores derivados de la apariencia ───────────────────────────────
+-- Superficies con alpha (nunca un bloque opaco) y bordes hairline.
 
 function M.cardFill(): string
 	local mode = M.cfg("appearance_card_background", "tinted")
 	if mode == "transparent" then
-		-- "transparent" no es color válido: el host lo rechaza.
-		return "surface_container/0"
+		return theme.alpha("surface_container", 0)
 	elseif mode == "solid" then
-		return "surface/0.72"
+		return theme.alpha("surface_container_high", 0.75)
 	end
-	return "surface_container/0.45"
+	return theme.alpha("surface_container", 0.45)
 end
 
 function M.cardBorder(active: boolean, unread: boolean): (string, number)
 	local mode = M.cfg("appearance_card_border", "subtle")
 	local hover = M.cfg("appearance_hover_effect", "background")
 	if unread and M.bool("notification_unread_border", true) then
-		return "primary", 2
+		return theme.alpha("primary", 0.35), 2
 	end
 	if active and hover == "border" then
-		return "primary", 2
+		return theme.alpha("primary", 0.35), 2
 	end
 	if mode == "none" then
-		return "outline_variant/0", 0
+		return theme.alpha("outline_variant", 0), 0
 	elseif mode == "accent" then
-		return "primary", 1
+		return theme.alpha("primary", 0.35), 1
 	end
-	return "outline_variant", 1
+	return theme.alpha("outline_variant", 0.55), 1
 end
 
 function M.hoverFill(active: boolean, unread: boolean): string
 	local hover = M.cfg("appearance_hover_effect", "background")
 	if active and hover == "background" then
-		return "surface_container_high"
+		return theme.alpha("surface_container_high", 0.75)
 	end
 	if unread then
-		return "primary/0.10"
+		return theme.alpha("primary", 0.14)
 	end
 	return M.cardFill()
 end

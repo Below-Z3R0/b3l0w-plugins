@@ -154,8 +154,8 @@ function M.build(C: any): any
 			gap = tokens.space.sm,
 			align = "center",
 			paddingH = tokens.space.sm,
-			radius = tokens.radius.sm,
-			fill = "surface_container/0.55",
+			radius = tokens.radius.md,
+			fill = theme.alpha("surface_container", 0.45),
 		}, {
 			C.ui.dot(columnData.state == "closed" and theme.ok() or theme.info(), 7),
 			ui.label({ text = name, fontSize = tokens.font.small, fontWeight = "semibold", maxLines = 1 }),
@@ -176,7 +176,7 @@ function M.build(C: any): any
 		end
 		if #rows == 0 then
 			rows[1] = ui.column({ height = tokens.board.EMPTY_H, align = "center", justify = "center" }, {
-				ui.label({ text = T("board.column_empty"), fontSize = tokens.font.small, color = "on_surface_variant" }),
+				ui.label({ text = T("board.column_empty"), fontSize = tokens.font.small, color = theme.muted() }),
 			})
 		end
 		local children = {
@@ -208,9 +208,8 @@ function M.build(C: any): any
 			height = bodyH,
 			gap = tokens.board.SCROLL_GAP,
 			padding = tokens.space.xs,
-			radius = tokens.radius.md,
-			fill = "surface_container/0.22",
-			border = "outline_variant/0.45",
+			radius = tokens.radius.lg,
+			border = theme.alpha("outline_variant", 0.55),
 			borderWidth = 1,
 		}, children)
 	end
@@ -223,26 +222,21 @@ function M.build(C: any): any
 		local children = {}
 		local error = tostring(st.error or "")
 		if error ~= "" then
-			local row = {
-				ui.glyph({ name = "alert-triangle", size = tokens.icon.xs, color = theme.warn() }),
-				ui.label({ text = format.ellipsis(error, 70), fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 2 }),
-				ui.spacer({ flexGrow = 1 }),
-			}
-			row[#row + 1] = ui.button({
+			local action = ui.button({
 				text = T("panel.refresh"),
 				controlSize = tokens.control.sm,
-				variant = "outline",
+				variant = "secondary",
 				onClick = function() send({ action = "refresh" }) end,
 			})
-			children[#children + 1] = ui.row({
+			local banner = C.ui.errorBanner(format.ellipsis(error, 70), {
+				maxChars = 70,
 				height = tokens.panel.BANNER_H,
-				gap = tokens.space.sm,
-				align = "center",
-				paddingH = tokens.space.md,
-				radius = tokens.radius.sm,
-				fill = "tertiary/0.18",
-			}, row)
-			bodyH = bodyH - tokens.panel.BANNER_H - tokens.space.md
+				action = action,
+			})
+			if banner ~= nil then
+				children[#children + 1] = banner
+				bodyH = bodyH - tokens.panel.BANNER_H - tokens.space.md
+			end
 		end
 		if #columns == 0 then
 			children[#children + 1] = C.ui.emptyState(true, bodyH)

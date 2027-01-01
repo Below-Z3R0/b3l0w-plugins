@@ -30,14 +30,6 @@ function M.build(C: any): any
 		return out
 	end
 
-	local function closeVisible(): boolean
-		local ok, value = pcall(function() return noctalia.getSetting("shell.show_close_buttons") end)
-		if ok then
-			return value ~= false
-		end
-		return true
-	end
-
 	local function header(): any
 		local st = C.status()
 		local repoName = tostring(st.repo or "")
@@ -69,18 +61,13 @@ function M.build(C: any): any
 				end,
 			}),
 		}
-		if closeVisible() then
-			actions[#actions + 1] = ui.button({
-				key = "header-close",
-				glyph = "close",
-				controlSize = tokens.control.sm,
-				variant = "ghost",
-				tooltip = T("panel.close"),
-				onClick = function() panel.close() end,
-			})
+		-- El close del host: `closeAction` devuelve nil si la shell lo oculta.
+		local close = C.ui.closeAction(T("panel.close"), nil, "header-close")
+		if close ~= nil then
+			actions[#actions + 1] = close
 		end
-		return ui.row({ height = tokens.panel.HEADER_H, gap = tokens.space.md, align = "center", paddingH = 4 }, {
-			ui.glyph({ name = tokens.glyphName(), size = tokens.icon.lg, color = "primary" }),
+		return ui.row({ height = tokens.panel.HEADER_H, gap = tokens.space.md, align = "center", paddingH = tokens.space.xs }, {
+			ui.glyph({ name = tokens.glyphName(), size = tokens.icon.lg, color = theme.accent() }),
 			ui.label({ text = T("panel.title"), fontSize = tokens.font.title, fontWeight = "bold", maxLines = 1 }),
 			ui.button({
 				key = "header-repo",
@@ -97,24 +84,23 @@ function M.build(C: any): any
 			}),
 			C.ui.chip(
 				if tostring(st.source or "issues") == "project" then T("panel.source_project") else T("panel.source_issues"),
-				"on_surface_variant",
-				"surface_container/0.55"
+				theme.muted()
 			),
 			ui.spacer({ flexGrow = 1 }),
 			ui.row({
 				gap = tokens.space.xs,
 				align = "center",
-				paddingH = 5,
-				paddingV = 1,
+				paddingH = tokens.badge.padH,
+				paddingV = tokens.badge.padV,
 				radius = tokens.radius.pill,
-				fill = "primary/0.16",
+				fill = theme.alpha("primary", 0.14),
 				visible = (tonumber(st.unread) or 0) > 0,
 				tooltip = T("panel.unread"),
 			}, {
-				C.ui.dot("primary", tokens.labelChip.dot),
-				ui.label({ text = tostring(tonumber(st.unread) or 0), fontSize = tokens.font.small, color = "primary" }),
+				C.ui.dot(theme.accent(), tokens.labelChip.dot),
+				ui.label({ text = tostring(tonumber(st.unread) or 0), fontSize = tokens.font.small, color = theme.accent() }),
 			}),
-			ui.row({ gap = 2, align = "center" }, actions),
+			ui.row({ gap = tokens.space.xxs, align = "center" }, actions),
 		})
 	end
 
@@ -144,7 +130,7 @@ function M.build(C: any): any
 				end,
 			})
 		end
-		return ui.row({ height = tokens.panel.TABS_H, gap = tokens.space.xs, align = "center", paddingH = 4 }, buttons)
+		return ui.row({ height = tokens.panel.TABS_H, gap = tokens.space.xs, align = "center", paddingH = tokens.space.xs }, buttons)
 	end
 
 	local function assigneeIndex(): number
@@ -184,7 +170,7 @@ function M.build(C: any): any
 		local inner = size.innerWidth(S.mode)
 		local fixed = tokens.width.filter * 2 + tokens.width.stale + tokens.width.counter + 28 + tokens.space.md * 5 + 4
 		local searchWidth = math.max(tokens.width.search_min, inner - fixed)
-		return ui.row({ height = tokens.panel.TOOLBAR_H, gap = tokens.space.md, align = "center", paddingH = 2 }, {
+		return ui.row({ height = tokens.panel.TOOLBAR_H, gap = tokens.space.md, align = "center", paddingH = tokens.space.xxs }, {
 			ui.input({
 				key = "kanban-search",
 				value = S.search,
@@ -280,7 +266,7 @@ function M.build(C: any): any
 		local count, fit, page, pages = pageInfo()
 		local from = (page - 1) * fit + 1
 		local to = math.min(count, page * fit)
-		return ui.row({ height = tokens.panel.PAGER_H, gap = tokens.space.sm, align = "center", paddingH = 2 }, {
+		return ui.row({ height = tokens.panel.PAGER_H, gap = tokens.space.sm, align = "center", paddingH = tokens.space.xxs }, {
 			ui.button({
 				key = "pager-prev",
 				glyph = "chevron-left",
@@ -326,17 +312,17 @@ function M.build(C: any): any
 			updated = T("panel.updated", { when = format.display_time(iso, "relative") })
 		end
 		local ghKey = "footer.gh_checking"
-		local ghColor = "on_surface_variant"
+		local ghColor = theme.muted()
 		if st.auth == "ok" then
 			ghKey = "footer.gh_ok"
-			ghColor = "primary"
+			ghColor = theme.ok()
 		elseif st.auth == "auth_error" then
 			ghKey = "footer.gh_no_session"
 			ghColor = theme.warn()
 		end
 		local total = tonumber(board.total) or 0
 		local cardsKey = if total == 1 then "footer.cards_one" else "footer.cards"
-		return ui.row({ height = tokens.panel.FOOTER_H, gap = tokens.space.md, align = "center", paddingH = 4 }, {
+		return ui.row({ height = tokens.panel.FOOTER_H, gap = tokens.space.md, align = "center", paddingH = tokens.space.xs }, {
 			ui.label({
 				text = T(cardsKey, {
 					total = tostring(total),
@@ -349,9 +335,9 @@ function M.build(C: any): any
 			ui.spacer({ flexGrow = 1 }),
 			ui.label({ text = updated, fontSize = tokens.font.small, color = "on_surface_variant", maxLines = 1 }),
 			ui.spacer({ flexGrow = 1 }),
-			ui.glyph({ name = "brand-github", size = tokens.icon.xs, color = ghColor }),
+			ui.glyph({ name = "brand-github", size = tokens.icon.sm, color = ghColor }),
 			ui.label({ text = T(ghKey), fontSize = tokens.font.small, color = ghColor, maxLines = 1 }),
-			C.ui.chip("g", "on_surface_variant", "surface_container/0.70"),
+			C.ui.chip("g", theme.muted()),
 		})
 	end
 

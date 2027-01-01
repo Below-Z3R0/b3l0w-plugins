@@ -139,11 +139,15 @@ armar_service
 
 armar_front panel_size_spec.luau \
 	lib/prefs.luau mod_prefs \
+	lib/theme.luau mod_theme \
 	lib/tokens.luau mod_tokens \
 	lib/panel_size.luau mod_panel_size
 
 armar_front format_spec.luau \
 	lib/format.luau mod_format
+
+armar_front theme_spec.luau \
+	lib/theme.luau mod_theme
 
 armar_front prefs_spec.luau \
 	lib/prefs.luau mod_prefs
@@ -160,8 +164,8 @@ armar_front selectors_spec.luau \
 armar_front screen_spec.luau \
 	lib/prefs.luau mod_prefs \
 	lib/settings_schema.luau mod_schema \
-	lib/tokens.luau mod_tokens \
 	lib/theme.luau mod_theme \
+	lib/tokens.luau mod_tokens \
 	lib/layout.luau mod_layout \
 	lib/anim.luau mod_anim \
 	lib/keys.luau mod_keys \
@@ -217,6 +221,7 @@ correr service luau "$build/service_service_spec.luau"
 correr cli luau "$build/cli_spec.luau"
 correr geometria luau "$build/panel_size_spec.luau"
 correr formato luau "$build/format_spec.luau"
+correr tema luau "$build/theme_spec.luau"
 correr prefs luau "$build/prefs_spec.luau"
 correr ajustes luau "$build/service_settings_spec.luau"
 correr selectores luau "$build/selectors_spec.luau"
@@ -226,6 +231,8 @@ correr pantalla luau "$build/screen_spec.luau"
 # Es shell y no Luau porque el CLI de Luau de esta máquina no tiene `io`:
 # no puede leer plugin.toml (el grep sí).
 correr settings bash tests/settings_check.sh
+correr glyphs bash tests/glyph_check.sh
+correr spacing bash tests/spacing_check.sh
 
 echo ""
 echo "TOTAL: $total_ok ok, $total_fail fallidos"
