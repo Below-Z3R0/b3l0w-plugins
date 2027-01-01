@@ -107,32 +107,41 @@ eq(theme.alpha("primary", 2), "primary/1.00", "alpha: recorta por arriba")
 eq(theme.alpha("primary", -1), "primary/0.00", "alpha: recorta por abajo")
 eq(theme.alpha("primary", 0.333), "primary/0.33", "alpha: redondea")
 
--- ── tema sin roles: el polo lo elige isDarkMode ───────────────────────
+-- ── tema sin roles: el fallback es el NOMBRE del rol ──────────────────
+--
+-- P10: el tema ya no fabrica colores. Si el host no define el rol, se
+-- devuelve el NOMBRE del rol y el shell lo resuelve en el render (así el
+-- tema claro/oscuro y una paleta comunitaria siguen funcionando). Lo que NO
+-- puede pasar es un hex inventado: un "#000000" fijo se come el texto en
+-- modo oscuro.
 
 load({}, false)
-eq(theme.text(), "#000000", "sin roles en claro: texto oscuro (F2-04)")
-eq(theme.surface(), "#FFFFFF", "sin roles en claro: superficie clara")
-ok(theme.text() ~= "#FFFFFF", "sin roles en claro: no hay blanco fijo")
-ok(theme.surface() ~= "#808080", "sin roles en claro: no hay gris fijo")
-eq(theme.background(), "#FFFFFF", "sin roles en claro: background sigue a la superficie")
+eq(theme.text(), "on_surface", "sin roles en claro: el texto cae al nombre del rol")
+eq(theme.surface(), "surface_container", "sin roles en claro: la superficie cae al nombre del rol")
+eq(theme.background(), "surface", "sin roles en claro: el fondo cae al nombre del rol")
+eq(theme.muted(), "on_surface_variant", "sin roles en claro: el texto secundario cae al nombre del rol")
+eq(theme.dim(), "outline_variant", "sin roles en claro: el texto tenue cae al nombre del rol")
+eq(theme.border(), "outline_variant", "sin roles en claro: el borde cae al nombre del rol")
+ok(string.match(theme.text(), "^#") == nil, "sin roles en claro: no hay tinta fija")
+ok(string.match(theme.surface(), "^#") == nil, "sin roles en claro: no hay gris fijo")
 eq(theme.isDark(), false, "sin roles en claro: isDark false")
 
 load({}, true)
-eq(theme.text(), "#FFFFFF", "sin roles en oscuro: texto claro")
-eq(theme.surface(), "#000000", "sin roles en oscuro: superficie oscura")
-eq(theme.background(), "#000000", "sin roles en oscuro: background sigue a la superficie")
-ok(theme.text() ~= "#000000", "sin roles en oscuro: no hereda la tinta del modo claro")
+eq(theme.text(), "on_surface", "sin roles en oscuro: el texto sigue siendo el mismo rol")
+eq(theme.surface(), "surface_container", "sin roles en oscuro: la superficie sigue siendo el mismo rol")
+eq(theme.background(), "surface", "sin roles en oscuro: el fondo sigue siendo el mismo rol")
+ok(string.match(theme.text(), "^#") == nil, "sin roles en oscuro: no hay tinta fija")
 
--- Sin `on_surface` pero con `on_surface_variant`: el texto no salta al extremo.
+-- Sin `on_surface` pero con `on_surface_variant`: cada rol cae en SU nombre.
 load({ on_surface_variant = "#6E6A86", surface_container = "#F2E9E1" }, false)
-eq(theme.text(), "#6E6A86", "sin on_surface: cae a on_surface_variant antes que al hex")
+eq(theme.text(), "on_surface", "sin on_surface: el texto cae al nombre de su rol")
 eq(theme.muted(), "#6E6A86", "sin on_surface: muted sigue al rol")
 
 -- Host viejo sin `isDarkMode`: no rompe y asume claro.
 load({}, false)
 noctalia.isDarkMode = nil
 eq(theme.isDark(), false, "sin isDarkMode: asume claro")
-eq(theme.text(), "#000000", "sin isDarkMode: texto oscuro igual")
+eq(theme.text(), "on_surface", "sin isDarkMode: el texto sigue siendo el nombre del rol")
 
 print("   " .. tostring(checks) .. "/" .. tostring(checks) .. " checks OK")
 print("  OK")

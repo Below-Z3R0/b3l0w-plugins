@@ -4,6 +4,15 @@
 -- Reglas: colores sólo por `theme.*` (ningún hex de superficie, texto o borde),
 -- medidas sólo por `tokens.*`, y la raíz del panel nunca lleva `fill` porque el
 -- host dibuja la superficie y respeta la transparencia del usuario.
+--
+-- P10 (contrato de la familia, `references/design-system.md`):
+--   - card = superficie con alpha + radio + borde hairline (nunca un bloque
+--     opaco);
+--   - banner de error = `error/0.16` con borde (el error se VE);
+--   - loading / vacío / error salen de UNA sola función (`state`) con el mismo
+--     alto, así el pie del panel no se mueve entre estados;
+--   - los pares repetidos (título + subtítulo, fila de campo, fila con toggle)
+--     viven acá y no se repiten en cada vista.
 
 local tokens = require("./tokens.luau")
 local theme = require("./theme.luau")
@@ -55,7 +64,7 @@ function M.header(title: string, subtitle: string?, actions: { any }?): any
 	if subtitle and subtitle ~= "" then
 		table.insert(leftChildren, ui.label({ text = subtitle, fontSize = tokens.font.small, color = theme.muted(), maxLines = 1 }))
 	end
-	local left = ui.column({ gap = 1, flexGrow = 1 }, leftChildren)
+	local left = ui.column({ gap = tokens.space.hairline, flexGrow = 1 }, leftChildren)
 	return ui.row({ gap = tokens.space.sm, align = "center", justify = "space_between" }, {
 		left,
 		ui.row({ gap = tokens.space.xs, align = "center" }, compact(actions)),
@@ -80,8 +89,9 @@ function M.closeAction(tooltip: string?): any
 		return nil
 	end
 	return ui.button({
-		glyph = "close",
+		glyph = "x",
 		variant = "ghost",
+		controlSize = "sm",
 		tooltip = tooltip or "",
 		onClick = function()
 			panel.close()
@@ -97,36 +107,66 @@ function M.section(title: string, children: { any }): any
 	for _, child in ipairs(children) do
 		table.insert(nodes, child)
 	end
-	return ui.column({ gap = tokens.space.md, align = "stretch" }, nodes)
+	return ui.column({ gap = tokens.gap.section, align = "stretch" }, nodes)
+end
+
+-- Título + subtítulo apilados: el par que repiten las filas de Opciones
+-- (campo, opción, diagnóstico) vive una sola vez acá.
+function M.textStack(title: string, description: string?): any
+	local texts: { any } = {
+		ui.label({ text = title, fontSize = tokens.font.body, fontWeight = "medium", color = theme.text(), maxLines = 2 }),
+	}
+	if description and description ~= "" then
+		table.insert(texts, ui.label({ text = description, fontSize = tokens.font.small, color = theme.muted(), maxLines = 2 }))
+	end
+	return ui.column({ gap = tokens.space.xxs, flexGrow = 1 }, texts)
 end
 
 -- Fila Ajustes: etiqueta + descripción a la izquierda, control a la derecha.
 function M.settingRow(label: string, description: string?, control: any): any
-	local text: { any } = {
-		ui.label({ text = label, fontSize = tokens.font.body, fontWeight = "medium", color = theme.text(), maxLines = 1 }),
-	}
-	if description and description ~= "" then
-		table.insert(text, ui.label({ text = description, fontSize = tokens.font.small, color = theme.muted(), maxLines = 2 }))
-	end
 	return ui.row({ gap = tokens.space.lg, align = "center", paddingV = densityPadding() }, {
-		ui.column({ gap = 1, flexGrow = 1 }, text),
+		M.textStack(label, description),
 		control,
 	})
 end
 
+-- Fila de formulario con el punto de "modificado" a la izquierda.
+function M.formRow(label: string, control: any, modified: boolean?): any
+	return ui.row({ align = "center", gap = tokens.space.md }, {
+		ui.glyph({ name = if modified then "circle-filled" else "circle", size = tokens.icon.dot, color = if modified then theme.accent() else theme.dim() }),
+		ui.label({ text = label, fontSize = tokens.font.body, color = theme.text(), flexGrow = 1, maxLines = 2 }),
+		control,
+	})
+end
+
+-- Fila con un interruptor: texto a la izquierda, toggle a la derecha.
+function M.switchRow(label: string, description: string?, value: boolean, onToggle: () -> ()): any
+	return ui.row({ align = "center", gap = tokens.space.md }, {
+		M.textStack(label, description),
+		ui.toggle({
+			checked = value,
+			onChange = function()
+				onToggle()
+			end,
+		}),
+	})
+end
+
 -- Tarjeta: superficie translúcida derivada del rol, nunca un bloque sólido.
+-- El borde es el hairline del contrato: la profundidad la hace la línea de
+-- 1 px, no una sombra ni un relleno opaco.
 function M.card(children: { any }, opts: any?): any
 	local p = opts or {}
 	return ui.column({
-		gap = p.gap or tokens.space.sm,
+		gap = p.gap or tokens.gap.field,
 		padding = p.padding or densityPadding(),
 		align = "stretch",
 		width = p.width,
 		onClick = p.onClick,
 		fill = p.fill or theme.alpha("surface_container", 0.5),
 		radius = p.radius or tokens.radius.md,
-		border = p.border,
-		borderWidth = p.borderWidth or 0,
+		border = p.border or theme.alpha("outline_variant", 0.55),
+		borderWidth = p.borderWidth or 1,
 		flexGrow = p.flexGrow,
 	}, children)
 end
@@ -135,11 +175,13 @@ end
 function M.chip(text: string, color: string?): any
 	return ui.row({
 		paddingH = tokens.space.sm,
-		paddingV = 2,
-		gap = 4,
+		paddingV = tokens.space.xxs,
+		gap = tokens.space.xs,
 		align = "center",
 		fill = theme.alpha("surface_container_high", 0.6),
 		radius = tokens.radius.pill,
+		border = theme.alpha("outline_variant", 0.55),
+		borderWidth = 1,
 	}, {
 		ui.label({ text = text, fontSize = tokens.font.micro, color = color or theme.muted(), maxLines = 1 }),
 	})
@@ -157,24 +199,27 @@ end
 -- Fila de lista: título, subtítulo y un texto a la derecha.
 function M.listRow(title: string, subtitle: string, trailing: string?): any
 	return ui.row({ gap = tokens.space.sm, align = "center", padding = densityPadding(), radius = tokens.radius.sm }, {
-		ui.column({ gap = 1, flexGrow = 1 }, {
-			ui.label({ text = title, fontSize = tokens.font.body, fontWeight = "medium", color = theme.text(), maxLines = 1 }),
-			ui.label({ text = subtitle, fontSize = tokens.font.small, color = theme.muted(), maxLines = 1 }),
-		}),
+		M.textStack(title, subtitle),
 		ui.label({ text = trailing or "", fontSize = tokens.font.small, color = theme.muted(), maxLines = 1 }),
 	})
 end
 
 -- Aviso con tono: sin tono es neutro; error/warning/info toman el rol semántico.
+-- El aviso de error es un banner `error/0.16` con borde: el error se VE, no
+-- queda sólo en el log.
 function M.banner(text: string, tone: string?, actions: { any }?): any
 	local color = theme.border()
 	local labelColor = theme.muted()
+	local fill = theme.alpha("surface_container", 0.35)
 	if tone == "error" then
 		color, labelColor = theme.danger(), theme.danger()
+		fill = theme.alpha("error", 0.16)
 	elseif tone == "warning" then
 		color, labelColor = theme.warn(), theme.warn()
+		fill = theme.alpha(theme.warnRole(), 0.16)
 	elseif tone == "info" then
 		color, labelColor = theme.info(), theme.info()
+		fill = theme.alpha("secondary", 0.16)
 	end
 	local nodes: { any } = {
 		ui.label({ text = text, fontSize = tokens.font.small, color = labelColor, maxLines = 3, flexGrow = 1 }),
@@ -184,31 +229,54 @@ function M.banner(text: string, tone: string?, actions: { any }?): any
 			table.insert(nodes, action)
 		end
 	end
-	return ui.row({ gap = tokens.space.sm, align = "center", padding = tokens.space.md, radius = tokens.radius.sm, border = color, borderWidth = 1 }, nodes)
+	return ui.row({ gap = tokens.space.sm, align = "center", padding = tokens.space.md, radius = tokens.radius.sm, fill = fill, border = color, borderWidth = 1 }, nodes)
 end
 
--- Catálogo vacío.
-function M.emptyState(message: string): any
-	return ui.column({ gap = tokens.space.xs, padding = tokens.space.xl, align = "center", justify = "center", flexGrow = 1 }, {
-		ui.glyph({ name = "inbox", size = 28, color = theme.dim() }),
-		ui.label({ text = message, fontSize = tokens.font.body, color = theme.muted(), textAlign = "center", maxLines = 2 }),
-	})
-end
-
--- Fallo del CLI o de la lectura del catálogo.
-function M.errorState(message: string): any
-	return ui.column({ gap = tokens.space.xs, padding = tokens.space.lg, align = "center", justify = "center", flexGrow = 1 }, {
-		ui.glyph({ name = "alert-circle", size = 28, color = theme.danger() }),
-		ui.label({ text = message, fontSize = tokens.font.body, color = theme.danger(), textAlign = "center", maxLines = 3 }),
-	})
-end
-
--- Espera de `we status` / `wallhaven search`.
-function M.loadingState(): any
-	return ui.column({ gap = tokens.space.xs, padding = tokens.space.lg, align = "center", justify = "center", flexGrow = 1 }, {
-		ui.glyph({ name = "loader", size = 24, color = theme.dim() }),
-		ui.label({ text = "…", fontSize = tokens.font.body, color = theme.muted() }),
-	})
+-- Estado del cuerpo: UNA función para carga, vacío y error. Los tres tienen el
+-- mismo alto (el del token `empty`), así el pie del panel no se mueve cuando el
+-- catálogo pasa de "cargando" a "vacío" o a "error".
+--
+-- `kind`: "loading" | "empty" | "error".
+-- `opts`: { glyph = "photo", description = "…", action = <botón de reintento> }.
+function M.state(kind: string, message: string, opts: any?): any
+	local o = opts or {}
+	local glyph = o.glyph
+	local color = theme.muted()
+	local fill: string? = nil
+	local border: string? = nil
+	if kind == "loading" then
+		glyph = glyph or "loader"
+		color = theme.dim()
+	elseif kind == "error" then
+		glyph = glyph or "alert-circle"
+		color = theme.danger()
+		-- El error se VE: superficie `error/0.16` con borde, no sólo texto.
+		fill = theme.alpha("error", 0.16)
+		border = theme.danger()
+	else
+		glyph = glyph or "inbox"
+	end
+	local nodes: { any } = {
+		ui.glyph({ name = glyph, size = tokens.icon.xl, color = color }),
+	}
+	if message and message ~= "" then
+		table.insert(nodes, ui.label({ text = message, fontSize = tokens.font.label, color = color, maxLines = 3, textAlign = "center" }))
+	end
+	if o.description and o.description ~= "" then
+		table.insert(nodes, ui.label({ text = o.description, fontSize = tokens.font.small, color = theme.muted(), maxLines = 3, textAlign = "center" }))
+	end
+	if o.action ~= nil then
+		table.insert(nodes, o.action)
+	end
+	return ui.column({
+		gap = tokens.space.xs,
+		height = tokens.layout.empty,
+		align = "center",
+		justify = "center",
+		fill = fill,
+		border = border,
+		borderWidth = if border ~= nil then 1 else nil,
+	}, nodes)
 end
 
 -- Pie de panel: atajos o conteo de items.
@@ -222,13 +290,15 @@ function M.spacer(): any
 	return ui.spacer({ flexGrow = 1 })
 end
 
--- Selector de vista: la pestaña activa usa la variante primaria.
+-- Selector de vista: la pestaña activa se marca con `selected`, no con una
+-- píldora de color primario (una fila de 5–7 tabs pesa como un botón de acción).
 function M.tabs(items: { { value: string, label: string } }, active: string, onSelect: (string) -> ()): any
 	local buttons: { any } = {}
 	for _, item in ipairs(items) do
 		table.insert(buttons, ui.button({
 			text = item.label,
-			variant = if item.value == active then "primary" else "ghost",
+			variant = "ghost",
+			selected = item.value == active,
 			controlSize = "sm",
 			onClick = function()
 				onSelect(item.value)
@@ -240,10 +310,11 @@ end
 
 -- Miniatura + pie: la celda del carrusel, la tarjeta de la grilla y el
 -- resultado de Wallhaven. Sin ruta dibuja el hueco del mismo tamaño para que la
--- tira no salte cuando la miniatura todavía no está decodificada.
+-- tira no salte cuando la miniatura todavía no está decodificada. El hueco es
+-- una superficie translúcida del tema, no un bloque opaco.
 function M.imageCard(path: string?, width: number, height: number, label: string): any
 	local preview = path and ui.image({ path = path, width = width, height = height, radius = tokens.radius.sm, fit = "cover" })
-		or ui.box({ width = width, height = height, radius = tokens.radius.sm, fill = theme.surface() })
+		or ui.box({ width = width, height = height, radius = tokens.radius.sm, fill = theme.alpha("surface_container", 0.35) })
 	return ui.column({ gap = tokens.space.xs, align = "center", flexGrow = 1 }, {
 		preview,
 		ui.label({ text = label, fontSize = tokens.font.small, color = theme.muted(), maxWidth = width, maxLines = 1, textAlign = "center" }),
@@ -253,9 +324,9 @@ end
 -- Paginador de Wallhaven: `page`/`total`, deshabilitado en los extremos.
 function M.pager(page: number, total: number, onPrev: () -> (), onNext: () -> ()): any
 	return ui.row({ gap = tokens.space.sm, align = "center", justify = "center" }, {
-		ui.button({ glyph = "chevron-left", variant = "ghost", enabled = page > 1, onClick = onPrev }),
+		ui.button({ glyph = "chevron-left", variant = "ghost", controlSize = "sm", enabled = page > 1, onClick = onPrev }),
 		ui.label({ text = tostring(page) .. " / " .. tostring(total), fontSize = tokens.font.small, color = theme.muted() }),
-		ui.button({ glyph = "chevron-right", variant = "ghost", enabled = page < total, onClick = onNext }),
+		ui.button({ glyph = "chevron-right", variant = "ghost", controlSize = "sm", enabled = page < total, onClick = onNext }),
 	})
 end
 

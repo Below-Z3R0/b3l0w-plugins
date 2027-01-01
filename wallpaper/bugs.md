@@ -309,3 +309,31 @@ del orquestador (01, 02, 03, 07, 09); `tests/edge_store.luau` (01), `tests/outpu
 (02, 07), `tests/playback_spec.luau` (03, 04, 08), `tests/compat_spec.luau` (05, 09) y
 `tests/sources_spec.luau` (06) cubren los módulos puros. `./tests/run.sh` 225/0 y
 `./tests/pure.sh` 1828/0.
+
+## P10 — estética de la familia (2027-01-01)
+
+Contrato visual de la familia aplicado sin tocar funcionalidad (service, store, fuentes,
+playback, outputs y manifest intactos). No aparecieron bugs nuevos de lógica.
+
+- **Qué cambió:** `lib/theme.luau` roles-only (se fueron `hexToRgb`, `rgbToHex`, `mix`;
+  fallback por nombre de rol; `alpha` → `"rol/0.00"`); `lib/tokens.luau` con `hairline`, `xxs`,
+  `icon.dot`, `layout.cardPad` y `tokens.gap` como tabla+llamable con atajos
+  `inline/field/row/section/page`; `lib/ui.luau` con `state` única, `banner`, `card`, `chip`,
+  `tabs`, `pager`, `textStack`, `settingRow`, `formRow`, `switchRow`, `imageCard`, etc.;
+  superficies `surface_container/0.35` + hairline `outline_variant/0.55`; selección con borde
+  `primary/0.35`.
+- **Gate de spacing:** los 10 literales de `check_spacing.py` (`carousel:195,397`,
+  `grid:123,248,344`, `options:74,672,687,825,872`) pasaron a tokens → OK. Cero hex fuera de
+  `tests/`.
+- **Tests de color actualizados con intención** (no se aflojó nada): `theme_spec` 47,
+  `edge_theme` 146, `ui_spec` 69, `edge_ui` 91, `panel_spec` 262. Suites: `run.sh` 262/0,
+  `run.sh edge` 251/0, `pure.sh` 2048 (26 specs) verde.
+- **`check_i18n.py` falla con claves planas con punto (preexistente, no de P10):** el
+  `translations/*.json` de wallpaper usa claves planas con punto (`panel.title`, …) y el
+  checker de la familia espera i18n anidada. Verificado contra `origin/dev` `e473000`: el
+  mismo FAIL existía antes de este bloque.
+- **`types/noctalia.d.luau` no lo compila `luau-compile`** (es un archivo declarativo de
+  tipos, `--!nocheck` no aplica): al gate de compile hay que listar los `.luau` de `lib/` y
+  los entries, excluyendo `types/`.
+- **Captura:** hecha en `wayland-1` con source `path` al worktree (panel `panel_w1200`), sin
+  datos de usuario; la sesión se detuvo y el source se removió.

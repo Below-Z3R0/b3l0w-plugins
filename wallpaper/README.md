@@ -81,6 +81,32 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 - Otro entry/plugin puede abrir `b3l0w/wallpaper:panel` (compacto base), `:float` o cualquier
   `:panel_w<N>`.
 
+## P10 — estética de la familia
+
+Misma funcionalidad, contrato visual de la familia (`references/design-system.md` de la skill
+`noctalia-plugin-development`). Sin hex ni mezclas en el theme; todo el espaciado sale de `tokens`.
+
+- **Theme roles-only** (`lib/theme.luau`): se fueron `hexToRgb`, `rgbToHex` y `mix`. Si el host
+  no define el rol, el fallback es el **nombre** del rol y lo resuelve el render (tema
+  claro/oscuro/paletas comunitarias). `alpha(rol, a)` devuelve `"rol/0.00"` y nunca un color
+  resuelto. Se conserva la API que usan las vistas (`role`, `alpha`, `text`, `muted`, `dim`,
+  `background`, `surface`, `elevated`, `chip`, `raised`, `border`, `accent`, `selected`, `ok`,
+  `warn`, `danger`, `errorContainer`, `info`, `isDark`) y se agrega `warnRole()`.
+- **Tokens** (`lib/tokens.luau`): la escala suma `hairline = 1` y `xxs = 2` (stacks ajustados),
+  `icon.dot` y `layout.cardPad` (marco y miniatura usan el mismo 3 px). `tokens.gap` sigue
+  siendo llamable y además es tabla con atajos semánticos `inline/field/row/section/page`.
+- **Primitivas** (`lib/ui.luau`): `state` es la única de carga/vacío/error (mismo alto que el
+  cuerpo + retry `sm`), `banner` con tono de error (`error/0.16` + borde), `card`, `chip`,
+  `tabs`, `pager`, `textStack`, `settingRow`, `formRow`, `switchRow`, `imageCard`, `metric`,
+  `listRow`, `section`, `header`, `closeAction`, `footer`, `spacer`.
+- **Superficies**: raíz sin fill, cards `surface_container/0.35` + borde `outline_variant/0.55`
+  (hairline), chip `surface_container_high/0.45`, selección con borde `primary/0.35`.
+- **Vistas**: los 10 literales de `check_spacing.py` en `carousel/grid/options` pasaron a tokens
+  (gate en OK); el `#808080` de la grilla ya no es hex; `close` → `x`.
+- **Tests actualizados con intención** (contrato nuevo): `theme_spec` 47, `edge_theme` 146,
+  `ui_spec` 69, `edge_ui` 91, `panel_spec` 262. Suites: `run.sh` 262/0, `run.sh edge` 251/0,
+  `pure.sh` 2048 checks (26 specs) en verde.
+
 ## Archivos
 
 | Archivo | Líneas | Qué expone |
@@ -91,12 +117,12 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `widget.luau` | 209 | Bar widget: tooltip, texto según `show_label`, click/derecho/medio/rueda y resolución de entrada. |
 | `plugin.toml` | 363 | Manifest API 56: settings (incl. `engine_fps` 15..60), widget, 11 escalones + base + flotante, service. |
 | `translations/en.json`, `es.json` | 233 | i18n **plana** (`"panel.title": …`), 228 claves con paridad exacta y sin claves muertas. |
-| `lib/screen.luau` | 1183 | Estado, modo/ancho, pestañas, `context()`, `render`, footer, teclas, watchers, animación, `desired()` y `loadMore`; delega el cromo en `lib/screen/chrome.luau`. |
+| `lib/screen.luau` | 1191 | Estado, modo/ancho, pestañas, `context()`, `render`, footer, teclas, watchers, animación, `desired()` y `loadMore`; delega el cromo en `lib/screen/chrome.luau`. |
 | `lib/screen/chrome.luau` | 431 | Cromo (`M.fn(ctx)`): `outputRow`, `nowPlaying`, `iconButton`, `sourceSelect`, `searchInput`, `toolbar`, `headerActions`, `compactHeader`, `headerOptions`, `minutesControl`, `orderControl`, `cycleBar` y `emptyState`. |
-| `lib/views/carousel.luau` | 434 | Tira coverflow ajustada al ancho, geometría, firma de animación, celdas, pill del contador (arriba), pill del título (abajo) y borde de compatibilidad. |
-| `lib/views/grid.luau` | 349 | Columnas automáticas por ancho, celdas que llenan la fila, scroll virtualizado, huecos, `revealKey`, disparo de lotes al final, borde de compatibilidad y la barra de chips de color (32 segmentos + grises). |
+| `lib/views/carousel.luau` | 437 | Tira coverflow ajustada al ancho, geometría, firma de animación, celdas, pill del contador (arriba), pill del título (abajo) y borde de compatibilidad. |
+| `lib/views/grid.luau` | 359 | Columnas automáticas por ancho, celdas que llenan la fila, scroll virtualizado, huecos, `revealKey`, disparo de lotes al final, borde de compatibilidad y la barra de chips de color (32 segmentos + grises). |
 | `lib/views/wallhaven.luau` | 304 | Barra de filtros, chips, paginador (1/1 sin resultados), “Cargar más” y banner de la fuente activa. |
-| `lib/views/options.luau` | 946 | Engine (FIELDS) en bloques colapsables, fps en Performance, viewport del scroll, wallhaven, disposición, ajustes (incl. aviso de compatibilidad) y GPU. |
+| `lib/views/options.luau` | 922 | Engine (FIELDS) en bloques colapsables, fps en Performance, viewport del scroll, wallhaven, disposición, ajustes (incl. aviso de compatibilidad) y GPU. |
 | `lib/views/properties.luau` | 79 | Tarjeta de propiedades del proyecto. |
 | `lib/compat.luau` | 111 | Normaliza `compat` (`state`/`video`/`duration`/`updated`, con `updated` numérico o ISO), precedencia catálogo/status, `for_status` (el compat del item en pantalla) y decisión del borde. |
 | `lib/{keys,tokens,theme,prefs,layout,ui,engine,cli}.luau` | — | Base F2: identidad, escala, roles, ajustes, layout, primitivas, campos y CLI. |
@@ -109,18 +135,18 @@ ancho **al montar**: el host es dueño del tamaño y no se puede redimensionar u
 | `lib/colors.luau` | 103 | Paleta por item: hash/`cache_path`, comando de matugen (`--dry-run --json hex`), `parse` de las formas de salida y `accent_for` por modo del tema. |
 | `lib/color.luau` | 181 | Búsqueda por color: HSL del hex, bucket de 32 segmentos, diff circular, grises aparte, hex del segmento y `matches` por item (Wallhaven o acento del bloque 3). |
 | `lib/cache.luau` | 247 | Poda de la caché de miniaturas de Wallhaven: `parse_ls`, `thumbs`, `keep_names`/`protect_names`, `evictions` (300 MB, histéresis 80 %, huérfanos primero) y los comandos `ls`/`rm -f`. |
-| `lib/service/colors.luau` | 140 | Dominio colors del service (`M.make(deps)`): `source_path`, `apply_cached_colors` y `generate_colors` (máximo 3 por tick, sin reintento por sesión). |
+| `lib/service/colors.luau` | 141 | Dominio colors del service (`M.make(deps)`): `source_path`, `apply_cached_colors` y `generate_colors` (máximo 3 por tick, sin reintento por sesión). |
 | `lib/service/wallhaven.luau` | 221 | Dominio Wallhaven del service (`M.make(deps)`): `cap`, `thumbs` (baja a disco + poda de la caché), `has_more` y `fetch` (secuencia, error+reintento, merge, lote y publicación). |
-| `service.luau` | 1708 | Orquestador: catálogo, aplicación (incluido el comodín `*` sobre todas las salidas), ciclo, probe, publicación (incl. `compat` en `wes_status`) e IPC; arma los dominios `lib/service/*` con `deps` y les delega thumbs y Wallhaven. |
-| `tests/panel_spec.luau` | 1090 | 252 checks: modos, teclas, vistas, minimal/`show_header`, estados y vacío por fuente, alto de tarjeta compartido (grilla y carrusel con la misma `h`), opciones colapsables (topes reales de los sliders), Wallhaven con lotes, wrappers vs manifest, widget, warm, ventana, caption y compat. |
+| `service.luau` | 1729 | Orquestador: catálogo, aplicación (incluido el comodín `*` sobre todas las salidas), ciclo, probe, publicación (incl. `compat` en `wes_status`) e IPC; arma los dominios `lib/service/*` con `deps` y les delega thumbs y Wallhaven. |
+| `tests/panel_spec.luau` | 1147 | 252 checks: modos, teclas, vistas, minimal/`show_header`, estados y vacío por fuente, alto de tarjeta compartido (grilla y carrusel con la misma `h`), opciones colapsables (topes reales de los sliders), Wallhaven con lotes, wrappers vs manifest, widget, warm, ventana, caption y compat. |
 | `tests/{sources,thumbs,engine}_spec.luau` | 309, 91, 87 | Puros: filtros y lotes de Wallhaven, miniaturas de video y defaults del motor (114, 21 y 31 checks). |
 | `tests/grid_spec.luau`, `tests/edge_grid.luau` | 153, 94 | Geometría pura de la grilla: columnas, celdas que llenan el ancho, cromo y tope del slider de `panel_size` (sin cuenta paralela) y anchos degenerados. |
 | `tests/compat_spec.luau` | 93 | 40 checks: normalización de `compat` (`updated` numérico o ISO, `duration`), `for_status` (el compat anterior no queda pegado al cambiar de item), precedencia catálogo/status y toggle del borde. |
-| `tests/service_spec.luau` | 145 | 24 checks del service contra el stub del host: el comodín `*` se relanza en todas las salidas (arranque y `apply`), un color sólido no rompe el store, la pausa sobrevive a un sondeo sin `paused`, la gracia no poda el proceso recién lanzado y el `compat` del item anterior no queda pegado. |
+| `tests/service_spec.luau` | 160 | 24 checks del service contra el stub del host: el comodín `*` se relanza en todas las salidas (arranque y `apply`), un color sólido no rompe el store, la pausa sobrevive a un sondeo sin `paused`, la gracia no poda el proceso recién lanzado y el `compat` del item anterior no queda pegado. |
 | `tests/service_stub.luau` | 202 | Stub del host para el spec del service: `runAsync` responde como `b3l0w we`, `state.set`/`state.watch` registran lo publicado y lo que pide el panel. |
 | `tests/panel_bench.luau` | 78 | Bench de 2400 items (grilla, grilla al final y Opciones); `./tests/run.sh bench`. |
-| `tests/run.sh` | 194 | Inlina los módulos, carga los 13 wrappers reales y corre spec, edge o bench. |
-| `tests/pure.sh` | 246 | Inlina los módulos puros y corre las 23 suites (1926 checks); el caso `service` carga el orquestador con el stub. |
+| `tests/run.sh` | 196 | Inlina los módulos, carga los 13 wrappers reales y corre spec, edge o bench. |
+| `tests/pure.sh` | 264 | Inlina los módulos puros y corre las 23 suites (1926 checks); el caso `service` carga el orquestador con el stub. |
 
 ## Compatibilidad (escenas convertidas a MP4)
 

@@ -49,36 +49,21 @@ local function section_card(ctx: any, title: string, group: string, rows: { any 
 		gap = ctx.tokens.space.md,
 		padding = ctx.tokens.space.md,
 		radius = ctx.tokens.radius.lg,
-		fill = ctx.theme.alpha("surface_container", 0.30),
-		border = ctx.theme.alpha("outline_variant", 0.25),
+		fill = ctx.theme.alpha("surface_container", 0.35),
+		border = ctx.theme.alpha("outline_variant", 0.55),
 		borderWidth = 1,
 	}, children)
 end
 
+-- Fila de campo: el punto de "modificado" + etiqueta + control. La primitiva
+-- vive en `lib/ui.luau` (no se repite el árbol en cada vista).
 local function form_row(ctx: any, label: string, control: any, modified: boolean?): any
-	return ui.row({ align = "center", gap = ctx.tokens.space.md }, {
-		ui.glyph({ name = if modified then "circle-filled" else "circle", size = 7, color = if modified then ctx.theme.accent() else ctx.theme.dim() }),
-		ui.label({ text = label, fontSize = ctx.tokens.font.body, color = ctx.theme.text(), flexGrow = 1, maxLines = 2 }),
-		control,
-	})
+	return ctx.kit.formRow(label, control, modified)
 end
 
+-- Fila con interruptor: texto a la izquierda, toggle a la derecha.
 local function switch_row(ctx: any, label: string, description: string?, value: boolean, on_toggle: () -> ()): any
-	local texts: { any } = {
-		ui.label({ text = label, fontSize = ctx.tokens.font.body, color = ctx.theme.text(), maxLines = 1 }),
-	}
-	if description and description ~= "" then
-		texts[#texts + 1] = ui.label({ text = description, fontSize = ctx.tokens.font.micro, color = ctx.theme.muted(), maxLines = 2 })
-	end
-	return ui.row({ align = "center", gap = ctx.tokens.space.md }, {
-		ui.column({ gap = 2, flexGrow = 1 }, texts),
-		ui.toggle({
-			checked = value,
-			onChange = function()
-				on_toggle()
-			end,
-		}),
-	})
+	return ctx.kit.switchRow(label, description, value, on_toggle)
 end
 
 -- ── engine ─────────────────────────────────────────────────────────────
@@ -459,7 +444,7 @@ local function layout_block(ctx: any, mode: string, with_progress: boolean): { a
 		else ctx.size.gridCellIn(ctx.width, grid.GAP, grid.GRID_PAD_H)
 	local rows: { any } = {
 		ui.row({ align = "center", gap = ctx.tokens.space.md }, {
-			ui.glyph({ name = if mode == "carousel" then "gallery-horizontal" else "layout-grid", size = ctx.tokens.icon.md, color = ctx.theme.accent() }),
+			ui.glyph({ name = if mode == "carousel" then "carousel-horizontal" else "layout-grid", size = ctx.tokens.icon.md, color = ctx.theme.accent() }),
 			ui.label({ text = ctx.tr("settings.layout." .. mode), fontSize = ctx.tokens.font.body, color = ctx.theme.text(), flexGrow = 1, maxLines = 1 }),
 			ui.button({
 				text = ctx.tr(if minimal then "settings.layout.minimal" else "settings.layout.full"),
@@ -669,14 +654,11 @@ local function settings_card(ctx: any): any
 			ctx.render()
 		end),
 		ui.row({ align = "center", gap = ctx.tokens.space.md }, {
-			ui.column({ gap = 2, flexGrow = 1 }, {
-				ui.label({ text = ctx.tr("settings.wallhaven_api_key.label"), fontSize = ctx.tokens.font.body, color = ctx.theme.text(), maxLines = 1 }),
-				ui.label({ text = ctx.tr("settings.wallhaven_api_key.description"), fontSize = ctx.tokens.font.micro, color = ctx.theme.muted(), maxLines = 2 }),
-			}),
+			ctx.kit.textStack(ctx.tr("settings.wallhaven_api_key.label"), ctx.tr("settings.wallhaven_api_key.description")),
 			ui.button({
 				glyph = "settings",
 				text = ctx.tr("panel.settings"),
-				variant = "outline",
+				variant = "secondary",
 				controlSize = "sm",
 				onClick = function()
 					noctalia.openSettings()
@@ -684,14 +666,11 @@ local function settings_card(ctx: any): any
 			}),
 		}),
 		ui.row({ align = "center", gap = ctx.tokens.space.md }, {
-			ui.column({ gap = 2, flexGrow = 1 }, {
-				ui.label({ text = ctx.tr("settings.family.label"), fontSize = ctx.tokens.font.body, color = ctx.theme.text(), maxLines = 1 }),
-				ui.label({ text = ctx.tr("settings.family.description"), fontSize = ctx.tokens.font.micro, color = ctx.theme.muted(), maxLines = 2 }),
-			}),
+			ctx.kit.textStack(ctx.tr("settings.family.label"), ctx.tr("settings.family.description")),
 			ui.button({
 				glyph = "settings",
 				text = ctx.tr("panel.settings"),
-				variant = "ghost",
+				variant = "secondary",
 				controlSize = "sm",
 				onClick = function()
 					noctalia.openSettings()
@@ -822,10 +801,7 @@ local function gpu_card(ctx: any): any
 
 	-- Reporte autocontenido.
 	rows[#rows + 1] = ui.row({ align = "center", gap = ctx.tokens.space.sm, padding = ctx.tokens.space.md, radius = ctx.tokens.radius.md, fill = ctx.theme.alpha("surface_container", 0.35) }, {
-		ui.column({ gap = 2, flexGrow = 1 }, {
-			ui.label({ text = ctx.tr("gpu.dump_title"), fontSize = ctx.tokens.font.body, color = ctx.theme.text() }),
-			ui.label({ text = ctx.tr("gpu.dump_desc"), fontSize = ctx.tokens.font.micro, color = ctx.theme.muted(), maxLines = 2 }),
-		}),
+		ctx.kit.textStack(ctx.tr("gpu.dump_title"), ctx.tr("gpu.dump_desc")),
 		ui.button({
 			text = ctx.tr("gpu.dump_button"),
 			variant = "secondary",
@@ -869,7 +845,7 @@ end
 -- ── cuerpo ─────────────────────────────────────────────────────────────
 
 local function scroll_props(ctx: any): any
-	local props: any = { key = "options-scroll", gap = ctx.tokens.space.md, paddingH = 2, align = "stretch" }
+	local props: any = { key = "options-scroll", gap = ctx.tokens.space.md, paddingH = ctx.tokens.space.xxs, align = "stretch" }
 	if ctx.mode == "float" then
 		props.flexGrow = 1
 	else

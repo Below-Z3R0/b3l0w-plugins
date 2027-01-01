@@ -98,7 +98,8 @@ eq(layout.spacer().__name, "spacer", "layout: spacer")
 
 local close = ui_lib.closeAction("cerrar")
 eq(close.__name, "button", "closeAction: devuelve un botón")
-eq(close.props.glyph, "close", "closeAction: glifo close")
+eq(close.props.glyph, "x", "closeAction: glifo x (Tabler real; `close` no existe)")
+eq(close.props.variant, "ghost", "closeAction: el botón de cerrar es fantasma")
 close.props.onClick()
 eq(closed, true, "closeAction: el click cierra el panel")
 
@@ -158,9 +159,20 @@ eq(metric.children[2].props.text, "2400", "metric: valor")
 local list = ui_lib.listRow("Aurora", "del taller", "12 MB")
 eq(list.children[2].props.text, "12 MB", "listRow: texto de la derecha")
 
-eq(ui_lib.emptyState("nada").__name, "column", "emptyState: columna")
-eq(ui_lib.errorState("falló").children[1].props.name, "alert-circle", "errorState: glifo de error")
-eq(ui_lib.loadingState().__name, "column", "loadingState: columna")
+-- ── estados: UNA función para loading / vacío / error ───────────────────
+
+local vacio = ui_lib.state("empty", "nada")
+eq(vacio.__name, "column", "state: columna")
+eq(vacio.props.height, tokens.layout.empty, "state: el vacío tiene el alto del token")
+local cargando = ui_lib.state("loading", "")
+eq(cargando.__name, "column", "state: la carga es una columna")
+eq(cargando.props.height, tokens.layout.empty, "state: la carga tiene el MISMO alto que el vacío")
+local fallido = ui_lib.state("error", "falló")
+eq(fallido.props.height, tokens.layout.empty, "state: el error tiene el MISMO alto que el vacío")
+eq(fallido.children[1].props.name, "alert-circle", "state: glifo de error")
+eq(fallido.props.fill, theme.alpha("error", 0.16), "state: el error se ve (superficie error/0.16)")
+eq(fallido.props.border, theme.danger(), "state: el error tiene borde")
+eq(vacio.props.fill, nil, "state: el vacío no lleva superficie")
 eq(ui_lib.footer("12 ítems").children[1].props.text, "12 ítems", "footer: texto")
 eq(ui_lib.spacer().__name, "spacer", "spacer")
 
@@ -173,8 +185,12 @@ local selected = nil
 local tabs = ui_lib.tabs({ { value = "carousel", label = "Carrusel" }, { value = "grid", label = "Grilla" } }, "carousel", function(value)
 	selected = value
 end)
-eq(tabs.children[1].props.variant, "primary", "tabs: la activa es primaria")
+-- Una fila de tabs no es una fila de botones de acción: todas fantasma y la
+-- activa marcada con `selected` (contrato de la familia).
+eq(tabs.children[1].props.variant, "ghost", "tabs: la activa es fantasma")
+eq(tabs.children[1].props.selected, true, "tabs: la activa va marcada con selected")
 eq(tabs.children[2].props.variant, "ghost", "tabs: la inactiva es fantasma")
+eq(tabs.children[2].props.selected, false, "tabs: la inactiva no va marcada")
 tabs.children[2].props.onClick()
 eq(selected, "grid", "tabs: devuelve el valor elegido")
 
@@ -188,7 +204,7 @@ eq(con_ruta.children[2].props.text, "Aurora", "imageCard: pie con la etiqueta")
 
 local sin_ruta = ui_lib.imageCard(nil, 144, 81, "sin miniatura")
 eq(sin_ruta.children[1].__name, "box", "imageCard: sin ruta deja el hueco del tamaño exacto")
-eq(sin_ruta.children[1].props.fill, theme.surface(), "imageCard: el hueco usa theme.surface()")
+eq(sin_ruta.children[1].props.fill, theme.alpha("surface_container", 0.35), "imageCard: el hueco es una superficie translúcida")
 ok(sin_ruta.children[1].props.fill ~= "surface_container", "imageCard: no queda el nombre de rol crudo")
 
 print("   " .. tostring(checks) .. "/" .. tostring(checks) .. " checks OK")

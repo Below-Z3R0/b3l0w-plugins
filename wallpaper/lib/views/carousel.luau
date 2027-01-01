@@ -148,9 +148,10 @@ local function still(ctx: any, item: any, width: number, height: number): any
 	})
 end
 
--- Borde base con el acento del item (paleta matugen); sin paleta, el del tema.
+-- Borde base con el acento del item (paleta matugen); sin paleta, el hairline
+-- del tema (`outline_variant/0.55`): el dato manda, el rol es el fallback.
 local function card_border(ctx: any, item: any): string
-	return colors.accent_for(item.colors, ctx.theme.isDark()) or ctx.theme.border()
+	return colors.accent_for(item.colors, ctx.theme.isDark()) or ctx.theme.alpha("outline_variant", 0.55)
 end
 
 -- Marco: el borde es el estado (foco, selección, aplicado, pureza, GPU). Va
@@ -161,11 +162,13 @@ local function frame(ctx: any, item: any, width: number, height: number, focused
 	local applied = ctx.current == item.id
 	local border = card_border(ctx, item)
 	local borderWidth = 1
+	-- Selección: relleno `primary` de la banda del contrato y borde
+	-- `primary/0.35`. El acento del item (dato) queda para el estado base.
 	if focused or selected then
-		border = ctx.theme.accent()
+		border = ctx.theme.alpha("primary", 0.35)
 	end
 	if applied then
-		border = ctx.theme.ok()
+		border = ctx.theme.alpha("primary", 0.35)
 	end
 	local compat_warn = compat.warns_item(item, ctx.status, ctx.store.show_compat_warning)
 	if item.purity == "nsfw" then
@@ -187,18 +190,18 @@ local function frame(ctx: any, item: any, width: number, height: number, focused
 	elseif compat_warn then
 		tooltip = ctx.tr("panel.compat_badge")
 	end
-	local inset = 2 * 3 + 2 * borderWidth
+	local inset = 2 * ctx.tokens.layout.cardPad + 2 * borderWidth
 	local img_w = math.max(24, width - inset)
 	local img_h = math.max(16, height - inset)
 	return ui.column({
 		key = tostring(item.id) .. "/f",
-		padding = 3,
+		padding = ctx.tokens.layout.cardPad,
 		radius = ctx.tokens.radius.lg,
 		align = "center",
 		justify = "center",
 		border = border,
 		borderWidth = borderWidth,
-		fill = if applied then ctx.theme.alpha("primary", 0.12) else ctx.theme.alpha("surface", 0),
+		fill = if applied then ctx.theme.alpha("primary", 0.20) else ctx.theme.alpha("surface", 0),
 		tooltip = tooltip,
 		opacity = alpha or 1,
 		onClick = onClick,
@@ -214,8 +217,8 @@ local function count_pill(ctx: any, index: number, total: number): any
 		paddingH = ctx.tokens.space.lg,
 		paddingV = ctx.tokens.space.xs,
 		radius = ctx.tokens.radius.pill,
-		fill = ctx.theme.chip(),
-		border = ctx.theme.border(),
+		fill = ctx.theme.alpha("surface_container_high", 0.60),
+		border = ctx.theme.alpha("outline_variant", 0.55),
 		borderWidth = 1,
 	}, {
 		ui.label({
@@ -254,8 +257,8 @@ local function caption(ctx: any, item: any, applied: boolean, width: number): an
 		paddingH = ctx.tokens.space.lg,
 		paddingV = ctx.tokens.space.xs,
 		radius = ctx.tokens.radius.pill,
-		fill = ctx.theme.chip(),
-		border = ctx.theme.border(),
+		fill = ctx.theme.alpha("surface_container_high", 0.60),
+		border = ctx.theme.alpha("outline_variant", 0.55),
 		borderWidth = 1,
 	}, marks)
 end
@@ -394,7 +397,7 @@ function M.body(ctx: any): any
 			end,
 		}, {})
 	end
-	local row = ui.row({ align = "center", justify = "space_between", gap = 0 }, {
+	local row = ui.row({ align = "center", justify = "space_between", gap = ctx.tokens.space.none }, {
 		zone(-1, ctx.size.EDGE_W),
 		strip,
 		zone(1, ctx.size.EDGE_W),
