@@ -36,6 +36,14 @@ local function celda(texto: any, ancho: number, props: any): any
 	return ui.column(layout.colProps(ancho), { ui.label(layout.celdaProps(texto, props)) })
 end
 
+-- Una celda con un glifo (el ítem que suena en la cola): el mismo ancho fijo
+-- que `celda`, pero con un glifo Tabler en vez de un carácter.
+local function celdaGlyph(glyph: string, color: string): any
+	return ui.column(layout.colProps(26), {
+		ui.glyph({ name = glyph, size = tokens.icon.sm, color = color }),
+	})
+end
+
 
 local T = noctalia.tr
 
@@ -228,10 +236,11 @@ end
 local function thumbnail(item: any, size: number): any
 	local path = item.thumb
 	if type(path) == "string" and path ~= "" then
-		return ui.image({ path = path, width = size, height = size, radius = 6, fit = "cover" })
+		return ui.image({ path = path, width = size, height = size, radius = tokens.radius.sm, fit = "cover" })
 	end
-	-- Placeholder sin fill negro: se ve intencional, no como un hueco.
-	return ui.box({ width = size, height = size, radius = 6, fill = theme.chip() })
+	-- Placeholder con la superficie tenue del contrato: se ve intencional,
+	-- no como un hueco.
+	return ui.box({ width = size, height = size, radius = tokens.radius.sm, fill = theme.placeholderFill() })
 end
 
 local function isPlayingItem(item: any): boolean
@@ -332,26 +341,30 @@ render = function(): ()
 		panel.render(ui.column({
 			-- En modo full el manifest declara `width = "fill"`: la raíz NO lleva
 			-- ancho fijo, o el panel mide 740 px y el contenido queda en un rincón.
+			--
+			-- Sin gap entre la fila principal y la playerbar: `mainHeight` ya
+			-- descuenta la playerbar y el margen del host, así que un gap extra
+			-- empujaba los controles de transporte fuera de la pantalla.
 			align = "stretch",
 			key = "ytmusic-root",
-			gap = 0,
-			padding = 0,
+			gap = tokens.space.none,
+			padding = tokens.space.none,
 		}, {
 			ui.row({
 				key = "main-row",
 				align = "stretch",
-				gap = tokens.layout.gap,
+				gap = tokens.gap.section,
 				padding = tokens.layout.panelPadding,
 				height = size.mainHeight("full", workH()),
 			}, {
 				sidebarNode,
-				ui.column({ key = "right-col", width = panelWidth(), minWidth = 0, gap = tokens.layout.gap, align = "stretch" }, {
+				ui.column({ key = "right-col", width = panelWidth(), minWidth = 0, gap = tokens.gap.section, align = "stretch" }, {
 					chrome.header(C),
 					ui.scroll({
 						key = "content-scroll",
 						height = bodyHeight(),
 						width = panelWidth(),
-						gap = tokens.layout.gap,
+						gap = tokens.gap.section,
 					}, { body }),
 				}),
 			}),
@@ -370,13 +383,13 @@ render = function(): ()
 
 	panel.render(ui.column({
 		key = "ytmusic-root",
-		gap = tokens.layout.gap,
+		gap = tokens.gap.section,
 		width = panelWidth(),
 		align = "stretch",
 	}, {
 		chrome.header(C),
 		chrome.tabs(C),
-		ui.column({ key = "body", height = bodyHeight(), align = "stretch", gap = 0 }, { body }),
+		ui.column({ key = "body", height = bodyHeight(), align = "stretch", gap = tokens.space.none }, { body }),
 		chrome.controls(C),
 	}))
 end
@@ -408,6 +421,7 @@ C.glyphName = glyphName
 C.clock = format.clock
 C.subtitleOf = format.subtitle
 C.celda = celda
+C.celdaGlyph = celdaGlyph
 C.TABS = TABS
 C.theme = theme
 C.layout = layout

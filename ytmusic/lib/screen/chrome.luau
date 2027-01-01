@@ -9,6 +9,8 @@
 -- (el mini es otra entry): esto devuelve nodos.
 
 local kit = require("../ui.luau")
+local theme = require("../theme.luau")
+local tokens = require("../tokens.luau")
 
 -- Vista → acción de refresco. Las vistas locales (biblioteca, ajustes,
 -- discover, offline) no tienen acción: el botón va deshabilitado.
@@ -54,17 +56,23 @@ function M.header(C: any): any
 	if close ~= nil then
 		table.insert(actions, close)
 	end
-	return ui.row({ key = "header", height = C.headerHeight, gap = 8, padding = 6, align = "center" }, {
-		ui.glyph({ name = C.glyphName(), size = 18 }),
-		ui.label({ text = "YouTube Music", fontSize = 16, fontWeight = "semibold" }),
+	return ui.row({
+		key = "header",
+		height = C.headerHeight,
+		gap = tokens.gap.row,
+		padding = tokens.space.sm,
+		align = "center",
+	}, {
+		ui.glyph({ name = C.glyphName(), size = tokens.icon.md, color = theme.accent() }),
+		ui.label({ text = "YouTube Music", fontSize = tokens.font.title, fontWeight = "semibold", color = theme.text() }),
 		ui.label({
 			text = if status.busy == true then C.t("panel.loading") else nowTitle,
-			fontSize = 12,
-			color = if status.busy == true then C.theme.warn() else C.theme.muted(),
+			fontSize = tokens.font.body,
+			color = if status.busy == true then theme.warn() else theme.muted(),
 			maxLines = 1,
 		}),
 		ui.spacer({ flexGrow = 1 }),
-		ui.row({ gap = 4, align = "center" }, actions),
+		kit.actions(actions),
 	})
 end
 
@@ -88,7 +96,13 @@ function M.tabs(C: any): any
 		}))
 	end
 	table.insert(children, ui.spacer({ flexGrow = 1 }))
-	return ui.row({ key = "tabs", height = C.tabsHeight, gap = 6, padding = 6, align = "center" }, children)
+	return ui.row({
+		key = "tabs",
+		height = C.tabsHeight,
+		gap = tokens.gap.row,
+		padding = tokens.space.sm,
+		align = "center",
+	}, children)
 end
 
 -- El pie: qué suena, el scrubber y los controles de transporte.
@@ -105,13 +119,24 @@ function M.controls(C: any): any
 	local artist = tostring(player.artist or "")
 	local label = if artist ~= "" then title .. " — " .. artist else title
 
-	return ui.column({ key = "controls", height = C.controlsHeight, gap = 4, padding = 6, fill = C.theme.surface(), radius = 10, align = "stretch", width = C.panelWidth() }, {
-		ui.row({ gap = 8, align = "center" }, {
-			ui.label({ text = label, fontSize = 13, fontWeight = "semibold", maxLines = 1 }),
+	return ui.column({
+		key = "controls",
+		height = C.controlsHeight,
+		gap = tokens.space.xs,
+		padding = tokens.space.sm,
+		fill = theme.raisedFill(),
+		radius = tokens.radius.md,
+		border = theme.hairline(),
+		borderWidth = 1,
+		align = "stretch",
+		width = C.panelWidth(),
+	}, {
+		ui.row({ gap = tokens.gap.row, align = "center" }, {
+			ui.label({ text = label, fontSize = tokens.font.label, fontWeight = "semibold", maxLines = 1 }),
 			ui.spacer({ flexGrow = 1 }),
-			ui.label({ text = C.clock(position) .. " / " .. C.clock(duration), fontSize = 11, color = C.theme.muted() }),
+			ui.label({ text = C.clock(position) .. " / " .. C.clock(duration), fontSize = tokens.font.small, color = theme.muted() }),
 		}),
-		ui.row({ gap = 6, align = "center" }, {
+		ui.row({ gap = tokens.gap.inline, align = "center" }, {
 			ui.slider({
 				key = "seek",
 				min = 0,

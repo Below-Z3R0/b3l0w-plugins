@@ -280,3 +280,73 @@ Leyenda de la columna "Coincide": **Sí** = afirmación respaldada por el códig
   (cero checks), los estados loading/error en render, el dedupe de nonces no
   consecutivos, la colisión de nonces entre superficies (H-A2), el
   `state.get(nil)` (H-A3) ni la rama sin sesión del autoplay (H-A4).
+
+---
+
+# P10 — Estética de la familia (2026-12-31)
+
+Worktree `Plugins/branches/ytmusic-p10`, rama `plugin/ytmusic-p10`, base
+`origin/dev` `93764cc`. Revisión del acabado contra el contrato
+`noctalia-plugin-development/references/design-system.md` y la guía
+`docs/plans/p10-aplicar-design-system.md`. **No se tocó la funcionalidad**:
+ni el CLI (`b3l0w ytmusic`), ni el service, ni la búsqueda, ni la
+reproducción, ni el widget.
+
+## Hallazgos y estado
+
+| ID | Hallazgo | Evidencia | Fix | Estado |
+|---|---|---|---|---|
+| P10-01 | El theme derivaba el color **mezclando** roles y caía a hex fijos oscuros: con el tema claro el texto quedaba blanco sobre blanco y las tarjetas seguían negras. | `lib/theme.luau:17-52` (mezcla), `:71-156` (fallbacks `#808080`, `#000000`, `#FFFFFF`) | Theme roles-only: se borran `hexToRgb`/`rgbToHex`/`mix` y todo hex; el fallback es el **nombre** del rol y lo resuelve el host. | ARREGLADO (`lib/theme.luau`) |
+| P10-02 | No había forma de pedir una superficie con alpha: el color era opaco y no había borde. | `lib/theme.luau` (sin `alpha`) | `theme.alpha(rol, a)` → `"rol/0.00"`, más `cardFill`/`raisedFill`/`placeholderFill`/`selectionFill`/`selectionBorder`/`hairline`/`errorFill`/`errorBorder`. | ARREGLADO (`lib/theme.luau:64-150`) |
+| P10-03 | 53 `gap`/`padding` numéricos en las vistas: el gate `check_spacing.py` estaba en rojo. | `sidebar.luau:67` (y 52 más) | Todo pasa por `tokens.space.*`/`tokens.gap.*` o las primitivas de `lib/ui.luau`. Gate en verde. | ARREGLADO (16 archivos) |
+| P10-04 | Carga, vacío y error eran **tres** funciones con padding y alto distintos: el pie se movía entre estados. | `lib/ui.luau:40-64` (antes) | Una sola función `kit.state` con el alto del cuerpo, glifo + título + descripción y `Retry` `sm`. | ARREGLADO (`lib/ui.luau:75-160`) |
+| P10-05 | El error se veía como un estado centrado, sin superficie de error: no era un banner con borde. | `lib/ui.luau:49-55` (antes) | El error es un banner `error/0.16` con borde `error/0.45`. | ARREGLADO (`lib/ui.luau:145-158`) |
+| P10-06 | Filas y barra con `theme.surface()` opaco; el sidebar con `theme.chip()` como relleno y borde opaco. | `views/feed.luau:59`, `views/queue.luau:40`, `playerbar.luau:137`, `sidebar.luau:70` | Superficies con alpha + hairline; selección `primary/0.20` + borde `primary/0.35`; sidebar sin fill. | ARREGLADO |
+| P10-07 | Glifos que **no existen** en la fuente del host: `close` (usado por `kit.closeAction`) y el carácter `▶` en la cola. | `lib/ui.luau:28` (antes), `views/queue.luau:47` | `x` (que sí existe) y el glifo `player-play` en una celda de ancho fijo (`lib/screen/engine.luau:41-48`). Gate contra `tabler.json`. | ARREGLADO |
+| P10-08 | Doble nomenclatura de transporte (`player-skip-back` vs `player-track-prev`). | `playerbar.luau:107,121` vs `chrome.luau:134,154` | Una sola: `player-track-prev`/`player-track-next`. | ARREGLADO |
+| P10-09 | `controlSize = "lg"` en el play del mini y **dos** botones `primary` en la vista de búsqueda: se viola el "un solo filled por vista". | `mini.luau:174`, `views/search.luau:34` | `sm` casi todo, `md` sólo el CTA (play) y un solo `filled` por vista (el de buscar pasa a `secondary`). | ARREGLADO |
+| P10-10 | **Bug de geometría**: en el modo full el pie de paginación caía encima de la playerbar y los botones de transporte quedaban cortados por el borde inferior. | Captura `wayland-1` 1920×1080 (playerbar cortada contra `y=1080`); la fila principal tiene `padding = 12` que `bodyHeight` no descontaba | `bodyHeight("full")` descuenta el padding de la fila principal (`lib/panel_size.luau:91-101`) y el alto principal reserva el área visible de la ventana flotante (`FULL_RESERVE`, `:37-45`). | ARREGLADO |
+| P10-11 | El gate de i18n del plugin era **más estricto** que el del store oficial y fallaba con una clave que el host usa (`plugin.description`: la raíz del manifest no admite `description_key` en el host 5.7.0). | `tests/check_i18n.py:68-70` (antes) | Las claves `plugin.*` se avisan, no se fallan (igual que el store oficial). | ARREGLADO (`tests/check_i18n.py:68-82`) |
+
+## Verificación
+
+```text
+bash ytmusic/tests/run.sh          → i18n OK (60 claves) · DESIGN OK · compile OK
+                                     34/34 puro · 43/43 service · 34/34 shell
+                                     145/145 entries · 67/67 design
+check_spacing.py ytmusic           → OK: spacing 0
+luau-compile (25 .luau de producción) → OK
+noctalia plugins lint ytmusic      → 0 errors, 0 warnings
+grep '#[0-9A-Fa-f]{6}' (sin tests/) → sin hex
+```
+
+Capturas en la sesión aislada `wayland-1` (source `path` al worktree, output
+1920×1080), revisadas con `vision_analyze`:
+
+- `/tmp/ytmusic-p10-compact.png` — panel compacto en oscuro: cabecera con
+  glifo, 4 tabs, 6 filas con carátula, paginador y pie de transporte. Las
+  superficies se ven suaves con borde fino; sin bloques opacos.
+- `/tmp/ytmusic-p10-light.png` — el mismo panel en **tema claro**: el texto se
+  lee sobre fondo claro y las tarjetas no quedan negras. Es la prueba de que
+  el theme ya no depende de un fallback oscuro.
+- `/tmp/ytmusic-p10-full2.png` — modo full con sidebar de 8 vistas (Home
+  resaltado con primary + borde), lista y playerbar; el pie de paginación
+  queda **separado** de la playerbar (P10-10).
+- `/tmp/ytmusic-p10-mini.png` — mini player: portada 160 con placeholder
+  tenue, título, scrubber y transporte.
+
+Sesión cerrada al terminar (`$S stop`), plugin deshabilitado y source
+temporal `ytmusic-p10` removido de la sesión aislada. La sesión nunca tocó
+la config real.
+
+## Lo que quedó fuera
+
+- **Los colores que vienen del dato** (la portada de una canción) no se
+  usan como acento: la portada es una imagen, no un color. La regla del
+  contrato queda aplicada al acento del ítem que suena (`primary`), que cae
+  al rol si el host no lo define.
+- **El modo full sigue usando `width = "fill"`** del manifest: no se cambió
+  la geometría declarada, sólo la aritmética del alto del cuerpo.
+- `theme.raised`, `theme.ok`, `theme.info` y `theme.isDark` quedan como
+  helpers del kit: no se presentan como superficie en uso.
+

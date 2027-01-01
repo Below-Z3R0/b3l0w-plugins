@@ -6,6 +6,8 @@
 --
 -- Este módulo NO inventa tamaños: recibe el número ya calculado.
 
+local tokens = require("./tokens.luau")
+
 local M: any = {}
 
 -- Un texto que se recorta con elipsis en vez de empujar el ancho.
@@ -38,7 +40,7 @@ end
 -- `width` de un row/column a `minWidth = maxWidth = width`
 -- (`ui_tree_reconciler.cpp:1553`), así que el flex mide EXACTO ese ancho.
 function M.colProps(ancho: number): any
-	return { width = ancho, align = "stretch", gap = 0 }
+	return { width = ancho, align = "stretch", gap = tokens.space.none }
 end
 
 -- Las props de un label dentro de una celda.

@@ -68,15 +68,15 @@ local function build(): any
 		thumbPath = player.thumb
 	end
 	if type(thumbPath) == "string" and thumbPath ~= "" then
-		cover = ui.image({ path = thumbPath, width = tokens.layout.miniCover, height = tokens.layout.miniCover, radius = 12, fit = "cover" })
+		cover = ui.image({ path = thumbPath, width = tokens.layout.miniCover, height = tokens.layout.miniCover, radius = tokens.radius.lg, fit = "cover" })
 	else
 		cover = ui.column({
 			width = tokens.layout.miniCover,
 			height = tokens.layout.miniCover,
-			radius = 12,
+			radius = tokens.radius.lg,
 			align = "center",
 			justify = "center",
-			fill = theme.chip(),
+			fill = theme.placeholderFill(),
 		}, {
 			ui.glyph({ name = "brand-youtube", size = 64, color = theme.dim() }),
 		})
@@ -86,16 +86,16 @@ local function build(): any
 
 	return ui.column({
 		key = "mini-root",
-		gap = 12,
-		padding = 14,
+		gap = tokens.gap.section,
+		padding = tokens.space.lg,
 		align = "stretch",
 		width = size.inner("mini"),
 	}, {
-		ui.row({ key = "mini-head", align = "center", gap = 8 }, {
-			ui.glyph({ name = "brand-youtube", size = 18, color = theme.accent() }),
+		ui.row({ key = "mini-head", align = "center", gap = tokens.gap.row }, {
+			ui.glyph({ name = "brand-youtube", size = tokens.icon.md, color = theme.accent() }),
 			ui.label({
 				text = "YouTube Music",
-				fontSize = 12,
+				fontSize = tokens.font.body,
 				fontWeight = "bold",
 				color = theme.text(),
 				flexGrow = 1,
@@ -113,10 +113,10 @@ local function build(): any
 			}),
 		}),
 		ui.row({ key = "mini-cover", align = "center", justify = "center" }, { cover }),
-		ui.column({ key = "mini-title-wrap", align = "center", gap = 4 }, {
+		ui.column({ key = "mini-title-wrap", align = "center", gap = tokens.space.xs }, {
 			ui.label({
 				text = title,
-				fontSize = 15,
+				fontSize = tokens.font.title,
 				fontWeight = "bold",
 				color = theme.text(),
 				maxLines = 1,
@@ -125,14 +125,14 @@ local function build(): any
 			}),
 			ui.label({
 				text = artist,
-				fontSize = 12,
+				fontSize = tokens.font.body,
 				color = if isPlaying then theme.accent() else theme.muted(),
 				maxLines = 1,
 				maxWidth = 320,
 				textAlign = "center",
 			}),
 		}),
-		ui.column({ key = "mini-scrub-col", gap = 4 }, {
+		ui.column({ key = "mini-scrub-col", gap = tokens.space.xs }, {
 			ui.slider({
 				key = "mini-seek-slider",
 				min = 0,
@@ -151,11 +151,11 @@ local function build(): any
 				end,
 			}),
 			ui.row({ key = "mini-times", align = "center", justify = "space_between" }, {
-				ui.label({ text = clock(position), fontSize = 10, color = theme.dim() }),
-				ui.label({ text = clock(duration), fontSize = 10, color = theme.dim() }),
+				ui.label({ text = clock(position), fontSize = tokens.font.micro, color = theme.dim() }),
+				ui.label({ text = clock(duration), fontSize = tokens.font.micro, color = theme.dim() }),
 			}),
 		}),
-		ui.row({ key = "mini-controls", align = "center", justify = "center", gap = 10 }, {
+		ui.row({ key = "mini-controls", align = "center", justify = "center", gap = tokens.gap.row }, {
 			ui.button({
 				key = "mini-prev",
 				glyph = "player-skip-back",
@@ -169,7 +169,7 @@ local function build(): any
 				key = "mini-play-btn",
 				glyph = if isLoading then "loader" else (if isPlaying then "player-pause" else "player-play"),
 				variant = "primary",
-				controlSize = "lg",
+				controlSize = "md",
 				tooltip = if isPlaying then T("panel.pause") else T("panel.play"),
 				onClick = function()
 					-- El service decide `pause` o `resume` según el estado; mandar

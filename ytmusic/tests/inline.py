@@ -22,6 +22,7 @@ SALIDA_PURE = RAIZ / ".pure-spec.luau"
 SALIDA_SERVICE = RAIZ / ".service-spec.luau"
 SALIDA_SHELL = RAIZ / ".shell-spec.luau"
 SALIDA_ENTRIES = RAIZ / ".entries-spec.luau"
+SALIDA_DESIGN = RAIZ / ".design-spec.luau"
 
 REQUIRES = re.compile(r'^local [A-Za-z_][A-Za-z0-9_]* = require\("[^"]*"\)\n', re.MULTILINE)
 REQUIRE_LINE = re.compile(r'^local [A-Za-z_][A-Za-z0-9_]* = require\("([^"]+)"\)$', re.MULTILINE)
@@ -112,6 +113,20 @@ def shell(stub):
     SALIDA_SHELL.write_text("\n".join(partes), encoding="utf-8")
 
 
+def design(stub):
+    """Chunk del design system: theme, tokens y las primitivas de ui.
+
+    No trae el engine: el spec afirma el contrato del acabado (roles-only,
+    escala, estados) sobre los modulos que lo definen.
+    """
+    partes = [stub]
+    partes.extend(libs_puras())
+    partes.append(modulo_servicio("lib/theme.luau", "theme"))
+    partes.append(modulo_servicio("lib/ui.luau", "kit"))
+    partes.append((RAIZ / "tests" / "spec_design.luau").read_text(encoding="utf-8"))
+    SALIDA_DESIGN.write_text("\n".join(partes), encoding="utf-8")
+
+
 def entradas(stub):
     """Chunk adversarial: engine + service + las dos superficies.
 
@@ -174,6 +189,7 @@ def main():
 
     shell(stub)
     entradas(stub)
+    design(stub)
 
 
 if __name__ == "__main__":

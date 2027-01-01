@@ -4,6 +4,9 @@
 -- Pista a la izquierda, scrubber y transporte al centro. Sin like, repeat
 -- ni volumen: el backend no expone esas acciones y un botón muerto es peor
 -- que no tenerlo. Es hermana del scroll del contenido, nunca hija.
+--
+-- Superficie: barra elevada con alpha y borde hairline; nunca un color
+-- opaco.
 
 local theme = require("./theme.luau")
 local tokens = require("./tokens.luau")
@@ -42,17 +45,17 @@ function M.build(C: any, player: any, onAction: (string, any) -> ()): any
 	end
 	local thumb: any
 	if type(thumbPath) == "string" and thumbPath ~= "" then
-		thumb = ui.image({ path = thumbPath, width = 48, height = 48, radius = 8, fit = "cover" })
+		thumb = ui.image({ path = thumbPath, width = 48, height = 48, radius = tokens.radius.md, fit = "cover" })
 	else
-		thumb = ui.box({ width = 48, height = 48, radius = 8, fill = theme.chip() })
+		thumb = ui.box({ width = 48, height = 48, radius = tokens.radius.md, fill = theme.placeholderFill() })
 	end
 
-	local left = ui.row({ key = "pb-now", gap = 10, align = "center", width = 340 }, {
+	local left = ui.row({ key = "pb-now", gap = tokens.gap.row, align = "center", width = 340 }, {
 		thumb,
-		ui.column({ gap = 2, flexGrow = 1, minWidth = 0 }, {
+		ui.column({ gap = tokens.space.xxs, flexGrow = 1, minWidth = 0 }, {
 			ui.label({
 				text = title,
-				fontSize = 14,
+				fontSize = tokens.font.label,
 				fontWeight = "bold",
 				color = theme.text(),
 				maxLines = 1,
@@ -60,7 +63,7 @@ function M.build(C: any, player: any, onAction: (string, any) -> ()): any
 			}),
 			ui.label({
 				text = artist,
-				fontSize = 12,
+				fontSize = tokens.font.body,
 				color = if isPlaying then theme.accent() else theme.muted(),
 				maxLines = 1,
 				maxWidth = 300,
@@ -77,10 +80,10 @@ function M.build(C: any, player: any, onAction: (string, any) -> ()): any
 		minWidth = 0,
 		align = "center",
 		justify = "center",
-		gap = 4,
+		gap = tokens.space.xs,
 	}, {
-		ui.row({ key = "pb-scrub", align = "center", gap = 10 }, {
-			ui.label({ text = C.clock(position), fontSize = 10, color = theme.dim() }),
+		ui.row({ key = "pb-scrub", align = "center", gap = tokens.gap.row }, {
+			ui.label({ text = C.clock(position), fontSize = tokens.font.micro, color = theme.dim() }),
 			ui.slider({
 				key = "pb-seek",
 				min = 0,
@@ -98,13 +101,13 @@ function M.build(C: any, player: any, onAction: (string, any) -> ()): any
 					onAction("seek", { seconds = seconds })
 				end,
 			}),
-			ui.label({ text = C.clock(duration), fontSize = 10, color = theme.dim() }),
+			ui.label({ text = C.clock(duration), fontSize = tokens.font.micro, color = theme.dim() }),
 		}),
-		ui.row({ key = "pb-controls", align = "center", justify = "center", gap = 6 }, {
+		ui.row({ key = "pb-controls", align = "center", justify = "center", gap = tokens.gap.inline }, {
 			icon("arrows-shuffle", C.t("panel.shuffle"), player.shuffle == true, function()
 				onAction("shuffle", {})
 			end),
-			icon("player-skip-back", "", false, function()
+			icon("player-track-prev", "", false, function()
 				onAction("prev", {})
 			end),
 			ui.button({
@@ -118,7 +121,7 @@ function M.build(C: any, player: any, onAction: (string, any) -> ()): any
 					onAction("pause", {})
 				end,
 			}),
-			icon("player-skip-forward", "", false, function()
+			icon("player-track-next", "", false, function()
 				onAction("next", {})
 			end),
 			icon("player-stop", C.t("panel.stop"), false, function()
@@ -129,12 +132,15 @@ function M.build(C: any, player: any, onAction: (string, any) -> ()): any
 
 	return ui.row({
 		key = "player-bar",
-		gap = 12,
+		gap = tokens.gap.section,
 		align = "center",
 		height = M.HEIGHT,
-		paddingH = 16,
-		paddingV = 8,
-		fill = theme.surface(),
+		paddingH = tokens.space.xl,
+		paddingV = tokens.space.md,
+		fill = theme.raisedFill(),
+		radius = tokens.radius.md,
+		border = theme.hairline(),
+		borderWidth = 1,
 	}, { left, center })
 end
 
