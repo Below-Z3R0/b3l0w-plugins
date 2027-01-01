@@ -27,13 +27,22 @@ M.FILL = 0
 
 -- El pie de paginación y el gap de la lista del feed.
 M.FOOTER = 40
-M.FEED_GAP = 6
+M.FEED_GAP = tokens.space.sm
 
 -- El panel full no cubre el monitor: el host deja ~10 px por lado y la
 -- ventana flotante reserva ~30 px de sombra. Sin estos dos, la playerbar
 -- queda debajo del borde.
 M.PANEL_MARGIN = 10
 M.BODY_SLACK = 30
+
+-- El full es una ventana flotante a pantalla completa: su area visible es
+-- MENOS que el alto de la salida (barra del shell, sombra del compositor y
+-- el margen del host). La reserva cubre esa diferencia; sin ella, la
+-- playerbar queda cortada por el borde inferior.
+--
+-- Se aplica al alto PRINCIPAL (fila principal + playerbar): el cuerpo sale
+-- de ese alto, no al revés.
+M.FULL_RESERVE = 64
 
 -- El ancho interno: la superficie menos el padding que ya inseta el host.
 function M.inner(mode: string): number
@@ -78,9 +87,13 @@ function M.bodyHeight(mode: string, workH: number): number
 		available = ceiling
 	end
 	if mode == "full" then
-		-- Pantalla completa: la playerbar va abajo, el padding a los bordes,
-		-- la cabecera arriba, el margen del host y la sombra del flotante.
-		return math.max(0, available - layout.playerbar - M.PANEL_MARGIN * 2 - layout.header - layout.gap - M.BODY_SLACK)
+		-- Pantalla completa: el cuerpo es la fila principal (con la cabecera
+		-- arriba) y la playerbar va debajo, como hermana del scroll.
+		--
+		-- La fila principal tiene su propio padding (el del panel): sin
+		-- descontarlo, el cuerpo pedia más alto del que hay y el pie de
+		-- paginacion caia encima de la playerbar.
+		return math.max(0, M.mainHeight(mode, workH) - layout.panelPadding * 2 - layout.header - layout.gap)
 	end
 	return math.max(0, available - M.chrome(mode))
 end
@@ -90,7 +103,10 @@ function M.mainHeight(mode: string, workH: number): number
 	local layout = tokens.layout
 	local available = finite(workH, 0)
 	if mode == "full" then
-		return math.max(0, available - layout.playerbar - M.PANEL_MARGIN * 2)
+		-- La fila principal + la playerbar tienen que entrar en el area
+		-- visible de la ventana flotante: la reserva cubre la barra del
+		-- shell, la sombra del compositor y el margen del host.
+		return math.max(0, available - layout.playerbar - M.FULL_RESERVE)
 	end
 	return math.max(0, M.bodyHeight(mode, available))
 end

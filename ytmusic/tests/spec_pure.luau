@@ -25,8 +25,9 @@ eq(keys.state.home, "b3l0w_ytmusic_home", "clave home")
 eq(keys.entry("full"), "b3l0w/ytmusic:full", "entry full")
 
 -- tokens: la escala y el fallback.
-eq(tokens.gap("xl"), 16, "gap xl")
-eq(tokens.gap("no-existe"), 8, "gap fallback")
+eq(tokens.gap.row, 6, "gap row")
+eq(tokens.gap.page, 12, "gap page")
+eq(tokens.gapValue("no-existe"), tokens.gap.row, "gap fallback")
 
 -- format: reloj, conteo, recorte y plural.
 eq(format.clock(0), "0:00", "clock 0")
@@ -46,8 +47,8 @@ eq(size.width("mini"), 380, "ancho mini")
 eq(size.maxHeight("compact"), 680, "max compact")
 eq(size.maxHeight("float"), 840, "max float")
 eq(size.bodyHeight("compact", 680), 452, "cuerpo compact")
-eq(size.bodyHeight("full", 1080), 870, "cuerpo full")
-eq(size.mainHeight("full", 1080), 964, "alto principal full")
+eq(size.bodyHeight("full", 1080), 832, "cuerpo full")
+eq(size.mainHeight("full", 1080), 920, "alto principal full")
 eq(size.feedHeight("compact", 680), 406, "lista compact")
 eq(size.inner("compact"), 716, "interno compact")
 eq(size.inner("float"), 1136, "interno float")

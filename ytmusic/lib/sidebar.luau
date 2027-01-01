@@ -3,7 +3,7 @@
 --
 -- El sidebar NO scrollea: el full tiene altura fija y las ocho filas entran.
 -- No lleva un fondo propio: el host ya pinta la superficie; sólo el ítem
--- activo se resalta con `theme.chip()`, sin rectángulo sólido.
+-- activo se resalta con el primary tenue del contrato y su borde.
 
 local theme = require("./theme.luau")
 local tokens = require("./tokens.luau")
@@ -12,7 +12,7 @@ local M = {}
 
 M.WIDTH = tokens.layout.sidebar
 
-local ITEM_W = M.WIDTH - 16
+local ITEM_W = M.WIDTH - (tokens.space.xl * 2)
 
 local GLYPH: { [string]: string } = {
 	home = "home",
@@ -28,24 +28,28 @@ local GLYPH: { [string]: string } = {
 local function item(C: any, tab: any, active: boolean, onSelect: (string) -> ()): any
 	return ui.row({
 		key = "sb-" .. tab.id,
-		gap = 10,
+		gap = tokens.gap.row,
 		align = "center",
-		padding = 8,
+		paddingH = tokens.space.md,
+		paddingV = tokens.space.sm,
 		width = ITEM_W,
-		radius = 8,
-		fill = if active then theme.chip() else nil,
+		radius = tokens.radius.md,
+		-- Selección: primary tenue + borde primary (contrato de superficies).
+		fill = if active then theme.selectionFill() else nil,
+		border = if active then theme.selectionBorder() else nil,
+		borderWidth = 1,
 		onClick = function()
 			onSelect(tab.id)
 		end,
 	}, {
 		ui.glyph({
 			name = GLYPH[tab.id] or "music",
-			size = 17,
+			size = tokens.icon.md,
 			color = if active then theme.accent() else theme.muted(),
 		}),
 		ui.label({
 			text = tab.label,
-			fontSize = 13,
+			fontSize = tokens.font.label,
 			fontWeight = if active then "bold" else "medium",
 			color = if active then theme.accent() else theme.text(),
 			maxLines = 1,
@@ -63,11 +67,13 @@ function M.build(C: any, onSelect: (string) -> ()): any
 	return ui.column({
 		key = "sidebar",
 		width = M.WIDTH,
-		gap = 2,
-		padding = 8,
+		gap = tokens.space.xxs,
+		padding = tokens.space.md,
 		align = "stretch",
-		radius = 10,
-		border = theme.border(),
+		radius = tokens.radius.lg,
+		-- Sidebar sin fill (fondo del host), con borde y radio.
+		border = theme.hairline(),
+		borderWidth = 1,
 	}, items)
 end
 

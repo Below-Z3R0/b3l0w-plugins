@@ -3,8 +3,13 @@
 --
 -- Es una vista pura: recibe el contexto `C` y devuelve el nodo. No llama a
 -- `panel.render` (eso es del engine) ni requiere el engine.
+--
+-- Las filas son `kit.listRow`: la geometría de la lista vive en la
+-- primitiva, no acá. Una fila que suena se resalta con el primary tenue del
+-- contrato; el resto no lleva bloque opaco (la superficie la pinta el host).
 
 local kit = require("../../ui.luau")
+local tokens = require("../../tokens.luau")
 
 local M: any = {}
 
@@ -18,24 +23,25 @@ local function feedRow(C: any, item: any, index: number): any
 		alpha = 0.85 + 0.15 * C.anims.stagger(index, C.anims.ease_out(C.S.anim.t), 0.04)
 	end
 	local rank = tonumber(item.rank) or 0
+	local playing = C.isPlayingItem(item)
 	local children: { any } = {}
 	if rank > 0 then
-		table.insert(children, C.celda(tostring(rank), 26, { fontSize = 12,
+		table.insert(children, C.celda(tostring(rank), 26, { fontSize = tokens.font.body,
 			color = C.theme.dim(),
 			textAlign = "end" }))
 	end
 	table.insert(children, C.thumbnail(item, C.thumbSize))
-	table.insert(children, ui.column({ gap = 2, flexGrow = 1, minWidth = 0, align = "start" }, {
+	table.insert(children, ui.column({ gap = tokens.space.xxs, flexGrow = 1, minWidth = 0, align = "start" }, {
 		ui.label({
 			text = tostring(item.title or ""),
-			fontSize = 14,
-			fontWeight = if C.isPlayingItem(item) then "bold" else "semibold",
-			color = if C.isPlayingItem(item) then C.theme.info() else nil,
+			fontSize = tokens.font.label,
+			fontWeight = if playing then "bold" else "semibold",
+			color = if playing then C.theme.accent() else nil,
 			maxLines = 1,
 		}),
 		ui.label({
 			text = C.subtitleOf(item),
-			fontSize = 12,
+			fontSize = tokens.font.body,
 			color = C.theme.muted(),
 			maxLines = 1,
 		}),
@@ -49,49 +55,55 @@ local function feedRow(C: any, item: any, index: number): any
 			C.send({ action = "play_item", item = item })
 		end,
 	}))
-	return ui.row({
+	return kit.listRow(children, {
 		key = "feed-" .. tostring(item.videoId or index),
 		width = C.rowW(),
 		height = C.rowHeight(),
-		gap = 10,
-		padding = 6,
-		align = "center",
-		fill = if C.isPlayingItem(item) then C.theme.chip() else C.theme.surface(),
-		radius = 10,
+		fill = if playing then C.theme.selectionFill() else nil,
+		border = if playing then C.theme.selectionBorder() else nil,
+		borderWidth = 1,
 		opacity = alpha,
 		onClick = function()
 			C.send({ action = "play_item", item = item })
 		end,
-	}, children)
+	})
 end
 
 -- El estado vacío de un feed: carga, error o vacío, con el kit del contrato.
 -- La cola tiene su propio copy y su reintento (`action = "queue"`); el resto
 -- usa el vacío genérico.
+--
+-- El alto es el del cuerpo (`C.listHeight()`): el pie no se mueve entre
+-- estados.
 function M.emptyState(C: any, kind: string): any
 	local status = C.statusTable()
 	local data = C.feedTable(kind)
 	if data.loading == true or status.busy == true then
-		return kit.loadingState({ text = C.t("panel.loading") })
+		return kit.state({
+			kind = "loading",
+			title = C.t("panel.loading"),
+			height = C.bodyHeight(),
+		})
 	end
-	local retry = ui.button({
-		text = C.t("panel.retry"),
-		controlSize = "sm",
-		variant = "secondary",
-		onClick = function()
-			C.send({ action = kind })
-		end,
-	})
+	local retry = function()
+		C.send({ action = kind })
+	end
 	if type(data.error) == "string" and data.error ~= "" then
-		return ui.column({ padding = 24, align = "center", gap = 8 }, {
-			kit.errorState(data.error, { padding = 0 }),
-			retry,
+		return kit.state({
+			kind = "error",
+			description = data.error,
+			height = C.bodyHeight(),
+			retryText = C.t("panel.retry"),
+			onRetry = retry,
 		})
 	end
 	local message = if kind == "queue" then C.t("panel.queue_empty") else C.t("panel.empty")
-	return ui.column({ padding = 24, align = "center", gap = 8 }, {
-		kit.emptyState(message, { padding = 0 }),
-		retry,
+	return kit.state({
+		kind = "empty",
+		description = message,
+		height = C.bodyHeight(),
+		retryText = C.t("panel.retry"),
+		onRetry = retry,
 	})
 end
 
@@ -106,7 +118,7 @@ function M.build(C: any, props: any): any
 
 	if #items == 0 then
 		table.insert(children, M.emptyState(C, kind))
-		return ui.column({ gap = C.feedGap, height = C.listHeight(), align = "stretch" }, children)
+		return ui.column({ gap = C.feedGap, height = C.bodyHeight(), align = "stretch" }, children)
 	end
 
 	local perPage = C.pageSize()
@@ -130,7 +142,7 @@ function M.build(C: any, props: any): any
 	-- El pie va FUERA del scroll: la rueda no llega a los paneles, así que un
 	-- botón adentro del scroll es inalcanzable.
 	local hasMore = tostring(data.continuation or "") ~= ""
-	table.insert(children, ui.row({ gap = 8, paddingH = 6, paddingV = 2, align = "center", justify = "center" }, {
+	table.insert(children, kit.toolbar({
 		ui.button({
 			glyph = "chevron-left",
 			controlSize = "sm",
@@ -144,7 +156,7 @@ function M.build(C: any, props: any): any
 		}),
 		ui.label({
 			text = C.t("panel.page", { page = tostring(page), pages = tostring(pages), total = tostring(#items) }),
-			fontSize = 12,
+			fontSize = tokens.font.body,
 			color = C.theme.muted(),
 		}),
 		ui.button({
@@ -168,6 +180,10 @@ function M.build(C: any, props: any): any
 				C.send({ action = "more", kind = kind, continuation = tostring(data.continuation or ""), query = C.S.query })
 			end,
 		}),
+	}, {
+		justify = "center",
+		paddingH = tokens.space.sm,
+		paddingV = tokens.space.xxs,
 	}))
 	return ui.column({ gap = C.feedGap, align = "stretch" }, children)
 end

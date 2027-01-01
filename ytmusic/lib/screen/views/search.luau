@@ -5,12 +5,15 @@
 -- resultados se lo pasa el router en `props.feedView` (esta vista no
 -- requiere a las demás).
 
+local kit = require("../../ui.luau")
+local tokens = require("../../tokens.luau")
+
 local M: any = {}
 
 function M.build(C: any, props: any): any
 	local data = C.feedTable("search")
 	return ui.column({ gap = C.feedGap, align = "stretch" }, {
-		ui.row({ gap = 8, paddingH = 6, align = "center" }, {
+		kit.toolbar({
 			ui.input({
 				key = "search-input-" .. tostring(C.S.queryRev or 0),
 				value = C.S.query,
@@ -31,7 +34,7 @@ function M.build(C: any, props: any): any
 			ui.button({
 				glyph = "search",
 				controlSize = "sm",
-				variant = "primary",
+				variant = "secondary",
 				tooltip = C.t("panel.search_action"),
 				onClick = function()
 					C.S.pages.search = 1
@@ -39,10 +42,12 @@ function M.build(C: any, props: any): any
 					C.send({ action = "search", query = C.S.query })
 				end,
 			}),
+		}, {
+			paddingH = tokens.space.sm,
 		}),
 		ui.label({
 			text = if tostring(data.title or "") ~= "" then C.t("panel.results", { query = tostring(data.title), count = tostring(#C.feedItems("search")) }) else "",
-			fontSize = 12,
+			fontSize = tokens.font.body,
 			color = C.theme.muted(),
 			maxLines = 1,
 		}),
