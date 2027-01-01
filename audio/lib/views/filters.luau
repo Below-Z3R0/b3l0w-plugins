@@ -13,14 +13,16 @@ local function moduleRow(ctx: any, module: any, index: number): any
 	local theme = ctx.theme
 	local enabled = string.lower(tostring(module.value or "")) == "true"
 	return ui.row({
-		gap = tokens.space.sm,
+		gap = tokens.gap.row,
 		padding = ctx.densityPad,
 		align = "center",
 		fill = theme.alpha("surface_container", 0.35),
 		radius = tokens.radius.md,
+		border = theme.alpha("outline_variant", 0.55),
+		borderWidth = 1,
 		opacity = ctx.fade(index),
 	}, {
-		ui.column({ gap = 1, flexGrow = 1 }, {
+		ui.column({ gap = tokens.space.xxs, flexGrow = 1 }, {
 			ui.label({
 				text = tostring(module.name or module.id or ""),
 				fontSize = tokens.font.body,
@@ -40,7 +42,7 @@ local function moduleRow(ctx: any, module: any, index: number): any
 			key = "mod-" .. tostring(module.id or ""),
 			text = if enabled then ctx.tr("panel.module_on") else ctx.tr("panel.module_off"),
 			controlSize = "sm",
-			variant = if enabled then "primary" else "outline",
+			variant = if enabled then "secondary" else "outline",
 			enabled = tostring(module.type or "") == "Boolean",
 			tooltip = tostring(module.desc or ""),
 			onClick = function()
@@ -58,18 +60,30 @@ function M.build(ctx: any): { nodes: { any }, height: number }
 	local theme = ctx.theme
 
 	local nodes: { any } = {
-		ui.row({ gap = tokens.space.sm, align = "center" }, {
+		ui.row({ gap = tokens.gap.row, align = "center" }, {
 			ui.glyph({ name = "filter", size = tokens.icon.sm, color = theme.dim() }),
 			ui.label({ text = ctx.tr("panel.filters_hint"), fontSize = tokens.font.micro, color = theme.dim(), maxLines = 1 }),
 		}),
 	}
 
 	if #modules == 0 then
-		table.insert(nodes, ctx.ui.emptyState(ctx.tr("panel.filters_empty")))
-	else
-		for index, module in ipairs(modules) do
-			table.insert(nodes, moduleRow(ctx, module, index))
-		end
+		table.insert(nodes, ctx.ui.listEmpty(ctx, ctx.tr("panel.filters_empty")))
+		return { nodes = nodes, height = ctx.stateHeight }
+	end
+
+	-- Los módulos se PAGINAN por alto medido: son decenas (WirePlumber
+	-- expone muchos) y el host no recorta el contenido de un scroll.
+	local entries: { { node: any, height: number } } = {}
+	local alto = ctx.tokens.rowH(ctx.density)
+	for index, module in ipairs(modules) do
+		table.insert(entries, {
+			node = moduleRow(ctx, module, index),
+			height = alto,
+		})
+	end
+	local filas, pager = ctx.ui.paged(ctx, entries, tokens.row[ctx.density] + ctx.gap)
+	for _, node in ipairs(filas) do
+		table.insert(nodes, node)
 	end
 
 	-- Los filtros VIVOS en el grafo: son los nodos de filtro que WirePlumber
@@ -89,7 +103,7 @@ function M.build(ctx: any): { nodes: { any }, height: number }
 		}))
 	else
 		for _, filter in ipairs(filters) do
-			table.insert(nodes, ui.row({ gap = tokens.space.sm, align = "center" }, {
+			table.insert(nodes, ui.row({ gap = tokens.gap.row, align = "center" }, {
 				ui.glyph({ name = "filter", size = tokens.icon.xs, color = theme.dim() }),
 				ui.label({ text = tostring(filter.name or ""), fontSize = tokens.font.small, color = theme.text(), maxLines = 1, flexGrow = 1 }),
 				ui.label({ text = tostring(filter.id or ""), fontSize = tokens.font.micro, color = theme.dim(), maxLines = 1 }),
@@ -97,10 +111,13 @@ function M.build(ctx: any): { nodes: { any }, height: number }
 		end
 	end
 
-	local height = #modules * (ctx.size.cardHeight({ density = ctx.density }) + ctx.gap)
-		+ #filters * ctx.gap
-		+ ctx.emptyHeight
-	return { nodes = nodes, height = height }
+	-- El paginador va al FINAL de la vista: primero los módulos, después
+	-- los nodos vivos, y al final el control de página.
+	if pager ~= nil then
+		table.insert(nodes, pager)
+	end
+
+	return { nodes = nodes, height = 0 }
 end
 
 return M

@@ -15,7 +15,6 @@
 local keys = require("./lib/keys.luau")
 local prefs = require("./lib/prefs.luau")
 local state = require("./lib/state.luau")
-local theme = require("./lib/theme.luau")
 
 local SNAP = { state = nil }
 local lastSignature = ""
@@ -60,7 +59,7 @@ local function paint(): ()
 
 	local glyph = "volume-2"
 	if muted then
-		glyph = "volume-x"
+		glyph = "volume-off"
 	elseif out ~= nil and out.bluetooth == true then
 		glyph = "headphones"
 	end
@@ -77,11 +76,14 @@ local function paint(): ()
 	-- de un fallo viejo. Al arrancar, el widget pinta antes de que el
 	-- service publique y la barra muestra el ícono de error aunque todo
 	-- esté bien. Un estado con `at` viejo no es un error actual.
+	--
+	-- Los colores van por ROL (el host los resuelve): nunca un hex ni un
+	-- color ya resuelto.
 	local stale = tonumber(data.at) ~= nil and (os.time() - tonumber(data.at)) > 90
 	if data.phase == "error" and not stale then
 		barWidget.setGlyphColor("error")
 	elseif muted then
-		barWidget.setGlyphColor(theme.warn())
+		barWidget.setGlyphColor("tertiary")
 	elseif data.phase == "loading" then
 		barWidget.setGlyphColor("secondary")
 	else

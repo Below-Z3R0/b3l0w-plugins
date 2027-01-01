@@ -89,3 +89,32 @@ real que muestran los tabs: 1 salida, 1 entrada, 0 streams, 27 módulos de filtr
 | F4-05 | MEDIO | Falta el re-test visual del compacto/flotante con los ajustes F4 y la revisión de las vistas Entradas/Streams/Filtros/Bluetooth en el host | — | CERRADO: capturas `docs/plans/captures/f4-compact-final.png` y `f4-float-final.png` (640×720 y 1120×820, footer al pie, sin clipping); las 5 vistas se verifican en `panel_spec` (88 checks) porque Umbriel no expone click sintético |
 | F4-06 | ALTO | El host no habilitaba el plugin: `panel entry 'panel': max_height requires height = "content"`. El F4 había dejado `height=720/820` **con** `max_height`; Noctalia lo rechaza y el plugin queda disabled (el list seguía mostrando 1.0.0) | `~/.cache/noctalia/noctalia.log` `cannot enable 'b3l0w/audio'`; `audio/plugin.toml` paneles | CERRADO: `max_height` fuera; `height` numérico 720/820 |
 | F4-07 | MEDIO | Aun con el panel de 720, el cuerpo no llenaba: el footer quedaba a media altura y sobraba un vacío de ~230 px. El alto numérico del scroll no lo estiraba y el spacer no tenía contra qué crecer (la columna raíz no llenaba la superficie) | capturas `f4-real-1/2/3.png`; comparación con `official/example/panel.luau` | CERRADO: columna raíz y scroll con `flexGrow = 1` (patrón del panel de ejemplo), sin spacer; el cuerpo se lleva el alto restante y el footer queda al pie |
+
+## P10 — Estética de la familia (2026-12-31)
+
+Aplicación del design system de la familia al plugin (sin tocar funcionalidad:
+servicios, IPC, estado ni sonido). Gates antes: `check_spacing.py` fallaba en
+seis `gap = 1` y `lib/theme.luau` tenía hex, mezclas y fallbacks oscuros fijos.
+
+| ID | Sev | Hallazgo | Evidencia | Estado |
+|---|---|---|---|---|
+| P10-01 | ALTO | `lib/theme.luau` era un theme "derivado": `hexToRgb`/`rgbToHex`/`mix` y seis fallbacks hex fijos (`#F2E9E1`, `#575279`, `#D7827E`, `#286983`, `#B4637A`, `#56949F`). Con el tema claro el texto quedaba ilegible y con una paleta comunitaria los colores salían de la paleta | `lib/theme.luau:17-52` (utilidades), `:71-76`, `:182-200` (fallbacks); grep `#[0-9A-Fa-f]\{6\}` sobre `audio/` | CERRADO: theme roles-only, fallback = nombre del rol; gate "sin hex" en `tests/run.sh` |
+| P10-02 | MEDIO | Seis `gap = 1` numéricos en las vistas: el espaciado no era un sistema (cada vista con su propio número) | `check_spacing.py audio` → 6 FAIL (`lib/views/{bluetooth:40,device:282,device:423,filters:23,outputs:39,streams:44}`) | CERRADO: `tokens.space.xxs`; gate `check_spacing.py` en verde y dentro de `tests/run.sh` |
+| P10-03 | ALTO | Tres glifos usados no existen en la fuente real de Tabler: `close`, `info` y `volume-x`. El render NO falla: deja el botón vacío y llena el log de "missing glyph" | `/usr/share/noctalia/assets/fonts/tabler.json` (5958 nombres): `close`/`info`/`volume-x` ausentes; `x`/`info-circle`/`volume-off` presentes | CERRADO: glifos corregidos; gate de glifos contra el JSON en `tests/run.sh` |
+| P10-04 | MEDIO | El error del backend sólo se veía como texto en el header, sin superficie: no se distinguía de un aviso cualquiera | `lib/screen.luau` (header, `subtitleColor = theme.danger()`) | CERRADO: banner `error/0.16` con borde de 1 px (`ui.banner`), verificado por `panel_spec` |
+| P10-05 | MEDIO | Las listas vivían en un `ui.scroll` sin tope: el host no recorta el contenido de un scroll, así que una lista larga (27 módulos de filtro, 3+ streams) se pintaba sobre el pie | `lib/screen.luau` `body()` (scroll con `flexGrow`) | CERRADO: paginación por alto medido (`lib/pager.luau`, 91 líneas, puro) + `ui.pager`; `panel_spec` recorre las páginas |
+| P10-06 | BAJO | La card activa se distinguía sólo por el color del borde (`theme.accent()`): el fondo no marcaba la selección | `lib/views/device.luau:373-376` | CERRADO: la card activa es selección (`primary` 0.14 de fondo, borde `primary` 0.35) |
+| P10-07 | BAJO | La sidebar del flotante era una columna sin borde: se pegaba al borde de la ventana | `lib/screen.luau` (columna de la sidebar) | CERRADO: sin fill, con borde hairline y radio `md` |
+
+### Límites de P10
+
+- La paginación usa el **alto estimado** de cada fila (`panel_size.cardHeight`),
+  no el alto real que mide el host (la API de plugins no expone medición). Con
+  una card más alta que la estimada, la última fila puede quedar un poco más
+  cerca del pie: el paginador siempre está, así que no hay contenido inaccesible.
+- `theme.dim()` devuelve el color **resuelto** por el host cuando el rol existe
+  (el stub del spec devuelve `#123456`): el "sin hex" del contrato es sobre el
+  **fuente**, no sobre el valor que el host devuelve.
+- La captura de verificación se hizo en `wayland-1` (sesión compartida): el
+  diálogo de bienvenida de Noctalia puede tapar el panel; si aparece, la
+  captura se toma tras cerrarlo.

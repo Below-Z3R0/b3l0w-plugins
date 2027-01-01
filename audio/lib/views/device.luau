@@ -154,9 +154,9 @@ end
 function M.muteButton(ctx: any, kind: string, name: any, muted: boolean, key: string?): any
 	return ui.button({
 		key = key,
-		glyph = if muted then "volume-x" else "volume-2",
+		glyph = if muted then "volume-off" else "volume-2",
 		controlSize = "sm",
-		variant = if muted then "primary" else "ghost",
+		variant = if muted then "secondary" else "ghost",
 		tooltip = if muted then ctx.tr("panel.unmute") else ctx.tr("panel.mute"),
 		onClick = function()
 			ctx.send("toggle_mute", { kind = kind, name = name })
@@ -274,13 +274,13 @@ function M.card(ctx: any, row: any, index: number): any
 
 	local icon = if row.bluetooth == true then "headphones"
 		elseif kind == "source" then "microphone"
-		elseif row.muted == true then "volume-x"
+		elseif row.muted == true then "volume-off"
 		else "volume-2"
 
 	local head: { any } = {
 		ui.glyph({ name = icon, size = tokens.icon.md, color = if row.active == true then theme.accent() else theme.dim() }),
-		ui.column({ gap = 1, flexGrow = 1 }, {
-			ui.row({ gap = tokens.space.xs, align = "center", flexGrow = 1 }, title),
+		ui.column({ gap = tokens.space.xxs, flexGrow = 1 }, {
+			ui.row({ gap = tokens.gap.inline, align = "center", flexGrow = 1 }, title),
 			ui.label({
 				text = subtitle(ctx, row),
 				fontSize = tokens.font.micro,
@@ -370,9 +370,12 @@ function M.card(ctx: any, row: any, index: number): any
 		align = "stretch",
 		gap = tokens.space.xs,
 		padding = ctx.densityPad,
-		fill = theme.alpha("surface_container", 0.35),
+		-- Superficie: la card es alpha (nunca un bloque opaco) y el borde es
+		-- un hairline. La card activa es la SELECCIÓN: `primary` con alpha
+		-- y borde del mismo rol.
+		fill = if row.active == true then theme.alpha("primary", 0.14) else theme.alpha("surface_container", 0.35),
 		radius = tokens.radius.md,
-		border = if row.active == true then theme.accent() else theme.border(),
+		border = if row.active == true then theme.alpha("primary", 0.35) else theme.alpha("outline_variant", 0.55),
 		borderWidth = 1,
 		opacity = ctx.fade(index),
 	}, children)
@@ -392,6 +395,8 @@ function M.masterCard(ctx: any, kind: string, row: any, width: number?): any
 		padding = ctx.densityPad,
 		fill = theme.alpha("surface_container", 0.35),
 		radius = tokens.radius.md,
+		border = theme.alpha("outline_variant", 0.55),
+		borderWidth = 1,
 	}
 	if width ~= nil then
 		props.width = width
@@ -420,7 +425,7 @@ function M.masterCard(ctx: any, kind: string, row: any, width: number?): any
 	return ui.column(props, {
 		ui.row({ gap = tokens.space.sm, align = "center" }, {
 			ui.glyph({ name = icon, size = tokens.icon.sm, color = if row.muted == true then theme.warn() else theme.accent() }),
-			ui.column({ gap = 1, flexGrow = 1 }, {
+			ui.column({ gap = tokens.space.xxs, flexGrow = 1 }, {
 				ui.label({ text = title, fontSize = tokens.font.micro, color = theme.muted(), maxLines = 1 }),
 				ui.label({
 					text = tostring(row.description or row.name),

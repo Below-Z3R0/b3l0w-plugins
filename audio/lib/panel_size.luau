@@ -110,6 +110,30 @@ function M.viewport(mode: string, chrome: number, content: number): number
 	return math.floor(wanted)
 end
 
+-- El alto del cuerpo: el de la ventana menos el cromo (cabecera, pestañas y
+-- pie), los gaps de la columna raíz y, en compacto, la fila maestra. Es el
+-- alto con el que se pagina una lista: el host no recorta el contenido de un
+-- scroll, así que una lista larga tiene que caber en una página.
+function M.bodyHeight(mode: string, density: string): number
+	local d = tokens.densityFor(density)
+	-- La columna raíz: en compacto tiene cabecera, fila maestra, pestañas,
+	-- cuerpo y pie (cuatro gaps); en flotante, cabecera, la fila con la
+	-- sidebar y el pie (dos gaps), y el gap de la columna de contenido.
+	local rootGaps = if mode == "float" then 2 else 4
+	local limit = M.maxHeight(mode) - M.BODY_SLACK - M.chrome(mode)
+		- rootGaps * tokens.gap.page
+	if mode == "float" then
+		limit = limit - tokens.gap.page
+	else
+		-- La fila maestra (dos cards lado a lado) también come alto.
+		limit = limit - (M.CARD_BASE + d.row)
+	end
+	if limit < 1 then
+		limit = 1
+	end
+	return math.floor(limit)
+end
+
 -- ── la card de dispositivo ───────────────────────────────────────────
 
 -- El alto de la card: base + perfiles + códecs + canales + balance +

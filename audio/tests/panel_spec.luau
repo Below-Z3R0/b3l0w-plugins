@@ -169,26 +169,143 @@ check(last() ~= nil and last().action == "toggle_mute" and last().kind == "sourc
 	"el mute maestro de entrada manda toggle_mute")
 
 -- ── 3. Las cards de dispositivos ─────────────────────────────────────
+--
+-- Las listas se PAGINAN por alto medido: el host no recorta el contenido de
+-- un `ui.scroll`, así que una lista larga se pintaría sobre el pie. El spec
+-- recorre las páginas con el paginador y hace cada comprobación en la
+-- página donde está el nodo.
 
-check(find("dev-" .. first.name) ~= nil, "Salidas dibuja la card del default")
-check(find("dev-" .. second.name) ~= nil, "Salidas dibuja la segunda salida")
-check(find("dev-" .. bt.name) ~= nil, "Salidas dibuja la salida bluetooth")
-check(find("dev-" .. source.name) == nil, "Salidas no mezcla entradas")
+local pagina = 1
 
-click("use-" .. second.name)
+-- Ir a una página con el paginador (el estado de página vive en el panel).
+local function irAPagina(n: number)
+	while pagina > n do
+		local prev = find("pager-prev")
+		if prev == nil or prev.props.enabled == false then
+			break
+		end
+		prev.props.onClick()
+		pagina = pagina - 1
+	end
+	while pagina < n do
+		local next_ = find("pager-next")
+		if next_ == nil or next_.props.enabled == false then
+			break
+		end
+		next_.props.onClick()
+		pagina = pagina + 1
+	end
+end
+
+-- Las keys que dibuja la página actual.
+local function keysDeLaPagina(): { [string]: boolean }
+	local keys: { [string]: boolean } = {}
+	for _, node in ipairs((function()
+		local out = {}
+		walk(fixture.tree, function(n) table.insert(out, n) end)
+		return out
+	end)()) do
+		local key = node.props and node.props.key
+		if type(key) == "string" then
+			keys[key] = true
+		end
+	end
+	return keys
+end
+
+-- Recorre todas las páginas desde la primera. `fn` recibe el número de
+-- página y las keys que esa página dibuja.
+local function recorrerPaginas(fn: (number, { [string]: boolean }) -> ()): number
+	irAPagina(1)
+	local paginas = 0
+	while true do
+		paginas += 1
+		fn(paginas, keysDeLaPagina())
+		local next_ = find("pager-next")
+		if next_ == nil or next_.props.enabled == false or paginas > 8 then
+			break
+		end
+		next_.props.onClick()
+		pagina += 1
+	end
+	return paginas
+end
+
+-- Busca un nodo por key en cualquier página: devuelve el nodo y deja el panel
+-- en la página donde está.
+local function buscarEnPaginas(key: string): any
+	local encontrado = nil
+	recorrerPaginas(function(_, keys)
+		if encontrado == nil and keys[key] then
+			encontrado = find(key)
+		end
+	end)
+	return encontrado
+end
+
+-- Un click sobre un nodo que puede estar en cualquier página.
+local function clickEnPaginas(key: string): boolean
+	local node = buscarEnPaginas(key)
+	if node == nil or type(node.props.onClick) ~= "function" then
+		return false
+	end
+	node.props.onClick()
+	return true
+end
+
+-- Las keys de las cards vistas en todas las páginas.
+local vistas: { [string]: boolean } = {}
+local conBateria = false
+local conRate = false
+local paginas = recorrerPaginas(function(_, keys)
+	for key in pairs(keys) do
+		if string.sub(key, 1, 4) == "dev-" then
+			vistas[key] = true
+		end
+	end
+	for _, node in ipairs((function()
+		local out = {}
+		walk(fixture.tree, function(n) table.insert(out, n) end)
+		return out
+	end)()) do
+		local text = node.props and node.props.text
+		if type(text) == "string" then
+			if string.find(text, interpolated("panel.battery", { percent = "80%" }), 1, true) ~= nil then
+				conBateria = true
+			end
+			if string.find(text, interpolated("panel.rate", { rate = "48000" }), 1, true) ~= nil then
+				conRate = true
+			end
+		end
+	end
+end)
+
+check(vistas["dev-" .. first.name] == true, "Salidas dibuja la card del default")
+check(vistas["dev-" .. second.name] == true, "Salidas dibuja la segunda salida")
+check(vistas["dev-" .. bt.name] == true, "Salidas dibuja la salida bluetooth")
+check(vistas["dev-" .. source.name] == nil, "Salidas no mezcla entradas")
+check(paginas >= 1, "la lista de salidas se recorre por páginas", paginas)
+
+-- El paginador existe cuando la lista no entra en una página.
+if paginas > 1 then
+	check(find("pager-prev") ~= nil, "una lista larga trae paginador")
+	check(find("pager-next") ~= nil, "una lista larga trae el botón de siguiente")
+end
+
+check(clickEnPaginas("use-" .. second.name), "existe use-" .. second.name)
 check(last() ~= nil and last().action == "set_default" and last().name == second.name,
 	"Use manda set_default")
-click("pin-" .. first.name)
+check(clickEnPaginas("pin-" .. first.name), "existe pin-" .. first.name)
 check(last() ~= nil and last().action == "pin_default" and last().name == first.name,
 	"el pin manda pin_default")
-click("move-" .. second.name)
+check(clickEnPaginas("move-" .. second.name), "existe move-" .. second.name)
 check(last() ~= nil and last().action == "move_streams" and last().sink == second.name,
 	"mover streams manda move_streams")
 
-click("mute-" .. first.name)
+check(clickEnPaginas("mute-" .. first.name), "existe mute-" .. first.name)
 check(last() ~= nil and last().action == "toggle_mute" and last().name == first.name,
 	"el mute de la card manda toggle_mute")
-local volume = find("vol:" .. first.name)
+local volume = buscarEnPaginas("vol:" .. first.name)
 check(volume ~= nil, "la card tiene slider de volumen")
 if volume ~= nil then
 	volume.props.onChange(0.4)
@@ -197,7 +314,7 @@ end
 check(last() ~= nil and last().action == "set_volume" and last().value == 40,
 	"el volumen de la card manda set_volume")
 
-local profileSelect = find("profile-" .. first.name)
+local profileSelect = buscarEnPaginas("profile-" .. first.name)
 check(profileSelect ~= nil, "la card tiene selector de perfil")
 if profileSelect ~= nil then
 	profileSelect.props.onChange(1)
@@ -205,7 +322,7 @@ end
 check(last() ~= nil and last().action == "set_profile" and last().profile == first.profiles[2].name
 	and last().card == first.cardName, "el selector de perfil manda set_profile")
 
-local codecSelect = find("codec-" .. bt.name)
+local codecSelect = buscarEnPaginas("codec-" .. bt.name)
 check(codecSelect ~= nil, "la card bluetooth tiene selector de códec")
 if codecSelect ~= nil then
 	codecSelect.props.onChange(1)
@@ -213,10 +330,8 @@ end
 check(last() ~= nil and last().action == "set_codec" and last().profile == bt.codecs[2].name
 	and last().card == bt.cardName, "el selector de códec manda set_codec")
 
-check(findText(interpolated("panel.rate", { rate = "48000" })) ~= nil,
-	"la card muestra el sample rate real")
-check(findContains(interpolated("panel.battery", { percent = "80%" })) ~= nil,
-	"la card bluetooth muestra la batería")
+check(conRate, "la card muestra el sample rate real")
+check(conBateria, "la card bluetooth muestra la batería")
 
 -- ── 4. La barra de perfiles de audio ─────────────────────────────────
 
@@ -359,9 +474,9 @@ check(#desconocidas == 0, "ningún nodo usa una prop que el host no tiene",
 	table.concat(desconocidas, ", "))
 
 local GLIFOS_OK = {
-	volume2 = true, volumex = true, microphone = true, music = true, headphones = true,
-	bluetooth = true, bluetoothoff = true, refresh = true, settings = true, close = true,
-	chevronleft = true, chevronright = true, cornerdownright = true, info = true,
+	volume2 = true, volumeoff = true, microphone = true, music = true, headphones = true,
+	bluetooth = true, bluetoothoff = true, refresh = true, settings = true, x = true,
+	chevronleft = true, chevronright = true, cornerdownright = true, infocircle = true,
 	alerttriangle = true, alertcircle = true, arrowsshuffle = true, pinnedoff = true,
 	pin = true, filter = true, loader = true, inbox = true,
 }
@@ -393,7 +508,7 @@ end
 
 fixture.settings["shell.show_close_buttons"] = true
 open("float")
-local closeButton = findGlyph("close")
+local closeButton = findGlyph("x")
 check(closeButton ~= nil, "el botón de cerrar está visible")
 if closeButton ~= nil then
 	closeButton.props.onClick()
@@ -402,11 +517,30 @@ check(fixture.closed == true, "cerrar llama a panel.close")
 
 fixture.settings["shell.show_close_buttons"] = false
 open("compact")
-check(findGlyph("close") == nil, "show_close_buttons=false oculta el cerrar")
+check(findGlyph("x") == nil, "show_close_buttons=false oculta el cerrar")
 
 fixture.state.err = "boom"
 fixture.handler(fixture.state)
-check(findText("boom") ~= nil, "el error del backend se ve en el header")
+check(findText("boom") ~= nil, "el error del backend se ve en la UI")
+-- El error va en un banner con borde y fondo de error, no sólo en el texto.
+local bannerError = nil
+for _, node in ipairs((function()
+	local out = {}
+	walk(fixture.tree, function(n) table.insert(out, n) end)
+	return out
+end)()) do
+	local props = node.props
+	if props ~= nil and type(props.fill) == "string" and string.sub(props.fill, 1, 6) == "error/" then
+		bannerError = node
+		break
+	end
+end
+check(bannerError ~= nil, "el error del backend se dibuja en un banner")
+if bannerError ~= nil then
+	check(bannerError.props.border ~= nil, "el banner de error tiene borde", bannerError.props.border)
+	check(bannerError.props.borderWidth == 1, "el banner de error tiene borde de 1 px", bannerError.props.borderWidth)
+	check(bannerError.props.fill ~= nil, "el banner de error tiene fondo", bannerError.props.fill)
+end
 fixture.state.err = nil
 
 fixture.state.sinks = {}

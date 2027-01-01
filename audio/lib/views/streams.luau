@@ -33,15 +33,17 @@ local function streamCard(ctx: any, stream: any, index: number, sinks: any): any
 		padding = ctx.densityPad,
 		fill = theme.alpha("surface_container", 0.35),
 		radius = tokens.radius.md,
+		border = theme.alpha("outline_variant", 0.55),
+		borderWidth = 1,
 		opacity = ctx.fade(index),
 	}, {
-		ui.row({ gap = tokens.space.sm, align = "center" }, {
+		ui.row({ gap = tokens.gap.row, align = "center" }, {
 			ui.glyph({
-				name = if stream.muted == true then "volume-x" else "music",
+				name = if stream.muted == true then "volume-off" else "music",
 				size = tokens.icon.sm,
 				color = theme.dim(),
 			}),
-			ui.column({ gap = 1, flexGrow = 1 }, {
+			ui.column({ gap = tokens.space.xxs, flexGrow = 1 }, {
 				ui.label({
 					text = tostring(stream.app),
 					fontSize = tokens.font.label,
@@ -103,26 +105,26 @@ function M.build(ctx: any): { nodes: { any }, height: number }
 	if #streams == 0 then
 		return {
 			nodes = {
-				ctx.ui.emptyState(ctx.tr("panel.no_streams")),
-				ui.label({
-					text = ctx.tr("panel.no_streams_hint"),
-					fontSize = ctx.tokens.font.small,
-					color = ctx.theme.dim(),
-					textAlign = "center",
-					maxLines = 2,
-				}),
+				ctx.ui.listEmpty(ctx, ctx.tr("panel.no_streams"), ctx.tr("panel.no_streams_hint")),
 			},
-			height = ctx.emptyHeight,
+			height = ctx.stateHeight,
 		}
 	end
 
-	local nodes: { any } = {}
-	local height = 0
+	-- Las cards se PAGINAN por alto medido (el host no recorta un scroll).
+	local entries: { { node: any, height: number } } = {}
 	for index, stream in ipairs(streams) do
-		table.insert(nodes, streamCard(ctx, stream, index, sinks))
-		height = height + ctx.size.cardHeight({ density = ctx.density }) + ctx.gap
+		table.insert(entries, {
+			node = streamCard(ctx, stream, index, sinks),
+			height = ctx.tokens.sliderCardH(ctx.density),
+		})
 	end
-	return { nodes = nodes, height = height }
+	local filas, pager = ctx.ui.paged(ctx, entries, 0)
+	if pager ~= nil then
+		table.insert(filas, pager)
+	end
+
+	return { nodes = filas, height = 0 }
 end
 
 return M

@@ -14,6 +14,8 @@ local state = STATE
 local store = STORE
 local stub = STUB
 local service_actions = SERVICE_ACTIONS
+local pager = PAGER
+local anim = ANIM
 
 local passed, failed = 0, 0
 
@@ -58,6 +60,48 @@ eq(tokens.densityFor("raro").pad, tokens.densityFor("cozy").pad, "una densidad d
 eq(tokens.densityFor(nil).row, tokens.densityFor("cozy").row, "sin densidad cae en cozy")
 check(tokens.space.md > tokens.space.sm, "el pad crece con la densidad")
 check(tokens.row.comfortable > tokens.row.cozy and tokens.row.cozy > tokens.row.compact, "la fila crece con la densidad")
+
+-- ── 1b. tokens: la escala de la familia ──────────────────────────────
+--
+-- La escala de espaciado es la de la familia: none 0, hairline 1, xxs 2,
+-- xs 4, sm 6, md 8, lg 12, xl 16, xxl 24. Los números van LITERALES: un
+-- esperado armado con `tokens.space` mueve los dos lados de la igualdad.
+eq(tokens.space.none, 0, "space.none es 0")
+eq(tokens.space.hairline, 1, "space.hairline es 1")
+eq(tokens.space.xxs, 2, "space.xxs es 2")
+eq(tokens.space.xs, 4, "space.xs es 4")
+eq(tokens.space.sm, 6, "space.sm es 6")
+eq(tokens.space.md, 8, "space.md es 8")
+eq(tokens.space.lg, 12, "space.lg es 12")
+eq(tokens.space.xl, 16, "space.xl es 16")
+eq(tokens.space.xxl, 24, "space.xxl es 24")
+
+-- Los atajos semánticos del gap salen de la escala, no de números sueltos.
+eq(tokens.gap.inline, 4, "gap.inline es xs")
+eq(tokens.gap.field, 4, "gap.field es xs")
+eq(tokens.gap.row, 6, "gap.row es sm")
+eq(tokens.gap.section, 8, "gap.section es md")
+eq(tokens.gap.page, 12, "gap.page es lg")
+
+-- La escala de la familia: radios, fuentes y control.
+eq(tokens.radius.sm, 6, "radius.sm es 6")
+eq(tokens.radius.md, 8, "radius.md es 8")
+eq(tokens.radius.lg, 12, "radius.lg es 12")
+eq(tokens.radius.xl, 16, "radius.xl es 16")
+eq(tokens.radius.pill, 999, "radius.pill es 999")
+eq(tokens.font.micro, 10, "font.micro es 10")
+eq(tokens.font.small, 11, "font.small es 11")
+eq(tokens.font.body, 12, "font.body es 12")
+eq(tokens.font.label, 13, "font.label es 13")
+eq(tokens.font.title, 16, "font.title es 16")
+eq(tokens.font.hero, 20, "font.hero es 20")
+eq(tokens.control.sm, "sm", "control.sm es sm")
+eq(tokens.control.md, "md", "control.md es md")
+
+-- Un espacio por nombre; `md` si el nombre no existe.
+eq(tokens.spaceOf("lg"), 12, "spaceOf trae el espacio pedido")
+eq(tokens.spaceOf("no_existe"), 8, "spaceOf cae en md")
+eq(tokens.spaceOf(nil), 8, "spaceOf(nil) cae en md")
 
 -- ── 2. panel_size: el ancho y el alto de los dos modos ───────────────
 
@@ -254,7 +298,94 @@ local copia = store.copy(original)
 copia.a.b.c = 2
 eq(original.a.b.c, 1, "copy es profundo")
 
--- ── resumen ──────────────────────────────────────────────────────────
+-- ── 8. pager: la paginación por alto medido ──────────────────────────
+--
+-- El host no recorta el contenido de un `ui.scroll`: una lista larga se
+-- pinta completa sobre el pie. La lista se parte en páginas que entran en
+-- el alto disponible.
+
+local function entries(count: number, height: number)
+	local out = {}
+	for index = 1, count do
+		table.insert(out, { node = "n" .. index, height = height })
+	end
+	return out
+end
+
+-- Tres filas de 100 con gap 10 entran en 320: 100 + 10 + 100 + 10 + 100 = 320.
+local tres = pager.pack(entries(3, 100), 320, 10)
+eq(#tres, 1, "tres filas de 100 entran en 320: una página")
+eq(#tres[1], 3, "la página trae las tres filas")
+
+-- Con 300 sólo entran dos: 100 + 10 + 100 = 210; la tercera (100 + 10) no.
+local dos = pager.pack(entries(3, 100), 300, 10)
+eq(#dos, 2, "tres filas de 100 en 300: dos páginas")
+eq(#dos[1], 2, "la primera página trae dos filas")
+eq(#dos[2], 1, "la segunda página trae la fila que sobra")
+
+-- Una entrada más alta que el límite abre página igual: partirla en dos
+-- dejaría media card.
+local alta = pager.pack(entries(1, 500), 100, 10)
+eq(#alta, 1, "una entrada más alta que el alto abre una página")
+eq(#alta[1], 1, "la entrada grande no se parte")
+
+-- Una lista vacía es una página vacía: el paginador no queda colgado.
+local vacia = pager.pack({}, 300, 10)
+eq(#vacia, 1, "una lista vacía es una página")
+eq(#vacia[1], 0, "la página vacía no tiene filas")
+
+-- El gap cuenta ENTRE filas: dos filas de 100 con gap 10 ocupan 210.
+local conGap = pager.pack(entries(2, 100), 210, 10)
+eq(#conGap, 1, "dos filas de 100 con gap 10 entran en 210")
+eq(#conGap[1], 2, "las dos filas entran con 210 de alto")
+
+-- Con 205 no entran: 100 + 10 + 100 = 210.
+local sinGap = pager.pack(entries(2, 100), 205, 10)
+eq(#sinGap, 2, "con 205 de alto las dos filas no entran: dos páginas")
+
+-- El clamp de página: siempre dentro del rango.
+eq(pager.clamp(1, 3), 1, "clamp deja la primera página")
+eq(pager.clamp(3, 3), 3, "clamp deja la última página")
+eq(pager.clamp(9, 3), 3, "clamp baja una página fuera de rango")
+eq(pager.clamp(0, 3), 1, "clamp sube una página fuera de rango")
+eq(pager.clamp(1, 0), 1, "clamp con cero páginas devuelve 1")
+eq(pager.clamp(2, 5), 2, "clamp deja una página válida")
+
+-- Un NaN no rompe el clamp.
+eq(pager.clamp(0 / 0, 3), 1, "clamp con NaN devuelve 1")
+
+-- El conteo de páginas por cantidad.
+eq(pager.pages(10, 3), 4, "10 filas de a 3: 4 páginas")
+eq(pager.pages(9, 3), 3, "9 filas de a 3: 3 páginas")
+eq(pager.pages(0, 3), 1, "sin filas hay una página")
+eq(pager.pages(10, 0), 10, "con cero por página cada fila es una página")
+
+-- ── 9. anim: la API que el panel usa ────────────────────────────────
+--
+-- El módulo `anim` no tiene `ms`: la duración vive en el estado de la
+-- pantalla (`S.anim.ms`). Un `anim.ms` inventado rompe el frameTick en
+-- runtime (el panel queda deshabilitado por errores) y ni el compilador ni
+-- el stub lo ven.
+
+for _, nombre in ipairs({ "clamp", "lerp", "ease_out", "ease_in_out", "step", "value",
+	"restart", "idle", "stagger" }) do
+	check(type(ANIM[nombre]) == "function", "anim tiene " .. nombre)
+end
+check(ANIM.ms == nil, "anim NO tiene `ms`: la duración vive en el estado de la pantalla")
+
+eq(ANIM.clamp(5, 0, 1), 1, "clamp sube al máximo")
+eq(ANIM.clamp(-5, 0, 1), 0, "clamp baja al mínimo")
+eq(ANIM.clamp(0.5, 0, 1), 0.5, "clamp deja el valor dentro")
+eq(ANIM.lerp(0, 10, 0.5), 5, "lerp interpola")
+eq(ANIM.ease_out(0), 0, "ease_out arranca en 0")
+eq(ANIM.ease_out(1), 1, "ease_out termina en 1")
+
+-- El escalonado: el item 0 ya entró y el item 8 todavía entra.
+check(ANIM.stagger(0, 1, 0.1) > 0.99, "stagger: el primer item ya está completo")
+check(ANIM.stagger(8, 1, 0.1) < 0.99, "stagger: el noveno item todavía entra")
+check(ANIM.stagger(8, 0.5, 0.1) < 0.5, "stagger: a mitad de camino el item entra a medias")
+
+-- El resumen ──────────────────────────────────────────────────────────
 
 print("")
 print(string.format("%d checks, %d fallos", passed + failed, failed))
