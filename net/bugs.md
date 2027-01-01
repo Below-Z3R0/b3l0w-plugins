@@ -8,7 +8,7 @@ del bloque back). Un hallazgo sin evidencia en un spec no se considera cerrado.
 |---|---|---|---|---|---|
 | R01 | `lib/store.luau` (`load`) | `json.decode` sin `pcall`: un `snapshot.json` corrupto tiraba el service | MEDIA | corregido `9d46111` | `store_spec`: decode que lanza → `nil` |
 | R02 | `lib/store.luau` (`save`) | `writeFile` devolviendo `nil` se reportaba como guardado | MEDIA | corregido `9d46111` | `store_spec`: nil/false → `false`, true → `true` |
-| R03 | `lib/ui.luau` | literales `paddingV = 2` / `gap = 1` | BAJA | aceptado | la plantilla de la familia hace lo mismo; no se inventan tokens para 1-2 px |
+| R03 | `lib/ui.luau` | literales `paddingV = 2` / `gap = 1` | BAJA | **corregido en P10** | la escala de la familia trae `hairline` (1) y `xxs` (2): los literales pasaron a `tokens.space.*` y `check_spacing.py` da OK |
 | R04 | `lib/ui.luau` | comentarios de bloque multilínea | BAJA | corregido `9d46111` | cada bloque, una línea; el diff sólo toca `--` |
 | R05 | `lib/ui.luau` (`closeAction`) | el comentario nombraba `shell.hide buttons`, que no existe | BAJA | corregido `9d46111` | dice `shell.show_close_buttons` |
 | S4 | `service.luau` (`runBusy`/`finish`/`update`) | un callback de `runAsync` que nunca llega dejaba `S.busy = true` para siempre y la cola no corría | ALTA | corregido `57adabc` | P1: a los 29 s sigue en vuelo; a los 30 s abre proceso nuevo y corre el encolado |
@@ -25,7 +25,24 @@ del bloque back). Un hallazgo sin evidencia en un spec no se considera cerrado.
 | S12 | `lib/service/probe.luau` | parseo de Sunshine (kv + `@@LOG`, outputs por coma, prefs, local_ip) | — | verde | `service_edge_spec` con fixture |
 | S13 | `lib/store.luau` | decode que lanza, versión distinta, encode nil, writeFile nil | — | verde | `store_spec` |
 | S14 | `service.luau` | shapes de `state`/`status` con las claves exactas | — | verde | `service_spec` + `service_edge_spec` |
-| S15 | `translations/{en,es}.json` | cobertura de claves (`tr`, `trp`, manifest) con paridad en/es | — | verde | bloque `i18n` de `tests/run.sh` (307 checks) |
+| S15 | `translations/{en,es}.json` | cobertura de claves (`tr`, `trp`, manifest) con paridad en/es | — | verde | bloque `i18n` de `tests/run.sh` (330 checks) |
+| P10-01 | `lib/theme.luau` | 366 líneas de mezcla de contraste, luminancia y seis fallbacks hex: una paleta propia dentro del plugin | MEDIA | **corregido en P10** | `theme.luau` quedó en 70 líneas de roles; bloque `tema` del runner: 0 hex en el código de UI |
+| P10-02 | `lib/views/tailscale.luau`, `lib/views/sunshine.luau` | `gap = 1` / `gap = 2` a mano en las vistas | BAJA | **corregido en P10** | `check_spacing.py` → OK |
+| P10-03 | `lib/ui.luau` (`closeAction`), `lib/screen.luau` | glifos `close` e `info`, que **no existen** en la fuente Tabler del host: el botón salía vacío | MEDIA | **corregido en P10** | ahora `x` e `info-circle`; bloque `glyphs` del runner contra `tabler.json` |
+| P10-04 | `lib/views/tailscale.luau` | la lista de pares usaba `ui.scroll` sin recorte del host: una lista larga se salía del panel | MEDIA | **corregido en P10** | lista paginada por alto medido (`panel_size.peerRows`) con paginador; `views_spec` |
+| P10-05 | `lib/views/tailscale.luau` (preferencias) | un botón `primary` por fila: cuatro preferencias llenaban la vista con cuatro botones llenos | BAJA | **corregido en P10** | `ui.toggle` controlado; un solo botón lleno por vista |
+
+## P10 — aplicación del design system de la familia
+
+| ID | Dónde | Hallazgo | Sev | Estado | Evidencia |
+|---|---|---|---|---|---|
+| P10-01 | `lib/theme.luau` | 366 líneas de mezcla de contraste, luminancia y seis fallbacks hex: una paleta propia dentro del plugin | MEDIA | **corregido en P10** | `theme.luau` quedó en 70 líneas de roles; bloque `tema` del runner: 0 hex en el código de UI |
+| P10-02 | `lib/views/tailscale.luau`, `lib/views/sunshine.luau` | `gap = 1` / `gap = 2` a mano en las vistas | BAJA | **corregido en P10** | `check_spacing.py` → OK |
+| P10-03 | `lib/ui.luau` (`closeAction`), `lib/screen.luau` | glifos `close` e `info`, que **no existen** en la fuente Tabler del host: el botón salía vacío | MEDIA | **corregido en P10** | ahora `x` e `info-circle`; bloque `glyphs` del runner contra `tabler.json`; captura con los cuatro iconos del header dibujados |
+| P10-04 | `lib/views/tailscale.luau` | la lista de pares usaba `ui.scroll` sin recorte del host: una lista larga se salía del panel | MEDIA | **corregido en P10** | lista paginada por alto medido (`panel_size.peerRows`) con paginador; `views_spec` |
+| P10-05 | `lib/views/tailscale.luau` (preferencias) | un botón `primary` por fila: cuatro preferencias llenaban la vista con cuatro botones llenos | BAJA | **corregido en P10** | `ui.toggle` controlado; un solo botón lleno por vista |
+| P10-06 | `lib/views/tailscale.luau` | el selector de exit node pasaba `label = peer.name` al botón: `ui.button` no tiene esa prop, así que el botón salía sin texto | MEDIA | **corregido en P10** | ahora `text = ...` |
+| P10-07 | `lib/views/tailscale.luau` (foco) | `Prior`/`Next` movían una fila de un scroll que ya no existe | BAJA | **corregido en P10** | cambian de página (`S.pageRows`); la vista calcula la página con el foco |
 
 ## Riesgos residuales (documentados, no bloquean)
 
@@ -37,7 +54,16 @@ del bloque back). Un hallazgo sin evidencia en un spec no se considera cerrado.
   caminos están cubiertos con `pcall`, pero cuál ocurre en producción no se verificó.
 - **Claves i18n muertas (BAJA).** El checker detecta 7 claves con prefijo duplicado
   (`settings.settings.layout_mode.*`, `panel.ts.panel.ts.conn_*`); se limpian al aplanar en la fase 2.
-- **`R03` (BAJA).** Literales de 1-2 px en `ui`; deuda aceptada.
+- **Contraste de los roles (BAJA).** Con el theme roles-only el plugin **no** ajusta el color del host: si
+  una paleta/community theme deja `on_surface_variant` en 3.2:1, el texto secundario se ve lavado. El dueño
+  de la paleta es el shell; el plugin ya no inventa colores. Queda anotado como riesgo de la paleta, no como
+  defecto del plugin.
+- **`ui.toggle` (BAJA).** El control de las preferencias pasó de botón a `ui.toggle` controlado: el estado
+  real sigue viniendo del snapshot del service, pero hasta que el service re-lée la preferencia el toggle
+  puede mostrar el valor viejo. Es el mismo comportamiento que tenía el botón.
+- **Contraste de `outline_variant` en tema claro (BAJA).** Con el theme roles-only, `theme.dim()` (el rol
+  `outline_variant`) es muy claro sobre la card en tema claro: la línea "path: …" de cada par se ve floja.
+  El rol es el del host y el plugin no lo ajusta: es un riesgo de la paleta, no del plugin.
 
 ## Invariantes que no se negocian
 

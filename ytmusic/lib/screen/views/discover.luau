@@ -4,18 +4,21 @@
 -- El backend no expone trending/mood/genres/new: esos botones no hacían nada.
 -- Quedan Charts y Search, que son acciones que el service sí atiende.
 
+local kit = require("../../ui.luau")
+local tokens = require("../../tokens.luau")
+
 local M: any = {}
 
 function M.build(C: any, props: any): any
-	return ui.column({ gap = 10, padding = 12, align = "stretch" }, {
+	return ui.column({ gap = tokens.gap.section, padding = tokens.space.lg, align = "stretch" }, {
 		ui.label({
 			text = C.t("panel.discover.hint"),
-			fontSize = 12,
+			fontSize = tokens.font.body,
 			color = C.theme.muted(),
 			maxLines = 2,
 			maxWidth = 360,
 		}),
-		ui.row({ gap = 8, align = "center" }, {
+		kit.actions({
 			ui.button({
 				key = "discover-charts",
 				text = C.t("panel.tab.charts"),

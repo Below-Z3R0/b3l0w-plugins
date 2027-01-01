@@ -268,6 +268,63 @@ for spec in $specs; do
 	fi
 done
 
+# ── gate de glyphs: todo glifo existe en la fuente del host ────────────────
+#
+# Medido en /usr/share/noctalia/assets/fonts/tabler.json. Si la fuente no
+# existe (otro host), el gate se saltea con aviso, no falla.
+glifos="$(python3 - "$raiz" <<'PY'
+import json
+import os
+import pathlib
+import re
+import sys
+
+raiz = sys.argv[1]
+FUENTE = pathlib.Path("/usr/share/noctalia/assets/fonts/tabler.json")
+
+if not FUENTE.exists():
+    print("checks: 0")
+    print("fallas: 0")
+    print("AVISO: sin tabler.json; gate de glyphs salteado")
+    raise SystemExit(0)
+
+glyphs = set(json.loads(FUENTE.read_text(encoding="utf-8")).keys())
+patrones = (
+    re.compile(r'(?<![A-Za-z0-9_])glyph\s*=\s*"([^"]+)"'),
+    re.compile(r'ui\.glyph\(\{\s*name\s*=\s*"([^"]+)"'),
+)
+
+faltantes = []
+for carpeta, _, archivos in os.walk(raiz):
+    if "tests" in carpeta.split(os.sep):
+        continue
+    for archivo in archivos:
+        if not archivo.endswith(".luau"):
+            continue
+        ruta = os.path.join(carpeta, archivo)
+        with open(ruta, encoding="utf-8") as handle:
+            lineas = handle.read().splitlines()
+        for numero, linea in enumerate(lineas, 1):
+            for patron in patrones:
+                for glyph in patron.findall(linea):
+                    if glyph not in glyphs:
+                        faltantes.append(
+                            "%s:%d: %s" % (os.path.relpath(ruta, raiz), numero, glyph)
+                        )
+
+print("checks: " + str(len(faltantes)))
+print("fallas: " + str(len(faltantes)))
+for falta in faltantes:
+    print("FALLA: glifo inexistente en tabler.json: " + falta)
+PY
+)"
+echo "── glyphs ──"
+printf '%s\n|' "$glifos"
+checks="$(contar "$glifos" checks)"
+fallos_spec="$(contar "$glifos" fallas)"
+total=$((total + ${checks:-0}))
+fallas=$((fallas + ${fallos_spec:-0}))
+
 if [ "$con_ajustes" -eq 1 ]; then
 	# ── el chequeo de settings ───────────────────────────────────────────
 	#
@@ -307,31 +364,38 @@ fallas=$((fallas + ${fallos_spec:-0}))
 
 # ── el chequeo de tema ─────────────────────────────────────────────────────
 #
-# theme.luau no puede traer colores propios: los únicos hex que puede tener
-# son los fallbacks del módulo (los del host llegan por rol). Un hex nuevo
-# ahí es una paleta inventada que se ve en cualquier tema.
+# theme.luau NO puede traer colores propios: los colores llegan por rol y el
+# fallback es el NOMBRE del rol, que el host resuelve en el render. Cero hex
+# en el theme y en las vistas: un hex ahí es una paleta inventada que se ve
+# en cualquier tema.
 tema="$(python3 - "$raiz" <<'PY'
 import os
 import re
 import sys
 
 raiz = sys.argv[1]
-PERMITIDOS = {"#F2E9E1", "#575279", "#D7827E", "#286983", "#B4637A", "#56949F"}
 
-with open(os.path.join(raiz, "lib", "theme.luau"), encoding="utf-8") as handle:
-    lineas = handle.read().splitlines()
+hexes = []
+for carpeta, _, archivos in os.walk(raiz):
+    if "tests" in carpeta.split(os.sep):
+        continue
+    for archivo in archivos:
+        if not archivo.endswith(".luau"):
+            continue
+        ruta = os.path.join(carpeta, archivo)
+        with open(ruta, encoding="utf-8") as handle:
+            lineas = handle.read().splitlines()
+        codigo = [linea for linea in lineas if not linea.strip().startswith("--")]
+        for numero, linea in enumerate(codigo, 1):
+            for hexa in re.findall(r"#[0-9A-Fa-f]{6}", linea):
+                hexes.append(
+                    "%s:%d: %s" % (os.path.relpath(ruta, raiz), numero, hexa.upper())
+                )
 
-codigo = [linea for linea in lineas if not linea.strip().startswith("--")]
-hexes = set()
-for linea in codigo:
-    for hexa in re.findall(r"#[0-9A-Fa-f]{6}", linea):
-        hexes.add(hexa.upper())
-
-nuevos = sorted(hexes - PERMITIDOS)
-print("checks: " + str(len(PERMITIDOS)))
-print("fallas: " + str(len(nuevos)))
-for hexa in nuevos:
-    print("FALLA: theme.luau usa el hex " + hexa + ", que no es un fallback del modulo")
+print("checks: " + str(len(hexes)))
+print("fallas: " + str(len(hexes)))
+for hexa in hexes:
+    print("FALLA: hay un hex en el codigo de UI (" + hexa + "): los colores van por rol")
 PY
 )"
 echo "── tema ──"

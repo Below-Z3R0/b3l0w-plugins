@@ -17,6 +17,7 @@ Un solo comando: i18n, compilación de los `.luau` y los cuatro chunks. La
 | `service` | 43 | argv exactos del CLI, publicación de estado, dedupe de nonces, cola de tareas, `onIpc`, `onExit`, polling. |
 | `shell` | 34 | Geometría del contrato (root/body/header/tabs/controls), 4 tabs, sidebar de 8, cola página 2, biblioteca, discover, input por `query`. |
 | `entries` | 145 | Superficies `mini`/`widget`, estados del kit, nonces, `state.get`, autoplay sin sesión, búsqueda, refresco y geometría. |
+| `design` | 67 | Roles-only del theme, `alpha` con sufijo, escala de tokens y primitivas de `lib/ui.luau`. |
 
 ## Matriz adversarial (`tests/spec_adversarial.luau`)
 
@@ -43,6 +44,22 @@ Un solo comando: i18n, compilación de los `.luau` y los cuatro chunks. La
 
 T1 y T2 son bugs de producción que la suite base no veía: el click del widget no
 se ejercitaba y el reloj del mini no tenía test de pistas largas.
+
+## Gate del design system (P10)
+
+`tests/check_design.py` corre antes que los specs y falla con `archivo:línea`:
+
+1. **Espaciado**: ningún `gap`/`padding`/`margin` numérico fuera de
+   `tokens.luau`, `layout.luau` y `ui.luau`.
+2. **Color**: cero hex en el código de UI (los comentarios cuentan).
+3. **Theme**: `lib/theme.luau` sin `hexToRgb`/`rgbToHex`/`mix`.
+4. **Glifos**: todo `glyph = "..."` existe en
+   `/usr/share/noctalia/assets/fonts/tabler.json`.
+
+El chunk `design` (`tests/spec_design.luau`) afirma el contrato en runtime:
+con el host resuelto a `nil`, cada accesor del theme devuelve el **nombre**
+del rol; `alpha` devuelve `"rol/0.00"`; la escala es la de la familia; y
+carga/vacío/error tienen el mismo alto, con el error como banner `error/0.16`.
 
 ## Cobertura que falta
 

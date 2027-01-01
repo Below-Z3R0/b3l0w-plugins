@@ -2,13 +2,29 @@
 -- Escala única de la UI: espacios, radios, tipografías y alturas de fila.
 --
 -- Si un número no está acá, no va en un panel: una vista no repite literales.
+-- La escala es la de la familia (ver `references/design-system.md`): los pasos
+-- que faltaban (`hairline`, `xxs`) están para que un stack ajustado (título +
+-- subtítulo, filas de un scroll) no escriba `gap = 1` a mano.
 
 local M = {}
 
-M.space = { none = 0, xs = 4, sm = 6, md = 8, lg = 12, xl = 16, xxl = 24 }
-M.radius = { sm = 6, md = 8, lg = 10, xl = 12, pill = 999 }
+M.space = { none = 0, hairline = 1, xxs = 2, xs = 4, sm = 6, md = 8, lg = 12, xl = 16, xxl = 24 }
+M.radius = { sm = 6, md = 8, lg = 12, xl = 16, pill = 999 }
 M.font = { micro = 10, small = 11, body = 12, label = 13, title = 16, hero = 20 }
-M.icon = { xs = 12, sm = 14, md = 16, lg = 20, xl = 24 }
+-- Los glifos de la familia: de 16 a 22 px, con nombre real de Tabler.
+M.icon = { sm = 16, md = 18, lg = 20, xl = 22 }
+
+-- Atajos semánticos: una vista usa `tokens.gap.*` o `tokens.space.*`, nunca un
+-- número. Los consume `lib/ui.luau`.
+M.gap = {
+	inline = M.space.xs, -- botones hermanos en una fila de acciones
+	field = M.space.xs, -- label + control
+	row = M.space.sm, -- hijos de una fila de lista / toolbar
+	section = M.space.md, -- bloques de una columna
+	page = M.space.lg, -- separación entre secciones de página
+}
+
+-- Alturas de fila por densidad.
 M.row = { compact = 48, cozy = 56, comfortable = 64 }
 
 -- Los tiempos que el panel usa para decidir si un estado es fresco. El
@@ -35,7 +51,9 @@ M.layout = {
 	tabsH = 30,
 	chipsH = 24,
 	footerH = 24,
-	peersHeadH = 26,
+	-- La cabecera de la lista de pares lleva el paginador: los botones `sm`
+	-- miden 32 px, así que la fila tiene que medir eso.
+	peersHeadH = 32,
 	-- La separación entre las dos columnas del flotante.
 	columnGap = 12,
 	-- El alto del título de cada columna del flotante.
@@ -54,11 +72,15 @@ M.layout = {
 	-- El esqueleto de carga: barras de placeholder.
 	skeletonTall = 62,
 	skeletonShort = 24,
+	-- El punto de estado de un par: ancho, alto y radio.
+	-- El borde de 1 px de las cards: entra en el alto de la fila.
+	borderPx = 1,
+	statusDotW = 6,
+	statusDotH = 14,
+	statusDotR = 3,
+	-- El alto de un estado (loading / vacío / error): el cuerpo entero, para
+	-- que el pie no se mueva.
+	stateH = 160,
 }
-
--- Espacio por nombre con fallback a `md`: un token inexistente no rompe el árbol.
-function M.gap(key: string?): number
-	return M.space[key or "md"] or M.space.md
-end
 
 return M

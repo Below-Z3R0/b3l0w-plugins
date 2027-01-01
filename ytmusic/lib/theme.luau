@@ -1,166 +1,168 @@
 --!strict
--- Colores por ROL del tema activo, nunca hex fijo.
+-- Colores por ROL. Nunca un hex: el fallback es el nombre del rol y el host lo
+-- resuelve en el render, así el tema claro/oscuro y una paleta comunitaria
+-- siguen funcionando.
 --
--- `noctalia.getColor(rol)` devuelve nil para los roles que el tema no define.
--- El error anterior era usar fallbacks oscuros (#1f1f28, #e6e6ea) asumiendo
--- siempre modo oscuro: con el tema en modo claro el texto quedaba blanco
--- sobre blanco y las tarjetas seguían negras mientras la shell cambiaba.
+-- El error anterior (P10) era derivar el color MEZCLANDO roles y caer a un
+-- hex fijo oscuro o claro: con el tema en modo claro el texto quedaba
+-- blanco sobre blanco y las tarjetas seguian negras mientras la shell
+-- cambiaba. Ademas el color mezclado era opaco: una "tarjeta" negra solida.
 --
--- La solución: derivar el fallback MEZCLANDO los roles que sí existen
--- (surface_container, on_surface), así el color cae bien en cualquier tema,
--- claro u oscuro, y con cualquier paleta comunitaria.
+-- Reglas del contrato (references/design-system.md):
+--   - `alpha(rol, a)` devuelve "rol/0.00": el alpha viaja como sufijo del rol,
+--     nunca sobre un color ya resuelto.
+--   - Un TONO (warn) no es un rol: `warnRole()` devuelve el nombre del rol.
+--   - Los roles van en pareja y el fallback es el nombre del rol.
+--   - Un color que viene del DATO (portada, seal) es dato: acento del item y
+--     cae al rol cuando falta. Aca la portada es una imagen (no un color), así
+--     que el acento del item es el rol `primary` (ver `selectionFill`).
 
 local M = {}
 
--- ── utilidades de color ────────────────────────────────────────────────
-
-local function hexToRgb(value: string): (number?, number?, number?)
-	local hex = string.gsub(value, "#", "")
-	if #hex == 3 then
-		hex = hex:sub(1, 1) .. hex:sub(1, 1)
-			.. hex:sub(2, 2) .. hex:sub(2, 2)
-			.. hex:sub(3, 3) .. hex:sub(3, 3)
-	end
-	if #hex ~= 6 then
-		return nil, nil, nil
-	end
-	local r = tonumber(hex:sub(1, 2), 16)
-	local g = tonumber(hex:sub(3, 4), 16)
-	local b = tonumber(hex:sub(5, 6), 16)
-	if r == nil or g == nil or b == nil then
-		return nil, nil, nil
-	end
-	return r, g, b
-end
-
-local function rgbToHex(r: number, g: number, b: number): string
-	return string.format("#%02X%02X%02X", r, g, b)
-end
-
--- `t` = 0 devuelve `a`, `t` = 1 devuelve `b`.
-local function mix(a: string, b: string, t: number): string
-	local ar, ag, ab = hexToRgb(a)
-	local br, bg, bb = hexToRgb(b)
-	if ar == nil or br == nil then
-		return a
-	end
-	return rgbToHex(
-		math.floor(ar + (br - ar) * t + 0.5),
-		math.floor(ag + (bg - ag) * t + 0.5),
-		math.floor(ab + (bb - ab) * t + 0.5)
-	)
-end
-
--- ── resolución de roles ────────────────────────────────────────────────
-
--- Sólo los roles que el tema define; los demás se derivan.
--- Sin caché: el usuario puede cambiar de tema en runtime y un valor
--- congelado devolvería el color del tema anterior.
-local function rol(nombre: string): string?
-	local ok, valor = pcall(function()
-		return noctalia.getColor(nombre)
+-- El rol resuelto por el host; nil si el tema no lo define.
+local function role(name: string): string?
+	local ok, value = pcall(function()
+		return noctalia.getColor(name)
 	end)
-	if ok and type(valor) == "string" and valor ~= "" then
-		return valor
+	if ok and type(value) == "string" and value ~= "" then
+		return value
 	end
 	return nil
 end
 
--- La superficie base: la que usa el shell para tarjetas y filas.
-local function surfaceBase(): string
-	return rol("surface_container") or rol("surface_variant") or rol("surface") or rol("background") or "#808080"
+-- `name` es un rol ("surface_container", "primary"...); el host resuelve
+-- "rol/alpha". No se le pasa un color ya resuelto.
+function M.alpha(name: string, alpha: number): string
+	local value = math.max(0, math.min(1, alpha))
+	return string.format("%s/%.2f", name, value)
 end
 
--- El color de texto principal del tema.
-local function onSurfaceBase(): string
-	return rol("on_surface") or rol("on_background") or mix(rol("primary") or surfaceBase(), "#000000", 0.25)
+-- `warn` es un TONO (chip, banner), no un rol: para `alpha` se necesita el
+-- nombre del rol, que vive acá y no repetido en las vistas.
+function M.warnRole(): string
+	return "tertiary"
 end
 
--- ── API pública ────────────────────────────────────────────────────────
+function M.role(name: string): string?
+	return role(name)
+end
 
--- Texto principal
+-- Texto y bordes.
 function M.text(): string
-	return rol("on_surface") or onSurfaceBase()
+	return role("on_surface") or "on_surface"
 end
 
--- Texto secundario
 function M.muted(): string
-	local base = rol("on_surface_variant")
-	if base then
-		return base
-	end
-	return mix(onSurfaceBase(), surfaceBase(), 0.35)
+	return role("on_surface_variant") or "on_surface_variant"
 end
 
--- Texto tenue / bordes
 function M.dim(): string
-	local base = rol("outline_variant")
-	if base then
-		return base
-	end
-	return mix(onSurfaceBase(), surfaceBase(), 0.62)
+	return role("outline_variant") or "outline_variant"
 end
 
--- Fondo de fila / tarjeta
-function M.surface(): string
-	return surfaceBase()
-end
-
--- Fondo de chip (ligeramente más elevado que la superficie)
-function M.chip(): string
-	local base = rol("surface_container_high")
-	if base then
-		return base
-	end
-	return mix(surfaceBase(), onSurfaceBase(), 0.07)
-end
-
--- Fondo de la superficie más elevada (cabeceras, player bar)
-function M.raised(): string
-	local base = rol("surface_container_highest")
-	if base then
-		return base
-	end
-	return mix(surfaceBase(), onSurfaceBase(), 0.13)
-end
-
--- Borde sutil
 function M.border(): string
-	local base = rol("outline_variant")
-	if base then
-		return base
-	end
-	return mix(surfaceBase(), onSurfaceBase(), 0.22)
+	return role("outline_variant") or "outline_variant"
 end
 
--- Acento del tema (lo que el shell usa para "selected")
+-- Superficies: un paso de tono por plano.
+function M.background(): string
+	return role("surface") or "surface"
+end
+
+function M.surface(): string
+	return role("surface_container") or "surface_container"
+end
+
+function M.elevated(): string
+	return role("surface_container_high") or "surface_container_high"
+end
+
+function M.chip(): string
+	return role("surface_container_high") or "surface_container_high"
+end
+
+function M.raised(): string
+	return role("surface_container_highest") or "surface_container_highest"
+end
+
+-- Acento y semánticos.
 function M.accent(): string
-	return rol("primary") or mix(rol("secondary") or surfaceBase(), "#000000", 0.1)
+	return role("primary") or "primary"
 end
 
--- Semánticos: si el tema no los define, se derivan mezclando el acento con
--- la superficie, así mantienen el significado sin quedar fuera de paleta.
+function M.selected(): string
+	return role("primary_container") or "primary_container"
+end
+
 function M.ok(): string
-	return rol("primary") or mix(M.accent(), surfaceBase(), 0.05)
+	return role("primary") or "primary"
 end
 
 function M.warn(): string
-	return rol("tertiary") or mix(rol("primary") or surfaceBase(), "#FFFFFF", 0.25)
+	return role(M.warnRole()) or M.warnRole()
 end
 
 function M.danger(): string
-	return rol("error") or mix(rol("primary") or surfaceBase(), "#000000", 0.45)
+	return role("error") or "error"
+end
+
+function M.errorContainer(): string
+	return role("error_container") or "error_container"
 end
 
 function M.info(): string
-	return rol("secondary") or mix(rol("primary") or surfaceBase(), "#FFFFFF", 0.2)
+	return role("secondary") or "secondary"
+end
+
+-- ── superficies del contrato (alpha + hairline) ──────────────────────
+--
+-- Una superficie nunca es un color opaco: es el rol con alpha y un borde de
+-- 1 px. Estos atajos son la UNICA forma de pedir una superficie, para que las
+-- vistas no inventen números de alpha.
+
+-- Card: superficie del host con alpha y borde hairline.
+function M.cardFill(): string
+	return M.alpha("surface_container", 0.35)
+end
+
+-- Un plano más elevado (barras, chips).
+function M.raisedFill(): string
+	return M.alpha("surface_container_high", 0.45)
+end
+
+-- Placeholder de portada/caratula.
+function M.placeholderFill(): string
+	return M.alpha("surface_container", 0.45)
+end
+
+-- Seleccion: primary 0.14-0.35 + borde primary/0.35.
+function M.selectionFill(): string
+	return M.alpha("primary", 0.20)
+end
+
+function M.selectionBorder(): string
+	return M.alpha("primary", 0.35)
+end
+
+-- Borde 1 px de las superficies.
+function M.hairline(): string
+	return M.alpha("outline_variant", 0.55)
+end
+
+-- Banner de error visible en la UI: error/0.16 con borde.
+function M.errorFill(): string
+	return M.alpha("error", 0.16)
+end
+
+function M.errorBorder(): string
+	return M.alpha("error", 0.45)
 end
 
 function M.isDark(): boolean
-	local ok, valor = pcall(function()
+	local ok, value = pcall(function()
 		return noctalia.isDarkMode()
 	end)
-	return ok and valor == true
+	return ok and value == true
 end
 
 return M

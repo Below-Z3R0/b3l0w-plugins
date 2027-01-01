@@ -52,6 +52,7 @@ def main():
     requeridas |= set(re.findall(r'noctalia\.tr\("([^"]+)"\)', codigo))
 
     errores = []
+    avisos = []
     arboles = {}
     for idioma in ("en", "es"):
         ruta = RAIZ / "translations" / f"{idioma}.json"
@@ -65,15 +66,25 @@ def main():
             errores.append(f"{idioma}: claves con punto: {', '.join(malas)}")
         hojas = aplanar(arbol)
         faltan = sorted(requeridas - set(hojas))
-        sobran = sorted(set(hojas) - requeridas)
+        # `plugin.*` es metadata del host (la raiz del manifest usa `description`
+        # literal: el host 5.7.0 no acepta `description_key` ahi), asi que no
+        # la referencia ningun `T()` del codigo. Se avisa, no se falla: el
+        # store oficial trata las claves extra como aviso.
+        sobran = sorted(k for k in set(hojas) - requeridas if not k.startswith("plugin."))
         if faltan:
             errores.append(f"{idioma}: faltan {len(faltan)}: {', '.join(faltan)}")
         if sobran:
             errores.append(f"{idioma}: sobran {len(sobran)}: {', '.join(sobran)}")
+        extra_meta = sorted(k for k in set(hojas) - requeridas if k.startswith("plugin."))
+        if extra_meta:
+            avisos.append(f"{idioma}: metadata del host sin usar en codigo: {', '.join(extra_meta)}")
         arboles[idioma] = hojas
 
     if len(arboles) == 2 and set(arboles["en"]) != set(arboles["es"]):
         errores.append("en/es no tienen las mismas hojas")
+
+    for aviso in avisos:
+        print("AVISO", aviso)
 
     if errores:
         print("i18n FAIL")

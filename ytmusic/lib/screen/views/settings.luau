@@ -1,21 +1,20 @@
 --!strict
 -- Vista de ajustes: los valores que el panel muestra en crudo.
 --
--- Es una vista pura: recibe el contexto `C` y devuelve el nodo.
+-- Es una vista pura: recibe el contexto `C` y devuelve el nodo. Las filas
+-- son `kit.listRow`: la geometría de la lista vive en la primitiva.
+
+local kit = require("../../ui.luau")
+local tokens = require("../../tokens.luau")
 
 local M: any = {}
 
 function M.build(C: any, props: any): any
 	local rows: { any } = {}
 	local function setting(label: string, value: string): any
-		return ui.row({
-			gap = 12,
-			align = "center",
-			paddingH = 10,
-			paddingV = 6,
-		}, {
-			ui.label({ text = label, fontSize = 13, color = C.theme.text(), flexGrow = 1 }),
-			ui.label({ text = value, fontSize = 12, color = C.theme.muted() }),
+		return kit.listRow({
+			ui.label({ text = label, fontSize = tokens.font.label, color = C.theme.text(), flexGrow = 1 }),
+			ui.label({ text = value, fontSize = tokens.font.body, color = C.theme.muted() }),
 		})
 	end
 
@@ -30,7 +29,7 @@ function M.build(C: any, props: any): any
 	table.insert(rows, setting(C.t("panel.setting.animations.label"), on_off))
 	table.insert(rows, setting(C.t("panel.setting.mode"), C.t("settings.panel_mode." .. mode_key)))
 
-	return ui.column({ gap = 2, padding = 8, align = "stretch" }, rows)
+	return ui.column({ gap = tokens.space.xxs, padding = tokens.space.md, align = "stretch" }, rows)
 end
 
 return M

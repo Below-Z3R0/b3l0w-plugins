@@ -198,7 +198,7 @@ local fixed = size.METRIC_H
 	+ size.PEERS_HEAD_H
 local expectedViewport = size.viewHeight("float") - fixed - 5 * size.GAP
 eq(
-	findByKey(captured.tree, "peers-scroll").props.height,
+	findByKey(captured.tree, "peers-list").props.height,
 	expectedViewport,
 	"flotante: el viewport de la lista es el leftover real"
 )
@@ -392,7 +392,7 @@ screen.open(nil, "compact")
 fire(keys.state, baseState())
 ok(captured.tree ~= nil, "success: renderizó")
 ok(findByKey(captured.tree, "self-card") ~= nil, "success: la identidad está")
-ok(findByKey(captured.tree, "peers-scroll") ~= nil, "success: la lista de pares está")
+ok(findByKey(captured.tree, "peers-list") ~= nil, "success: la lista de pares está")
 
 -- ── densidad ──────────────────────────────────────────────────────────────
 
@@ -400,12 +400,63 @@ ok(findByKey(captured.tree, "peers-scroll") ~= nil, "success: la lista de pares 
 local function peerRowHeight(density)
 	screen.open(nil, "compact")
 	fire(keys.state, baseState())
-	local scroll = findByKey(captured.tree, "peers-scroll")
-	return scroll and scroll.props.height
+	local list = findByKey(captured.tree, "peers-list")
+	return list and list.props.height
 end
 
 local comfy = peerRowHeight("comfy")
-ok(comfy ~= nil, "densidad: el scroll de pares existe")
+ok(comfy ~= nil, "densidad: la lista de pares existe")
+
+-- ── la lista se pagina por el alto medido ────────────────────────────────
+--
+-- El host no recorta el contenido de un scroll: una lista larga se salía del
+-- panel. La lista se pagina, y el paginador aparece sólo si hacen falta
+-- varias páginas.
+local function manyPeers(count)
+	local peers = {}
+	for index = 1, count do
+		table.insert(peers, {
+			key = "p" .. index,
+			id = "n" .. index,
+			name = "peer" .. index,
+			ip4 = "100.64.0." .. (10 + index),
+			os = "linux",
+			online = index % 2 == 0,
+			relayed = false,
+			relay = "",
+			cur = "",
+		})
+	end
+	return peers
+end
+
+local function peersState(count)
+	return baseState({
+		ts = {
+			ok = true,
+			running = true,
+			backend = "Running",
+			counts = { total = count, online = count, relayed = 0 },
+			self = { hostname = "b3low", ip4 = "100.64.0.1", online = true, direct = true, health = {} },
+			peers = manyPeers(count),
+		},
+	})
+end
+
+screen.open(nil, "compact")
+fire(keys.state, peersState(2))
+ok(findByKey(captured.tree, "peers-pager") == nil, "paginación: con pocos pares no hay paginador")
+
+-- Con muchos pares, la lista se acota al alto medido y aparece el paginador.
+screen.open(nil, "compact")
+fire(keys.state, peersState(40))
+local rows = size.peerRows(size.viewHeight("compact") - 300, "cozy")
+ok(rows >= 1, "paginación: al menos una fila entra en el viewport")
+local pages = size.peerPages(40, rows)
+ok(pages > 1, "paginación: con muchos pares hay más de una página")
+eq(size.peerPages(40, rows), math.ceil(40 / rows), "paginación: las páginas salen de la división")
+ok(size.peerRows(0, "cozy") >= 1, "paginación: un viewport de cero no divide por cero")
+eq(size.peerPages(0, 4), 1, "paginación: sin pares hay una sola página")
 
 print("checks: " .. tostring(checks))
 print("fallas: " .. tostring(failures))
