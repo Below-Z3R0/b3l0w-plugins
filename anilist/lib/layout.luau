@@ -1,6 +1,16 @@
--- Layout automático para los plugins b3l0w.
+-- Layout del panel de b3l0w/anilist.
 --
--- La API de plugins de Noctalia NO expone medición: no hay `measure()` ni
+-- Dos cosas distintas viven acá:
+--
+-- 1) El modo de layout del host ("auto" mide el árbol, "fixed" pide un
+--    ancho). El ajuste del usuario SÓLO sobrescribe esto: nunca aparecen
+--    números calculados a mano en el render.
+--
+-- 2) La GEOMETRÍA del plugin (medidas de la superficie, de la fila, de la
+--    carátula, de los selects). Es el dueño de esos números: la vista pide
+--    `layout.rowWidth(MODO)` y no escribe un 46 ni un 740.
+--
+-- El API de plugins de Noctalia NO expone medición: no hay `measure()` ni
 -- `getSize()`. Un script no puede preguntar "¿cuánto mide esta card?".
 -- Por eso el layout automático se PIDE al host, no se calcula:
 --
@@ -10,9 +20,9 @@
 --   - los `ui.scroll` llevan un `height` numérico (el viewport): con
 --     `flexGrow = 1` el viewport crece con el contenido y la rueda nunca
 --     scrollea.
---
--- Este módulo NO inventa tamaños: decide si un control pide su ancho o lo
--- hereda del padre.
+
+local tokens = require("./tokens.luau")
+local prefs = require("./prefs.luau")
 
 local M: any = {}
 
@@ -33,7 +43,114 @@ function M.is_auto(): boolean
 	return M.mode() == "auto"
 end
 
--- ── el alto del cromo ────────────────────────────────────────────────
+-- ── geometría del plugin ─────────────────────────────────────────────
+-- Medidas propias del plugin. El manifest declara el ancho y el alto de
+-- cada superficie (740 el compacto, 1180 el flotante) y el host es su
+-- dueño: el panel pide el ancho que tiene.
+
+M.metrics = {
+	-- Carátula de la lista.
+	coverW = 46,
+	coverH = { small = 56, medium = 64, large = 76 },
+	-- Carátula grande de la ficha.
+	detailCoverW = 196,
+	detailCoverH = 280,
+	-- Superficie y filas por modo.
+	panelW = { compact = 740, float = 1180 },
+	panelH = { compact = 720, float = 820 },
+	cols = { compact = 1, float = 2 },
+	rowH = { compact = 60, cozy = 68, comfortable = 76 },
+	-- Alto del cromo (cabecera + pestañas + filtros + pie): se descuenta del
+	-- alto útil de la lista.
+	chromeH = 168,
+	minListH = 240,
+	-- Reserva de ancho: cada botón de acción y el margen de seguridad del
+	-- título dentro de la fila.
+	actionW = 28,
+	slack = 40,
+	-- Anchos de los selects de la barra de filtros.
+	select = { status = 132, genre = 148, sort = 138, kind = 176 },
+	-- Barras de estadística: etiqueta y valor.
+	stat = { labelW = 110, valueW = 42 },
+	-- Anchos de texto: viewer en la cabecera, rótulo del paginador y la
+	-- lista de géneros del pie.
+	viewerW = 160,
+	pagerLabelW = 320,
+	genresW = 220,
+	-- Barra de progreso: 6 px de alto con extremos redondeados.
+	progressH = 6,
+	progressR = 3,
+}
+
+-- El ancho de la SUPERFICIE (la raíz del render): SIEMPRE explícito.
+-- Sin él la raíz mide por contenido y toda la cadena de anchos se rompe:
+-- las columnas miden por lo que miden sus hijos, el `flexGrow` no reparte
+-- (el host sólo reparte con ancho conocido) y cada fila queda de un ancho
+-- distinto.
+function M.width(declarado: number): number
+	return declarado
+end
+
+-- El ancho útil del contenido: la superficie menos el padding horizontal.
+function M.panelInner(mode: string): number
+	return M.panelWidth(mode) - tokens.space.lg
+end
+
+function M.panelWidth(mode: string): number
+	return M.metrics.panelW[mode] or M.metrics.panelW.compact
+end
+
+function M.panelHeight(mode: string): number
+	return M.metrics.panelH[mode] or M.metrics.panelH.compact
+end
+
+-- La rejilla: el compacto (740 px) muestra una sola columna; el flotante
+-- (1180 px) va en dos. Con una fila de 1156 px quedaban ~900 px muertos
+-- entre el título y los botones de progreso, y la lista mostraba la mitad
+-- de los títulos por página.
+function M.cols(mode: string): number
+	return M.metrics.cols[mode] or M.metrics.cols.compact
+end
+
+-- Ancho EXPLÍCITO de la fila. Sin esto el `ui.row` se mide por contenido: el
+-- título largo empuja y la tarjeta se sale del panel.
+-- En la rejilla es el ancho de UNA celda, no el del panel entero.
+function M.rowWidth(mode: string): number
+	local available = M.panelInner(mode) - tokens.space.lg
+	local cols = M.cols(mode)
+	if cols <= 1 then
+		return available
+	end
+	return math.floor((available - tokens.gap.section * (cols - 1)) / cols)
+end
+
+-- Ancho de una línea completa de la rejilla (las celdas + los huecos).
+function M.gridWidth(mode: string): number
+	return M.panelInner(mode) - tokens.space.lg
+end
+
+-- El alto de la carátula lo elige el ajuste `cover_size`.
+function M.coverHeight(): number
+	local size = tostring(noctalia.getConfig("cover_size") or "medium")
+	return M.metrics.coverH[size] or M.metrics.coverH.medium
+end
+
+-- El alto de la fila lo elige la densidad (ajuste `density`).
+function M.rowHeight(): number
+	local base = M.metrics.rowH[prefs.density()] or M.metrics.rowH.cozy
+	-- La fila nunca puede ser más baja que la carátula + padding.
+	return math.max(base, M.coverHeight() + tokens.space.xl)
+end
+
+-- Ancho disponible para el título: fila − padding − portada − botones −
+-- margen de seguridad.
+function M.titleWidth(mode: string): number
+	return M.rowWidth(mode)
+		- tokens.space.md * 2
+		- M.metrics.coverW
+		- M.metrics.actionW * 2
+		- M.metrics.slack
+end
 
 -- El cromo (cabecera + pestañas + pie) es el único alto estimado que
 -- queda: hay que descontarlo del viewport del scroll.
@@ -49,17 +166,31 @@ function M.chrome(parts: { number }): number
 	return total
 end
 
--- ── el ancho ─────────────────────────────────────────────────────────
-
--- El ancho de la SUPERFICIE (la raíz del render): SIEMPRE explícito.
--- Sin él la raíz mide por contenido y toda la cadena de anchos se rompe:
--- las columnas miden por lo que miden sus hijos, el `flexGrow` no reparte
--- (el host sólo reparte con ancho conocido) y cada fila queda de un ancho
--- distinto.
-function M.width(declarado: number): number
-	return declarado
+-- Alto útil de la lista dentro del panel.
+function M.listHeight(mode: string): number
+	return math.max(M.metrics.minListH, M.panelHeight(mode) - M.metrics.chromeH)
 end
 
+-- Filas por página. Sin rueda en los paneles, la navegación tiene que ser
+-- por botones: las filas de la página entran justas; si sobra contenido, el
+-- panel recorta y no hay forma de llegar (la rueda no se entrega a los
+-- paneles).
+function M.pageSize(mode: string): number
+	local gap = tokens.gap.row
+	return math.max(3, math.floor((M.listHeight(mode) + gap) / (M.rowHeight() + gap)))
+end
+
+-- Cuántas tarjetas entran en una página (una por celda de la rejilla).
+function M.pageCount(mode: string): number
+	return M.pageSize(mode) * M.cols(mode)
+end
+
+-- Alto exacto para las filas que se dibujan: si el scroll queda más alto que
+-- n*pitch-gap, la última fila entra a medias y se ve amputada.
+function M.exactListHeight(mode: string): number
+	local gap = tokens.gap.row
+	return M.pageSize(mode) * (M.rowHeight() + gap) - gap
+end
 
 -- Un texto que se recorta con elipsis en vez de empujar el ancho.
 function M.ellipsis(texto: any, maximo: number): string
@@ -91,7 +222,7 @@ end
 -- `width` de un row/column a `minWidth = maxWidth = width`
 -- (`ui_tree_reconciler.cpp:1553`), así que el flex mide EXACTO ese ancho.
 function M.colProps(ancho: number): any
-	return { width = ancho, align = "stretch", gap = 0 }
+	return { width = ancho, align = "stretch", gap = tokens.space.none }
 end
 
 -- Las props de un label dentro de una celda.

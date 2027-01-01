@@ -8,15 +8,9 @@
 local anim = require("./lib/anim.luau")
 local prefs = require("./lib/prefs.luau")
 local theme = require("./lib/theme.luau")
-local columns = require("./lib/columns.luau")
+local tokens = require("./lib/tokens.luau")
+local kit = require("./lib/ui.luau")
 local layout = require("./lib/layout.luau")
--- Una celda de ancho fijo. El `width` de un label lo descarta el host, así
--- que la columna va dentro de un flex con `width` (el host lo traduce a
--- minWidth = maxWidth): con labels sueltos cada fila arrancaba en una x
--- distinta.
-local function celda(texto: any, ancho: number, props: any): any
-	return ui.column(columns.colProps(ancho), { ui.label(columns.celdaProps(texto, props)) })
-end
 
 
 local T = noctalia.tr
@@ -64,65 +58,47 @@ local function cfgBool(clave: string, porDefecto: boolean): boolean
 	return porDefecto
 end
 
-local COVER_W = 46
-local COVER_H_BY_SIZE = { small = 56, medium = 64, large = 76 }
-
+-- La geometría del panel la declara el manifest (740 el compacto, 1180 el
+-- flotante) y el host es su dueño: `lib/layout.luau` es el dueño de las
+-- medidas y la vista sólo las pide.
 local function coverH(): number
-	local modo = tostring(cfg("cover_size", "medium"))
-	return COVER_H_BY_SIZE[modo] or 64
+	return layout.coverHeight()
 end
 
 -- El ancho del surface. Lo declara el manifest (740 el compacto, 1180 el
 -- flotante) y el host es su dueño: el panel pide el ancho que tiene.
-local PANEL_W_BY_MODE = { compact = 740, float = 1180 }
-
-local function panelWidth(): number
-	return PANEL_W_BY_MODE[MODO] or PANEL_W_BY_MODE.compact
-end
-
 -- Ancho útil del contenido: el surface menos el padding horizontal.
 local function PANEL_INNER(): number
-	return panelWidth() - 12
+	return layout.panelInner(MODO)
 end
 
 -- La rejilla: el compacto (740 px) muestra una sola columna; el flotante
 -- (1180 px) va en dos. Con una fila de 1156 px quedaban ~900 px muertos
 -- entre el título y los botones de progreso, y la lista mostraba la mitad
 -- de los títulos por página.
-local COLS_BY_MODE = { compact = 1, float = 2 }
-local COL_GAP = 8
-
 local function gridCols(): number
-	return COLS_BY_MODE[MODO] or 1
+	return layout.cols(MODO)
 end
 
 -- Ancho EXPLÍCITO de la fila. Sin esto el `ui.row` se mide por contenido: el
 -- título largo empuja y la tarjeta se sale del panel.
 -- En la rejilla es el ancho de UNA celda, no el del panel entero.
 local function ROW_W(): number
-	local available = PANEL_INNER() - 12
-	local cols = gridCols()
-	if cols <= 1 then
-		return available
-	end
-	return math.floor((available - COL_GAP * (cols - 1)) / cols)
+	return layout.rowWidth(MODO)
 end
 
 -- Ancho de una línea completa de la rejilla (las celdas + los huecos).
 local function GRID_W(): number
-	return PANEL_INNER() - 12
+	return layout.gridWidth(MODO)
 end
-
-local ROW_H_BY_DENSITY = { compact = 60, cozy = 68, comfortable = 76 }
 
 local function rowHeight(): number
-	local base = ROW_H_BY_DENSITY[prefs.density()] or 68
-	-- La fila nunca puede ser más baja que la carátula + padding.
-	return math.max(base, coverH() + 16)
+	return layout.rowHeight()
 end
+
 -- Ancho disponible para el título: fila − padding − portada − gaps − 2 botones.
 local function TITLE_W(): number
-	return ROW_W() - 16 - COVER_W - 28 - 28 - 40
+	return layout.titleWidth(MODO)
 end
 -- Filas por página. Sin rueda en los paneles, la navegación tiene que ser por
 -- botones: 12 filas entran en el alto del panel y el resto es paginado.
@@ -131,29 +107,25 @@ end
 -- se entrega a los paneles).
 -- El alto de la lista se deriva del panel real: con 512 fijos y el panel de 720
 -- quedaban ~130 px muertos, y al pasar a 9 filas la última se salía del surface.
-local PANEL_H_BY_MODE = { compact = 720, float = 820 }
-
 local function panelHeight(): number
-	return PANEL_H_BY_MODE[MODO] or PANEL_H_BY_MODE.compact
+	return layout.panelHeight(MODO)
 end
 
--- header + pestañas + pie de página + paddings del contenedor raíz
-local CHROME_H = 168
-
 local function listHeight(): number
-	return math.max(240, panelHeight() - CHROME_H)
+	return layout.listHeight(MODO)
 end
 
 local function pageSize(): number
-	-- n filas de alto h con gap 6 tienen que entrar en el alto disponible.
-	-- En el flotante la rejilla es de varias columnas: cada "fila" de la
-	-- rejilla son `gridCols()` tarjetas, así que una página trae cols× más.
-	return math.max(3, math.floor((listHeight() + 6) / (rowHeight() + 6)))
+	-- n filas de alto h con el gap de la lista tienen que entrar en el alto
+	-- disponible. En el flotante la rejilla es de varias columnas: cada
+	-- "fila" de la rejilla son `gridCols()` tarjetas, así que una página trae
+	-- cols× más.
+	return layout.pageSize(MODO)
 end
 
 -- Cuántas tarjetas entran en una página (una por celda de la rejilla).
 local function pageCount(): number
-	return pageSize() * gridCols()
+	return layout.pageCount(MODO)
 end
 
 -- Agrupa las tarjetas en bandas horizontales de la rejilla. El scroll
@@ -174,7 +146,7 @@ local function gridBands(cells: { any }): { any }
 			index += 1
 			table.insert(bands, ui.row({
 				key = "band-" .. tostring(index),
-				gap = COL_GAP,
+				gap = tokens.gap.section,
 				width = GRID_W(),
 				align = "start",
 			}, band))
@@ -185,7 +157,7 @@ local function gridBands(cells: { any }): { any }
 		index += 1
 		table.insert(bands, ui.row({
 			key = "band-" .. tostring(index),
-			gap = COL_GAP,
+			gap = tokens.gap.section,
 			width = GRID_W(),
 			align = "start",
 		}, band))
@@ -196,7 +168,7 @@ end
 -- Alto exacto para las filas que se dibujan: si el scroll queda más alto que
 -- n*pitch-gap, la última fila entra a medias y se ve amputada.
 local function exactListHeight(): number
-	return pageSize() * (rowHeight() + 6) - 6
+	return layout.exactListHeight(MODO)
 end
 
 -- Estado del panel. Los snapshots se guardan aparte para leer siempre el valor
@@ -389,27 +361,26 @@ local function coverFor(entry: any): any
 	if type(path) == "string" and path ~= "" then
 		return ui.image({
 			path = path,
-			width = COVER_W,
+			width = layout.metrics.coverW,
 			height = coverH(),
-			radius = 6,
+			radius = tokens.radius.sm,
 			fit = "cover",
 			onClick = function()
 				S.previewId = tonumber(entry.mediaId)
 				S.screen = "preview"
-			pedirDetalle(S.previewId)
 				pedirDetalle(S.previewId)
 				render()
 			end,
 		})
 	end
 	-- Placeholder con el color dominante que informa AniList: se ve intencional,
-	-- no como un hueco negro.
+	-- no como un hueco negro. El color es DATO, no rol: si falta, cae al rol.
 	local color = entry.coverColor
 	return ui.box({
-		width = COVER_W,
+		width = layout.metrics.coverW,
 		height = coverH(),
-		radius = 6,
-		fill = if type(color) == "string" and color ~= "" then color else theme.chip(),
+		radius = tokens.radius.sm,
+		fill = if type(color) == "string" and color ~= "" then color else theme.raisedFill(),
 	})
 end
 
@@ -473,30 +444,19 @@ local function row(entry: any, index: number): any
 	if airing ~= "" then
 		subtitle = subtitle .. "  ·  " .. airing
 	end
-	return ui.row({
+	return kit.mediaRow({
 		key = "row-" .. tostring(entry.mediaId),
 		width = ROW_W(),
 		height = rowHeight(),
-		gap = 10,
-		padding = 8,
-		align = "center",
-		fill = theme.surface(),
-		radius = 10,
+		titleWidth = TITLE_W(),
+		title = tostring(entry.title or ""),
+		subtitle = layout.ellipsis(subtitle, 46),
+		cover = coverFor(entry),
 		opacity = alpha,
-	}, {
-		coverFor(entry),
-		ui.column({ gap = 2, flexGrow = 1, minWidth = 0, align = "start" }, {
-			ui.label({
-				text = tostring(entry.title or ""),
-				fontSize = 14,
-				fontWeight = "semibold",
-				maxLines = 1,
-				maxWidth = TITLE_W(),
-			}),
-			ui.label({ text = layout.ellipsis(subtitle, 46), fontSize = 12, color = theme.muted(), maxLines = 1, maxWidth = TITLE_W() }),
-		}),
-		ui.button({ glyph = "minus", controlSize = "sm", variant = "ghost", tooltip = "−1", onClick = function() step(entry, -1) end }),
-		ui.button({ glyph = "plus", controlSize = "sm", variant = "ghost", tooltip = "+1", onClick = function() step(entry, 1) end }),
+		actions = {
+			kit.iconButton("minus", "−1", function() step(entry, -1) end),
+			kit.iconButton("plus", "+1", function() step(entry, 1) end),
+		},
 	})
 end
 
@@ -513,18 +473,19 @@ local function header(): any
 	local status = statusTable()
 	local viewer = type(lib.viewer) == "table" and lib.viewer.name or ""
 	local busy = status.busy == true
-	return ui.row({ gap = 8, padding = 8, align = "center" }, {
-		ui.glyph({ name = glyphName(), size = 18 }),
-		ui.label({ text = "AniList", fontSize = 16, fontWeight = "semibold" }),
-		ui.label({ text = viewer, fontSize = 12, color = theme.muted(), maxWidth = 160, maxLines = 1 }),
-		ui.spacer({ flexGrow = 1 }),
-		ui.label({
+	return kit.header({
+		glyph = glyphName(),
+		title = "AniList",
+		subtitle = viewer,
+		status = ui.label({
 			text = if busy then T("panel.syncing") else T("panel.current_count", { count = tostring(status.current or 0) }),
-			fontSize = 12,
+			fontSize = tokens.font.body,
 			color = if busy then theme.warn() else theme.muted(),
 		}),
-		ui.button({ glyph = "refresh", controlSize = "sm", variant = "ghost", tooltip = T("panel.sync"), onClick = function() send({ action = "sync" }) end }),
-		ui.button({ glyph = "settings", controlSize = "sm", variant = "ghost", tooltip = T("panel.settings"), onClick = function() noctalia.openSettings() end }),
+		actions = {
+			kit.iconButton("refresh", T("panel.sync"), function() send({ action = "sync" }) end),
+			kit.iconButton("settings", T("panel.settings"), function() noctalia.openSettings() end),
+		},
 	})
 end
 
@@ -613,13 +574,13 @@ local function filterBar(): any
 		table.insert(statusOptions, filtro.label)
 	end
 	local genreList = genreOptions()
-	return ui.row({ gap = 8, paddingH = 8, align = "center" }, {
-		ui.label({ text = T("panel.filter.label"), fontSize = 11, color = theme.dim(), maxLines = 1 }),
+	return kit.toolbar({
+		ui.label({ text = T("panel.filter.label"), fontSize = tokens.font.small, color = theme.dim(), maxLines = 1 }),
 		ui.select({
 			options = statusOptions,
 			selectedIndex = statusIndex(),
-			controlSize = "sm",
-			width = 132,
+			controlSize = tokens.control.sm,
+			width = layout.metrics.select.status,
 			onChange = function(index: any)
 				local filtro = STATUS_FILTERS[(tonumber(index) or 0) + 1]
 				if filtro == nil then
@@ -635,8 +596,8 @@ local function filterBar(): any
 		ui.select({
 			options = genreList,
 			selectedIndex = genreIndex(),
-			controlSize = "sm",
-			width = 148,
+			controlSize = tokens.control.sm,
+			width = layout.metrics.select.genre,
 			onChange = function(index: any)
 				local elegido = genreList[(tonumber(index) or 0) + 1]
 				S.filterGenre = if elegido == nil then "" else elegido
@@ -647,7 +608,7 @@ local function filterBar(): any
 			end,
 		}),
 		ui.spacer({ flexGrow = 1 }),
-		ui.label({ text = T("panel.sort.label"), fontSize = 11, color = theme.dim(), maxLines = 1 }),
+		ui.label({ text = T("panel.sort.label"), fontSize = tokens.font.small, color = theme.dim(), maxLines = 1 }),
 		ui.select({
 			options = (function(): { string }
 				local opciones: { string } = {}
@@ -657,8 +618,8 @@ local function filterBar(): any
 				return opciones
 			end)(),
 			selectedIndex = sortIndex(),
-			controlSize = "sm",
-			width = 138,
+			controlSize = tokens.control.sm,
+			width = layout.metrics.select.sort,
 			onChange = function(index: any)
 				local option = SORT_OPTIONS[(tonumber(index) or 0) + 1]
 				if option == nil then
@@ -671,7 +632,7 @@ local function filterBar(): any
 				render()
 			end,
 		}),
-	})
+	}, { paddingH = tokens.space.md })
 end
 
 local function tabs(): any
@@ -679,8 +640,8 @@ local function tabs(): any
 		local active = S.tab == value
 		return ui.button({
 			text = label,
-			controlSize = "sm",
-			variant = if active then "secondary" else "ghost",
+			controlSize = tokens.control.sm,
+			variant = "ghost",
 			selected = active,
 			onClick = function()
 				if S.tab == value and S.view == target then
@@ -703,8 +664,8 @@ local function tabs(): any
 		right = ui.select({
 			options = kinds,
 			selectedIndex = kindIndex(),
-			controlSize = "sm",
-			width = 176,
+			controlSize = tokens.control.sm,
+			width = layout.metrics.select.kind,
 			onChange = function(index: any)
 				S.kind = KINDS[(tonumber(index) or 0) + 1].value
 				S.page = 1
@@ -713,13 +674,13 @@ local function tabs(): any
 			end,
 		})
 	end
-	return ui.row({ gap = 8, paddingH = 8, align = "center" }, {
+	return kit.toolbar({
 		tabButton(T("panel.tab.anime"), "ANIME", "library"),
 		tabButton(T("panel.tab.manga"), "MANGA", "library"),
 		ui.button({
 			text = T("panel.tab.discover"),
-			controlSize = "sm",
-			variant = if S.view == "discover" then "secondary" else "ghost",
+			controlSize = tokens.control.sm,
+			variant = "ghost",
 			selected = S.view == "discover",
 			onClick = function()
 				if S.view == "discover" then
@@ -736,8 +697,8 @@ local function tabs(): any
 		}),
 		ui.button({
 			text = T("panel.tab.schedule"),
-			controlSize = "sm",
-			variant = if S.view == "schedule" then "secondary" else "ghost",
+			controlSize = tokens.control.sm,
+			variant = "ghost",
 			selected = S.view == "schedule",
 			onClick = function()
 				if S.view == "schedule" then
@@ -755,7 +716,7 @@ local function tabs(): any
 		}),
 		ui.spacer({ flexGrow = 1 }),
 		right,
-	})
+	}, { paddingH = tokens.space.md })
 end
 
 -- ── descubrimiento ───────────────────────────────────────────────────
@@ -771,9 +732,9 @@ local function discoverRow(item: any, index: number): any
 	if type(path) == "string" and path ~= "" then
 		visual = ui.image({
 			path = path,
-			width = COVER_W,
+			width = layout.metrics.coverW,
 			height = coverH(),
-			radius = 6,
+			radius = tokens.radius.sm,
 			fit = "cover",
 			onClick = function()
 				S.previewId = tonumber(item.id)
@@ -783,7 +744,12 @@ local function discoverRow(item: any, index: number): any
 			end,
 		})
 	else
-		visual = ui.box({ width = COVER_W, height = coverH(), radius = 6, fill = tostring(item.coverColor or theme.chip()) })
+		visual = ui.box({
+			width = layout.metrics.coverW,
+			height = coverH(),
+			radius = tokens.radius.sm,
+			fill = tostring(item.coverColor or theme.raisedFill()),
+		})
 	end
 	local meta: { string } = {}
 	if (tonumber(item.score) or 0) > 0 then
@@ -796,15 +762,15 @@ local function discoverRow(item: any, index: number): any
 		table.insert(meta, tostring(item.season) .. " " .. tostring(item.seasonYear or ""))
 	end
 	local genres = type(item.genres) == "table" and table.concat(item.genres, " · ", 1, math.min(3, #item.genres)) or ""
-	return ui.row({
+	return kit.mediaRow({
 		key = "disc-" .. tostring(item.id),
 		width = ROW_W(),
 		height = rowHeight(),
-		gap = 10,
-		padding = 8,
-		align = "center",
-		fill = theme.surface(),
-		radius = 10,
+		titleWidth = TITLE_W(),
+		title = tostring(item.title or ""),
+		subtitle = table.concat(meta, "  ·  "),
+		extra = genres,
+		cover = visual,
 		opacity = alpha,
 		onClick = function()
 			S.previewId = tonumber(item.id)
@@ -812,25 +778,6 @@ local function discoverRow(item: any, index: number): any
 			pedirDetalle(S.previewId)
 			render()
 		end,
-	}, {
-		visual,
-		ui.column({ gap = 2, flexGrow = 1, minWidth = 0, align = "start" }, {
-			ui.label({
-				text = tostring(item.title or ""),
-				fontSize = 14,
-				fontWeight = "semibold",
-				maxLines = 1,
-				maxWidth = TITLE_W(),
-			}),
-			ui.label({
-				text = table.concat(meta, "  ·  "),
-				fontSize = 12,
-				color = theme.muted(),
-				maxLines = 1,
-				maxWidth = TITLE_W(),
-			}),
-			ui.label({ text = genres, fontSize = 11, color = theme.dim(), maxLines = 1, maxWidth = TITLE_W() }),
-		}),
 	})
 end
 
@@ -844,22 +791,23 @@ local function discoverView(): any
 	end
 	local children: { any } = { header(), tabs() }
 	if #items == 0 then
-		table.insert(children, ui.column({ padding = 24, align = "center" }, {
-			ui.label({
-				text = if statusTable().busy == true then T("panel.loading_catalog") else T("panel.pick_kind"),
-				fontSize = 13,
-				color = theme.muted(),
-			}),
+		local cargando = statusTable().busy == true
+		-- Estado único (carga/vacío): mismo alto que el cuerpo, glifo + texto
+		-- y la acción que lo resuelve.
+		table.insert(children, kit.state({
+			kind = if cargando then "loading" else "empty",
+			title = if cargando then T("panel.loading_catalog") else T("panel.pick_kind"),
+			height = exactListHeight(),
 		}))
-		table.insert(children, ui.row({ gap = 8, padding = 4, align = "center", justify = "center" }, {
+		table.insert(children, kit.actions({
 			ui.button({
 				text = T("panel.load_trending"),
 				variant = "primary",
-				controlSize = "sm",
+				controlSize = tokens.control.sm,
 				onClick = function() send({ action = "discover", kind = S.kind, page = 1 }) end,
 			}),
-		}))
-		return ui.column({ gap = 6 }, children)
+		}, { justify = "center" }))
+		return ui.column({ gap = tokens.gap.row }, children)
 	end
 	local list: { any } = {}
 	for index, item in ipairs(items) do
@@ -867,42 +815,26 @@ local function discoverView(): any
 	end
 	table.insert(children, ui.scroll(layout.merge({
 		key = "discover-scroll",
-		gap = 6,
-		paddingH = 2,
-
+		gap = tokens.gap.row,
+		paddingH = tokens.space.xxs,
 		align = "center",
 	}, layout.scrollExtra(exactListHeight())), gridBands(list)))
-	table.insert(children, ui.row({ gap = 8, padding = 4, align = "center", justify = "center" }, {
-		ui.button({
-			glyph = "chevron-left",
-			controlSize = "sm",
-			variant = "ghost",
-			enabled = S.discPage > 1,
-			onClick = function()
-				S.discPage = math.max(1, S.discPage - 1)
-				S.anim.t = 0
-				send({ action = "discover", kind = S.kind, page = S.discPage })
-			end,
-		}),
-		ui.label({
-			text = T("panel.page_discover", { page = tostring(S.discPage), count = tostring(#items) }),
-			fontSize = 12,
-			color = theme.muted(),
-			maxWidth = 320,
-		}),
-		ui.button({
-			glyph = "chevron-right",
-			controlSize = "sm",
-			variant = "ghost",
-			enabled = data.hasNext == true,
-			onClick = function()
-				S.discPage = S.discPage + 1
-				S.anim.t = 0
-				send({ action = "discover", kind = S.kind, page = S.discPage })
-			end,
-		}),
+	table.insert(children, kit.pager({
+		label = T("panel.page_discover", { page = tostring(S.discPage), count = tostring(#items) }),
+		prevEnabled = S.discPage > 1,
+		nextEnabled = data.hasNext == true,
+		onPrev = function()
+			S.discPage = math.max(1, S.discPage - 1)
+			S.anim.t = 0
+			send({ action = "discover", kind = S.kind, page = S.discPage })
+		end,
+		onNext = function()
+			S.discPage = S.discPage + 1
+			S.anim.t = 0
+			send({ action = "discover", kind = S.kind, page = S.discPage })
+		end,
 	}))
-	return ui.column({ gap = 6 }, children)
+	return ui.column({ gap = tokens.gap.row }, children)
 end
 
 -- ── agenda de emisión ────────────────────────────────────────────────
@@ -920,9 +852,9 @@ local function scheduleRow(item: any, index: number): any
 	if type(path) == "string" and path ~= "" then
 		visual = ui.image({
 			path = path,
-			width = COVER_W,
+			width = layout.metrics.coverW,
 			height = coverH(),
-			radius = 6,
+			radius = tokens.radius.sm,
 			fit = "cover",
 			onClick = function()
 				S.previewId = mediaId
@@ -933,10 +865,10 @@ local function scheduleRow(item: any, index: number): any
 		})
 	else
 		visual = ui.box({
-			width = COVER_W,
+			width = layout.metrics.coverW,
 			height = coverH(),
-			radius = 6,
-			fill = if type(item.coverColor) == "string" and item.coverColor ~= "" then item.coverColor else theme.chip(),
+			radius = tokens.radius.sm,
+			fill = if type(item.coverColor) == "string" and item.coverColor ~= "" then item.coverColor else theme.raisedFill(),
 		})
 	end
 	local at = tonumber(item.airingAt) or 0
@@ -946,15 +878,14 @@ local function scheduleRow(item: any, index: number): any
 	if when ~= "" then
 		subtitulo = subtitulo .. "  ·  " .. when
 	end
-	return ui.row({
+	return kit.mediaRow({
 		key = "sched-" .. tostring(mediaId) .. "-" .. tostring(episode),
 		width = ROW_W(),
 		height = rowHeight(),
-		gap = 10,
-		padding = 8,
-		align = "center",
-		fill = theme.surface(),
-		radius = 10,
+		titleWidth = TITLE_W(),
+		title = tostring(item.title or ""),
+		subtitle = subtitulo,
+		cover = visual,
 		opacity = alpha,
 		onClick = function()
 			S.previewId = mediaId
@@ -962,27 +893,9 @@ local function scheduleRow(item: any, index: number): any
 			pedirDetalle(mediaId)
 			render()
 		end,
-	}, {
-		visual,
-		ui.column({ gap = 2, flexGrow = 1, minWidth = 0, align = "start" }, {
-			ui.label({
-				text = tostring(item.title or ""),
-				fontSize = 14,
-				fontWeight = "semibold",
-				maxLines = 1,
-				maxWidth = TITLE_W(),
-			}),
-			ui.label({ text = subtitulo, fontSize = 12, color = theme.muted(), maxLines = 1, maxWidth = TITLE_W() }),
-		}),
 	})
 end
 
--- La agenda: los capítulos que se emiten de las series que el usuario sigue.
---
--- La consulta la pide el service, así que el panel avisa cuando entra a la
--- vista y espera. Antes la agenda sólo se pedía con el clic en la pestaña:
--- abrir el panel en Emisión (por IPC o al reabrir) la dejaba vacía para
--- siempre y decía "no hay capítulos próximos" aunque los hubiera.
 local function scheduleView(): any
 	local data = scheduleTable()
 	local items = scheduleItems()
@@ -992,35 +905,33 @@ local function scheduleView(): any
 		-- `err` y no `error`: `error` es el nombre de una global de Luau y
 		-- el auditor lo marcaría como global implícito al sombrearlo.
 		local err = data.error
-		local texto = T("panel.schedule.empty")
+		local titulo = T("panel.schedule.empty")
+		local kind = "empty"
 		if cargando then
-			texto = T("panel.schedule.loading")
+			titulo = T("panel.schedule.loading")
+			kind = "loading"
 		elseif type(err) == "string" and err ~= "" then
-			texto = err
+			titulo = err
+			kind = "error"
 		end
-		table.insert(children, ui.column({ padding = 24, align = "center" }, {
-			ui.label({
-				text = texto,
-				fontSize = 13,
-				color = if type(err) == "string" and err ~= "" then theme.danger() else theme.muted(),
-				textAlign = "center",
-				maxWidth = PANEL_INNER() - 48,
-				maxLines = 3,
-			}),
-		}))
 		-- El error se muestra con el botón de reintento: si la consulta
 		-- falló, el usuario tiene que poder volver a pedirla.
-		if type(err) == "string" and err ~= "" then
-			table.insert(children, ui.row({ gap = 8, padding = 4, align = "center", justify = "center" }, {
-				ui.button({
-					text = T("panel.retry"),
-					variant = "primary",
-					controlSize = "sm",
-					onClick = function() send({ action = "schedule" }) end,
-				}),
-			}))
+		local accion: any = nil
+		if kind == "error" then
+			accion = ui.button({
+				text = T("panel.retry"),
+				variant = "primary",
+				controlSize = tokens.control.sm,
+				onClick = function() send({ action = "schedule" }) end,
+			})
 		end
-		return ui.column({ gap = 6 }, children)
+		table.insert(children, kit.state({
+			kind = kind,
+			title = titulo,
+			height = exactListHeight(),
+			action = accion,
+		}))
+		return ui.column({ gap = tokens.gap.row }, children)
 	end
 	local perPage = pageCount()
 	local pages = math.max(1, math.ceil(#items / perPage))
@@ -1035,41 +946,26 @@ local function scheduleView(): any
 	end
 	table.insert(children, ui.scroll(layout.merge({
 		key = "schedule-scroll",
-		gap = 6,
-		paddingH = 2,
+		gap = tokens.gap.row,
+		paddingH = tokens.space.xxs,
 		align = "center",
 	}, layout.scrollExtra(exactListHeight())), gridBands(cells)))
-	table.insert(children, ui.row({ gap = 8, padding = 4, align = "center", justify = "center" }, {
-		ui.button({
-			glyph = "chevron-left",
-			controlSize = "sm",
-			variant = "ghost",
-			enabled = page > 1,
-			onClick = function()
-				S.schedPage = math.max(1, page - 1)
-				S.anim.t = 0
-				render()
-			end,
-		}),
-		ui.label({
-			text = T("panel.page_of", { page = tostring(page), pages = tostring(pages), total = tostring(#items) }),
-			fontSize = 12,
-			color = theme.muted(),
-			maxWidth = 320,
-		}),
-		ui.button({
-			glyph = "chevron-right",
-			controlSize = "sm",
-			variant = "ghost",
-			enabled = page < pages,
-			onClick = function()
-				S.schedPage = math.min(pages, page + 1)
-				S.anim.t = 0
-				render()
-			end,
-		}),
+	table.insert(children, kit.pager({
+		label = T("panel.page_of", { page = tostring(page), pages = tostring(pages), total = tostring(#items) }),
+		prevEnabled = page > 1,
+		nextEnabled = page < pages,
+		onPrev = function()
+			S.schedPage = math.max(1, page - 1)
+			S.anim.t = 0
+			render()
+		end,
+		onNext = function()
+			S.schedPage = math.min(pages, page + 1)
+			S.anim.t = 0
+			render()
+		end,
 	}))
-	return ui.column({ gap = 6 }, children)
+	return ui.column({ gap = tokens.gap.row }, children)
 end
 
 -- La tarjeta del panel y la del descubridor abren esta ficha. Busca primero en
@@ -1118,14 +1014,20 @@ local function previewCover(item: any): any
 	local covers = coversTable()
 	local path = covers[id]
 	if type(path) == "string" and path ~= "" then
-		return ui.image({ path = path, width = 196, height = 280, radius = 10, fit = "cover" })
+		return ui.image({
+			path = path,
+			width = layout.metrics.detailCoverW,
+			height = layout.metrics.detailCoverH,
+			radius = tokens.radius.lg,
+			fit = "cover",
+		})
 	end
 	local color = item.coverColor
 	return ui.box({
-		width = 196,
-		height = 280,
-		radius = 10,
-		fill = if type(color) == "string" and color ~= "" then color else theme.chip(),
+		width = layout.metrics.detailCoverW,
+		height = layout.metrics.detailCoverH,
+		radius = tokens.radius.lg,
+		fill = if type(color) == "string" and color ~= "" then color else theme.raisedFill(),
 	})
 end
 
@@ -1134,18 +1036,9 @@ end
 local function genreChips(genres: any): any
 	local lista: { any } = {}
 	for _, genero in ipairs(type(genres) == "table" and genres or {}) do
-		table.insert(lista, ui.row({
-			fill = theme.chip(),
-			radius = 6,
-			paddingH = 6,
-			paddingV = 2,
-			align = "center",
-		}, { ui.label({ text = tostring(genero), fontSize = 11, color = theme.muted() }) }))
+		table.insert(lista, kit.chip(tostring(genero)))
 	end
-	if #lista == 0 then
-		return ui.row({ gap = 6, align = "center" }, {})
-	end
-	return ui.row({ gap = 6, align = "center" }, lista)
+	return ui.row({ gap = tokens.gap.row, align = "center" }, lista)
 end
 
 local function previewView(): any
@@ -1157,9 +1050,11 @@ local function previewView(): any
 		render()
 	end
 	if item == nil then
-		return ui.column({ gap = 10, padding = 12, align = "start" }, {
-			ui.label({ text = T("panel.preview.missing"), fontSize = 13, color = theme.muted() }),
-			ui.button({ text = T("panel.back"), controlSize = "sm", onClick = volver }),
+		return kit.state({
+			kind = "empty",
+			title = T("panel.preview.missing"),
+			height = exactListHeight(),
+			action = ui.button({ text = T("panel.back"), controlSize = tokens.control.sm, onClick = volver }),
 		})
 	end
 
@@ -1234,45 +1129,24 @@ local function previewView(): any
 
 	local acciones: { any } = {}
 	if enBiblioteca then
-		table.insert(acciones, ui.row({
-			fill = theme.chip(),
-			radius = 6,
-			paddingH = 8,
-			paddingV = 4,
-			align = "center",
-		}, {
-			ui.label({
-				text = tostring(item.status or "") .. "  ·  " .. progressText(item),
-				fontSize = 11,
-				color = theme.info(),
-			}),
-		}))
-		table.insert(acciones, ui.button({
-			text = "+1",
-			controlSize = "sm",
-			variant = "primary",
-			onClick = function()
-				step(item, 1)
-			end,
-		}))
-		table.insert(acciones, ui.button({
-			text = "−1",
-			controlSize = "sm",
-			onClick = function()
-				step(item, -1)
-			end,
-		}))
+		table.insert(acciones, kit.chip(tostring(item.status or "") .. "  ·  " .. progressText(item), theme.muted()))
+		table.insert(acciones, kit.iconButton("plus", "+1", function()
+			step(item, 1)
+		end, { variant = "primary" }))
+		table.insert(acciones, kit.iconButton("minus", "−1", function()
+			step(item, -1)
+		end, { variant = "secondary" }))
 	else
 		table.insert(acciones, ui.button({
 			text = T("panel.add_planning"),
-			controlSize = "sm",
+			controlSize = tokens.control.sm,
 			variant = "primary",
 			onClick = function()
 				send({ action = "mutate", mediaId = item.id, progress = 0, status = "PLANNING" })
 			end,
 		}))
 	end
-	table.insert(acciones, ui.button({ text = T("panel.back"), controlSize = "sm", variant = "ghost", onClick = volver }))
+	table.insert(acciones, ui.button({ text = T("panel.back"), controlSize = tokens.control.sm, variant = "ghost", onClick = volver }))
 
 	-- Los próximos capítulos de esta serie: los que trae `airingSchedule`.
 	local agenda: { any } = {}
@@ -1282,56 +1156,61 @@ local function previewView(): any
 			local ep = tonumber(capitulo.episode) or 0
 			local when = countdown(at)
 			if when ~= "" then
-				table.insert(agenda, ui.row({ gap = 8, align = "center" }, {
-					ui.label({ text = T("panel.detail.episode", { episode = tostring(ep) }), fontSize = 11, color = theme.text(), maxLines = 1 }),
-					ui.label({ text = when, fontSize = 11, color = theme.muted(), maxLines = 1 }),
+				table.insert(agenda, ui.row({ gap = tokens.gap.section, align = "center" }, {
+					ui.label({ text = T("panel.detail.episode", { episode = tostring(ep) }), fontSize = tokens.font.small, color = theme.text(), maxLines = 1 }),
+					ui.label({ text = when, fontSize = tokens.font.small, color = theme.muted(), maxLines = 1 }),
 				}))
 			end
 		end
 	end
 
 	local cuerpo: { any } = {}
-	table.insert(cuerpo, ui.label({ text = tostring(item.title or ""), fontSize = 18, fontWeight = "semibold", maxLines = 2, maxWidth = PANEL_INNER() - 240 }))
-	table.insert(cuerpo, ui.label({ text = table.concat(meta, "  ·  "), fontSize = 12, color = theme.muted(), maxLines = 1, maxWidth = PANEL_INNER() - 240 }))
+	table.insert(cuerpo, ui.label({ text = tostring(item.title or ""), fontSize = tokens.font.title, fontWeight = "semibold", maxLines = 2, maxWidth = PANEL_INNER() - 240 }))
+	table.insert(cuerpo, ui.label({ text = table.concat(meta, "  ·  "), fontSize = tokens.font.body, color = theme.muted(), maxLines = 1, maxWidth = PANEL_INNER() - 240 }))
 	-- Episodios vistos sobre el total: el dato que uno busca en la ficha.
 	if totalFinal > 0 then
-		table.insert(cuerpo, ui.row({ gap = 8, align = "center" }, {
+		table.insert(cuerpo, ui.row({ gap = tokens.gap.section, align = "center" }, {
 			ui.label({
 				text = T("panel.detail.progress", {
 					seen = tostring(vistos),
 					total = tostring(totalFinal),
 				}),
-				fontSize = 12,
+				fontSize = tokens.font.body,
 				color = theme.text(),
 				maxLines = 1,
 			}),
-			ui.progress({ progress = math.min(1, vistos / totalFinal), height = 6, radius = 3, fill = theme.info() }),
+			ui.progress({
+				progress = math.min(1, vistos / totalFinal),
+				height = layout.metrics.progressH,
+				radius = layout.metrics.progressR,
+				fill = theme.accent(),
+			}),
 		}))
 	end
 	table.insert(cuerpo, generos)
 	if proximo ~= "" then
-		table.insert(cuerpo, ui.label({ text = proximo, fontSize = 12, color = theme.warn(), maxLines = 1 }))
+		table.insert(cuerpo, ui.label({ text = proximo, fontSize = tokens.font.body, color = theme.warn(), maxLines = 1 }))
 	end
 	if #agenda > 0 then
-		table.insert(cuerpo, ui.label({ text = T("panel.detail.upcoming"), fontSize = 11, fontWeight = "semibold", color = theme.muted() }))
+		table.insert(cuerpo, ui.label({ text = T("panel.detail.upcoming"), fontSize = tokens.font.small, fontWeight = "semibold", color = theme.muted() }))
 		local listaAgenda: { any } = {}
 		for _, linea in ipairs(agenda) do
 			table.insert(listaAgenda, linea)
 		end
-		table.insert(cuerpo, ui.column({ gap = 4, align = "start" }, listaAgenda))
+		table.insert(cuerpo, ui.column({ gap = tokens.space.xs, align = "start" }, listaAgenda))
 	end
-	table.insert(cuerpo, ui.row({ gap = 8, align = "center" }, acciones))
+	table.insert(cuerpo, kit.actions(acciones))
 	if descripcion ~= "" then
-		table.insert(cuerpo, ui.scroll(layout.merge({ key = "preview-scroll", align = "stretch", paddingH = 2 }, layout.scrollExtra(240)), {
-			ui.label({ text = descripcion, fontSize = 12, color = theme.text(), maxWidth = PANEL_INNER() - 250 }),
+		table.insert(cuerpo, ui.scroll(layout.merge({ key = "preview-scroll", align = "stretch", paddingH = tokens.space.xxs }, layout.scrollExtra(240)), {
+			ui.label({ text = descripcion, fontSize = tokens.font.body, color = theme.text(), maxWidth = PANEL_INNER() - 250 }),
 		}))
 	elseif ficha == nil then
-		table.insert(cuerpo, ui.label({ text = T("panel.detail.loading"), fontSize = 12, color = theme.muted() }))
+		table.insert(cuerpo, ui.label({ text = T("panel.detail.loading"), fontSize = tokens.font.body, color = theme.muted() }))
 	end
 
-	return ui.row({ gap = 16, padding = 12, align = "start", width = PANEL_INNER() }, {
+	return ui.row({ gap = tokens.space.xl, padding = tokens.space.lg, align = "start", width = PANEL_INNER() }, {
 		previewCover(item),
-		ui.column({ gap = 8, flexGrow = 1, minWidth = 0, align = "start" }, cuerpo),
+		ui.column({ gap = tokens.gap.section, flexGrow = 1, minWidth = 0, align = "start" }, cuerpo),
 	})
 end
 
@@ -1356,13 +1235,11 @@ local function miles(n: number): string
 	return texto .. salida
 end
 
--- Franja al pie de la biblioteca: el dato que uno mira de reojo (días vistos y
--- nota media) sin abrir otra pantalla.
 local function statsFooter(): any
 	local anime = statsAnime()
 	local dias = tonumber(anime.daysWatched) or 0
 	if dias == 0 and (tonumber(anime.episodesWatched) or 0) == 0 then
-		return ui.box({ height = 0 })
+		return ui.box({ height = tokens.space.none })
 	end
 	local generos: { string } = {}
 	for _, g in ipairs(type(anime.genres) == "table" and anime.genres or {}) do
@@ -1370,16 +1247,16 @@ local function statsFooter(): any
 			table.insert(generos, tostring(g.genre))
 		end
 	end
-	return ui.row({ gap = 10, padding = 4, align = "center" }, {
-		ui.glyph({ name = "chart-bar", size = 13 }),
-		ui.label({ text = string.format("%.1f", dias) .. " " .. T("panel.stats.days"), fontSize = 11, color = theme.muted() }),
-		ui.label({ text = miles(tonumber(anime.episodesWatched) or 0) .. " " .. T("panel.stats.eps"), fontSize = 11, color = theme.muted() }),
-		ui.label({ text = "★ " .. string.format("%.1f", (tonumber(anime.meanScore) or 0) / 10), fontSize = 11, color = theme.warn() }),
+	return kit.toolbar({
+		ui.glyph({ name = "chart-bar", size = tokens.icon.xs }),
+		ui.label({ text = string.format("%.1f", dias) .. " " .. T("panel.stats.days"), fontSize = tokens.font.small, color = theme.muted() }),
+		ui.label({ text = miles(tonumber(anime.episodesWatched) or 0) .. " " .. T("panel.stats.eps"), fontSize = tokens.font.small, color = theme.muted() }),
+		ui.label({ text = "★ " .. string.format("%.1f", (tonumber(anime.meanScore) or 0) / 10), fontSize = tokens.font.small, color = theme.warn() }),
 		ui.spacer({ flexGrow = 1 }),
-		ui.label({ text = table.concat(generos, " · "), fontSize = 11, color = theme.dim(), maxWidth = 220, maxLines = 1 }),
+		ui.label({ text = table.concat(generos, " · "), fontSize = tokens.font.small, color = theme.dim(), maxWidth = layout.metrics.genresW, maxLines = 1 }),
 		ui.button({
 			text = T("panel.stats.more"),
-			controlSize = "sm",
+			controlSize = tokens.control.sm,
 			variant = "ghost",
 			onClick = function()
 				S.screen = "stats"
@@ -1388,16 +1265,7 @@ local function statsFooter(): any
 				render()
 			end,
 		}),
-	})
-end
-
-local function barra(etiqueta: string, valor: number, total: number, color: string?): any
-	local pct = if total > 0 then valor / total else 0
-	return ui.row({ gap = 8, align = "center", width = PANEL_INNER() - 24 }, {
-		celda(etiqueta, 110, { fontSize = 11, color = theme.text(), maxLines = 1 }),
-		ui.progress({ progress = math.min(1, pct), height = 8, radius = 4, fill = color }),
-		celda(tostring(valor), 42, { fontSize = 11, color = theme.dim() }),
-	})
+	}, { padding = tokens.space.xs })
 end
 
 local function statsView(): any
@@ -1409,9 +1277,11 @@ local function statsView(): any
 		render()
 	end
 	if total == 0 then
-		return ui.column({ gap = 10, padding = 12, align = "start" }, {
-			ui.label({ text = T("panel.stats.loading"), fontSize = 13, color = theme.muted() }),
-			ui.button({ text = T("panel.back"), controlSize = "sm", onClick = volver }),
+		return kit.state({
+			kind = "loading",
+			title = T("panel.stats.loading"),
+			height = exactListHeight(),
+			action = ui.button({ text = T("panel.back"), controlSize = tokens.control.sm, onClick = volver }),
 		})
 	end
 	local generos: { any } = {}
@@ -1420,55 +1290,64 @@ local function statsView(): any
 		maxGenero = math.max(maxGenero, tonumber(g.count) or 0)
 	end
 	for _, g in ipairs(type(anime.genres) == "table" and anime.genres or {}) do
-		table.insert(generos, barra(tostring(g.genre), tonumber(g.count) or 0, maxGenero, "#6f9fd8"))
+		-- La barra de género usa el acento del tema con alpha: el color del
+		-- dato no viene de la API, así que no puede ser un hex.
+		table.insert(generos, kit.statBar({
+			label = tostring(g.genre),
+			value = tonumber(g.count) or 0,
+			total = maxGenero,
+			color = theme.alpha("primary", 0.7),
+			width = PANEL_INNER() - tokens.space.xxl,
+		}))
 	end
 	local notas: { any } = {}
 	local maxNota = 0
-	for _, s in ipairs(type(anime.scores) == "table" and anime.scores or {}) do
-		maxNota = math.max(maxNota, tonumber(s.count) or 0)
+	for _, s2 in ipairs(type(anime.scores) == "table" and anime.scores or {}) do
+		maxNota = math.max(maxNota, tonumber(s2.count) or 0)
 	end
-	for _, s in ipairs(type(anime.scores) == "table" and anime.scores or {}) do
-		table.insert(notas, barra(tostring(s.score), tonumber(s.count) or 0, maxNota, theme.warn()))
+	for _, s2 in ipairs(type(anime.scores) == "table" and anime.scores or {}) do
+		table.insert(notas, kit.statBar({
+			label = tostring(s2.score),
+			value = tonumber(s2.count) or 0,
+			total = maxNota,
+			color = theme.warn(),
+			width = PANEL_INNER() - tokens.space.xxl,
+		}))
 	end
-	return ui.column({ gap = 10, padding = 12, align = "start", width = PANEL_INNER() }, {
-		ui.row({ gap = 10, align = "center" }, {
-			ui.button({ glyph = "arrow-left", controlSize = "sm", variant = "ghost", onClick = volver }),
-			ui.label({ text = T("panel.stats.title"), fontSize = 16, fontWeight = "semibold" }),
+	return ui.column({ gap = tokens.gap.section, padding = tokens.space.lg, align = "start", width = PANEL_INNER() }, {
+		ui.row({ gap = tokens.gap.section, align = "center" }, {
+			kit.iconButton("arrow-left", T("panel.back"), volver),
+			ui.label({ text = T("panel.stats.title"), fontSize = tokens.font.title, fontWeight = "semibold" }),
 			ui.spacer({ flexGrow = 1 }),
-			ui.label({ text = tostring(statsTable().user or ""), fontSize = 12, color = theme.muted() }),
+			ui.label({ text = tostring(statsTable().user or ""), fontSize = tokens.font.body, color = theme.muted() }),
 		}),
-		ui.row({ gap = 22, align = "center" }, {
-			ui.label({ text = miles(tonumber(anime.episodesWatched) or 0), fontSize = 22, fontWeight = "semibold" }),
-			ui.label({ text = T("panel.stats.eps"), fontSize = 11, color = theme.dim() }),
-			ui.label({ text = string.format("%.1f", tonumber(anime.daysWatched) or 0), fontSize = 22, fontWeight = "semibold" }),
-			ui.label({ text = T("panel.stats.days"), fontSize = 11, color = theme.dim() }),
-			ui.label({ text = string.format("%.1f", (tonumber(anime.meanScore) or 0) / 10), fontSize = 22, fontWeight = "semibold" }),
-			ui.label({ text = T("panel.stats.mean"), fontSize = 11, color = theme.dim() }),
-			ui.label({ text = miles(total), fontSize = 22, fontWeight = "semibold" }),
-			ui.label({ text = T("panel.stats.titles"), fontSize = 11, color = theme.dim() }),
+		ui.row({ gap = tokens.space.xl, align = "center" }, {
+			ui.label({ text = miles(tonumber(anime.episodesWatched) or 0), fontSize = tokens.font.hero, fontWeight = "semibold" }),
+			ui.label({ text = T("panel.stats.eps"), fontSize = tokens.font.small, color = theme.dim() }),
+			ui.label({ text = string.format("%.1f", tonumber(anime.daysWatched) or 0), fontSize = tokens.font.hero, fontWeight = "semibold" }),
+			ui.label({ text = T("panel.stats.days"), fontSize = tokens.font.small, color = theme.dim() }),
+			ui.label({ text = string.format("%.1f", (tonumber(anime.meanScore) or 0) / 10), fontSize = tokens.font.hero, fontWeight = "semibold" }),
+			ui.label({ text = T("panel.stats.mean"), fontSize = tokens.font.small, color = theme.dim() }),
+			ui.label({ text = miles(total), fontSize = tokens.font.hero, fontWeight = "semibold" }),
+			ui.label({ text = T("panel.stats.titles"), fontSize = tokens.font.small, color = theme.dim() }),
 		}),
-		ui.label({ text = T("panel.stats.genres"), fontSize = 12, fontWeight = "semibold", color = theme.muted() }),
-		ui.column({ gap = 6, align = "start" }, generos),
-		ui.label({ text = T("panel.stats.scores"), fontSize = 12, fontWeight = "semibold", color = theme.muted() }),
-		ui.column({ gap = 6, align = "start" }, notas),
+		ui.label({ text = T("panel.stats.genres"), fontSize = tokens.font.body, fontWeight = "semibold", color = theme.muted() }),
+		ui.column({ gap = tokens.gap.row, align = "start" }, generos),
+		ui.label({ text = T("panel.stats.scores"), fontSize = tokens.font.body, fontWeight = "semibold", color = theme.muted() }),
+		ui.column({ gap = tokens.gap.row, align = "start" }, notas),
 	})
 end
 
 local function loginView(): any
-	return ui.column({ gap = 10, padding = 20, align = "center" }, {
-		ui.glyph({ name = glyphName(), size = 34 }),
-		ui.label({ text = T("panel.login.title"), fontSize = 16, fontWeight = "semibold" }),
-		ui.label({
-			text = T("panel.login.help"),
-			fontSize = 12,
-			color = theme.muted(),
-			maxWidth = 420,
-			maxLines = 3,
-			textAlign = "center",
-		}),
-		ui.row({ gap = 8 }, {
+	return kit.state({
+		kind = "empty",
+		glyph = glyphName(),
+		title = T("panel.login.title"),
+		description = T("panel.login.help"),
+		height = exactListHeight(),
+		action = kit.actions({
 			ui.button({ text = T("panel.settings"), variant = "primary", onClick = function() noctalia.openSettings() end }),
-			ui.button({ text = T("panel.retry"), onClick = function() send({ action = "sync" }) end }),
+			ui.button({ text = T("panel.retry"), controlSize = tokens.control.sm, variant = "secondary", onClick = function() send({ action = "sync" }) end }),
 		}),
 	})
 end
@@ -1477,24 +1356,19 @@ local function libraryView(): any
 	local rows = filtered()
 	local status = statusTable()
 	local children: { any } = { header(), tabs(), filterBar() }
-	if status.error ~= nil and status.error ~= "" then
-		table.insert(children, ui.label({
-			text = tostring(status.error),
-			fontSize = 12,
-			color = theme.danger(),
-			maxWidth = PANEL_INNER(),
-			maxLines = 2,
-		}))
+	-- El error se ve en la UI (banner con alpha del rol `error`), no sólo en
+	-- el log.
+	local banner = kit.errorBanner(status.error, { maxWidth = PANEL_INNER() })
+	if banner ~= nil then
+		table.insert(children, banner)
 	end
 	if #rows == 0 then
-		table.insert(children, ui.column({ padding = 24, align = "center" }, {
-			ui.label({
-				text = if status.busy == true then T("panel.syncing") else T("panel.empty_filter"),
-				fontSize = 13,
-				color = theme.muted(),
-			}),
+		table.insert(children, kit.state({
+			kind = if status.busy == true then "loading" else "empty",
+			title = if status.busy == true then T("panel.syncing") else T("panel.empty_filter"),
+			height = exactListHeight(),
 		}))
-		return ui.column({ gap = 6 }, children)
+		return ui.column({ gap = tokens.gap.row }, children)
 	end
 	local perPage = pageCount()
 	local pages = math.max(1, math.ceil(#rows / perPage))
@@ -1510,44 +1384,28 @@ local function libraryView(): any
 	end
 	table.insert(children, ui.scroll(layout.merge({
 		key = "library-scroll",
-		gap = 6,
-		paddingH = 2,
-
+		gap = tokens.gap.row,
+		paddingH = tokens.space.xxs,
 		align = "center",
 	}, layout.scrollExtra(exactListHeight())), gridBands(cells)))
 	-- Pie de página: la rueda del mouse no llega a los paneles, así que el
 	-- avance tiene que estar en botones (y en las teclas Prior/Next).
-	table.insert(children, ui.row({ gap = 8, padding = 4, align = "center", justify = "center" }, {
-		ui.button({
-			glyph = "chevron-left",
-			controlSize = "sm",
-			variant = "ghost",
-			enabled = S.page > 1,
-			onClick = function()
-				S.page = math.max(1, S.page - 1)
-				S.anim.t = 0
-				render()
-			end,
-		}),
-		ui.label({
-			text = T("panel.page_of", { page = tostring(S.page), pages = tostring(pages), total = tostring(#rows) }),
-			fontSize = 12,
-			color = theme.muted(),
-			maxWidth = 320,
-		}),
-		ui.button({
-			glyph = "chevron-right",
-			controlSize = "sm",
-			variant = "ghost",
-			enabled = S.page < pages,
-			onClick = function()
-				S.page = math.min(pages, S.page + 1)
-				S.anim.t = 0
-				render()
-			end,
-		}),
+	table.insert(children, kit.pager({
+		label = T("panel.page_of", { page = tostring(page), pages = tostring(pages), total = tostring(#rows) }),
+		prevEnabled = page > 1,
+		nextEnabled = page < pages,
+		onPrev = function()
+			S.page = math.max(1, page - 1)
+			S.anim.t = 0
+			render()
+		end,
+		onNext = function()
+			S.page = math.min(pages, page + 1)
+			S.anim.t = 0
+			render()
+		end,
 	}))
-	return ui.column({ gap = 6 }, children)
+	return ui.column({ gap = tokens.gap.row }, children)
 end
 
 -- ── render ───────────────────────────────────────────────────────────
@@ -1588,7 +1446,13 @@ render = function(): ()
 	else
 		body = libraryView()
 	end
-	panel.render(ui.column({ gap = 4, padding = 6, align = "stretch", width = layout.width(PANEL_INNER()), height = panelHeight() }, { body }))
+	panel.render(ui.column({
+		gap = tokens.panel.rootGap,
+		padding = tokens.panel.rootPad,
+		align = "stretch",
+		width = layout.width(PANEL_INNER()),
+		height = panelHeight(),
+	}, { body }))
 end
 
 -- ── animación ────────────────────────────────────────────────────────
