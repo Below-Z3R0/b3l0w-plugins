@@ -12,7 +12,11 @@
 --     scrollea.
 --
 -- Este módulo NO inventa tamaños: decide si un control pide su ancho o lo
--- hereda del padre.
+-- hereda del padre. La geometría del PANEL vive acá (ancho, alto, cromo,
+-- filas por página) y sale de `lib/tokens.luau`: una vista no repite
+-- números.
+
+local tokens = require("./tokens.luau")
 
 local M: any = {}
 
@@ -33,7 +37,21 @@ function M.is_auto(): boolean
 	return M.mode() == "auto"
 end
 
--- ── el alto del cromo ────────────────────────────────────────────────
+-- ── la geometría del panel ────────────────────────────────────────────
+
+-- El manifest (`plugin.toml`) declara los dos panels: 560x640 (compacto) y
+-- 1200x860 (flotante). El modo lo pasa el entry, no el setting: si el
+-- usuario abre el otro entry desde el launcher, el cálculo sobre el panel
+-- equivocado se pasaba del borde.
+function M.panelWidth(mode: string): number
+	local panel = tokens.panel[mode] or tokens.panel.compact
+	return panel.w
+end
+
+function M.panelHeight(mode: string): number
+	local panel = tokens.panel[mode] or tokens.panel.compact
+	return panel.h
+end
 
 -- El cromo (cabecera + pestañas + pie) es el único alto estimado que
 -- queda: hay que descontarlo del viewport del scroll.
@@ -41,6 +59,16 @@ end
 -- Se calcula POR PARTES y de sobra: si la estimación se queda corta, la
 -- última fila queda tapada y no hay forma de llegar a ella; si sobra, hay
 -- un hueco vacío abajo, que es un fallo mucho menos grave.
+function M.chromeH(mode: string): number
+	return M.chrome({
+		tokens.chrome.header,
+		tokens.chrome.tabs,
+		tokens.chrome.action,
+		tokens.chrome.pager,
+		tokens.chrome.footer,
+	})
+end
+
 function M.chrome(parts: { number }): number
 	local total = 0
 	for _, alto in ipairs(parts) do
@@ -49,7 +77,22 @@ function M.chrome(parts: { number }): number
 	return total
 end
 
--- ── el ancho ─────────────────────────────────────────────────────────
+-- El alto útil del cuerpo (la lista, con su filtro y su paginador).
+function M.listHeight(mode: string): number
+	local disponible = M.panelHeight(mode)
+		- M.chromeH(mode)
+		- tokens.layout.rootPadding
+		- (tokens.layout.rootGap * 4)
+	return math.max(tokens.layout.listMin, disponible)
+end
+
+-- El alto del viewport del scroll: lo que queda del cuerpo después de la
+-- fila de filtro. El scroll lleva SIEMPRE este alto (no el de su contenido):
+-- si llevara el del contenido, la última página dejaría un hueco arriba del
+-- paginador y el pie se movería al cambiar de página.
+function M.viewportHeight(mode: string): number
+	return M.listHeight(mode) - tokens.layout.filterReserve
+end
 
 -- El ancho de la SUPERFICIE (la raíz del render): SIEMPRE explícito.
 -- Sin él la raíz mide por contenido y toda la cadena de anchos se rompe:
@@ -58,6 +101,46 @@ end
 -- distinto.
 function M.width(declarado: number): number
 	return declarado
+end
+
+-- El ancho interior del panel (la raíz descuenta su padding).
+function M.inner(mode: string): number
+	return M.panelWidth(mode) - tokens.layout.innerInset
+end
+
+-- El ancho de una fila: la raíz más el padding de la columna que la hospeda.
+function M.rowWidth(mode: string): number
+	return M.inner(mode) - tokens.layout.rowInset
+end
+
+-- El alto de una fila de vulnerabilidad, por densidad.
+function M.rowHeight(density: string): number
+	return tokens.row[density] or tokens.row.cozy
+end
+
+-- El alto de una fila de actualización, por densidad.
+function M.updRowHeight(density: string): number
+	return tokens.updRow[density] or tokens.updRow.cozy
+end
+
+-- Cuántas filas de vulnerabilidad entran en la página: el alto del viewport
+-- del scroll, dividido por el alto de una fila más el gap entre ellas.
+-- El viewport ya viene sin la fila de filtro ni el paginador (los descuenta
+-- `viewportHeight`), así que acá sólo se reparte en filas.
+function M.pageSize(mode: string, density: string): number
+	local viewport = M.viewportHeight(mode)
+	local paso = M.rowHeight(density) + tokens.layout.listGap
+	return math.max(1, math.floor((viewport + tokens.layout.listGap) / paso))
+end
+
+-- Cuántas filas de actualización entran: el alto útil menos las cabeceras
+-- de sección, el bloque del CLI y el pie.
+function M.rowBudget(mode: string, density: string): number
+	local usable = M.listHeight(mode)
+		- tokens.layout.updHeadReserve
+		- (M.updRowHeight(density) + tokens.layout.updCliReserve)
+		- tokens.layout.updFootReserve
+	return math.max(2, math.floor(usable / (M.updRowHeight(density) + tokens.layout.updGap)))
 end
 
 

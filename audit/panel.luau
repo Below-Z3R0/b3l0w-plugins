@@ -9,12 +9,19 @@
 --
 -- El panel no lanza procesos: publica requests por estado y el service los
 -- ejecuta. Sólo la copia al portapapeles y el toggle del panel son locales.
+--
+-- P10 (design system de la familia): el color sale de `theme` (roles M3,
+-- nunca hex), el espaciado de `tokens` y los árboles repetidos de
+-- `lib/ui.luau` (cabecera, pestañas, barra de acción, filas, sección, pie,
+-- paginador y estado). La geometría del panel la calcula `lib/layout.luau`.
 
 local anim = require("./lib/anim.luau")
 local audit = require("./lib/audit.luau")
-local prefs = require("./lib/prefs.luau")
+local kit = require("./lib/ui.luau")
 local layout = require("./lib/layout.luau")
+local prefs = require("./lib/prefs.luau")
 local theme = require("./lib/theme.luau")
+local tokens = require("./lib/tokens.luau")
 
 local M: any = {}
 
@@ -40,32 +47,9 @@ local TABS = {
 -- panel equivocado y todo se pasaba del borde.
 local MODE = "compact"
 
-local function panelWidth()
-	-- Los valores salen del manifest (`plugin.toml`): 560x640 y 1200x860.
-	-- Antes el código tenía 520 y 1160 (valores viejos) y los anchos
-	-- calculados quedaban 40 px más angostos que el panel real.
-	return if MODE == "float" then 1200 else 560
-end
-
-local function panelHeight()
-	return if MODE == "float" then 860 else 640
-end
-
--- El cromo (cabecera + pestañas + pie) por partes: cambia con la vista.
-local function chromeH(): number
-	return layout.chrome({
-		54, -- cabecera: título + resumen
-		36, -- pestañas
-		34, -- pie
-	})
-end
-
-local function listHeight()
-	return math.max(200, panelHeight() - chromeH())
-end
-
-local ROW_H_BY_DENSITY = { compact = 96, cozy = 104, comfortable = 114 }
-local UPD_H_BY_DENSITY = { compact = 44, cozy = 50, comfortable = 56 }
+-- El render se declara antes de las vistas que lo llaman y se asigna
+-- después: sin esto la vista captura un global que todavía no existe.
+local render: () -> ()
 
 local S = {
 	tab = "vulns",
@@ -80,41 +64,6 @@ local S = {
 }
 
 local SNAP = { state = nil, updates = nil, status = nil }
-
-local function inner(): number
-	return panelWidth() - 16
-end
-
-
--- La animación necesita un tick: sin él `S.anim.t` queda en 0 y las filas
--- se quedan con la opacidad del primer frame. Este hook lo publica el
--- entry (que es el que el host llama).
-function onFrameTick(delta: any): ()
-	if S.anim.t >= 1 or not prefs.animations() then
-		return
-	end
-	S.anim.t = math.min(1, S.anim.t + (tonumber(delta) or 16) / (S.anim.ms or 220))
-	render()
-end
-
-local function rowWidth(): number
-	-- el column raíz tiene padding 6 por lado: una fila más ancha se recorta
-	return inner() - 12
-end
-
-local function rowHeight(): number
-	return ROW_H_BY_DENSITY[prefs.density()] or 100
-end
-
-local function updRowHeight(): number
-	return UPD_H_BY_DENSITY[prefs.density()] or 50
-end
-
--- La fila de filtro y los banners viven dentro de `listHeight`: hay que
--- descontarlos o la última fila de la página se recorta contra el borde.
-local function pageSize(): number
-	return math.max(2, math.floor((listHeight() - 46) / (rowHeight() + 6)))
-end
 
 -- El nonce lleva siempre un contador: dos acciones en el mismo milisegundo
 -- comparten reloj y el service descartaría la segunda como duplicada.
@@ -226,19 +175,6 @@ local function openAdvisory(item: any)
 	noctalia.runAsync({ "xdg-open", item.url })
 end
 
--- Una fila con borde y texto (ui.box es hoja: los hijos se dropean).
-local function chip(text: string, color: string): any
-	return ui.row({
-		fill = theme.chip(),
-		radius = 6,
-		paddingH = 6,
-		paddingV = 2,
-		align = "center",
-	}, {
-		ui.label({ text = layout.ellipsis(text, 50), fontSize = 10, color = color }),
-	})
-end
-
 -- ── cabecera y pestañas ──────────────────────────────────────────────
 
 local function header(): any
@@ -261,64 +197,29 @@ local function header(): any
 		subtitle = T("panel.never_checked")
 	end
 
-	return ui.row({ gap = 8, padding = 6, align = "center" }, {
-		ui.glyph({ name = glyphName(), size = 18, color = if total > 0 then audit.severity_color(state.severity) else "on_surface" }),
-		ui.label({ text = T("panel.title"), fontSize = 16, fontWeight = "semibold" }),
-		ui.label({ text = layout.ellipsis(subtitle, 46), fontSize = 11, color = subtitleColor, maxLines = 1 }),
-		ui.spacer({ flexGrow = 1 }),
-		ui.button({
-			glyph = "refresh",
-			controlSize = "sm",
-			variant = "ghost",
-			tooltip = T("panel.refresh"),
-			onClick = function()
-				send({ action = "refresh" })
-			end,
-		}),
-		ui.button({
-			glyph = "settings",
-			controlSize = "sm",
-			variant = "ghost",
-			tooltip = T("panel.settings"),
-			onClick = function()
-				noctalia.openSettings()
-			end,
-		}),
-		ui.button({
-			glyph = "close",
-			controlSize = "sm",
-			variant = "ghost",
-			tooltip = T("panel.close"),
-			onClick = function()
-				panel.close()
-			end,
-		}),
+	local actions = {
+		kit.iconButton("refresh", T("panel.refresh"), function()
+			send({ action = "refresh" })
+		end),
+		kit.iconButton("settings", T("panel.settings"), function()
+			noctalia.openSettings()
+		end),
+	}
+	-- `closeAction` devuelve nil cuando el shell oculta el botón de cierre:
+	-- un nil en una lista literal cortaría `ipairs`.
+	local close = kit.closeAction(T("panel.close"))
+	if close ~= nil then
+		table.insert(actions, close)
+	end
+
+	return kit.header(T("panel.title"), layout.ellipsis(subtitle, 46), actions, {
+		glyph = glyphName(),
+		glyphColor = if total > 0 then audit.severity_color(state.severity) else theme.text(),
+		subtitleColor = subtitleColor,
 	})
 end
 
 local function tabs(): any
-	local buttons = {}
-	for _, tab in ipairs(TABS) do
-		local active = S.tab == tab.value
-		table.insert(buttons, ui.button({
-			text = T(tab.key),
-			controlSize = "sm",
-			variant = if active then "secondary" else "ghost",
-			selected = active,
-			onClick = function()
-				if S.tab == tab.value then
-					return
-				end
-				S.tab = tab.value
-				S.page = 1
-				S.confirm = nil
-				S.anim.t = if prefs.animations() then 0 else 1
-				render()
-			end,
-		}))
-	end
-	table.insert(buttons, ui.spacer({ flexGrow = 1 }))
-
 	local state = st()
 	local updates = upd()
 	local counts = state.counts or {}
@@ -330,18 +231,38 @@ local function tabs(): any
 		end
 	end
 	local vulnText = if #parts > 0 then table.concat(parts, " · ") else T("panel.clean")
-	table.insert(buttons, ui.label({
-		text = vulnText,
-		fontSize = 10,
-		color = theme.dim(),
-		maxLines = 1,
-	}))
-	table.insert(buttons, chip(noctalia.trp("count.pending", tonumber(updates.total) or 0), theme.muted()))
 
-	return ui.row({ gap = 8, paddingH = 6, align = "center" }, buttons)
+	local items = {}
+	for _, tab in ipairs(TABS) do
+		table.insert(items, { value = tab.value, label = T(tab.key) })
+	end
+
+	local onSelect = function(value: string)
+		if S.tab == value then
+			return
+		end
+		S.tab = value
+		S.page = 1
+		S.confirm = nil
+		S.anim.t = if prefs.animations() then 0 else 1
+		render()
+	end
+
+	return kit.toolbar({
+		kit.tabs(items, S.tab, onSelect),
+		ui.spacer({ flexGrow = 1 }),
+		ui.label({
+			text = vulnText,
+			fontSize = tokens.font.micro,
+			color = theme.dim(),
+			maxLines = 1,
+		}),
+		kit.chip(noctalia.trp("count.pending", tonumber(updates.total) or 0), theme.muted()),
+	}, { gap = tokens.space.md, paddingH = tokens.space.sm })
 end
 
 -- Barra de acción: "Actualizar todo" siempre visible, con el resumen al lado.
+-- Es el único botón filled de la vista; el resto va fantasma o secondary.
 local function actionBar(): any
 	local updates = upd()
 	local pending = tonumber(updates.total) or 0
@@ -350,7 +271,7 @@ local function actionBar(): any
 	if cliStale then
 		hint = T("panel.update_all_hint_stale")
 	end
-	return ui.row({ gap = 8, paddingH = 6, align = "center" }, {
+	return kit.toolbar({
 		ui.button({
 			key = "update-all",
 			text = T("panel.update_all"),
@@ -365,17 +286,17 @@ local function actionBar(): any
 		}),
 		ui.label({
 			text = layout.ellipsis(hint, 50),
-			fontSize = 10,
+			fontSize = tokens.font.micro,
 			color = if pending > 0 or cliStale then theme.warn() else theme.dim(),
 			maxLines = 1,
 		}),
 		ui.spacer({ flexGrow = 1 }),
 		ui.label({
 			text = noctalia.trp("count.pending", pending),
-			fontSize = 10,
+			fontSize = tokens.font.micro,
 			color = theme.dim(),
 		}),
-	})
+	}, { gap = tokens.space.md, paddingH = tokens.space.sm })
 end
 
 -- ── vulnerabilidades ─────────────────────────────────────────────────
@@ -387,67 +308,59 @@ local function vulnRow(item: any, index: number): any
 		then T("panel.fixed", { version = item.fixed })
 		else T("panel.no_fix")
 
-	return ui.column({ align = "stretch", 
-		key = "adv-" .. tostring(item.id),
-		width = layout.row(rowWidth()),
-		height = rowHeight(),
-		gap = 3,
-		paddingH = 10,
-		paddingV = 8,
-		fill = theme.surface(),
-		radius = 10,
-		opacity = alpha,
-	}, {
-		ui.row({ gap = 8, align = "center" }, {
-			ui.box({ width = 6, height = 14, radius = 3, fill = color }),
+	return kit.card({
+		kit.toolbar({
+			ui.box({
+				width = tokens.layout.dotW,
+				height = tokens.layout.dotH,
+				radius = tokens.layout.dotR,
+				fill = color,
+			}),
 			ui.label({
 				text = installedText(item),
-				fontSize = 13,
+				fontSize = tokens.font.label,
 				fontWeight = "semibold",
 				maxLines = 1,
 				flexGrow = 1,
 			}),
-			chip(severityLabel(item.severity), color),
-			ui.label({ text = tostring(item.id or ""), fontSize = 10, color = theme.dim() }),
-		}),
+			kit.chip(severityLabel(item.severity), color),
+			ui.label({ text = tostring(item.id or ""), fontSize = tokens.font.micro, color = theme.dim() }),
+		}, { gap = tokens.space.md }),
 		ui.label({
 			text = statusLabel(item.status) .. " · " .. tostring(item.type or ""),
-			fontSize = 11,
+			fontSize = tokens.font.small,
 			color = theme.muted(),
 			maxLines = 1,
 		}),
 		ui.label({
 			text = fixText,
-			fontSize = 11,
+			fontSize = tokens.font.small,
 			color = if type(item.fixed) == "string" then theme.ok() else theme.warn(),
 		}),
-		ui.row({ gap = 6, align = "center" }, {
+		kit.toolbar({
 			ui.label({
 				text = T("panel.cves") .. ": " .. cveText(item),
-				fontSize = 10,
+				fontSize = tokens.font.micro,
 				color = theme.dim(),
 				maxLines = 1,
 				flexGrow = 1,
 			}),
-			ui.button({
-				glyph = "external-link",
-				controlSize = "sm",
-				variant = "ghost",
-				tooltip = T("panel.open_advisory"),
-				onClick = function()
-					openAdvisory(item)
-				end,
-			}),
-			ui.button({
-				glyph = "copy",
-				controlSize = "sm",
-				variant = "ghost",
-				tooltip = T("panel.copy_upgrade"),
-				onClick = function()
-					copied(audit.upgrade_command())
-				end,
-			}),
+			kit.iconButton("external-link", T("panel.open_advisory"), function()
+				openAdvisory(item)
+			end),
+			kit.iconButton("copy", T("panel.copy_upgrade"), function()
+				copied(audit.upgrade_command())
+			end),
 		}),
+	}, {
+		key = "adv-" .. tostring(item.id),
+		-- En modo "auto" el ancho es nil: lo mide el host (layout.row).
+		width = layout.row(layout.rowWidth(MODE)),
+		height = layout.rowHeight(prefs.density()),
+		-- El alto de la fila es fijo: el stack interior va apretado para que
+		-- las cuatro líneas entren.
+		gap = tokens.space.xxs,
+		opacity = alpha,
 	})
 end
 
@@ -456,37 +369,18 @@ local function vulnList(): any
 	local children = {}
 
 	if state.binaryMissing == true then
-		table.insert(children, ui.row({
-			gap = 8,
-			padding = 8,
-			align = "center",
-			fill = "#3a2a2a",
-			radius = 8,
-		}, {
-			ui.glyph({ name = "alert-triangle", size = 16, color = theme.danger() }),
-			ui.label({ text = T("panel.missing"), fontSize = 11, color = theme.danger(), flexGrow = 1, maxLines = 2 }),
-			ui.button({
-				text = T("panel.copy_install"),
-				controlSize = "sm",
-				variant = "outline",
-				onClick = function()
-					copied("sudo pacman -S arch-audit")
-				end,
-			}),
-		}))
+		table.insert(children, kit.banner("error", T("panel.missing"), ui.button({
+			text = T("panel.copy_install"),
+			controlSize = "sm",
+			variant = "secondary",
+			onClick = function()
+				copied("sudo pacman -S arch-audit")
+			end,
+		})))
 	end
 
 	if state.err ~= nil and state.binaryMissing ~= true then
-		table.insert(children, ui.row({
-			gap = 8,
-			padding = 8,
-			align = "center",
-			fill = "#3a3226",
-			radius = 8,
-		}, {
-			ui.glyph({ name = "alert-triangle", size = 16, color = theme.warn() }),
-			ui.label({ text = tostring(state.err), fontSize = 11, color = theme.warn(), flexGrow = 1, maxLines = 2 }),
-		}))
+		table.insert(children, kit.banner("warn", tostring(state.err)))
 	end
 
 	-- filtro por severidad + sólo con versión que lo arregla
@@ -509,7 +403,7 @@ local function vulnList(): any
 		end
 	end
 
-	table.insert(children, ui.row({ gap = 8, paddingH = 6, align = "center" }, {
+	table.insert(children, kit.toolbar({
 		ui.select({
 			key = "severity-filter",
 			options = options,
@@ -528,7 +422,7 @@ local function vulnList(): any
 			glyph = "download",
 			controlSize = "sm",
 			selected = S.fixOnly,
-			variant = if S.fixOnly then "primary" else "ghost",
+			variant = "ghost",
 			tooltip = T("panel.fix_only_tip"),
 			onClick = function()
 				S.fixOnly = not S.fixOnly
@@ -536,24 +430,28 @@ local function vulnList(): any
 				render()
 			end,
 		}),
-	}))
+	}, { gap = tokens.space.md, paddingH = tokens.space.sm }))
 
 	local filtered = audit.filter(state.items or {}, S.filter, S.fixOnly)
 	if #filtered == 0 then
-		table.insert(children, ui.column({ height = listHeight(), align = "center", justify = "center", gap = 6 }, {
-			ui.glyph({ name = if (tonumber(state.total) or 0) > 0 then "filter" else "shield-check", size = 28, color = theme.dim() }),
-			ui.label({
-				text = if (tonumber(state.total) or 0) > 0 then T("panel.filter_empty") else T("panel.empty"),
-				fontSize = 12,
-				color = theme.muted(),
-				textAlign = "center",
-				maxLines = 2,
-			}),
+		-- Un solo estado (carga / vacío / error) con el alto del cuerpo: el
+		-- pie no se mueve y la pantalla no salta entre pestañas.
+		local loading = state.phase == "checking" and (tonumber(state.total) or 0) == 0
+		local message = if loading then
+			T("panel.working")
+		elseif (tonumber(state.total) or 0) > 0 then
+			T("panel.filter_empty")
+		else
+			T("panel.empty")
+		local kind = if loading then "loading" else "empty"
+		table.insert(children, kit.state(kind, message, {
+			height = layout.listHeight(MODE),
+			glyph = if loading then "loader" elseif (tonumber(state.total) or 0) > 0 then "filter" else "shield-check",
 		}))
-		return ui.column({ align = "stretch",  gap = 6 }, children)
+		return kit.section(nil, children, { gap = tokens.gap.row })
 	end
 
-	local perPage = pageSize()
+	local perPage = layout.pageSize(MODE, prefs.density())
 	if state.binaryMissing == true or state.err ~= nil then
 		perPage = math.max(2, perPage - 1)
 	end
@@ -571,82 +469,46 @@ local function vulnList(): any
 	end
 
 	table.insert(children, ui.scroll(layout.merge({
-			width = layout.row(rowWidth()),
+		width = layout.row(layout.rowWidth(MODE)),
 		key = "vuln-scroll",
-		gap = 6,
-		paddingH = 2,
+		gap = tokens.gap.row,
+		paddingH = tokens.space.xxs,
 		align = "center",
-		
-	}, layout.scrollExtra(math.max(1, #rows) * (rowHeight() + 6) - 6)), rows))
+	}, layout.scrollExtra(math.max(1, #rows) * (layout.rowHeight(prefs.density()) + tokens.layout.listGap) - tokens.layout.listGap)), rows))
 
-	table.insert(children, ui.row({ gap = 8, paddingH = 6, align = "center", justify = "center" }, {
-		ui.button({
-			glyph = "chevron-left",
-			controlSize = "sm",
-			variant = "ghost",
-			enabled = S.page > 1,
-			onClick = function()
-				S.page = math.max(1, S.page - 1)
-				S.confirm = nil
-				S.anim.t = if prefs.animations() then 0 else 1
-				render()
-			end,
-		}),
-		ui.label({
-			text = T("panel.page_of", {
-				page = tostring(S.page),
-				pages = tostring(pages),
-				total = tostring(#filtered),
-			}),
-			fontSize = 11,
-			color = theme.muted(),
-		}),
-		ui.button({
-			glyph = "chevron-right",
-			controlSize = "sm",
-			variant = "ghost",
-			enabled = S.page < pages,
-			onClick = function()
-				S.page = math.min(pages, S.page + 1)
-				S.confirm = nil
-				S.anim.t = if prefs.animations() then 0 else 1
-				render()
-			end,
+	local goTo = function(target: number)
+		S.page = math.max(1, math.min(target, pages))
+		S.confirm = nil
+		S.anim.t = if prefs.animations() then 0 else 1
+		render()
+	end
+
+	table.insert(children, kit.pager(page, pages, function()
+		goTo(page - 1)
+	end, function()
+		goTo(page + 1)
+	end, {
+		label = T("panel.page_of", {
+			page = tostring(page),
+			pages = tostring(pages),
+			total = tostring(#filtered),
 		}),
 	}))
 
-	return ui.column({ align = "stretch",  gap = 6 }, children)
+	return kit.section(nil, children, { gap = tokens.gap.row })
 end
 
 -- ── actualizaciones ──────────────────────────────────────────────────
 
--- Filas de paquete que entran sin recortar: el bloque de CLI, las tres
--- cabeceras de sección y el pie consumen un alto fijo del cuerpo.
-local function rowBudget(): number
-	local usable = listHeight() - 120 - (updRowHeight() + 30) - 24
-	return math.max(2, math.floor(usable / (updRowHeight() + 4)))
-end
-
 local function updateRow(row: any, group: string): any
 	local id = "pkg:" .. group .. ":" .. tostring(row.name)
 	local confirming = S.confirm == id
-	local width = rowWidth()
-	return ui.row({
-		key = id,
-		width = width,
-		height = updRowHeight(),
-		gap = 8,
-		paddingH = 10,
-		paddingV = 6,
-		align = "center",
-		fill = theme.surface(),
-		radius = 8,
-	}, {
-		ui.column({ gap = 1, flexGrow = 1, minWidth = 0, align = "start" }, {
-			ui.label({ text = layout.ellipsis(tostring(row.name), 44), fontSize = 12, fontWeight = "semibold", maxLines = 1 }),
+	return kit.listRow({
+		ui.column({ gap = tokens.space.hairline, flexGrow = 1, minWidth = 0, align = "start" }, {
+			ui.label({ text = layout.ellipsis(tostring(row.name), 44), fontSize = tokens.font.body, fontWeight = "semibold", maxLines = 1 }),
 			ui.label({
 				text = tostring(row.from) .. "  →  " .. tostring(row.to),
-				fontSize = 10,
+				fontSize = tokens.font.micro,
 				color = theme.dim(),
 				maxLines = 1,
 			}),
@@ -654,7 +516,7 @@ local function updateRow(row: any, group: string): any
 		ui.button({
 			text = if confirming then T("panel.confirm") else T("panel.update_one"),
 			controlSize = "sm",
-			variant = if confirming then "primary" else "ghost",
+			variant = if confirming then "secondary" else "ghost",
 			tooltip = T("panel.update_one_tip"),
 			onClick = function()
 				if S.confirm ~= id then
@@ -667,29 +529,33 @@ local function updateRow(row: any, group: string): any
 				render()
 			end,
 		}),
-		ui.button({
-			glyph = "copy",
-			controlSize = "sm",
-			variant = "ghost",
-			tooltip = T("panel.copy_pkg"),
-			onClick = function()
-				copied("sudo pacman -S " .. tostring(row.name))
-			end,
-		}),
+		kit.iconButton("copy", T("panel.copy_pkg"), function()
+			copied("sudo pacman -S " .. tostring(row.name))
+		end),
+	}, {
+		key = id,
+		width = layout.rowWidth(MODE),
+		height = layout.updRowHeight(prefs.density()),
+		gap = tokens.space.md,
+		-- La fila que espera confirmación se pinta como selección: fondo
+		-- `primary/0.20` y borde `primary/0.35`.
+		fill = if confirming then theme.selectionFill() else theme.cardFill(),
+		border = if confirming then theme.selectionBorder() else theme.hairline(),
+		borderWidth = 1,
 	})
 end
 
 local function section(title: string, subtitle: string, rows: any, pending: number, limit: number): any
 	local children = {
-		ui.row({ gap = 8, paddingH = 10, align = "center" }, {
-			ui.label({ text = layout.ellipsis(title, 40), fontSize = 13, fontWeight = "semibold" }),
-			ui.label({ text = layout.ellipsis(subtitle, 46), fontSize = 10, color = theme.dim(), maxLines = 1, flexGrow = 1 }),
-			chip(noctalia.trp("count.pending", pending), if pending > 0 then theme.warn() else theme.ok()),
-		}),
+		kit.toolbar({
+			ui.label({ text = layout.ellipsis(title, 40), fontSize = tokens.font.label, fontWeight = "semibold" }),
+			ui.label({ text = layout.ellipsis(subtitle, 46), fontSize = tokens.font.micro, color = theme.dim(), maxLines = 1, flexGrow = 1 }),
+			kit.chip(noctalia.trp("count.pending", pending), if pending > 0 then theme.warn() else theme.ok()),
+		}, { gap = tokens.space.md, paddingH = tokens.space.md }),
 	}
 	if pending == 0 then
-		table.insert(children, ui.label({ text = T("panel.up_to_date"), fontSize = 11, color = theme.ok() }))
-		return ui.column({ align = "stretch",  gap = 4 }, children)
+		table.insert(children, ui.label({ text = T("panel.up_to_date"), fontSize = tokens.font.small, color = theme.ok() }))
+		return kit.section(nil, children, { gap = tokens.space.xs })
 	end
 	local shown = 0
 	for position, row in ipairs(rows) do
@@ -701,20 +567,14 @@ local function section(title: string, subtitle: string, rows: any, pending: numb
 	end
 	if shown < pending then
 		local rest = pending - shown
-		table.insert(children, ui.row({ paddingH = 10, align = "center", gap = 6 }, {
-			ui.label({ text = T("panel.more_rows", { count = tostring(rest) }), fontSize = 10, color = theme.dim() }),
-			ui.button({
-				glyph = "copy",
-				controlSize = "sm",
-				variant = "ghost",
-				tooltip = T("panel.copy_upgrade"),
-				onClick = function()
-					copied(audit.upgrade_command())
-				end,
-			}),
-		}))
+		table.insert(children, kit.toolbar({
+			ui.label({ text = T("panel.more_rows", { count = tostring(rest) }), fontSize = tokens.font.micro, color = theme.dim() }),
+			kit.iconButton("copy", T("panel.copy_upgrade"), function()
+				copied(audit.upgrade_command())
+			end),
+		}, { paddingH = tokens.space.md }))
 	end
-	return ui.column({ align = "stretch",  gap = 4 }, children)
+	return kit.section(nil, children, { gap = tokens.space.xs })
 end
 
 local function cliSection(): any
@@ -723,7 +583,6 @@ local function cliSection(): any
 	local stale = cli.stale == true
 	local id = "cli"
 	local confirming = S.confirm == id
-	local width = rowWidth()
 
 	local binAge = T("time.never")
 	if (tonumber(cli.binMtime) or 0) > 0 then
@@ -734,33 +593,23 @@ local function cliSection(): any
 		sourceAge = audit.age_text((tonumber(cli.newestMtime) or 0) * 1000, T, noctalia.trp)
 	end
 
-	return ui.column({ align = "stretch",  gap = 4 }, {
-		ui.row({ gap = 8, paddingH = 10, align = "center" }, {
-			ui.label({ text = T("panel.cli.title"), fontSize = 13, fontWeight = "semibold" }),
-			ui.label({ text = tostring(cli.bin or ""), fontSize = 10, color = theme.dim(), maxLines = 1, flexGrow = 1 }),
-			chip(if stale then T("panel.cli.stale") else T("panel.cli.fresh"), if stale then theme.warn() else theme.ok()),
-		}),
-		ui.row({
-			key = "cli-row",
-			width = width,
-			height = updRowHeight() + 6,
-			gap = 8,
-			paddingH = 10,
-			paddingV = 6,
-			align = "center",
-			fill = theme.surface(),
-			radius = 8,
-		}, {
-			ui.column({ gap = 1, flexGrow = 1, minWidth = 0, align = "start" }, {
+	return kit.section(nil, {
+		kit.toolbar({
+			ui.label({ text = T("panel.cli.title"), fontSize = tokens.font.label, fontWeight = "semibold" }),
+			ui.label({ text = tostring(cli.bin or ""), fontSize = tokens.font.micro, color = theme.dim(), maxLines = 1, flexGrow = 1 }),
+			kit.chip(if stale then T("panel.cli.stale") else T("panel.cli.fresh"), if stale then theme.warn() else theme.ok()),
+		}, { gap = tokens.space.md, paddingH = tokens.space.md }),
+		kit.listRow({
+			ui.column({ gap = tokens.space.hairline, flexGrow = 1, minWidth = 0, align = "start" }, {
 				ui.label({
 					text = T("panel.cli.ages", { binary = binAge, source = sourceAge }),
-					fontSize = 11,
+					fontSize = tokens.font.small,
 					color = theme.muted(),
 					maxLines = 1,
 				}),
 				ui.label({
 					text = T("panel.cli.source", { path = tostring(cli.newestPath or "—") }),
-					fontSize = 10,
+					fontSize = tokens.font.micro,
 					color = theme.dim(),
 					maxLines = 1,
 				}),
@@ -768,7 +617,7 @@ local function cliSection(): any
 			ui.button({
 				text = if confirming then T("panel.confirm") else T("panel.cli.rebuild"),
 				controlSize = "sm",
-				variant = if confirming then "primary" else "ghost",
+				variant = if confirming then "secondary" else "ghost",
 				enabled = stale,
 				tooltip = T("panel.cli.rebuild_tip"),
 				onClick = function()
@@ -785,17 +634,21 @@ local function cliSection(): any
 					render()
 				end,
 			}),
-			ui.button({
-				glyph = "copy",
-				controlSize = "sm",
-				variant = "ghost",
-				tooltip = T("panel.cli.copy"),
-				onClick = function()
-					copied("cd ~/Documents/Github/b3l0w && go build -o ~/.local/bin/b3l0w ./cmd/b3l0w")
-				end,
-			}),
+			kit.iconButton("copy", T("panel.cli.copy"), function()
+				copied("cd ~/Documents/Github/b3l0w && go build -o ~/.local/bin/b3l0w ./cmd/b3l0w")
+			end),
+		}, {
+			key = "cli-row",
+			width = layout.rowWidth(MODE),
+			height = layout.updRowHeight(prefs.density()) + tokens.layout.cliRowExtra,
+			gap = tokens.space.md,
+			-- Igual que la fila de paquete: la que espera confirmación se
+			-- pinta como selección.
+			fill = if confirming then theme.selectionFill() else theme.cardFill(),
+			border = if confirming then theme.selectionBorder() else theme.hairline(),
+			borderWidth = 1,
 		}),
-	})
+	}, { gap = tokens.space.xs })
 end
 
 local function updatesView(): any
@@ -812,7 +665,7 @@ local function updatesView(): any
 	-- una lista larga de paquetes del sistema no puede tapar Noctalia/Umbriel
 	-- ni el bloque del CLI, y el sobrante se resume en "+N más".
 	local alloc = { n = 0, u = 0, s = 0 }
-	local remaining = rowBudget()
+	local remaining = layout.rowBudget(MODE, prefs.density())
 	local advanced = true
 	while remaining > 0 and advanced do
 		advanced = false
@@ -871,11 +724,11 @@ local function updatesView(): any
 			total = tostring(tonumber(updates.total) or 0),
 			source = tostring(updates.source or "pacman -Qu"),
 		}),
-		fontSize = 10,
+		fontSize = tokens.font.micro,
 		color = theme.dim(),
 	}))
 
-	return ui.column({ gap = 8, height = listHeight(), align = "stretch" }, children)
+	return ui.column({ gap = tokens.gap.section, height = layout.listHeight(MODE), align = "stretch" }, children)
 end
 
 -- ── pie ──────────────────────────────────────────────────────────────
@@ -885,7 +738,7 @@ local function footer(): any
 	local children = {
 		ui.label({
 			text = T("panel.checked", { age = checkedAge() }),
-			fontSize = 10,
+			fontSize = tokens.font.micro,
 			color = theme.dim(),
 			flexGrow = 1,
 		}),
@@ -894,24 +747,24 @@ local function footer(): any
 	if ignored > 0 then
 		table.insert(children, ui.label({
 			text = noctalia.trp("count.ignored", ignored),
-			fontSize = 10,
+			fontSize = tokens.font.micro,
 			color = theme.dim(),
 		}))
 	end
 	if S.flash ~= nil then
-		table.insert(children, ui.label({ text = S.flash, fontSize = 10, color = theme.ok() }))
+		table.insert(children, ui.label({ text = S.flash, fontSize = tokens.font.micro, color = theme.ok() }))
 	end
 	if status().busy == true then
-		table.insert(children, ui.label({ text = T("panel.working"), fontSize = 10, color = theme.warn() }))
+		table.insert(children, ui.label({ text = T("panel.working"), fontSize = tokens.font.micro, color = theme.warn() }))
 	end
-	return ui.row({ gap = 8, paddingH = 6, align = "center" }, children)
+	return kit.footer(children, { gap = tokens.space.md, paddingH = tokens.space.sm })
 end
 
 -- ── render ───────────────────────────────────────────────────────────
 
 local lastTrace = ""
 
-function render()
+render = function()
 	local state = st()
 	local updates = upd()
 	local trace = tostring(S.tab)
@@ -941,10 +794,10 @@ function render()
 	end
 
 	panel.render(ui.column({
-		width = layout.width(inner()),
-		height = panelHeight(),
-		gap = 4,
-		padding = 6,
+		width = layout.width(layout.inner(MODE)),
+		height = layout.panelHeight(MODE),
+		gap = tokens.space.xs,
+		padding = tokens.space.sm,
 		align = "stretch",
 	}, {
 		header(),
@@ -1009,7 +862,7 @@ function onKey(chord: string, pressed: boolean)
 	end
 	if chord == "Prior" or chord == "Next" then
 		local total = #audit.filter(st().items or {}, S.filter, S.fixOnly)
-		local pages = math.max(1, math.ceil(total / pageSize()))
+		local pages = math.max(1, math.ceil(total / layout.pageSize(MODE, prefs.density())))
 		if chord == "Next" then
 			S.page = math.min(pages, S.page + 1)
 		else
