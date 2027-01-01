@@ -419,7 +419,7 @@ end
 function M.open(_context: any, mode: string?): ()
 	S.mode = if mode == "float" then "float" else "compact"
 	S.open = true
-	S.tab = "filters"  -- TEMP-P10-CAPTURA
+	S.tab = "outputs"
 	S.draft = {}
 	S.pages = { outputs = 1, inputs = 1, streams = 1, filters = 1, bluetooth = 1 }
 	S.anim.t = if prefs.animations() then 0 else 1

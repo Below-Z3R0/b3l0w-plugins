@@ -176,7 +176,9 @@ local arboles = {
 		return ui.actions({ ui.chip("Salida") })
 	end,
 	field = function()
-		return ui.field(ui.label({ text = "Volumen" }), ui.chip("80%"))
+		-- La etiqueta es una primitiva del HOST (`ui.label`), no del módulo:
+		-- `UI.label` no existe. El stub del runner la provee.
+		return ui.field(stub.ui.label({ text = "Volumen" }), ui.chip("80%"))
 	end,
 	state = function()
 		return ui.state("empty", "Sin salidas", "Conectá un dispositivo")

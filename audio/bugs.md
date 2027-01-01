@@ -105,6 +105,10 @@ seis `gap = 1` y `lib/theme.luau` tenía hex, mezclas y fallbacks oscuros fijos.
 | P10-05 | MEDIO | Las listas vivían en un `ui.scroll` sin tope: el host no recorta el contenido de un scroll, así que una lista larga (27 módulos de filtro, 3+ streams) se pintaba sobre el pie | `lib/screen.luau` `body()` (scroll con `flexGrow`) | CERRADO: paginación por alto medido (`lib/pager.luau`, 91 líneas, puro) + `ui.pager`; `panel_spec` recorre las páginas |
 | P10-06 | BAJO | La card activa se distinguía sólo por el color del borde (`theme.accent()`): el fondo no marcaba la selección | `lib/views/device.luau:373-376` | CERRADO: la card activa es selección (`primary` 0.14 de fondo, borde `primary` 0.35) |
 | P10-07 | BAJO | La sidebar del flotante era una columna sin borde: se pegaba al borde de la ventana | `lib/screen.luau` (columna de la sidebar) | CERRADO: sin fill, con borde hairline y radio `md` |
+| P10-08 | ALTO | Quedó un `S.tab = "filters"` de depuración en `lib/screen.luau` (resto de una captura): el panel abría en la pestaña Filtros en vez de Salidas. Las 30 fallas del `panel_spec` salían todas de ahí (las cards de salidas, la barra de perfiles, los canales, el balance, la barra del flotante, el scroll del cuerpo y el estado vacío) | `lib/screen.luau` `M.open` (`S.tab = "filters"` con el comentario `TEMP-P10-CAPTURA`); `bash tests/run.sh` → 61 ok / 30 fallas | CERRADO: `S.tab = "outputs"`; `bash tests/run.sh` → 95 ok / 0 fallas |
+| P10-09 | MEDIO | El runner resolvía su raíz con `$0`, que es relativo (`audio/tests/run.sh`): invocado desde la raíz del worktree fallaba el `cd` (`audio/tests/..: No such file or directory`) | `tests/run.sh` (segundo `raiz=`, con `dirname "$0"`); `cd .. && bash audio/tests/run.sh` → error de `cd` | CERRADO: `raiz` se resuelve con `${BASH_SOURCE[0]}`; el runner funciona desde `audio/` y desde la raíz del worktree |
+| P10-10 | MEDIO | `tests/design_spec.luau` armaba el árbol de `field` con `ui.label(...)`, pero `label` es una primitiva del HOST: `UI.label` no existe y el caso `pure` reventaba con "attempt to call a nil value" | `tests/design_spec.luau` (campo `field`); `bash tests/run.sh pure` → stacktrace en `.pure-design_spec.luau:193` | CERRADO: la etiqueta sale del stub del host (`stub.ui.label`); `bash tests/run.sh pure` → 167 + 169 checks, 0 fallas |
+| P10-11 | BAJO | `check_i18n.py audio` falla con "claves con punto" en las 11 claves de `settings.*` y avisa 93 claves "no usadas": el plugin usa claves **planas con punto** (`panel.active`, `settings.show_advanced.label`) y el checker sólo espera i18n anidada | `python3 .../check_i18n.py audio` → `i18n FAIL`; el mismo checker sobre el baseline `93764cc` (`git archive 93764cc audio`) → **idéntico** (mismas 11 claves, mismos 93 warnings) | PREEXISTENTE (falso positivo del checker, no del plugin): no se renombra el i18n. La paridad en/es y el consumo de claves los cubre el runner |
 
 ### Límites de P10
 
@@ -118,3 +122,17 @@ seis `gap = 1` y `lib/theme.luau` tenía hex, mezclas y fallbacks oscuros fijos.
 - La captura de verificación se hizo en `wayland-1` (sesión compartida): el
   diálogo de bienvenida de Noctalia puede tapar el panel; si aparece, la
   captura se toma tras cerrarlo.
+- Capturas de cierre (2026-01-01, `wayland-1`, plugin re-materializado desde
+  el worktree con `plugins disable`/`enable`): `/tmp/audio-p10-compact.png`
+  (compacto 640×720, tema claro) y `/tmp/audio-p10-float.png` +
+  `/tmp/audio-p10-float-dark.png` (flotante 1120×820, claro y oscuro).
+  Revisadas: el compacto y el flotante **abren en Salidas** (la pestaña
+  default), la barra de perfiles (Music/Telephony/Hi-Res) se ve, la card del
+  dispositivo con slider, mute, default, pin y el selector de perfil se
+  dibujan sin cortes ni solapes, y en tema oscuro los textos y las superficies
+  se leen bien (los roles los resuelve el host). 0 errores de plugin en el
+  log tras la recarga; el plugin queda `enabled`.
+- El `panel_spec` recorre las páginas del paginador para afirmar sobre el nodo
+  que está en la página donde vive: con la lista en una sola página, los
+  checks de paginación (`una lista larga trae paginador`) no se ejecutan. Los
+  95 checks cuentan lo que se ejecutó, no el máximo posible.

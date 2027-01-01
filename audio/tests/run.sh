@@ -375,7 +375,10 @@ fi
 # runner copia el árbol `lib/`, quita la extensión de los require y reemplaza
 # `noctalia`/`ui`/`panel` por un stub del host.
 
-raiz="$(cd "$(dirname "$0")/.." && pwd)"
+# La raíz se resolvió arriba, con `BASH_SOURCE` y antes de cualquier `cd`:
+# `BASH_SOURCE[0]` es relativo (`audio/tests/run.sh`) y para cuando llega
+# acá el directorio de trabajo ya cambió, así que resolverlo de nuevo con un
+# `cd` relativo fallaría.
 modulos="$raiz/.panel-mod"
 trap 'rm -rf "$modulos"' EXIT
 rm -rf "$modulos"

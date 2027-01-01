@@ -86,27 +86,27 @@ contrato. No hace falta importar nada del plugin: las claves son estables.
 | `lib/service/collect.luau` | 426 | Lectura del sistema, un comando por callback |
 | `lib/service/persist.luau` | 43 | Snapshot con versión en el directorio de datos |
 | `lib/service/refresh.luau` | 61 | Disparadores: `pactl subscribe`, tick y eventos |
-| `lib/views/outputs.luau` | 85 | Salidas: perfiles de audio y cards de sinks |
-| `lib/views/inputs.luau` | 30 | Entradas: cards de sources |
-| `lib/views/streams.luau` | 126 | Streams: volumen y salida de lo que suena |
-| `lib/views/filters.luau` | 115 | Filtros: settings Boolean y nodos de filtro vivos |
-| `lib/views/bluetooth.luau` | 96 | Bluetooth: equipos conocidos y conectar/desconectar |
+| `lib/views/outputs.luau` | 89 | Salidas: perfiles de audio y cards de sinks |
+| `lib/views/inputs.luau` | 34 | Entradas: cards de sources |
+| `lib/views/streams.luau` | 130 | Streams: volumen y salida de lo que suena |
+| `lib/views/filters.luau` | 123 | Filtros: settings Boolean y nodos de filtro vivos |
+| `lib/views/bluetooth.luau` | 101 | Bluetooth: equipos conocidos y conectar/desconectar |
 | `lib/views/device.luau` | 528 | Card compartida de dispositivo (salidas y entradas) |
 | `lib/theme.luau` | 63 | Colores por rol del tema, nunca hex fijo |
-| `lib/tokens.luau` | 100 | Escala única de números de la UI (espaciado, radios, fuentes, filas) |
-| `lib/ui.luau` | 367 | Primitivas visuales: header, cards, filas, banners y tabs |
+| `lib/tokens.luau` | 120 | Escala única de números de la UI (espaciado, radios, fuentes, filas) |
+| `lib/ui.luau` | 372 | Primitivas visuales: header, cards, filas, banners y tabs |
 | `lib/layout.luau` | 194 | Layout compartido de los plugins b3l0w |
 | `lib/panel_size.luau` | 160 | Geometría pura: anchos, altos, viewport y alto de card |
 | `lib/pager.luau` | 91 | Paginación pura: empaqueta filas en páginas por alto medido |
 | `lib/anim.luau` | 61 | Animación por frame para los paneles |
-| `tests/run.sh` | 686 | Runner de las suites (domain, pure, panel, design) |
+| `tests/run.sh` | 690 | Runner de las suites (domain, pure, panel, design) |
 | `tests/audio_spec.luau` | 288 | Spec del dominio `audio.luau` |
-| `tests/pure_spec.luau` | 368 | Spec de las funciones puras |
+| `tests/pure_spec.luau` | 394 | Spec de las funciones puras |
 | `tests/panel_spec.luau` | 553 | Spec del panel: árbol, tabs, acciones, vacíos y cierre |
-| `tests/design_spec.luau` | 269 | Spec de diseño: tokens, paleta y glifos |
+| `tests/design_spec.luau` | 271 | Spec de diseño: tokens, paleta y glifos |
 | `translations/es.json` | 178 | Textos en español |
 | `translations/en.json` | 178 | Textos en inglés |
-| `bugs.md` | 120 | Historial de bugs por fase (F1–F4) y P10 |
+| `bugs.md` | 137 | Historial de bugs por fase (F1–F4) y P10 |
 | `LICENSE` | 21 | MIT |
 
 ## Decisiones
@@ -151,7 +151,7 @@ El plugin pasó por el design system de la familia (contrato canónico:
 
 ### Tokens y espaciado
 
-- `lib/tokens.luau` (81 → 100 líneas) completa la escala de la familia:
+- `lib/tokens.luau` (81 → 120 líneas) completa la escala de la familia:
   `space` = `none 0, hairline 1, xxs 2, xs 4, sm 6, md 8, lg 12, xl 16,
   xxl 24` (faltaban `hairline` y `xxs`), más los atajos semánticos
   `tokens.gap.{inline,field,row,section,page}`.
@@ -167,7 +167,7 @@ El plugin pasó por el design system de la familia (contrato canónico:
   `outline_variant` 0.55. La card **activa** es la selección: `primary` 0.14
   de fondo y `primary` 0.35 de borde.
 - La **sidebar del flotante va sin fill**, con borde y radio.
-- `lib/ui.luau` (214 → 367 líneas) suma las primitivas de la familia que
+- `lib/ui.luau` (214 → 372 líneas) suma las primitivas de la familia que
   faltaban: `toolbar`, `actions`, `field`, `statusChip`, `state` (carga /
   vacío / error en **una sola función**), `listEmpty`, `retryAction` y
   `paged`. Las vistas ya no repiten árboles de `ui.*`.
@@ -194,4 +194,30 @@ Los glifos se corrigen contra la fuente real de Tabler
 
 `tests/run.sh` corre antes de los specs el gate de **sin hex**, el de
 **espaciado** y el de **glifos reales**; después los tres runners
-(`panel` 95 checks, `pure` 148 checks, `domain` 90 checks).
+(`panel` 95 checks, `pure` 336 checks — `pure_spec` 167 + `design_spec` 169 —,
+`domain` 90 checks). Los tres en verde.
+
+El runner resuelve su raíz **una sola vez**, con `BASH_SOURCE` y antes de
+cualquier `cd`: funciona igual desde `audio/` (`bash tests/run.sh`), desde la
+raíz del worktree (`bash audio/tests/run.sh`), desde `audio/tests/` y con ruta
+absoluta. Antes fallaba con `cd: audio/tests/..: No such file or directory`
+en el segundo caso.
+
+### Cierre de P10
+
+Al retomar el trabajo (2026-01-01) quedaban **30 fallas** en el `panel_spec` y
+un crash en el caso `pure`. Los dos tenían una sola causa cada uno:
+
+- `lib/screen.luau` tenía un `S.tab = "filters"` de depuración (resto de una
+  captura): el panel abría en Filtros en vez de Salidas, así que faltaban las
+  cards de salidas, la barra de perfiles, los canales, el balance, el scroll del
+  cuerpo y el estado vacío. Volvió a `S.tab = "outputs"` y las 30 fallas
+  desaparecieron (el `panel_spec` pasó de 61 ok / 30 fallas a 95 ok / 0).
+- `tests/design_spec.luau` armaba el árbol de `field` con `ui.label(...)`,
+  pero `label` es una primitiva del **host**: `UI.label` no existe y el caso
+  `pure` moría con "attempt to call a nil value". La etiqueta sale ahora del
+  stub del runner (`stub.ui.label`).
+
+Las capturas de cierre (`wayland-1`, claro y oscuro) confirman que el compacto
+y el flotante **abren en Salidas** y que la barra de perfiles y las cards se
+dibujan bien. Los cuatro hallazgos quedaron en `bugs.md` (P10-08 a P10-11).
