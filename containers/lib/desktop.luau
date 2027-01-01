@@ -20,14 +20,15 @@ local redact = require("./redact.luau")
 local state = require("./state.luau")
 local theme = require("./theme.luau")
 local rows = require("./desk/rows.luau")
+local tokens = require("./tokens.luau")
 
 -- Primitivas compartidas con el compacto: una sola definición en lib/ui.
 local stateColor = kit.stateColor
+local stateText = kit.stateText
 local chip = kit.chip
 local iconButton = kit.iconButton
 local usageBar = kit.usageBar
 local metricCard = kit.metricCard
-local emptyState = kit.emptyState
 local sectionTitle = kit.sectionTitle
 local celda = kit.celda
 
@@ -322,11 +323,14 @@ local function sidebar(): any
 		table.insert(hijos, ui.row({
 			key = "nav-" .. seccion.value,
 			height = 34,
-			gap = 10,
+			gap = tokens.space.md,
 			align = "stretch",
-			paddingH = 8,
-			radius = 8,
-			fill = if activa then theme.alpha("primary_container", 0.35) else nil,
+			paddingH = tokens.space.md,
+			radius = tokens.radius.md,
+			-- Selección: acento del tema con alfa + borde del mismo acento.
+			fill = if activa then kit.selectedFill() else nil,
+			border = if activa then kit.selectedBorder() else nil,
+			borderWidth = 1,
 			onClick = function()
 				if S.section == seccion.value then
 					return
@@ -341,7 +345,7 @@ local function sidebar(): any
 			ui.glyph({ name = seccion.glyph, size = 16, color = if activa then theme.accent() else theme.dim() }),
 			ui.label({
 				text = T(seccion.key),
-				fontSize = 12,
+				fontSize = tokens.font.body,
 				fontWeight = if activa then "semibold" else "normal",
 				color = if activa then theme.text() else theme.muted(),
 			}),
@@ -354,10 +358,11 @@ local function sidebar(): any
 	return ui.column({
 		width = SIDEBAR_W,
 		align = "stretch",
-		gap = 2,
-		padding = 8,
-		radius = 10,
-		border = theme.border(),
+		gap = tokens.space.xxs,
+		padding = tokens.space.md,
+		radius = tokens.radius.lg,
+		-- La barra lateral NO lleva fill: el fondo es del host.
+		border = kit.hairline(),
 		borderWidth = 1,
 	}, hijos)
 end
@@ -392,7 +397,7 @@ local function engineChips(): any
 	if #hijos == 0 then
 		return ui.box({ width = 0, height = 0, opacity = 0 })
 	end
-	return ui.row({ gap = 6, align = "center" }, hijos)
+	return ui.row({ gap = tokens.gap.row, align = "center" }, hijos)
 end
 
 -- ¿El motor sigue disponible? El snapshot lo declara por recurso.
@@ -453,20 +458,20 @@ local function topbar(): any
 	end
 	return ui.row({
 		height = TOPBAR_H,
-		gap = 10,
-		paddingH = 16,
+		gap = tokens.space.md,
+		paddingH = tokens.space.xl,
 		align = "stretch",
 	}, {
 		ui.glyph({ name = "brand-docker", size = 20, color = theme.accent() }),
-		ui.label({ text = T("desktop.title"), fontSize = 15, fontWeight = "bold" }),
+		ui.label({ text = T("desktop.title"), fontSize = tokens.font.title, fontWeight = "bold" }),
 		engineChips(),
 		ui.label({
 			text = if st.busy == true then T("panel.refreshing") else "",
-			fontSize = 11,
+			fontSize = tokens.font.small,
 			color = theme.warn(),
 		}),
 		ui.spacer({ flexGrow = 1 }),
-		ui.row({ gap = 2, align = "center" }, acciones),
+		ui.row({ gap = tokens.space.xxs, align = "center" }, acciones),
 	})
 end
 
@@ -479,6 +484,7 @@ local R = rows.build({
 	kit = kit,
 	layout = layout,
 	state = state,
+	tokens = tokens,
 	SNAP_KEY = SNAP_KEY,
 	INFO_KEY = INFO_KEY,
 	enginesList = enginesList, enginesDisponibles = enginesDisponibles, engineChips = engineChips,
@@ -492,15 +498,15 @@ local DETAIL_TABS = { "summary", "ports", "mounts", "env", "logs", "top", "diff"
 -- Contexto que reciben los módulos de `desk/views/`: helpers del núcleo, estado
 -- compartido y las claves de `noctalia.state`.
 local C = {
-	T = T, theme = theme, ui = ui, kit = kit, layout = layout, anim = anim, G = G,
+	T = T, theme = theme, ui = ui, kit = kit, layout = layout, anim = anim, G = G, tokens = tokens,
 	S = S, state = state, prefs = prefs, send = send, render = function(...) render(...) end,
 	list = list, snap = snap, status = status, statsRows = statsRows, statsByName = statsByName,
 	eventRows = eventRows, diskRows = diskRows, findContainer = findContainer,
 	runningContainers = runningContainers, pageSizeFor = pageSizeFor, pageSize = pageSize,
 	pageFooter = pageFooter, matches = matches, filtered = filtered,
 	selectTarget = selectTarget, rowHeight = rowHeight, redact = redact,
-	celda = celda, chip = chip, iconButton = iconButton, emptyState = emptyState,
-	sectionTitle = sectionTitle, stateColor = stateColor, metricCard = metricCard,
+	celda = celda, chip = chip, iconButton = iconButton,
+	sectionTitle = sectionTitle, stateColor = stateColor, stateText = stateText, metricCard = metricCard,
 	tableHeader = tableHeader, usageBar = usageBar, fechaLegible = fechaLegible,
 	enginesList = enginesList, enginesDisponibles = enginesDisponibles, engineChips = engineChips,
 	topContainerRow = topContainerRow, daemonInfo = daemonInfo, eventRow = eventRow,
@@ -698,17 +704,16 @@ render = function(): ()
 	local st = status()
 	local cuerpo: any
 	if st.error ~= nil and st.error ~= "" then
-		cuerpo = ui.column({ height = G.CONTENT_H, gap = 10, padding = CONTENT_PAD, align = "stretch" }, {
-			kit.errorState(tostring(st.error), function()
-				send({ action = "refresh" })
-			end),
+		-- El error se ve en la UI: banner con alfa y borde, no sólo un log.
+		cuerpo = ui.column({ height = G.CONTENT_H, gap = tokens.space.md, padding = CONTENT_PAD, align = "stretch" }, {
+			kit.errorBanner(tostring(st.error)),
 			contentView(),
 		})
 	elseif type(snap().containers) ~= "table" then
 		-- El service todavía no publicó el snapshot: sin esto el panel
 		-- mostraba ceros como si no hubiera contenedores.
 		cuerpo = ui.column({ height = G.CONTENT_H, padding = CONTENT_PAD, align = "stretch" }, {
-			kit.loadingState(T("panel.loading")),
+			kit.state("loading", T("panel.loading"), nil, nil, G.CONTENT_H - CONTENT_PAD * 2),
 		})
 	else
 		cuerpo = contentView()
@@ -721,13 +726,13 @@ render = function(): ()
 	-- El fondo lo pone la config del usuario: acá NO se pinta uno propio.
 	panel.render(ui.column({
 		height = G.PANEL_H,
-		gap = 0,
+		gap = tokens.space.none,
 		align = "stretch",
 	}, {
 		topbar(),
 		-- El alto va explícito: con `flexGrow` la fila se quedaba en su
 		-- contenido y el panel dejaba media pantalla muerta abajo.
-		ui.row({ height = G.CONTENT_H + BODY_PAD * 2, align = "stretch", gap = 8, padding = BODY_PAD }, {
+		ui.row({ height = G.CONTENT_H + BODY_PAD * 2, align = "stretch", gap = tokens.gap.section, padding = BODY_PAD }, {
 			sidebar(),
 			-- La columna de contenido también lleva alto: el root de cada
 			-- vista lo declara y el scroll recibe su viewport numérico.

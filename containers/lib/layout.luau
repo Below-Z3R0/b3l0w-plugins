@@ -14,6 +14,7 @@
 -- Este módulo NO inventa tamaños: decide si un control pide su ancho o lo
 -- hereda del padre.
 
+local tokens = require("./tokens.luau")
 local M: any = {}
 
 -- ── modo ─────────────────────────────────────────────────────────────
@@ -123,7 +124,7 @@ end
 -- `width` de un row/column a `minWidth = maxWidth = width`
 -- (`ui_tree_reconciler.cpp:1553`), así que el flex mide EXACTO ese ancho.
 function M.colProps(ancho: number): any
-	return { width = ancho, align = "stretch", gap = 0 }
+	return { width = ancho, align = "stretch", gap = tokens.space.none }
 end
 
 -- Las props de un label dentro de una celda.

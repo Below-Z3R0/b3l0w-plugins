@@ -3,6 +3,7 @@ local M = {}
 -- Recibe el contexto del núcleo (`C`) y devuelve las vistas ya armadas; el
 -- módulo no guarda estado propio ni declara globales.
 function M.build(C: any): any
+	local tokens = C.tokens
 	local T, theme, ui, kit, layout, anim, G = C.T, C.theme, C.ui, C.kit, C.layout, C.anim, C.G
 	local S, state, prefs, send, render = C.S, C.state, C.prefs, C.send, C.render
 	local list, snap, status = C.list, C.snap, C.status
@@ -10,8 +11,10 @@ function M.build(C: any): any
 	local findContainer, runningContainers = C.findContainer, C.runningContainers
 	local pageSizeFor, pageSize, pageFooter = C.pageSizeFor, C.pageSize, C.pageFooter
 	local matches, filtered = C.matches, C.filtered
-	local celda, chip, iconButton, emptyState = C.celda, C.chip, C.iconButton, C.emptyState
+	local celda, chip, iconButton = C.celda, C.chip, C.iconButton
+	local stateBlock = kit.state
 	local sectionTitle, stateColor, metricCard = C.sectionTitle, C.stateColor, C.metricCard
+	local stateText = C.stateText
 	local tableHeader, usageBar = C.tableHeader, C.usageBar
 	local fechaLegible = C.fechaLegible
 	local topContainerRow, daemonInfo, eventRow = C.topContainerRow, C.daemonInfo, C.eventRow
@@ -29,8 +32,8 @@ function M.build(C: any): any
 local function createView(): any
 	local clase = tostring(S.form.createKind or "volume")
 	local nombre = tostring(S.form.createName or "")
-	return ui.column({ gap = 10, padding = 12, align = "stretch" }, {
-		ui.row({ gap = 10, align = "center" }, {
+	return ui.column({ gap = tokens.space.md, padding = tokens.space.lg, align = "stretch" }, {
+		ui.row({ gap = tokens.space.md, align = "center" }, {
 			ui.button({
 				glyph = "arrow-left",
 				controlSize = "sm",
@@ -42,12 +45,12 @@ local function createView(): any
 			}),
 			ui.label({
 				text = T("desktop.create.title") .. " · " .. T("desktop.section." .. clase),
-				fontSize = 16,
+				fontSize = tokens.font.title,
 				fontWeight = "semibold",
 			}),
 		}),
-		ui.row({ gap = 10, align = "stretch" }, {
-			celda(T("desktop.create.name"), 170, { fontSize = 12, color = theme.muted() }),
+		ui.row({ gap = tokens.space.md, align = "stretch" }, {
+			celda(T("desktop.create.name"), 170, { fontSize = tokens.font.body, color = theme.muted() }),
 			ui.input({
 				key = "form-createName",
 				value = nombre,
@@ -59,7 +62,7 @@ local function createView(): any
 				end,
 			}),
 		}),
-		ui.row({ gap = 10, align = "stretch" }, {
+		ui.row({ gap = tokens.space.md, align = "stretch" }, {
 			ui.button({
 				text = T("desktop.form_send"),
 				controlSize = "sm",
@@ -80,7 +83,7 @@ end
 
 local function formView(titulo: string, campos: { any }, alEnviar: () -> ()): any
 	local hijos: { any } = {
-		ui.row({ gap = 10, align = "stretch" }, {
+		ui.row({ gap = tokens.space.md, align = "stretch" }, {
 			ui.button({
 				glyph = "arrow-left",
 				controlSize = "sm",
@@ -91,13 +94,13 @@ local function formView(titulo: string, campos: { any }, alEnviar: () -> ()): an
 					render()
 				end,
 			}),
-			ui.label({ text = titulo, fontSize = 16, fontWeight = "semibold" }),
+			ui.label({ text = titulo, fontSize = tokens.font.title, fontWeight = "semibold" }),
 		}),
 	}
 	for _, campo in ipairs(campos) do
 		local clave = tostring(campo.clave)
-		table.insert(hijos, ui.row({ gap = 10, align = "stretch" }, {
-			celda(campo.etiqueta, 170, { fontSize = 12, color = theme.muted() }),
+		table.insert(hijos, ui.row({ gap = tokens.space.md, align = "stretch" }, {
+			celda(campo.etiqueta, 170, { fontSize = tokens.font.body, color = theme.muted() }),
 			ui.input({
 				key = "form-" .. clave,
 				value = S.form[clave] or "",
@@ -110,7 +113,7 @@ local function formView(titulo: string, campos: { any }, alEnviar: () -> ()): an
 			}),
 		}))
 	end
-	table.insert(hijos, ui.row({ gap = 10, align = "stretch" }, {
+	table.insert(hijos, ui.row({ gap = tokens.space.md, align = "stretch" }, {
 		ui.button({
 			text = T("desktop.form_send"),
 			controlSize = "sm",
@@ -121,7 +124,7 @@ local function formView(titulo: string, campos: { any }, alEnviar: () -> ()): an
 			end,
 		}),
 	}))
-	return ui.column({ gap = 10, padding = 12, align = "stretch" }, hijos)
+	return ui.column({ gap = tokens.space.md, padding = tokens.space.lg, align = "stretch" }, hijos)
 end
 
 local function renameView(): any
@@ -211,8 +214,8 @@ local function volBackupView(): any
 	local nombre = tostring(S.form.volBackupName or "")
 	local ruta = tostring(S.form.volBackupPath or "")
 	local puede = nombre ~= "" and ruta ~= ""
-	return ui.column({ gap = 10, padding = 12, align = "stretch" }, {
-		ui.row({ gap = 10, align = "stretch" }, {
+	return ui.column({ gap = tokens.space.md, padding = tokens.space.lg, align = "stretch" }, {
+		ui.row({ gap = tokens.space.md, align = "stretch" }, {
 			ui.button({
 				glyph = "arrow-left",
 				controlSize = "sm",
@@ -222,14 +225,14 @@ local function volBackupView(): any
 					render()
 				end,
 			}),
-			ui.label({ text = T("desktop.backup_title"), fontSize = 16, fontWeight = "semibold" }),
+			ui.label({ text = T("desktop.backup_title"), fontSize = tokens.font.title, fontWeight = "semibold" }),
 		}),
-		ui.row({ gap = 10, align = "stretch" }, {
-			celda(T("desktop.backup_volume"), 170, { fontSize = 12, color = theme.muted() }),
-			ui.label({ text = nombre, fontSize = 13 }),
+		ui.row({ gap = tokens.space.md, align = "stretch" }, {
+			celda(T("desktop.backup_volume"), 170, { fontSize = tokens.font.body, color = theme.muted() }),
+			ui.label({ text = nombre, fontSize = tokens.font.label }),
 		}),
-		ui.row({ gap = 10, align = "stretch" }, {
-			celda(T("desktop.backup_path"), 170, { fontSize = 12, color = theme.muted() }),
+		ui.row({ gap = tokens.space.md, align = "stretch" }, {
+			celda(T("desktop.backup_path"), 170, { fontSize = tokens.font.body, color = theme.muted() }),
 			ui.input({
 				key = "form-volBackupPath",
 				value = ruta,
@@ -241,7 +244,7 @@ local function volBackupView(): any
 				end,
 			}),
 		}),
-		ui.row({ gap = 8, align = "stretch" }, {
+		ui.row({ gap = tokens.gap.section, align = "stretch" }, {
 			ui.button({
 				text = T("desktop.backup_run"),
 				controlSize = "sm",
@@ -256,12 +259,12 @@ local function volBackupView(): any
 					render()
 				end,
 			}),
-			ui.label({ text = T("desktop.backup_hint"), fontSize = 11, color = theme.dim() }),
+			ui.label({ text = T("desktop.backup_hint"), fontSize = tokens.font.small, color = theme.dim() }),
 		}),
 		-- Restaurar: el camino inverso. Crea el volumen si no existe y
 		-- descomprime el tar.gz adentro.
-		ui.row({ gap = 10, align = "stretch" }, {
-			celda(T("desktop.restore_title"), 170, { fontSize = 12, color = theme.warn() }),
+		ui.row({ gap = tokens.space.md, align = "stretch" }, {
+			celda(T("desktop.restore_title"), 170, { fontSize = tokens.font.body, color = theme.warn() }),
 			ui.input({
 				key = "form-volRestorePath",
 				value = tostring(S.form.volRestorePath or ""),
@@ -273,11 +276,11 @@ local function volBackupView(): any
 				end,
 			}),
 		}),
-		ui.row({ gap = 8, align = "stretch" }, {
+		ui.row({ gap = tokens.gap.section, align = "stretch" }, {
 			ui.button({
 				text = T("desktop.restore_run"),
 				controlSize = "sm",
-				variant = "outline",
+				variant = "secondary",
 				enabled = nombre ~= "" and tostring(S.form.volRestorePath or "") ~= "",
 				onClick = function()
 					if nombre == "" or tostring(S.form.volRestorePath or "") == "" then
@@ -288,7 +291,7 @@ local function volBackupView(): any
 					render()
 				end,
 			}),
-			ui.label({ text = T("desktop.restore_hint"), fontSize = 11, color = theme.dim() }),
+			ui.label({ text = T("desktop.restore_hint"), fontSize = tokens.font.small, color = theme.dim() }),
 		}),
 	})
 end

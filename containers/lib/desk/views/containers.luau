@@ -3,6 +3,7 @@ local M = {}
 -- Recibe el contexto del núcleo (`C`) y devuelve las vistas ya armadas; el
 -- módulo no guarda estado propio ni declara globales.
 function M.build(C: any): any
+	local tokens = C.tokens
 	local T, theme, ui, kit, layout, anim, G = C.T, C.theme, C.ui, C.kit, C.layout, C.anim, C.G
 	local S, state, prefs, send, render = C.S, C.state, C.prefs, C.send, C.render
 	local list, snap, status = C.list, C.snap, C.status
@@ -10,8 +11,10 @@ function M.build(C: any): any
 	local findContainer, runningContainers = C.findContainer, C.runningContainers
 	local pageSizeFor, pageSize, pageFooter = C.pageSizeFor, C.pageSize, C.pageFooter
 	local matches, filtered = C.matches, C.filtered
-	local celda, chip, iconButton, emptyState = C.celda, C.chip, C.iconButton, C.emptyState
+	local celda, chip, iconButton = C.celda, C.chip, C.iconButton
+	local stateBlock = kit.state
 	local sectionTitle, stateColor, metricCard = C.sectionTitle, C.stateColor, C.metricCard
+	local stateText = C.stateText
 	local tableHeader, usageBar = C.tableHeader, C.usageBar
 	local fechaLegible = C.fechaLegible
 	local topContainerRow, daemonInfo, eventRow = C.topContainerRow, C.daemonInfo, C.eventRow
@@ -52,7 +55,7 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 		end
 	end
 	if #puertos == 0 then
-		table.insert(puertos, ui.label(layout.text("-", { fontSize = 11, color = theme.dim() })))
+		table.insert(puertos, ui.label(layout.text("-", { fontSize = tokens.font.small, color = theme.dim() })))
 	end
 
 	-- El menú guarda las acciones secundarias: diez íconos en la fila no
@@ -77,22 +80,24 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 		key = "cont-" .. (id ~= "" and id or nombre) .. "-" .. tostring(indice),
 		height = rowHeight(),
 		width = G.contentWidth(),
-		gap = 10,
-		padding = 4,
+		gap = tokens.space.md,
+		padding = tokens.space.xs,
 		align = "center",
-		radius = 8,
-		fill = theme.raised(),
+		radius = tokens.radius.md,
+		fill = kit.cardFill(),
+		border = kit.hairline(),
+		borderWidth = 1,
 		opacity = alpha,
 	}, {
-		ui.column({ gap = 1, flexGrow = 1, align = "start" }, {
-			ui.row({ gap = 6, align = "center" }, {
-				ui.label(layout.text(nombre, { fontSize = 13, fontWeight = "semibold" })),
-				chip(estado, stateColor(estado)),
+		ui.column({ gap = tokens.space.hairline, flexGrow = 1, align = "start" }, {
+			ui.row({ gap = tokens.gap.row, align = "center" }, {
+				ui.label(layout.text(nombre, { fontSize = tokens.font.label, fontWeight = "semibold" })),
+				chip(estado, stateText(estado)),
 				kit.engineChip(tostring(container.engine or ""), enginesList()),
 			}),
-			ui.label(layout.text(layout.ellipsis(tostring(container.image or ""), 48), { fontSize = 11, color = theme.muted() })),
+			ui.label(layout.text(layout.ellipsis(tostring(container.image or ""), 48), { fontSize = tokens.font.small, color = theme.muted() })),
 		}),
-		ui.row({ width = COL_PORTS, gap = 4, align = "center" }, puertos),
+		ui.row({ width = COL_PORTS, gap = tokens.gap.inline, align = "center" }, puertos),
 		ui.column({ width = COL_CPU, align = "stretch" }, {
 			kit.usageBar("", cpu / 100, string.format("%.1f%%", cpu), theme.info()),
 		}),
@@ -101,7 +106,7 @@ local function containerRow(container: any, indice: number, stats: { [string]: a
 		ui.column({ width = COL_MEM, align = "stretch", tooltip = if fila and fila.memCache then tostring(fila.memUsage) .. " (" .. tostring(fila.memCache) .. " cache)" else nil }, {
 			kit.usageBar("", mem / 100, string.format("%.0f%%", mem), theme.warn()),
 		}),
-		ui.row({ width = COL_ACTIONS, gap = 2, align = "center" }, {
+		ui.row({ width = COL_ACTIONS, gap = tokens.space.xxs, align = "center" }, {
 			iconButton(
 				if corriendo then "player-stop" else "player-play",
 				if corriendo then T("desktop.action.stop") else T("desktop.action.start"),
@@ -257,7 +262,7 @@ local function containersToolbar(): any
 	table.insert(botones, ui.button({
 		glyph = "plus",
 		controlSize = "sm",
-		variant = "outline",
+		variant = "ghost",
 		tooltip = T("panel.run"),
 		onClick = function()
 			S.form.runImage = ""
@@ -268,7 +273,7 @@ local function containersToolbar(): any
 			render()
 		end,
 	}))
-	return ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, botones)
+	return ui.row({ height = TOOLBAR_H, gap = tokens.gap.section, align = "center" }, botones)
 end
 
 local function containersView(): any
@@ -287,10 +292,10 @@ local function containersView(): any
 		table.insert(filas, containerRow(items[indice], indice - first + 1, stats))
 	end
 	if #items == 0 then
-		table.insert(filas, emptyState(T("desktop.empty")))
+		table.insert(filas, stateBlock("empty", T("desktop.empty")))
 	end
 	-- Alto por partes: toolbar + cabecera de tabla + scroll + pie.
-	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
+	return ui.column({ height = G.CONTENT_H, gap = tokens.gap.section, padding = CONTENT_PAD, align = "stretch" }, {
 		containersToolbar(),
 		kit.tableHeader({
 			{ text = T("desktop.col.name") },
@@ -300,7 +305,7 @@ local function containersView(): any
 			{ text = "", ancho = COL_ACTIONS },
 		}, G.contentWidth()),
 		ui.column({ height = altoScroll, align = "stretch" }, {
-			ui.scroll(layout.merge({ key = "cont-scroll", align = "stretch", gap = 4 }, layout.scrollExtra(altoScroll, false)), filas),
+			ui.scroll(layout.merge({ key = "cont-scroll", align = "stretch", gap = tokens.gap.inline }, layout.scrollExtra(altoScroll, false)), filas),
 		}),
 		pageFooter(#items, pages),
 	})

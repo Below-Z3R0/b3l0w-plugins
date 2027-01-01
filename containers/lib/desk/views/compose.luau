@@ -3,6 +3,7 @@ local M = {}
 -- Recibe el contexto del núcleo (`C`) y devuelve las vistas ya armadas; el
 -- módulo no guarda estado propio ni declara globales.
 function M.build(C: any): any
+	local tokens = C.tokens
 	local T, theme, ui, kit, layout, anim, G = C.T, C.theme, C.ui, C.kit, C.layout, C.anim, C.G
 	local S, state, prefs, send, render = C.S, C.state, C.prefs, C.send, C.render
 	local list, snap, status = C.list, C.snap, C.status
@@ -10,8 +11,10 @@ function M.build(C: any): any
 	local findContainer, runningContainers = C.findContainer, C.runningContainers
 	local pageSizeFor, pageSize, pageFooter = C.pageSizeFor, C.pageSize, C.pageFooter
 	local matches, filtered = C.matches, C.filtered
-	local celda, chip, iconButton, emptyState = C.celda, C.chip, C.iconButton, C.emptyState
+	local celda, chip, iconButton = C.celda, C.chip, C.iconButton
+	local stateBlock = kit.state
 	local sectionTitle, stateColor, metricCard = C.sectionTitle, C.stateColor, C.metricCard
+	local stateText = C.stateText
 	local tableHeader, usageBar = C.tableHeader, C.usageBar
 	local fechaLegible = C.fechaLegible
 	local topContainerRow, daemonInfo, eventRow = C.topContainerRow, C.daemonInfo, C.eventRow
@@ -60,11 +63,11 @@ local function projectRow(project: any, indice: number): any
 		{ id = "yaml", label = T("desktop.action.yaml") },
 	}
 	local hijos: { any } = {
-		ui.row({ gap = 10, align = "center" }, {
-			ui.label(layout.text(nombre, { fontSize = 13, fontWeight = "semibold" })),
+		ui.row({ gap = tokens.space.md, align = "center" }, {
+			ui.label(layout.text(nombre, { fontSize = tokens.font.label, fontWeight = "semibold" })),
 			chip(estado, color),
-			ui.label(layout.text(tostring(corriendo) .. "/" .. tostring(total) .. " " .. T("panel.detail.running"), { fontSize = 11, color = theme.muted() })),
-			ui.label(layout.text(layout.ellipsis(table.concat(servicios, ", "), 52), { fontSize = 11, color = theme.dim(), flexGrow = 1 })),
+			ui.label(layout.text(tostring(corriendo) .. "/" .. tostring(total) .. " " .. T("panel.detail.running"), { fontSize = tokens.font.small, color = theme.muted() })),
+			ui.label(layout.text(layout.ellipsis(table.concat(servicios, ", "), 52), { fontSize = tokens.font.small, color = theme.dim(), flexGrow = 1 })),
 			iconButton("player-play", T("desktop.action.up"), corriendo < total, function()
 				send({ action = "compose", project = nombre, verb = "up" })
 			end),
@@ -102,12 +105,12 @@ local function projectRow(project: any, indice: number): any
 		if tostring(container.project or "") == nombre then
 			local cid = tostring(container.id or "")
 			local cestado = tostring(container.state or "")
-			table.insert(contenedores, ui.row({ gap = 8, align = "center" }, {
-				ui.box({ width = 3, height = 18, radius = 2, fill = stateColor(cestado) }),
-				celda(tostring(container.name or ""), 190, { fontSize = 12 }),
-				celda(tostring(container.service or ""), 120, { fontSize = 11, color = theme.muted() }),
-				ui.label(layout.text(layout.ellipsis(tostring(container.image or ""), 44), { fontSize = 11, color = theme.muted(), flexGrow = 1 })),
-				chip(cestado, stateColor(cestado)),
+			table.insert(contenedores, ui.row({ gap = tokens.gap.section, align = "center" }, {
+				ui.box({ width = 3, height = 18, radius = tokens.panel.stateBarRadius, fill = stateColor(cestado) }),
+				celda(tostring(container.name or ""), 190, { fontSize = tokens.font.body }),
+				celda(tostring(container.service or ""), 120, { fontSize = tokens.font.small, color = theme.muted() }),
+				ui.label(layout.text(layout.ellipsis(tostring(container.image or ""), 44), { fontSize = tokens.font.small, color = theme.muted(), flexGrow = 1 })),
+				chip(cestado, stateText(cestado)),
 				iconButton(
 					if cestado == "running" then "player-stop" else "player-play",
 					if cestado == "running" then T("desktop.action.stop") else T("desktop.action.start"),
@@ -140,10 +143,12 @@ local function projectRow(project: any, indice: number): any
 	end
 	return ui.column({
 		key = "stack-" .. nombre,
-		gap = 4,
-		padding = 10,
-		radius = 10,
-		fill = theme.raised(),
+		gap = tokens.gap.inline,
+		padding = tokens.space.md,
+		radius = tokens.radius.lg,
+		fill = kit.cardFill(),
+		border = kit.hairline(),
+		borderWidth = 1,
 		opacity = alpha,
 		align = "stretch",
 	}, hijos)
@@ -184,15 +189,15 @@ local function composeView(): any
 		table.insert(filas, projectRow(project, indice))
 	end
 	if #proyectos == 0 then
-		table.insert(filas, emptyState(T("desktop.no_stacks")))
+		table.insert(filas, stateBlock("empty", T("desktop.no_stacks")))
 	end
-	return ui.column({ height = G.CONTENT_H, gap = 8, padding = CONTENT_PAD, align = "stretch" }, {
-		ui.row({ height = TOOLBAR_H, gap = 8, align = "center" }, {
+	return ui.column({ height = G.CONTENT_H, gap = tokens.gap.section, padding = CONTENT_PAD, align = "stretch" }, {
+		ui.row({ height = TOOLBAR_H, gap = tokens.gap.section, align = "center" }, {
 			kit.chip(tostring(#proyectos), theme.muted()),
 			ui.spacer({ flexGrow = 1 }),
 		}),
 		ui.column({ height = altoScroll, align = "stretch" }, {
-			ui.scroll(layout.merge({ key = "compose-scroll", align = "stretch", gap = 8 }, layout.scrollExtra(altoScroll, false)), filas),
+			ui.scroll(layout.merge({ key = "compose-scroll", align = "stretch", gap = tokens.gap.section }, layout.scrollExtra(altoScroll, false)), filas),
 		}),
 		pageFooter(#proyectos, totalPaginas),
 	})

@@ -3,6 +3,7 @@ local M = {}
 -- Recibe el contexto del núcleo (`C`) y devuelve las vistas ya armadas; el
 -- módulo no guarda estado propio ni declara globales.
 function M.build(C: any): any
+	local tokens = C.tokens
 	local T, theme, ui, kit, layout, anim, G = C.T, C.theme, C.ui, C.kit, C.layout, C.anim, C.G
 	local S, state, prefs, send, render = C.S, C.state, C.prefs, C.send, C.render
 	local list, snap, status = C.list, C.snap, C.status
@@ -10,8 +11,10 @@ function M.build(C: any): any
 	local findContainer, runningContainers = C.findContainer, C.runningContainers
 	local pageSizeFor, pageSize, pageFooter = C.pageSizeFor, C.pageSize, C.pageFooter
 	local matches, filtered = C.matches, C.filtered
-	local celda, chip, iconButton, emptyState = C.celda, C.chip, C.iconButton, C.emptyState
+	local celda, chip, iconButton = C.celda, C.chip, C.iconButton
+	local stateBlock = kit.state
 	local sectionTitle, stateColor, metricCard = C.sectionTitle, C.stateColor, C.metricCard
+	local stateText = C.stateText
 	local tableHeader, usageBar = C.tableHeader, C.usageBar
 	local fechaLegible = C.fechaLegible
 	local topContainerRow, daemonInfo, eventRow = C.topContainerRow, C.daemonInfo, C.eventRow
@@ -27,11 +30,11 @@ function M.build(C: any): any
 	local DETAIL_TABS = C.detailTabs
 
 local function buildView(): any
-	return ui.column({ height = G.CONTENT_H, gap = 12, padding = CONTENT_PAD, align = "stretch" }, {
+	return ui.column({ height = G.CONTENT_H, gap = tokens.gap.page, padding = CONTENT_PAD, align = "stretch" }, {
 		sectionTitle(T("desktop.build_title")),
-		ui.column({ gap = 8, padding = 12, radius = 10, fill = theme.raised(), align = "stretch" }, {
-			ui.row({ gap = 10, align = "center" }, {
-				celda(T("desktop.build_tag"), 150, { fontSize = 12, color = theme.muted() }),
+		ui.column({ gap = tokens.gap.section, padding = tokens.space.lg, radius = tokens.radius.lg, fill = kit.cardFill(), border = kit.hairline(), borderWidth = 1, align = "stretch" }, {
+			ui.row({ gap = tokens.space.md, align = "center" }, {
+				celda(T("desktop.build_tag"), 150, { fontSize = tokens.font.body, color = theme.muted() }),
 				ui.input({
 					key = "build-tag",
 					value = S.form.buildTag,
@@ -43,8 +46,8 @@ local function buildView(): any
 					end,
 				}),
 			}),
-			ui.row({ gap = 10, align = "center" }, {
-				celda(T("desktop.build_context"), 150, { fontSize = 12, color = theme.muted() }),
+			ui.row({ gap = tokens.space.md, align = "center" }, {
+				celda(T("desktop.build_context"), 150, { fontSize = tokens.font.body, color = theme.muted() }),
 				ui.input({
 					key = "build-context",
 					value = S.form.buildContext,
@@ -56,8 +59,8 @@ local function buildView(): any
 					end,
 				}),
 			}),
-			ui.row({ gap = 10, align = "center" }, {
-				celda(T("desktop.build_dockerfile"), 150, { fontSize = 12, color = theme.muted() }),
+			ui.row({ gap = tokens.space.md, align = "center" }, {
+				celda(T("desktop.build_dockerfile"), 150, { fontSize = tokens.font.body, color = theme.muted() }),
 				ui.input({
 					key = "build-dockerfile",
 					value = S.form.buildDockerfile,
@@ -86,7 +89,7 @@ local function buildView(): any
 				}),
 			}),
 		}),
-		ui.label(layout.text(T("desktop.build_hint"), { fontSize = 11, color = theme.muted() })),
+		ui.label(layout.text(T("desktop.build_hint"), { fontSize = tokens.font.small, color = theme.muted() })),
 	})
 end
 

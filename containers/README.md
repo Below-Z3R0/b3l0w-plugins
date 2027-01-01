@@ -99,27 +99,28 @@ un daemon propio.
 | `lib/anim.luau` | 61 | Animación de entrada: `ease_out`, `stagger`. |
 | `lib/cli.luau` | 58 | Puente al CLI: `json`, `text`, `quote`; `runAsync` con timeout. |
 | `lib/desk/geometry.luau` | 133 | Geometría del desktop: salida real, barras reservadas, `viewport` e `inner`. La escala de densidad NO vive acá: está en `lib/layout.luau`. |
-| `lib/desk/rows.luau` | 109 | Filas del dashboard: consumo por contenedor, info del daemon y eventos. |
-| `lib/desk/views/build.luau` | 98 | Vista Build: campos en tarjeta y acción primaria. |
-| `lib/desk/views/compose.luau` | 207 | Vista Compose: tarjeta por proyecto con sus contenedores y acciones; pagina por alto real. |
-| `lib/desk/views/containers.luau` | 316 | Vista Contenedores: fila con acciones, filtros por motor/estado y tabla paginada (key única por fila); el tooltip de la columna de memoria sale de las stats de la fila. |
-| `lib/desk/views/dashboard.luau` | 178 | Vista Dashboard: métricas, top de consumo, daemon y eventos recientes (alto acotado). |
-| `lib/desk/views/detail.luau` | 362 | Vista Detalle: pestañas de resumen, puertos, mounts, env (secretos enmascarados), logs, top y diff; valida que el dato sea del contenedor abierto. |
-| `lib/desk/views/forms.luau` | 308 | Formularios: crear, renombrar, copiar, tag, commit, run, backup de volumen. |
-| `lib/desk/views/images.luau` | 190 | Vista Imágenes: fila con acciones y tabla paginada. |
-| `lib/desk/views/panes.luau` | 262 | Paneles auxiliares: compose file, inspect y hub de imágenes (paginado por presupuesto de alto). |
-| `lib/desk/views/resources.luau` | 159 | Vistas Volúmenes y Redes: fila con detalle en tooltip, acciones y caja de búsqueda. |
-| `lib/desk/views/tables.luau` | 131 | Vistas Disk y Events: tablas con cabecera, pie y acciones de prune. |
-| `lib/desk/views/terminal.luau` | 172 | Vista Terminal: selector de contenedor (valida que siga corriendo), comandos rápidos y salida monoespaciada. |
-| `lib/desktop.luau` | 1017 | Núcleo del desktop: contexto, barra lateral, topbar, dispatcher de vistas y hooks (suscripción a los watchers al abrir, ticks y densidad). |
-| `lib/layout.luau` | 227 | Layout puro: ancho de columnas, `scrollExtra`, `merge`, bytes (`parseBytes`/`humanBytes`), `ellipsis` (recorte por codepoints) y la escala de densidad (`ROW_H_BY_DENSITY` 62/70/78 + `ROW_H_DEFAULT`), única fuente de la altura de fila para el desktop y el compacto. |
+| `lib/desk/rows.luau` | 112 | Filas del dashboard: consumo por contenedor, info del daemon y eventos. |
+| `lib/desk/views/build.luau` | 101 | Vista Build: campos en tarjeta y acción primaria. |
+| `lib/desk/views/compose.luau` | 212 | Vista Compose: tarjeta por proyecto con sus contenedores y acciones; pagina por alto real. |
+| `lib/desk/views/containers.luau` | 321 | Vista Contenedores: fila con acciones, filtros por motor/estado y tabla paginada (key única por fila); el tooltip de la columna de memoria sale de las stats de la fila. |
+| `lib/desk/views/dashboard.luau` | 181 | Vista Dashboard: métricas, top de consumo, daemon y eventos recientes (alto acotado). |
+| `lib/desk/views/detail.luau` | 365 | Vista Detalle: pestañas de resumen, puertos, mounts, env (secretos enmascarados), logs, top y diff; valida que el dato sea del contenedor abierto. |
+| `lib/desk/views/forms.luau` | 311 | Formularios: crear, renombrar, copiar, tag, commit, run, backup de volumen. |
+| `lib/desk/views/images.luau` | 195 | Vista Imágenes: fila con acciones y tabla paginada. |
+| `lib/desk/views/panes.luau` | 267 | Paneles auxiliares: compose file, inspect y hub de imágenes (paginado por presupuesto de alto). |
+| `lib/desk/views/resources.luau` | 164 | Vistas Volúmenes y Redes: fila con detalle en tooltip, acciones y caja de búsqueda. |
+| `lib/desk/views/tables.luau` | 134 | Vistas Disk y Events: tablas con cabecera, pie y acciones de prune. |
+| `lib/desk/views/terminal.luau` | 175 | Vista Terminal: selector de contenedor (valida que siga corriendo), comandos rápidos y salida monoespaciada. |
+| `lib/desktop.luau` | 1022 | Núcleo del desktop: contexto, barra lateral, topbar, dispatcher de vistas y hooks (suscripción a los watchers al abrir, ticks y densidad). |
+| `lib/tokens.luau` | 95 | Escala única: `space` (0/1/2/4/6/8/12/16/24), `radius` (6/8/12/16/999), `font` (10/11/12/13/16/20), gaps semánticos (`inline`/`field`/`row`/`section`/`page`) y las medidas del panel. Ninguna vista escribe un número de espaciado. |
+| `lib/layout.luau` | 228 | Layout puro: ancho de columnas, `scrollExtra`, `merge`, bytes (`parseBytes`/`humanBytes`), `ellipsis` (recorte por codepoints) y la escala de densidad (`ROW_H_BY_DENSITY` 62/70/78 + `ROW_H_DEFAULT`), única fuente de la altura de fila para el desktop y el compacto. |
 | `lib/prefs.luau` | 48 | Lectura de settings con defaults que replican los del manifest. |
 | `lib/redact.luau` | 79 | Ocultamiento de secretos: `esSecreto`, `enmascarar` y la bandera de reveal compartida (`b3l0w_containers_reveal`). |
-| `lib/screen.luau` | 1168 | Núcleo del compacto/flotante: lista, detalle, formularios y acciones de la vista chica; lee la escala de densidad en `lib/layout.luau`. |
+| `lib/screen.luau` | 1179 | Núcleo del compacto/flotante: lista, detalle, formularios y acciones de la vista chica; lee la escala de densidad en `lib/layout.luau`. |
 | `lib/state.luau` | 44 | Caché del estado compartido (`read`/`store`/`table`/`watch`). |
 | `lib/store.luau` | 52 | Persistencia JSON en `pluginDataDir()` para lo que sobrevive al reinicio. |
-| `lib/theme.luau` | 172 | Colores por rol del tema, con fallback mezclado para temas claros. |
-| `lib/ui.luau` | 237 | Design system: `stateColor`, `chip`, `iconButton`, `celda`, `usageBar`, `cardHeight`, `metricCard`, `emptyState`, `sectionTitle`, `pageFooter`. |
+| `lib/theme.luau` | 57 | Colores por ROL del tema (M3): el fallback es el nombre del rol, nunca un color mezclado ni un hex. `alpha(rol, a)` devuelve el sufijo `"rol/0.00"`. |
+| `lib/ui.luau` | 400 | Design system: superficies con alfa + hairline (`rowFill`/`cardFill`/`hairline`/`selectedFill`), una sola función de estado (`state`), primitivas de composición (`toolbar`/`actions`/`field`/`section`/`listRow`/`card`), `chip`, `iconButton`, `celda`, `usageBar`, `metricCard`, `tableHeader`, `sectionTitle`, `pageFooter`, `errorBanner`. |
 | `translations/{es,en}.json` | 377 c/u | Árbol anidado de textos, paridad exacta entre los dos idiomas (321 claves). |
 
 ## Decisiones
@@ -160,3 +161,24 @@ un daemon propio.
     (`lib/desktop.luau`) y el compacto/flotante (`lib/screen.luau`). Antes
     había dos tablas (48/56/64 en el desktop, 62/70/78 en el compacto) y la
     misma densidad mostraba filas de alto distinto según el panel.
+11. **La escala vive en `lib/tokens.luau` (P10).** Antes cada vista escribía su
+    número (`gap = 10`, `padding = 8`) y el espaciado era un segundo sistema
+    paralelo al del resto de la familia. Ahora `lib/tokens.luau` es el dueño de
+    la escala (espacio, radio, tipografía y gaps semánticos) y las vistas
+    piden `tokens.space.*`/`tokens.gap.*`; `lib/ui.luau` expone las primitivas
+    (`toolbar`, `actions`, `field`, `section`, `listRow`, `card`) para que una
+    vista no repita árboles.
+12. **El color es un ROL, nunca un hex (P10).** `lib/theme.luau` ya no mezcla
+    colores ni tiene fallbacks oscuros fijos: si el tema no define el rol,
+    devuelve su NOMBRE y lo resuelve el host, así el tema claro y las paletas
+    comunitarias funcionan. `theme.alpha(rol, a)` devuelve el sufijo
+    `"rol/0.00"`.
+13. **Superficies con alfa y hairline (P10).** La raíz del panel no lleva
+    `fill`; las tarjetas y filas son `surface_container` con alfa (0.35 la fila,
+    0.45 la tarjeta) y un borde de 1 px `outline_variant/0.55`. La selección
+    (sección activa de la barra lateral) es `primary/0.18` con borde
+    `primary/0.35`. La barra lateral no lleva `fill`.
+14. **Un solo bloque de estado (P10).** Loading, vacío y error salen de una
+    sola función (`kit.state`): glifo + título + descripción y `Retry` `sm`,
+    con el alto del cuerpo para que el pie no se mueva. El error también se ve
+    como banner con alfa y borde (`kit.errorBanner`), no sólo en el log.

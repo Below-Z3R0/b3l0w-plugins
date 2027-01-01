@@ -3,6 +3,7 @@ local M = {}
 -- Recibe el contexto del núcleo (`C`) y devuelve las vistas ya armadas; el
 -- módulo no guarda estado propio ni declara globales.
 function M.build(C: any): any
+	local tokens = C.tokens
 	local T, theme, ui, kit, layout, anim, G = C.T, C.theme, C.ui, C.kit, C.layout, C.anim, C.G
 	local S, state, prefs, send, render = C.S, C.state, C.prefs, C.send, C.render
 	local list, snap, status = C.list, C.snap, C.status
@@ -10,8 +11,10 @@ function M.build(C: any): any
 	local findContainer, runningContainers = C.findContainer, C.runningContainers
 	local pageSizeFor, pageSize, pageFooter = C.pageSizeFor, C.pageSize, C.pageFooter
 	local matches, filtered = C.matches, C.filtered
-	local celda, chip, iconButton, emptyState = C.celda, C.chip, C.iconButton, C.emptyState
+	local celda, chip, iconButton = C.celda, C.chip, C.iconButton
+	local stateBlock = kit.state
 	local sectionTitle, stateColor, metricCard = C.sectionTitle, C.stateColor, C.metricCard
+	local stateText = C.stateText
 	local tableHeader, usageBar = C.tableHeader, C.usageBar
 	local fechaLegible = C.fechaLegible
 	local topContainerRow, daemonInfo, eventRow = C.topContainerRow, C.daemonInfo, C.eventRow
@@ -122,7 +125,7 @@ local function dashboardView(): any
 		table.insert(top, topContainerRow(fila))
 	end
 	if #top == 0 then
-		table.insert(top, emptyState(T("desktop.no_stats")))
+		table.insert(top, stateBlock("empty", T("desktop.no_stats")))
 	end
 
 	local listaEventos: { any } = {}
@@ -130,7 +133,7 @@ local function dashboardView(): any
 		table.insert(listaEventos, eventRow(evento))
 	end
 	if #listaEventos == 0 then
-		table.insert(listaEventos, emptyState(T("desktop.no_events")))
+		table.insert(listaEventos, stateBlock("empty", T("desktop.no_events")))
 	end
 
 	-- FV-08: con un monitor bajo `derechaH` daba negativo y el `ui.scroll`
@@ -138,24 +141,24 @@ local function dashboardView(): any
 	-- estado vacio en vez de un scroll de alto 0.
 	local bloqueEventos: any
 	if derechaH > 0 then
-		bloqueEventos = ui.scroll(layout.merge({ key = "dash-events", align = "stretch", gap = 2 }, layout.scrollExtra(derechaH, false)), listaEventos)
+		bloqueEventos = ui.scroll(layout.merge({ key = "dash-events", align = "stretch", gap = tokens.space.xxs }, layout.scrollExtra(derechaH, false)), listaEventos)
 	else
-		bloqueEventos = emptyState(T("desktop.no_room"))
+		bloqueEventos = stateBlock("empty", T("desktop.no_room"))
 	end
 
-	return ui.column({ height = G.CONTENT_H, gap = 10, padding = CONTENT_PAD, align = "stretch" }, {
+	return ui.column({ height = G.CONTENT_H, gap = tokens.space.md, padding = CONTENT_PAD, align = "stretch" }, {
 		ui.row({ gap = CARD_GAP, align = "stretch" }, tarjetas),
-		ui.row({ height = filaH, gap = 12, align = "stretch" }, {
-			ui.column({ gap = 8, flexGrow = 3, align = "stretch" }, {
+		ui.row({ height = filaH, gap = tokens.gap.page, align = "stretch" }, {
+			ui.column({ gap = tokens.gap.section, flexGrow = 3, align = "stretch" }, {
 				sectionTitle(T("desktop.top_containers")),
 				kit.tableHeader({
 					{ text = T("desktop.col.name") },
 					{ text = T("panel.detail.cpu"), ancho = 140 },
 					{ text = T("panel.detail.memory"), ancho = 170 },
 				}),
-				ui.scroll(layout.merge({ key = "dash-stats", align = "stretch", gap = 4 }, layout.scrollExtra(izquierdaH, false)), top),
+				ui.scroll(layout.merge({ key = "dash-stats", align = "stretch", gap = tokens.gap.inline }, layout.scrollExtra(izquierdaH, false)), top),
 			}),
-			ui.column({ gap = 8, flexGrow = 2, align = "stretch" }, {
+			ui.column({ gap = tokens.gap.section, flexGrow = 2, align = "stretch" }, {
 				sectionTitle(T("desktop.daemon.title")),
 				daemonInfo(),
 				sectionTitle(T("desktop.recent_events")),
