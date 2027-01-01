@@ -7,10 +7,15 @@
 --
 -- Este módulo NO construye controles (no depende del global `ui`, que un
 -- módulo `require` no tiene por seguro): sólo devuelve props.
+--
+-- El espaciado sale de `tokens`: un gap escrito a mano lo marca
+-- `check_spacing.py` como un valor suelto en una página.
+local tokens = require("./tokens.luau")
+
 local M: any = {}
 
 function M.colProps(ancho: number): any
-	return { width = ancho, align = "stretch", gap = 0 }
+	return { width = ancho, align = "stretch", gap = tokens.space.none }
 end
 
 function M.celdaProps(texto: any, props: any): any
