@@ -5,7 +5,8 @@
 --
 -- La pantalla NO lanza procesos: publica pedidos por `noctalia.state` y el
 -- service los ejecuta. Acá vive el estado de la pantalla (modo, pestaña,
--- borradores de los sliders) y el chrome; las vistas viven en `lib/views/`.
+-- páginas, borradores de los sliders) y el chrome; las vistas viven en
+-- `lib/views/`.
 --
 -- La raíz del panel NO lleva `width`, `fill` ni `padding`: el host ya insetó
 -- la superficie. `panel_size.PAD_H` sólo sirve para calcular el ancho útil.
@@ -16,6 +17,7 @@ local prefs = require("./prefs.luau")
 local theme = require("./theme.luau")
 local tokens = require("./tokens.luau")
 local size = require("./panel_size.luau")
+local pager = require("./pager.luau")
 local kit = require("./ui.luau")
 local layout = require("./layout.luau")
 local anim = require("./anim.luau")
@@ -33,11 +35,14 @@ local M = {}
 
 -- El estado de la pantalla. `render` se DECLARA acá (Luau resuelve los
 -- upvalues al crear la closure: una función que use `render` antes de su
--- declaración captura un global nil y revienta al llamarlo).
+-- declaración captura un global nil y reventa al llamarlo).
 local S = {
 	open = false,
 	mode = "compact",
 	tab = "outputs",
+	-- Una página por pestaña: las listas largas se paginan por alto medido
+	-- (`lib/pager.luau`), no con un scroll sin fin.
+	pages = { outputs = 1, inputs = 1, streams = 1, filters = 1, bluetooth = 1 },
 	data = {},
 	draft = {},
 	anim = { t = 1, ms = 220 },
@@ -119,6 +124,14 @@ local function context(): any
 	-- El ancho útil del CUERPO: en el flotante el contenido va al lado de
 	-- la sidebar, así que le resta su ancho y el gap que los separa.
 	local width = if S.mode == "float" then size.contentWidth(S.mode) - d.gap else rootWidth(S.mode)
+	-- El alto del cuerpo: el de la ventana menos el cromo y (en compacto) la
+	-- fila maestra. Es el alto con el que se pagina una lista.
+	local bodyH = size.bodyHeight(S.mode, density)
+	-- Con el banner de error delante, el cuerpo tiene menos alto: la
+	-- paginación tiene que contarlo o la última fila caería sobre el pie.
+	if tostring(data.err or "") ~= "" then
+		bodyH = bodyH - tokens.layout.bannerH
+	end
 	return {
 		mode = S.mode,
 		width = width,
@@ -128,6 +141,7 @@ local function context(): any
 		theme = theme,
 		ui = kit,
 		layout = layout,
+		pager = pager,
 		send = send,
 		advanced = prefs.showAdvanced(),
 		density = density,
@@ -138,6 +152,19 @@ local function context(): any
 		draft = S.draft,
 		fade = fade,
 		emptyHeight = size.cardHeight({ density = density }),
+		-- La página de la pestaña y el alto disponible: las vistas paginan
+		-- sus listas con estos dos números.
+		page = S.pages[S.tab] or 1,
+		viewport = bodyH,
+		stateHeight = bodyH,
+		setPage = function(page: number)
+			local value = tonumber(page) or 1
+			if value ~= value then
+				value = 1
+			end
+			S.pages[S.tab] = math.max(1, math.floor(value))
+			render()
+		end,
 	}
 end
 
@@ -150,10 +177,7 @@ local function header(ctx: any): any
 	local muted = data.allMuted == true
 	local subtitle
 	local subtitleColor = theme.muted()
-	if tostring(data.err or "") ~= "" then
-		subtitle = tostring(data.err)
-		subtitleColor = theme.danger()
-	elseif data.phase == "loading" then
+	if data.phase == "loading" then
 		subtitle = T("panel.loading")
 	else
 		subtitle = T("panel.defaults", {
@@ -188,9 +212,9 @@ local function header(ctx: any): any
 		table.insert(actions, close)
 	end
 
-	return ui.row({ gap = tokens.space.sm, align = "center" }, {
+	return kit.toolbar({
 		ui.glyph({
-			name = if muted then "volume-x" else "volume-2",
+			name = if muted then "volume-off" else "volume-2",
 			size = tokens.icon.md,
 			color = if muted then theme.warn() else theme.accent(),
 		}),
@@ -208,7 +232,7 @@ local function header(ctx: any): any
 			maxLines = 1,
 			flexGrow = 1,
 		}),
-		ui.row({ gap = tokens.space.xs, align = "center" }, actions),
+		kit.actions(actions),
 	})
 end
 
@@ -256,9 +280,9 @@ local function globalActions(ctx: any, wide: boolean): { any }
 	local mute = ui.button({
 		key = "mute-all",
 		text = if wide then (if muted then T("panel.unmute_all") else T("panel.mute_all")) else "",
-		glyph = if muted then "volume-2" else "volume-x",
+		glyph = if muted then "volume-2" else "volume-off",
 		controlSize = "sm",
-		variant = if muted then "primary" else "outline",
+		variant = if muted then "secondary" else "outline",
 		tooltip = T("panel.mute_all_tip"),
 		visible = visible,
 		onClick = function()
@@ -289,10 +313,10 @@ local function tabsRow(ctx: any): any
 	-- Las acciones globales viven en la sidebar del flotante; en el compacto
 	-- van al lado de los tabs. Duplicarlas en los dos lados era ruido.
 	local actions = if S.mode == "float" then {} else globalActions(ctx, false)
-	return ui.row({ gap = tokens.space.sm, align = "center" }, {
-		ui.row({ gap = tokens.space.xs, align = "center" }, buttons),
+	return kit.toolbar({
+		kit.actions(buttons),
 		ui.spacer({ flexGrow = 1 }),
-		ui.row({ gap = tokens.space.xs, align = "center" }, actions),
+		kit.actions(actions),
 	})
 end
 
@@ -300,14 +324,26 @@ end
 
 -- El cuerpo: un scroll que se lleva el alto restante (patrón del panel de
 -- ejemplo del host: columna raíz con flexGrow y scroll con flexGrow).
+-- Lo que va dentro está PAGINADO por alto: el host no recorta el contenido
+-- de un scroll, así que una lista larga se dibujaría sobre el pie.
 local function body(ctx: any): any
+	local nodes: { any } = {}
+	-- El error del backend se ve en la UI, no sólo en el log: banner con
+	-- borde y fondo de error con alpha.
+	local err = tostring(ctx.data.err or "")
+	if err ~= "" then
+		table.insert(nodes, kit.banner(err, "error"))
+	end
 	local built = VIEWS[S.tab].build(ctx)
+	for _, node in ipairs(built.nodes) do
+		table.insert(nodes, node)
+	end
 	return ui.scroll({
 		key = "body-" .. S.tab,
 		flexGrow = 1,
 		gap = ctx.gap,
 		align = "stretch",
-	}, built.nodes)
+	}, nodes)
 end
 
 -- El pie: el feedback del service o la pista de uso.
@@ -318,9 +354,9 @@ local function footer(ctx: any): any
 		text = T("panel.hint")
 		isError = false
 	end
-	return ui.row({ gap = tokens.space.sm, align = "center" }, {
+	return kit.toolbar({
 		ui.glyph({
-			name = if isError then "alert-triangle" else "info",
+			name = if isError then "alert-triangle" else "info-circle",
 			size = tokens.icon.xs,
 			color = if isError then theme.danger() else theme.dim(),
 		}),
@@ -348,11 +384,19 @@ render = function(): ()
 	if S.mode == "float" then
 		-- El flotante: la sidebar de 190 con la fila maestra (salida y
 		-- entrada por defecto) y las acciones globales; al lado, el
-		-- contenido con las pestañas y la lista.
-		local sidebar = ui.column({ width = size.SIDEBAR_W, gap = ctx.gap, align = "stretch" }, {
+		-- contenido con las pestañas y la lista. La sidebar va SIN fill
+		-- (el fondo es el del host), con borde y radio.
+		local sidebar = ui.column({
+			width = size.SIDEBAR_W,
+			gap = ctx.gap,
+			align = "stretch",
+			border = theme.alpha("outline_variant", 0.55),
+			borderWidth = 1,
+			radius = tokens.radius.md,
+		}, {
 			device.masterCard(ctx, "sink", defaultRow(ctx.data, "sink"), nil),
 			device.masterCard(ctx, "source", defaultRow(ctx.data, "source"), nil),
-			ui.row({ gap = tokens.space.xs, align = "center" }, globalActions(ctx, true)),
+			kit.actions(globalActions(ctx, true)),
 		})
 		local content = ui.column({ width = ctx.width, flexGrow = 1, gap = ctx.gap, align = "stretch" }, {
 			tabsRow(ctx),
@@ -367,7 +411,7 @@ render = function(): ()
 	end
 	table.insert(root, footer(ctx))
 
-	panel.render(ui.column({ flexGrow = 1, gap = tokens.space.md, align = "stretch" }, root))
+	panel.render(ui.column({ flexGrow = 1, gap = tokens.gap.page, align = "stretch" }, root))
 end
 
 -- ── ciclo de vida ────────────────────────────────────────────────────
@@ -377,6 +421,7 @@ function M.open(_context: any, mode: string?): ()
 	S.open = true
 	S.tab = "outputs"
 	S.draft = {}
+	S.pages = { outputs = 1, inputs = 1, streams = 1, filters = 1, bluetooth = 1 }
 	S.anim.t = if prefs.animations() then 0 else 1
 	S.data = state.get() or {}
 	-- El tick de frames no se apaga: `setNeedsFrameTick(false)` es una puerta

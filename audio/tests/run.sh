@@ -24,6 +24,65 @@ set -euo pipefail
 raiz="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 caso="${1:-spec}"
 
+# ── gates de diseño (P10) ─────────────────────────────────────────────
+#
+# 1. Sin hex en el código de UI: el color sale de un ROL y el fallback es el
+#    nombre del rol.
+# 2. Sin espaciado numérico en las páginas: sale de `tokens.space.*` o de una
+#    primitiva.
+# 3. Los glifos existen en la fuente real de Tabler (un glifo inexistente no
+#    rompe el render: deja el botón vacío y llena el log).
+#
+# Los tres corren antes de los specs: un fallo de diseño no se descubre en
+# la captura.
+
+skill="$HOME/.hermes/profiles/coding/skills/noctalia-plugin-development"
+tabler="/usr/share/noctalia/assets/fonts/tabler.json"
+
+if [ "$caso" != "domain" ] && [ "$caso" != "pure" ]; then
+	cd "$raiz"
+
+	hex="$(grep -rn '#[0-9A-Fa-f]\{6\}' . --include='*.luau' | grep -v '/tests/' || true)"
+	if [ -n "$hex" ]; then
+		echo "FALLA: hay hex en el código de UI:"
+		echo "$hex"
+		exit 1
+	fi
+	echo "ok   sin hex en el código de UI"
+
+	if ! python3 "$skill/scripts/check_spacing.py" .; then
+		echo "FALLA: espaciado numérico en una página"
+		exit 1
+	fi
+	echo "ok   spacing"
+
+	if [ -f "$tabler" ]; then
+		python3 - "$tabler" "$raiz" <<'PY'
+import json, re, sys
+from pathlib import Path
+
+tabler, raiz = sys.argv[1], Path(sys.argv[2])
+nombres = set(json.load(open(tabler, encoding="utf-8")).keys())
+patron = re.compile(r'(?:glyph|name)\s*=\s*"([a-z0-9-]+)"')
+faltan = []
+for path in sorted(raiz.rglob("*.luau")):
+    if "tests" in path.parts:
+        continue
+    for glifo in patron.findall(path.read_text(encoding="utf-8")):
+        if glifo not in nombres:
+            faltan.append(f"{path.relative_to(raiz)}: {glifo}")
+if faltan:
+    print("FALLA: glifos que no existen en Tabler:")
+    for item in faltan:
+        print("  " + item)
+    raise SystemExit(1)
+print(f"ok   glifos ({len(nombres)} en la fuente de Tabler)")
+PY
+	else
+		echo "AVISO: no está $tabler: el gate de glifos se salta"
+	fi
+fi
+
 if [ "$caso" = "domain" ]; then
 	cd "$raiz"
 
@@ -285,6 +344,8 @@ PREFS = require("./.pure-mod/prefs")
 THEME = require("./.pure-mod/theme")
 LAYOUT = require("./.pure-mod/layout")
 UI = require("./.pure-mod/ui")
+PAGER = require("./.pure-mod/pager")
+ANIM = require("./.pure-mod/anim")
 STUB = require("./.pure-mod/stub")
 MANIFEST = require("./.pure-mod/manifest")
 SERVICE_ACTIONS = require("./.pure-mod/actions")
@@ -314,7 +375,10 @@ fi
 # runner copia el árbol `lib/`, quita la extensión de los require y reemplaza
 # `noctalia`/`ui`/`panel` por un stub del host.
 
-raiz="$(cd "$(dirname "$0")/.." && pwd)"
+# La raíz se resolvió arriba, con `BASH_SOURCE` y antes de cualquier `cd`:
+# `BASH_SOURCE[0]` es relativo (`audio/tests/run.sh`) y para cuando llega
+# acá el directorio de trabajo ya cambió, así que resolverlo de nuevo con un
+# `cd` relativo fallaría.
 modulos="$raiz/.panel-mod"
 trap 'rm -rf "$modulos"' EXIT
 rm -rf "$modulos"

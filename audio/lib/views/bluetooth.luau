@@ -25,11 +25,13 @@ local function btRow(ctx: any, deviceRow: any, index: number): any
 	end
 
 	return ui.row({
-		gap = tokens.space.sm,
+		gap = tokens.gap.row,
 		padding = ctx.densityPad,
 		align = "center",
 		fill = theme.alpha("surface_container", 0.35),
 		radius = tokens.radius.md,
+		border = theme.alpha("outline_variant", 0.55),
+		borderWidth = 1,
 		opacity = ctx.fade(index),
 	}, {
 		ui.glyph({
@@ -37,7 +39,7 @@ local function btRow(ctx: any, deviceRow: any, index: number): any
 			size = tokens.icon.sm,
 			color = if connected then theme.accent() else theme.dim(),
 		}),
-		ui.column({ gap = 1, flexGrow = 1 }, {
+		ui.column({ gap = tokens.space.xxs, flexGrow = 1 }, {
 			ui.label({
 				text = tostring(deviceRow.name or deviceRow.mac or ""),
 				fontSize = tokens.font.body,
@@ -57,7 +59,7 @@ local function btRow(ctx: any, deviceRow: any, index: number): any
 			key = "bt-" .. tostring(deviceRow.mac or ""),
 			text = if connected then ctx.tr("panel.bt_disconnect") else ctx.tr("panel.bt_connect"),
 			controlSize = "sm",
-			variant = if connected then "outline" else "primary",
+			variant = if connected then "outline" else "secondary",
 			enabled = deviceRow.paired == true,
 			onClick = function()
 				ctx.send(
@@ -74,18 +76,26 @@ function M.build(ctx: any): { nodes: { any }, height: number }
 	local devices = ctx.data.btList or {}
 	if #devices == 0 then
 		return {
-			nodes = { ctx.ui.emptyState(ctx.tr("panel.bt_empty")) },
-			height = ctx.emptyHeight,
+			nodes = { ctx.ui.listEmpty(ctx, ctx.tr("panel.bt_empty")) },
+			height = ctx.stateHeight,
 		}
 	end
 
-	local nodes: { any } = {}
-	local height = 0
+	-- Las filas se PAGINAN por alto medido (el host no recorta un scroll).
+	local entries: { { node: any, height: number } } = {}
+	local alto = ctx.tokens.rowH(ctx.density)
 	for index, deviceRow in ipairs(devices) do
-		table.insert(nodes, btRow(ctx, deviceRow, index))
-		height = height + ctx.size.cardHeight({ density = ctx.density }) + ctx.gap
+		table.insert(entries, {
+			node = btRow(ctx, deviceRow, index),
+			height = alto,
+		})
 	end
-	return { nodes = nodes, height = height }
+	local filas, pager = ctx.ui.paged(ctx, entries, 0)
+	if pager ~= nil then
+		table.insert(filas, pager)
+	end
+
+	return { nodes = filas, height = 0 }
 end
 
 return M

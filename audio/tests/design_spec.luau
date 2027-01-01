@@ -40,28 +40,52 @@ local function eq(real, esperado, label)
 end
 
 -- ── 1. theme: sólo roles ─────────────────────────────────────────────
-
+--
+-- El theme es ROLES-ONLY: si el host no resuelve un rol, el fallback es el
+-- NOMBRE del rol (el host lo resuelve en el render), nunca un hex. El stub
+-- sólo resuelve `outline_variant`, así que el resto devuelve el nombre.
+--
 -- El rol `outline` se retiró en la API 43: `dim()` usa `outline_variant`.
-eq(theme.dim(), "#123456", "dim usa el rol outline_variant")
 eq(theme.role("outline"), nil, "el rol retirado outline no existe")
 eq(theme.role("outline_variant"), "#123456", "el rol outline_variant existe")
+eq(theme.dim(), "#123456", "dim usa el rol outline_variant")
 
+-- Un rol que el host no define cae al NOMBRE del rol, no a un hex.
+eq(theme.text(), "on_surface", "texto: sin rol resuelto, el fallback es el nombre del rol")
+eq(theme.muted(), "on_surface_variant", "muted: sin rol resuelto, el fallback es el nombre del rol")
+eq(theme.accent(), "primary", "acento: sin rol resuelto, el fallback es el nombre del rol")
+eq(theme.ok(), "primary", "ok: sin rol resuelto, el fallback es el nombre del rol")
+eq(theme.warn(), "tertiary", "warn: sin rol resuelto, el fallback es el nombre del rol")
+eq(theme.warnRole(), "tertiary", "warnRole devuelve el rol del tono warn")
+eq(theme.danger(), "error", "danger: sin rol resuelto, el fallback es el nombre del rol")
+eq(theme.info(), "secondary", "info: sin rol resuelto, el fallback es el nombre del rol")
+eq(theme.background(), "surface", "background: sin rol resuelto, el fallback es el nombre del rol")
+eq(theme.surface(), "surface_container", "surface: sin rol resuelto, el fallback es el nombre del rol")
+eq(theme.elevated(), "surface_container_high", "elevated: sin rol resuelto, el nombre del rol")
+eq(theme.chip(), "surface_container_high", "chip: sin rol resuelto, el nombre del rol")
+eq(theme.raised(), "surface_container_highest", "raised: sin rol resuelto, el nombre del rol")
+eq(theme.selected(), "primary_container", "selected: sin rol resuelto, el nombre del rol")
+eq(theme.errorContainer(), "error_container", "errorContainer: sin rol resuelto, el nombre del rol")
+
+-- El alpha viaja como SUFIJO del nombre del rol: nunca un color resuelto.
 eq(theme.alpha("primary", 0.25), "primary/0.25", "alpha arma el rol con alpha")
 eq(theme.alpha("primary", 5), "primary/1.00", "alpha limita el valor")
 eq(theme.alpha("primary", -1), "primary/0.00", "alpha no baja de cero")
 eq(theme.alpha("primary", 0), "primary/0.00", "alpha con cero")
+eq(theme.alpha("surface_container", 0.35), "surface_container/0.35", "alpha con dos decimales")
 
-check(type(theme.background()) == "string", "theme tiene background")
-check(type(theme.elevated()) == "string", "theme tiene elevated")
-check(type(theme.selected()) == "string", "theme tiene selected")
-check(type(theme.errorContainer()) == "string", "theme tiene errorContainer")
-check(type(theme.text()) == "string", "theme tiene text")
-check(type(theme.muted()) == "string", "theme tiene muted")
-check(type(theme.surface()) == "string", "theme tiene surface")
-check(type(theme.chip()) == "string", "theme tiene chip")
-check(type(theme.raised()) == "string", "theme tiene raised")
-check(type(theme.border()) == "string", "theme tiene border")
-check(type(theme.accent()) == "string", "theme tiene accent")
+-- El theme NO tiene hex en el FUENTE: el fallback de un rol que el host no
+-- resuelve es el nombre del rol. (El valor que devuelve `dim()` sí es un
+-- color: lo resolvió el host para `outline_variant`.) El gate de "sin hex"
+-- vive en `tests/run.sh`, que puede leer el árbol.
+for _, nombre in ipairs({ "text", "muted", "accent", "ok", "warn", "danger", "info",
+	"background", "surface", "elevated", "chip", "raised", "selected", "errorContainer" }) do
+	local valor = theme[nombre]()
+	local esRol = string.sub(valor, 1, 1) ~= "#"
+	check(esRol, nombre .. ": sin rol resuelto devuelve el nombre del rol", valor)
+end
+
+check(type(theme.isDark()) == "boolean", "theme tiene isDark")
 
 -- ── 2. layout: la API vieja sigue viva ───────────────────────────────
 
@@ -89,7 +113,8 @@ check(layout.is_auto(), "is_auto con el modo auto")
 -- ── 3. ui: los primitives existen ────────────────────────────────────
 
 for _, nombre in ipairs({ "header", "closeAction", "section", "settingRow", "card", "chip", "metric",
-	"listRow", "banner", "emptyState", "errorState", "loadingState", "footer", "spacer", "tabs", "pager" }) do
+	"listRow", "banner", "emptyState", "errorState", "loadingState", "footer", "spacer", "tabs", "pager",
+	"toolbar", "actions", "field", "statusChip", "state", "listEmpty", "paged", "retryAction" }) do
 	check(type(ui[nombre]) == "function", "ui tiene " .. nombre)
 end
 
@@ -132,6 +157,9 @@ local arboles = {
 	chip = function()
 		return ui.chip("48 kHz")
 	end,
+	statusChip = function()
+		return ui.statusChip("listo", "ok")
+	end,
 	banner = function()
 		return ui.banner("Sin salida", "error")
 	end,
@@ -140,6 +168,20 @@ local arboles = {
 	end,
 	tabs = function()
 		return ui.tabs({ { value = "out", label = "Salidas" }, { value = "in", label = "Entradas" } }, "out", function() end)
+	end,
+	toolbar = function()
+		return ui.toolbar({ ui.chip("Salida") })
+	end,
+	actions = function()
+		return ui.actions({ ui.chip("Salida") })
+	end,
+	field = function()
+		-- La etiqueta es una primitiva del HOST (`ui.label`), no del módulo:
+		-- `UI.label` no existe. El stub del runner la provee.
+		return ui.field(stub.ui.label({ text = "Volumen" }), ui.chip("80%"))
+	end,
+	state = function()
+		return ui.state("empty", "Sin salidas", "Conectá un dispositivo")
 	end,
 }
 
